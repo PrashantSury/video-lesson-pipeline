@@ -15,13 +15,27 @@ from typing import Any
 
 import numpy as np
 
-from vlp.lesson import Lesson, Pause, Speech
+from vlp.lesson import Lesson, Speech
+from vlp.speech import resolve
 from vlp.tts import SR, TTS, read_wav, voice_for, write_wav
 
 
+def _default_pause(it: Speech, p: dict[str, Any]) -> float:
+    """Pause owed after a segment: explicit `|x` / pause_after, else by style, else by last character."""
+    if it.pause_after is not None:
+        return float(it.pause_after)
+    if it.style in p.get("by_style", {}):
+        return float(p["by_style"][it.style])
+    return float(p["sentence_end"] if it.text.rstrip()[-1:] in ".?!।" else p["phrase"])
+
+
 def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS) -> tuple[dict[str, Any], np.ndarray]:
+    """Per-segment pause model: each spoken segment owes a pause that is paid when the next thing
+    starts (a cue, a timer or the end of the slide caps it), scaled by pauses.scale."""
     p = style["pauses"]
     voices = style["voices"]
+    scale = float(p.get("scale", 1.0))
+    words = lesson.data.get("translit") or {}
     t = float(p["lead"])
     slides: list[dict[str, Any]] = []
     chunks: list[tuple[float, np.ndarray]] = []
@@ -30,35 +44,35 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS) -> tuple[dic
         cues: dict[str, float] = {}
         segs: list[dict[str, Any]] = []
         timers: list[tuple[float, float]] = []
-        prev: Speech | Pause | None = None
+        carry = 0.0
+        prev: tuple[Speech, str] | None = None
         for it in lesson.items(slide):
             if isinstance(it, Speech):
-                if isinstance(prev, Speech):
-                    if prev.pause_after is not None:
-                        t += prev.pause_after
-                    elif prev.lang != it.lang:
-                        t += p["lang_switch"]
-                    else:
-                        t += p["sentence_end"] if prev.text[-1:] in ".?!।" else p["phrase"]
-                voice = voice_for(voices, it.lang, it.overrides)
-                audio = read_wav(tts.get(it.text, voice))
+                vlang, text = resolve(it.lang, it.text, style, words, base_lang=lesson.language)
+                if prev is not None and prev[1] != vlang and prev[0].pause_after is None \
+                        and prev[0].style not in p.get("by_style", {}):
+                    carry = float(p["lang_switch"]) * scale  # optional `en:` voice switch
+                t += carry
+                voice = voice_for(voices, vlang, it.overrides, it.style)
+                audio = read_wav(tts.get(text, voice))
                 for c in it.cues:
                     cues[c] = t
                 chunks.append((t, audio))
-                segs.append({"t0": t, "t1": t + len(audio) / SR, "lang": it.lang, "text": it.text,
+                segs.append({"t0": t, "t1": t + len(audio) / SR, "lang": vlang, "text": text, "style": it.style,
                              "voice": voice.voice, "rate": voice.rate, "pitch": voice.pitch})
                 t += len(audio) / SR
+                carry = _default_pause(it, p) * scale
+                prev = (it, vlang)
             else:
-                t += p["before_pause"]
+                t += max(carry, float(p["before_pause"]))
+                carry = 0.0
                 for c in it.cues:
                     cues[c] = t
                 if it.timer:
                     timers.append((t, t + it.duration))
                 t += it.duration + (p["timer_pad"] if it.timer else 0)
-            prev = it
-        if isinstance(prev, Speech) and prev.pause_after:
-            t += prev.pause_after
-        t += p["slide_end"]
+                prev = None
+        t += min(carry, float(p["slide_end_max"])) + float(p["slide_end_pad"])
         slides.append({"start": start, "end": t, "cues": cues, "segs": segs, "timers": timers})
         t += p["slide_gap"]
     total = t - p["slide_gap"] + p["tail"]

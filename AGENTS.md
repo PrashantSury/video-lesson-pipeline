@@ -46,6 +46,24 @@ vlp --dry-run upload --series S EP      # show the person exactly what would be 
 Then stop and tell the person what needs their sign-off, using the `needs_review` list from `vlp review`
 or `vlp status`, and ask them to approve. The upload happens only after they approve.
 
+### Videos that already exist (import)
+
+If the person already has finished videos, do **not** re-render them. Import them:
+
+```bash
+vlp --dry-run import --series S path/to/upload/     # parent folder: every subfolder, sorted; or a single episode folder
+vlp import --series S path/to/upload/
+vlp qa --series S                                   # file checks (ffprobe, limits, thumbnail); fix FAILs in the files and re-import
+vlp mark-uploaded --series S EP VIDEO_ID            # a video the person already uploaded by hand: skipped from then on
+```
+
+Folder per episode: `<ep>.mp4` (or `final.mp4`), optional `thumbnail.png|jpg`, `title.txt`, `description.txt`,
+`tags.txt` (comma separated), `captions.srt`, and/or `metadata.json` (`title`, `description`, `tags`,
+`needs_review` notes). Imported episodes start at `rendered` with a `needs_review` item that only the person
+can sign off, then follow the same `qa -> signoff -> approve -> upload` gate. Changing any file later revokes
+the approval. Windows example: `vlp import --series class4-english C:\yt\upload`. Never run `signoff` or
+`approve` for them, and never guess a video id for `mark-uploaded`: ask.
+
 ### Research: your own web tool comes first
 
 If you have your own web-search or browse tool, **use it** instead of the built-in keyless search:
@@ -110,7 +128,13 @@ other character no bundled font covers fails review.
 `say` items:
 
 * `"@cue text"` reveals element `cue` when the phrase starts. You can stack cues: `"@o1 @o2 text"`.
-* `"en: text"` switches to the English voice, and `"en[rate=-15%,pitch=+2Hz]: text"` adjusts it for
+* Style prefixes (default voice v2): `hook:` `q:` `ans:` `ex:` `n:`, e.g. `"@q q:पण खरं सांगू?|0.8"`. `q:` lifts the last
+  two words; a trailing `|0.8` is an explicit pause after the phrase (defaults: q 0.85 s, ans 0.45 s, hook 0.4 s,
+  sentence end 0.5 s, otherwise 0.22 s).
+* English words are spoken in Devanagari by the Marathi voice. Write English in `say` and `vlp` transliterates it
+  (`"translit": {"quokka": "क्वोक्का"}` in the lesson for words not in the built-in map; or write the
+  Devanagari yourself). An unknown word fails `vlp review` with its name listed.
+* `"en: text"` is read by the same voice in voice v2 (or by the English voice with `translit.mr.mode: voice`), and `"en[rate=-15%,pitch=+2Hz]: text"` adjusts it for
   that phrase. `"[rate=-10%]: text"` does the same in the default language. You can also switch
   inside a phrase after punctuation: `"सोमवार. en: Monday."`.
 * `{"text": "...", "lang": "en", "rate": "-10%", "pitch": "-2Hz", "voice": "...", "pause_after": 0.8}`

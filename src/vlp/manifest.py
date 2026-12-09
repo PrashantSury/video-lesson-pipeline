@@ -122,6 +122,46 @@ class EpisodeState:
                                  "lesson_sha256": lesson_sha256}
         self._set("approved", f"approved by {by}")
 
+    # ---- imported (already-made) videos and videos uploaded by hand
+    @property
+    def imported(self) -> bool:
+        return bool(self.data.get("imported"))
+
+    def import_rendered(self, video_sha256: str, content_sha256: str, source: str) -> str:
+        """Enter the state machine at `rendered` with an existing video (nothing to script or render).
+
+        Returns "new", "unchanged" or "updated". Changed files drop the approval and the QA result,
+        so the episode must pass QA and be signed off and approved again. Never touches uploaded."""
+        if self.state == "uploaded":
+            raise StateError(f"{self.id} is already uploaded (https://youtu.be/{self.data.get('youtube_video_id')}); "
+                             "it is frozen and will not be imported again.")
+        was = self.data["hashes"].copy()
+        self.data["imported"] = {"source": source, "at": now_iso()}
+        self.data["hashes"].update({"video": video_sha256, "lesson": content_sha256})
+        if self.state == "planned":
+            self._set("rendered", f"imported from {source}")
+            return "new"
+        if was.get("video") == video_sha256 and was.get("lesson") == content_sha256 and self.at_least("rendered"):
+            return "unchanged"
+        if self.at_least("rendered"):
+            self.rollback("rendered", "imported files changed")
+            self.data["hashes"].update({"video": video_sha256, "lesson": content_sha256})
+            return "updated"
+        self._set("rendered", f"imported from {source}")
+        return "new"
+
+    def mark_uploaded_manually(self, video_id: str, by: str = "") -> None:
+        """Record a video that was uploaded outside vlp so the uploader skips it. No approval is
+        needed (a person already published it); the episode is then frozen like any uploaded one."""
+        if self.state == "uploaded":
+            if self.data.get("youtube_video_id") == video_id:
+                return
+            raise StateError(f"{self.id} is already recorded as uploaded with video id "
+                             f"{self.data.get('youtube_video_id')}, not {video_id}.")
+        self.data["youtube_video_id"] = video_id
+        self.data["manual_upload"] = {"by": by, "at": now_iso()}
+        self._set("uploaded", f"recorded as uploaded manually: https://youtu.be/{video_id}")
+
     def require_uploadable(self, video_sha256: str) -> None:
         if self.state != "approved" or not self.data.get("approval"):
             raise StateError(f"{self.id} is '{self.state}', not approved. Run `vlp approve {self.id} --by NAME`.")

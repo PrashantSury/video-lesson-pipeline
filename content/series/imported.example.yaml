@@ -1,0 +1,13 @@
+# For videos you already made elsewhere: `vlp import --series imported <folder>`.
+# Copy to content/series/<your-series>.yaml. `episodes` can stay empty: imported episodes are
+# added to the series' state when you import them.
+name: imported
+language: mr
+playlist:
+  title: "My playlist"               # must match exactly one of your playlists; or use `id: PLxxxx`
+style:
+  qa:
+    duration_min: 120                # imported videos use these limits (seconds)
+    duration_max: 600
+    import_enforce_loudness: false   # true = fail QA when loudness is off target
+episodes: []

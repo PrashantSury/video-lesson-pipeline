@@ -1,22 +1,67 @@
 # Optional. Copy to config/style.yaml to change defaults; a series can override any of this under `style:`.
+# These values are the built-in defaults ("voice v2": one conversational Marathi voice).
 theme: whiteboard                    # whiteboard | cards
 text:
   backend: auto                      # auto | raqm | harfbuzz  (auto: raqm if Pillow has it, else harfbuzz)
+
 voices:
-  mr: {provider: edge, voice: mr-IN-AarohiNeural, rate: "-5%", pitch: "+0Hz"}
-  en: {provider: edge, voice: en-IN-NeerjaNeural, rate: "-10%", pitch: "+0Hz"}
+  mr:
+    provider: edge
+    voice: mr-IN-AarohiNeural        # male alternative: mr-IN-ManoharNeural with rate +10%, pitch +24Hz
+    rate: "+21%"
+    pitch: "-30Hz"
+    # Style offsets, added to rate (%) and pitch (Hz). Use them as prefixes in a lesson's `say`:
+    #   "hook:नमस्कार!"  "q:पण खरं सांगू?"  "ans:उत्तर आहे!"  "ex:उदाहरण"  "n:..." (default)
+    styles:
+      n:    {rate: 0,   pitch: 0}
+      hook: {rate: 4,   pitch: 10}     # energetic opener
+      q:    {rate: 0,   pitch: 6, lift: 26}  # rhetorical question: last two words +26 Hz higher
+      ans:  {rate: -6,  pitch: 14}     # answer / emphasis
+      ex:   {rate: -12, pitch: 0}      # example or English word, slower
+  en:                                  # only used when translit.mr.mode is `voice`
+    {provider: edge, voice: en-IN-NeerjaNeural, rate: "-10%", pitch: "+0Hz"}
   # Key-based alternatives (set the key in .env):
   # mr: {provider: google, voice: mr-IN-Wavenet-A, rate: "-5%"}
   # mr: {provider: elevenlabs, voice: <voice-id>}
+
+# English words (and single letters) are written in the slides as English but SPOKEN in Devanagari
+# by the single Marathi voice: "book" -> "बुक", "w" -> "डब्ल्यू". Lookup order: the lesson's own
+# "translit": {...} > words below > map files > letter names. An English word with no spoken form
+# fails review/QA (no_untransliterated_english_in_speech) instead of being mangled.
+translit:
+  mr:
+    mode: devanagari                 # devanagari = one voice reads everything
+                                     # voice      = `en:` phrases switch to voices.en (the old behaviour)
+    from: [en]                       # `en:` phrases read by this voice (only in lessons written in mr)
+    maps: ["builtin:en-mr"]          # add your own JSON {"words": {...}, "letters": {...}} files here
+    words: {}                        # e.g. {"monday": "मंडे"}
+    letters: {}
+  # hi:                              # another language works the same way
+  #   mode: devanagari
+  #   from: [en]
+  #   maps: ["my-en-hi.json"]
+
 speech_rules:
   mr:
     forbid_digits: true              # write numbers as words in Marathi narration
     forbid_words: []                 # words the narration must never use (e.g. colloquial forms)
+
+# Per-segment pause model: each spoken segment owes a pause after it. Order of precedence:
+# a trailing "|0.8" in the lesson > by_style > sentence_end (. ! ? ।) or phrase (anything else).
 pauses:                              # seconds
+  lead: 0.4
+  tail: 1.5
+  slide_gap: 0.35
+  slide_end_max: 0.3                 # the last pause on a slide is capped at this
+  slide_end_pad: 0.1
   phrase: 0.22
-  sentence_end: 0.38
-  lang_switch: 0.18
-  slide_gap: 0.6
+  sentence_end: 0.5
+  lang_switch: 0.18                  # only with translit mode `voice`
+  before_pause: 0.25
+  timer_pad: 0.25
+  by_style: {q: 0.85, ans: 0.45, hook: 0.4}
+  scale: 1.0                         # multiplies every pause (a lesson can set voice_cfg.pause_scale)
+
 music:
   enabled: true
   under_speech_db: -28

@@ -34,13 +34,25 @@ DEFAULT_STYLE: dict[str, Any] = {
         "fallbacks": ["NotoSansDevanagari-Regular.ttf", "NotoSansSymbols-Regular.ttf"],
     },
     "voices": {
-        "mr": {"provider": "edge", "voice": "mr-IN-AarohiNeural", "rate": "-5%", "pitch": "+0Hz", "volume": "+0%"},
+        # Voice v2: one conversational Marathi voice (Aarohi, +21% / -30 Hz). Style offsets are added to
+        # rate (%) and pitch (Hz); `lift` raises the pitch of the last two words of a question.
+        "mr": {"provider": "edge", "voice": "mr-IN-AarohiNeural", "rate": "+21%", "pitch": "-30Hz", "volume": "+0%",
+               "styles": {"n": {"rate": 0, "pitch": 0}, "hook": {"rate": 4, "pitch": 10},
+                          "q": {"rate": 0, "pitch": 6, "lift": 26}, "ans": {"rate": -6, "pitch": 14},
+                          "ex": {"rate": -12, "pitch": 0}}},
+        # Only used with translit.mr.mode: voice (the optional `en:` voice switch).
         "en": {"provider": "edge", "voice": "en-IN-NeerjaNeural", "rate": "-10%", "pitch": "+0Hz", "volume": "+0%"},
     },
+    # English (and single letters) spoken in Devanagari by the Marathi voice. mode: voice keeps the
+    # old behaviour (`en:` phrases are read by voices.en). Configure another language the same way.
+    "translit": {"mr": {"mode": "devanagari", "from": ["en"], "maps": ["builtin:en-mr"], "words": {}, "letters": {}}},
     "speech_rules": {"mr": {"forbid_digits": True}},
+    # Per-segment pause model: after each spoken segment a pause is owed. Explicit (`|0.8`, pause_after)
+    # wins, then by_style, then sentence_end / phrase by the last character. `scale` multiplies all of them.
     "pauses": {
-        "lead": 0.5, "tail": 1.5, "slide_gap": 0.6, "slide_end": 0.3, "phrase": 0.22,
-        "sentence_end": 0.38, "lang_switch": 0.18, "before_pause": 0.25, "timer_pad": 0.25,
+        "lead": 0.4, "tail": 1.5, "slide_gap": 0.35, "slide_end_max": 0.3, "slide_end_pad": 0.1,
+        "phrase": 0.22, "sentence_end": 0.5, "lang_switch": 0.18, "before_pause": 0.25, "timer_pad": 0.25,
+        "by_style": {"q": 0.85, "ans": 0.45, "hook": 0.4}, "scale": 1.0,
     },
     "music": {"enabled": True, "under_speech_db": -28.0, "in_gaps_db": -22.0, "seed": 4},
     "loudness": {"integrated": -14.0, "true_peak": -1.5, "lra": 11.0},

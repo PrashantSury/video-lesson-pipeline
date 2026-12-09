@@ -115,7 +115,7 @@ def script_md(lesson: dict[str, Any], timeline: dict[str, Any] | None, items_by_
         for it in items:
             if hasattr(it, "text"):
                 extra = ",".join(f"{k}={v}" for k, v in it.overrides.items())
-                lines.append(f"- [{it.lang}{'|' + extra if extra else ''}] {it.text}")
+                lines.append(f"- [{it.lang}{'|' + extra if extra else ''}{'|' + it.style if it.style != 'n' else ''}] {it.text}")
             elif it.timer:
                 lines.append(f"- (thinking timer {it.duration:g} s)")
             else:

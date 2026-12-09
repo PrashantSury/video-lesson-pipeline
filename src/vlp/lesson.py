@@ -29,6 +29,9 @@ QUESTION_KINDS = ("mcq", "practice")
 OVERRIDE_KEYS = ("rate", "pitch", "volume", "voice")
 DIGITS = re.compile(r"[0-9०-९%]")
 _PREFIX = re.compile(r"^(?P<lang>[a-z]{2,3})?(?:\[(?P<opts>[^\]]*)\])?:\s*", re.IGNORECASE)
+STYLES = ("hook", "q", "ans", "ex", "n")
+_STYLE_PREFIX = re.compile(r"^(?P<style>hook|q|ans|ex|n)(?:\[(?P<opts>[^\]]*)\])?:\s*")
+_TRAIL_PAUSE = re.compile(r"\|(\d+(?:\.\d+)?)\s*$")
 _RATE = re.compile(r"^[+-]\d{1,3}%$")
 _PITCH = re.compile(r"^[+-]\d{1,3}Hz$")
 
@@ -44,6 +47,7 @@ class Speech:
     cues: list[str] = field(default_factory=list)
     overrides: dict[str, str] = field(default_factory=dict)
     pause_after: float | None = None
+    style: str = "n"  # n | hook | q | ans | ex (voice style offsets, see style.voices.<lang>.styles)
 
 
 @dataclass
@@ -53,7 +57,7 @@ class Pause:
     cues: list[str] = field(default_factory=list)
 
 
-_INLINE_SWITCH = re.compile(r"(?<=[.!?,।])\s+(?=[a-z]{2}(?:\[[^\]]*\])?:\s)")
+_INLINE_SWITCH = re.compile(r"(?<=[.!?,।])\s+(?=(?:[a-z]{2}|hook|ans|q|n)(?:\[[^\]]*\])?:\s)")
 
 
 def _parse_overrides(raw: str | None) -> dict[str, str]:
@@ -99,8 +103,11 @@ def parse_say(items: list[Any], default_lang: str) -> list[Speech | Pause]:
             overrides = {k: str(raw[k]) for k in OVERRIDE_KEYS if raw.get(k)}
             _check_overrides(overrides)
             pa = raw.get("pause_after")
+            style = str(raw.get("style", "n"))
+            if style not in STYLES:
+                raise LessonError(f"unknown style '{style}' (use one of {', '.join(STYLES)})")
             out.append(Speech(text, str(raw.get("lang", default_lang)), cues, overrides,
-                              float(pa) if pa is not None else None))
+                              float(pa) if pa is not None else None, style))
             continue
         token = str(raw).strip()
         while token.startswith("@"):
@@ -119,17 +126,28 @@ def parse_say(items: list[Any], default_lang: str) -> list[Speech | Pause]:
             out.append(Pause(duration, timer, pending))
             pending = []
             continue
+        # trailing "|0.8" = explicit pause after this phrase (seconds)
+        trail = _TRAIL_PAUSE.search(token)
+        pause_after = float(trail.group(1)) if trail else None
+        if trail:
+            token = token[:trail.start()].rstrip()
         # "मराठी वाक्य. en: English sentence." switches voice mid-item (after . ! ? , or ।)
         for piece in _INLINE_SWITCH.split(token):
-            lang, overrides = default_lang, {}
-            match = _PREFIX.match(piece)
-            if match and (match.group("lang") or match.group("opts") is not None):
-                lang = (match.group("lang") or default_lang).lower()
-                overrides = _parse_overrides(match.group("opts"))
-                piece = piece[match.end():].strip()
+            lang, overrides, style = default_lang, {}, "n"
+            sm = _STYLE_PREFIX.match(piece)
+            if sm:
+                style = sm.group("style")
+                overrides = _parse_overrides(sm.group("opts"))
+                piece = piece[sm.end():].strip()
+            else:
+                match = _PREFIX.match(piece)
+                if match and (match.group("lang") or match.group("opts") is not None):
+                    lang = (match.group("lang") or default_lang).lower()
+                    overrides = _parse_overrides(match.group("opts"))
+                    piece = piece[match.end():].strip()
             if not piece:
                 raise LessonError(f"empty phrase in say item '{raw}'")
-            out.append(Speech(piece, lang, pending, overrides))
+            out.append(Speech(piece, lang, pending, overrides, pause_after, style))
             pending = []
     if pending:
         out.append(Pause(0.01, False, pending))
@@ -205,8 +223,15 @@ def known_cues(slide: dict[str, Any]) -> set[str]:
     return extra | {f"{prefix}{k}" for k in range(1, n[kind] + 1)}
 
 
-def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any]) -> list[str]:
-    """Deterministic structural checks. Returns error strings (empty = valid)."""
+def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any],
+             style: dict[str, Any] | None = None) -> list[str]:
+    """Deterministic structural checks. Returns error strings (empty = valid).
+
+    With `style` given, also checks that every English word spoken by a transliterating voice has a
+    spoken form (lesson `translit`, style `translit.<lang>.words` or the built-in map)."""
+    from vlp.speech import leftover_latin, resolve
+
+    words = lesson.data.get("translit") or {}
     d = lesson.data
     errors: list[str] = []
     for key in ("id", "title", "slides", "youtube"):
@@ -236,15 +261,21 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
             errors.append(f"slide {i}: no narration in 'say'")
         for it in items:
             if isinstance(it, Speech):
-                if it.lang not in voices:
-                    errors.append(f"slide {i}: no voice configured for language '{it.lang}'")
-                rules = speech_rules.get(it.lang, {})
+                vlang, _spoken = resolve(it.lang, it.text, style or {}, words, base_lang=lesson.language)
+                if vlang not in voices:
+                    errors.append(f"slide {i}: no voice configured for language '{vlang}'")
+                rules = speech_rules.get(vlang, {})
                 if rules.get("forbid_digits") and DIGITS.search(it.text):
-                    errors.append(f"slide {i}: digits or % in '{it.lang}' speech ('{it.text[:40]}'): "
+                    errors.append(f"slide {i}: digits or % in '{vlang}' speech ('{it.text[:40]}'): "
                                   "write numbers as words so the voice reads them correctly")
+                if style:
+                    left = leftover_latin(it.lang, it.text, style, words, base_lang=lesson.language)
+                    if left:
+                        errors.append(f"slide {i}: English word(s) {sorted(set(left))} have no spoken Devanagari form: add them "
+                                      "to the lesson's \"translit\" or style translit.<lang>.words")
                 for word in rules.get("forbid_words", []):
                     if word and word in it.text:
-                        errors.append(f"slide {i}: '{word}' is in speech_rules.{it.lang}.forbid_words")
+                        errors.append(f"slide {i}: '{word}' is in speech_rules.{vlang}.forbid_words")
         used = {c for it in items for c in it.cues}
         unknown = used - known_cues(slide)
         if unknown:

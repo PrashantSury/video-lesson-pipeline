@@ -13,6 +13,7 @@ from vlp.audio import integrated_loudness
 from vlp.lesson import DIGITS, Lesson, Speech
 from vlp.publish import limit_errors, tag_len, utf8_len
 from vlp.render.text import FontBook
+from vlp.speech import leftover_latin, resolve
 
 THUMB_MAX = 2 * 1024 * 1024
 
@@ -51,13 +52,19 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
         under = mix_stats.get("music_under_speech_db_rel_voice")
         chk("music_under_voice_db", under is not None and q["music_under_min_db"] <= under <= q["music_under_max_db"],
             under)
-    bad = []
+    bad, english = [], []
+    words = lesson.data.get("translit") or {}
     for slide in lesson.slides:
         for it in lesson.items(slide):
-            rules = style.get("speech_rules", {}).get(getattr(it, "lang", ""), {})
-            if isinstance(it, Speech) and rules.get("forbid_digits") and DIGITS.search(it.text):
+            if not isinstance(it, Speech):
+                continue
+            vlang, _ = resolve(it.lang, it.text, style, words, base_lang=lesson.language)
+            rules = style.get("speech_rules", {}).get(vlang, {})
+            if rules.get("forbid_digits") and DIGITS.search(it.text):
                 bad.append(it.text[:60])
+            english += leftover_latin(it.lang, it.text, style, words, base_lang=lesson.language)
     chk("no_digits_in_spoken_text", not bad, bad)
+    chk("no_untransliterated_english_in_speech", not english, sorted(set(english)))
     errs = limit_errors(meta["title"], meta["description"], meta["tags"])
     chk("youtube_limits", not errs, errs or {"title_chars": len(meta["title"]),
                                              "description_bytes": utf8_len(meta["description"]),
@@ -99,3 +106,72 @@ def contact_sheet(stills: list[Image.Image], labels: list[str], path: Path, book
         d.rectangle([x, y, x + tw - 1, y + th - 1], outline=(200, 200, 200))
         font.draw(sheet, (x + 8, y + th + 20), lab, (30, 30, 30), "lm")
     sheet.save(path)
+
+
+def _srt_end(path: Path) -> tuple[int, float]:
+    """(number of cues, end time in seconds of the last cue) of an .srt file."""
+    import re
+
+    text = path.read_text(encoding="utf-8-sig")
+    ends = re.findall(r"-->\s*(\d+):(\d+):(\d+)[,.](\d+)", text)
+    if not ends:
+        return 0, 0.0
+    h, m, sec, ms = (int(x) for x in ends[-1])
+    return len(ends), h * 3600 + m * 60 + sec + ms / 1000
+
+
+def gate_imported(ep_dir: Path, meta: dict[str, Any], style: dict[str, Any]) -> dict[str, Any]:
+    """QA for a finished video that vlp did not render: what can be checked from the files alone.
+
+    Checks: resolution (16:9, at least qa.import_min_height), duration, an audio track, title, description
+    (bytes), tags, thumbnail (size and 2 MB), captions in range. Loudness is reported; it only fails
+    the gate if qa.import_enforce_loudness is true."""
+    q = style["qa"]
+    res: dict[str, Any] = {}
+    ok = True
+
+    def chk(name: str, cond: Any, value: Any) -> None:
+        nonlocal ok
+        res[name] = {"pass": bool(cond), "value": value}
+        ok = ok and bool(cond)
+
+    video = ep_dir / "final.mp4"
+    pr = probe(video)
+    vs = [s for s in pr["streams"] if s["codec_type"] == "video"]
+    w, h = (vs[0]["width"], vs[0]["height"]) if vs else (0, 0)
+    min_h = int(q.get("import_min_height", 720))
+    chk(f"resolution_16x9_min_{min_h}p", h >= min_h and abs(w / max(h, 1) - 16 / 9) < 0.02, f"{w}x{h}")
+    dur = float(pr["format"]["duration"])
+    lo = float(q.get("import_duration_min") or q["duration_min"])
+    hi = float(q.get("import_duration_max") or q["duration_max"])
+    chk(f"duration_{lo:g}_{hi:g}s", lo <= dur <= hi, round(dur, 1))
+    chk("audio_present", any(s["codec_type"] == "audio" for s in pr["streams"]), True)
+    integrated, peak = integrated_loudness(video)
+    target = style["loudness"]["integrated"]
+    loud_ok = abs(integrated - target) <= float(q.get("import_loudness_tolerance", 2.0)) and peak <= q["true_peak_max"]
+    if q.get("import_enforce_loudness", False):
+        chk(f"loudness_{target:g}_LUFS", loud_ok, {"integrated": integrated, "true_peak": peak})
+    else:
+        res["loudness_report"] = {"pass": True, "value": {"integrated_lufs": integrated, "true_peak_db": peak,
+                                                          "target": target, "within_tolerance": loud_ok}}
+    errs = limit_errors(meta["title"], meta["description"], meta["tags"])
+    chk("youtube_limits", not errs, errs or {"title_chars": len(meta["title"]),
+                                             "description_bytes": utf8_len(meta["description"]),
+                                             "tags_chars": tag_len(meta["tags"])})
+    thumb_name = meta.get("thumbnail")
+    if thumb_name:
+        thumb = ep_dir / thumb_name
+        with Image.open(thumb) as tim:
+            tw, th = tim.size
+        chk("thumbnail_16x9_min_1280x720_<=2MB",
+            tw >= 1280 and th >= 720 and abs(tw / th - 16 / 9) < 0.02 and thumb.stat().st_size <= THUMB_MAX,
+            f"{tw}x{th} {thumb.stat().st_size}B")
+    else:
+        res["thumbnail"] = {"pass": True, "value": "none (YouTube will pick a frame)"}
+    cap_name = meta.get("captions")
+    if cap_name:
+        n, end = _srt_end(ep_dir / cap_name)
+        chk("captions_in_range", n > 0 and end <= dur + 2, {"cues": n, "last_end_s": round(end, 1)})
+    res["_info"] = {"imported": True}
+    res["_pass"] = ok
+    return res

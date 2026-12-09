@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import urllib.request
 import wave
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -39,17 +39,33 @@ class Voice:
     rate: str = "+0%"
     pitch: str = "+0Hz"
     volume: str = "+0%"
+    style: str = "n"
+    lift: int = 0  # Hz added to the last two words of a question (style q)
 
     def key(self, text: str) -> str:
-        return sha256_bytes(f"{self.provider}|{self.voice}|{self.rate}|{self.pitch}|{self.volume}|{text}".encode())[:20]
+        # rate and pitch are in the key, so changing any voice setting re-synthesises automatically
+        return sha256_bytes(f"{self.provider}|{self.voice}|{self.rate}|{self.pitch}|{self.volume}|"
+                            f"{self.style}|{self.lift}|{text}".encode())[:20]
 
 
-def voice_for(voices: dict[str, Any], lang: str, overrides: dict[str, str]) -> Voice:
+def _num(value: Any) -> int:
+    return int(round(float(str(value).replace("%", "").replace("Hz", "").strip() or 0)))
+
+
+def voice_for(voices: dict[str, Any], lang: str, overrides: dict[str, str], style: str = "n") -> Voice:
+    """Voice settings for a phrase: base + the style's rate/pitch offsets. An explicit rate/pitch
+    override on the phrase replaces the base value for that key (the style offset is skipped)."""
     if lang not in voices:
         raise TTSError(f"no voice configured for language '{lang}' (style.voices.{lang})")
-    base = {**voices[lang], **overrides}
-    return Voice(str(base.get("provider", "edge")), str(base["voice"]), str(base.get("rate", "+0%")),
-                 str(base.get("pitch", "+0Hz")), str(base.get("volume", "+0%")))
+    base = voices[lang]
+    st = (base.get("styles") or {}).get(style, {})
+    rate = f"{_num(base.get('rate', '+0%')) + _num(st.get('rate', 0)):+d}%" if "rate" not in overrides \
+        else str(overrides["rate"])
+    pitch = f"{_num(base.get('pitch', '+0Hz')) + _num(st.get('pitch', 0)):+d}Hz" if "pitch" not in overrides \
+        else str(overrides["pitch"])
+    merged = {**base, **overrides}
+    return Voice(str(merged.get("provider", "edge")), str(merged["voice"]), rate, pitch,
+                 str(merged.get("volume", "+0%")), style, _num(st.get("lift", 0)) if style == "q" else 0)
 
 
 def ffmpeg_to_wav(src: Path, dst: Path) -> None:
@@ -172,7 +188,7 @@ class TTS:
 
     def path_for(self, text: str, voice: Voice) -> Path:
         provider = self.force_provider or voice.provider
-        v = Voice(provider, voice.voice, voice.rate, voice.pitch, voice.volume)
+        v = replace(voice, provider=provider)
         return self.cache_dir / f"{v.key(text)}.wav"
 
     def get(self, text: str, voice: Voice) -> Path:
@@ -183,8 +199,24 @@ class TTS:
             raise TTSError("ffmpeg not found on PATH (run `vlp doctor`)")
         out.parent.mkdir(parents=True, exist_ok=True)
         part = out.with_suffix(".tmp.wav")
-        log.debug("tts %s %s: %s", voice.provider, voice.voice, text[:50])
-        self._provider(voice.provider).synth(text, voice, part)
+        log.debug("tts %s %s %s %s: %s", voice.provider, voice.voice, voice.rate, voice.pitch, text[:50])
+        words = text.rstrip("?").split()
+        if voice.style == "q" and voice.lift and len(words) >= 3:
+            # question lift: the last two words are spoken 4% slower and `lift` Hz higher
+            head, tail = " ".join(words[:-2]), " ".join(words[-2:]) + "?"
+            lifted = replace(voice, rate=f"{_num(voice.rate) - 4:+d}%", pitch=f"{_num(voice.pitch) + voice.lift:+d}Hz")
+            a, b = part.with_suffix(".a.wav"), part.with_suffix(".b.wav")
+            provider = self._provider(voice.provider)
+            provider.synth(head, voice, a)
+            provider.synth(tail, lifted, b)
+            write_wav(part, np.concatenate([read_wav(a), np.zeros(int(0.05 * SR), np.float32), read_wav(b)]))
+            a.unlink(missing_ok=True)
+            b.unlink(missing_ok=True)
+        elif voice.style == "q" and voice.lift:
+            lifted = replace(voice, pitch=f"{_num(voice.pitch) + voice.lift:+d}Hz")
+            self._provider(voice.provider).synth(text, lifted, part)
+        else:
+            self._provider(voice.provider).synth(text, voice, part)
         os.replace(part, out)
         return out
 

@@ -5,6 +5,8 @@ a voice), check them automatically, and upload them to YouTube only after a huma
 
 ```
 plan → research → script → review → render → qa → (human) signoff + approve → upload
+
+already-made videos: import → qa → (human) signoff + approve → upload
 ```
 
 * **Your sources first, then the web.** Put your own syllabus, books, previous papers and
@@ -114,16 +116,83 @@ are gitignored too.
 
 ## Voice
 
-Voices, rate, pitch and pauses live in `config/style.yaml` (see `style.example.yaml`). A lesson
-can also change them for a single phrase:
+Defaults are the approved "voice v2": one conversational Marathi voice (edge-tts Aarohi, **+21% rate,
+-30 Hz pitch**), with English spoken in Devanagari by that same voice. All of it lives in
+`config/style.yaml` (see `config/style.example.yaml`, which spells out every default).
+
+**Styles.** Prefix a phrase with a style to add rate/pitch offsets: `hook:` (+4%, +10 Hz, energetic),
+`q:` (rhetorical question; its last two words get a +26 Hz lift), `ans:` (-6%, +14 Hz), `ex:` (-12%,
+for an example or English word) and `n:` (default). **Pauses.** Each segment owes a pause after it:
+`q` 0.85 s, `ans` 0.45 s, `hook` 0.4 s, 0.5 s after `. ! ? ।`, 0.22 s otherwise. A trailing `|0.8`
+overrides it, `~1.2` is a silent pause and `~5t` a 5 s on-screen thinking timer. `pauses.scale` (or a
+lesson's `voice_cfg.pause_scale`) scales them all.
 
 ```json
-"say": ["@q आज सोमवार आहे.", "en[rate=-15%]: Monday.", {"text": "हळू वाचा", "rate": "-20%", "pitch": "-2Hz", "pause_after": 0.8}, "~1.2", "~5t"]
+"say": ["@title hook:नमस्कार मित्रांनो!|0.4", "@q q:पण खरं सांगू?|0.8", "ans:सोप्पं होतं ना!", "ex:book", "~5t"]
 ```
 
-`~1.2` is a 1.2 s pause and `~5t` is a 5 s on-screen thinking timer. The default provider is
+**English in Marathi.** Slides keep the English, but the *spoken* text is written in Devanagari
+("book" -> "बुक", the letter "w" -> "डब्ल्यू") using a transliteration map (`translit.mr` in the style,
+built-in map `assets/translit/en-mr.json`; extend it with `words:`, your own JSON map files, or a
+lesson's `"translit": {"word": "देवनागरी"}`). A word with no spoken form fails review and QA
+(`no_untransliterated_english_in_speech`) instead of being mispronounced. Prefer the old behaviour
+(`en:` phrases read by an English voice)? Set `translit.mr.mode: voice`. A lesson can also set
+`voice_cfg` (`voice`, `rate`, `pitch`, `lift`, `pause_scale`), e.g. the male alternative
+`{"voice": "mr-IN-ManoharNeural", "rate": 10, "pitch": 24}`. Another language works the same way
+(`translit.hi`, ...).
+
+Per-phrase overrides still work: `"en[rate=-15%]: Monday."` or
+`{"text": "हळू वाचा", "rate": "-20%", "pitch": "-2Hz", "pause_after": 0.8}`. The default provider is
 edge-tts (free). Google Cloud TTS and ElevenLabs are available with keys (`provider: google` or
-`elevenlabs`). Clips are cached, so re-renders are quick.
+`elevenlabs`). Clips are cached by voice, rate, pitch, style, lift and text, so changing any setting
+re-synthesises exactly what changed.
+
+## Import videos you already made
+
+Already have finished videos (made by another tool, or by hand)? Import them and they go through the
+same gate as everything else: QA, `signoff`, `approve`, then `upload`. Nothing is re-rendered, and
+nothing is ever approved for you.
+
+Layout, one folder per episode (the folder name is the episode id):
+
+```
+upload\ep11-singular-plural\
+    ep11-singular-plural.mp4      (or final.mp4, or the only .mp4 in the folder)
+    thumbnail.png                 (or .jpg; optional)
+    title.txt  description.txt  tags.txt     (tags: comma separated)
+    captions.srt                  (optional)
+    metadata.json                 (optional, instead of or next to the text files:
+                                   {"title", "description", "tags", "needs_review": ["check Q3"]}; a text file wins)
+```
+
+Windows PowerShell (copy `content\series\imported.example.yaml` to `content\series\class4-english.yaml` first and set
+`name: class4-english` and your playlist):
+
+```powershell
+vlp --dry-run import --series class4-english C:\yt\upload          # preview: nothing is written
+vlp import --series class4-english C:\yt\upload                    # every subfolder, sorted; or one folder
+vlp mark-uploaded --series class4-english ep01-punctuation dQw4w9WgXcQ   # videos you uploaded by hand
+vlp qa --series class4-english                                     # ffprobe + file checks, writes qa.json
+vlp status --series class4-english
+vlp signoff --series class4-english ep11-singular-plural --by "Prashant Suryawanshi" --all
+vlp approve --series class4-english ep11-singular-plural --by "Prashant Suryawanshi"
+vlp --dry-run upload --series class4-english
+vlp upload --series class4-english --limit 1
+```
+
+* **Imported episodes enter at `rendered`** with one open review item ("a person must watch it and check the
+  answers"); any `needs_review` notes in `metadata.json` become items too. `vlp qa` checks resolution (16:9, at
+  least 720p), duration, an audio track, the loudness (reported; set `qa.import_enforce_loudness: true` to
+  fail on it), title (100 characters), description (5000 **bytes**), tags (500 characters), thumbnail
+  (16:9, at least 1280x720, at most 2 MB) and that captions fit inside the video.
+* **A changed file needs re-approval.** The video's SHA-256 and a fingerprint of the title, description, tags,
+  thumbnail and captions are stored; if any of them change (including re-running `vlp import` on edited
+  files) the approval and QA result are revoked and the episode goes back to `rendered`.
+* **Already uploaded by hand?** `vlp mark-uploaded --series S EP VIDEO_ID` (also `EP=VIDEO_ID` pairs, or a
+  youtu.be URL), or `vlp import ... --already-uploaded EP=VIDEO_ID`. The episode becomes `uploaded`:
+  frozen, skipped by `vlp upload`, and never imported again. Uploads are idempotent: a crash resumes or
+  recovers by the marker tag, and `vlp upload` run twice never creates a duplicate.
+* Imports are copied into `output/<series>/<episode>/` (gitignored). Your original folder is not changed.
 
 ## First upload
 

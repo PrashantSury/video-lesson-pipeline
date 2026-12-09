@@ -7,6 +7,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from vlp import __version__
 from vlp.config import ConfigError, Project
@@ -91,6 +92,18 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--allow-public", action="store_true")
     u.add_argument("--abandon", action="store_true", help="forget an unfinished upload after checking YouTube Studio")
     series_cmd("status", "show the state of every episode", episodes=False)
+    im = sub.add_parser("import", help="import already-made videos (a folder per episode) without re-rendering")
+    im.add_argument("--series", required=True, help="series name (content/series/<name>.yaml) or path")
+    im.add_argument("path", type=Path, help="an episode folder, or a parent folder whose subfolders are episodes")
+    im.add_argument("--id", dest="ep_id", help="episode id for a single folder (default: the folder name)")
+    im.add_argument("--already-uploaded", action="append", metavar="[EP=]VIDEO_ID",
+                    help="record a video you uploaded by hand: VIDEO_ID for a single folder, EP=VIDEO_ID (repeatable) "
+                         "for many. Accepts a youtu.be URL too. The uploader then skips it.")
+    mu = sub.add_parser("mark-uploaded", help="record videos you uploaded by hand so the uploader skips them")
+    mu.add_argument("--series", required=True, help="series name (content/series/<name>.yaml) or path")
+    mu.add_argument("items", nargs="+", metavar="EP VIDEO_ID | EP=VIDEO_ID",
+                    help="e.g. `ep11 dQw4w9WgXcQ` or `ep11=dQw4w9WgXcQ ep12=...`")
+    mu.add_argument("--by", default="", help="who uploaded it (optional, for the record)")
     au = sub.add_parser("auth", help="sign in to YouTube (stores the token in your user config folder)")
     au.add_argument("--reset", action="store_true")
     return p
@@ -155,7 +168,11 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             return 0
     series = project.series(args.series)
     pipe = Pipeline(series, dry_run=args.dry_run, tts_provider=getattr(args, "tts", None))
-    eps = getattr(args, "episodes", None) or [e["id"] for e in series.data["episodes"]]
+    if args.cmd == "import":
+        return _import(args, pipe)
+    if args.cmd == "mark-uploaded":
+        return _mark_uploaded(args, pipe)
+    eps = getattr(args, "episodes", None) or pipe.episode_ids()
     if args.cmd == "plan":
         from vlp.plan import plan
 
@@ -234,3 +251,34 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
 
 def _split(value: str) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()]
+
+
+def _import(args: argparse.Namespace, pipe: Any) -> int:
+    uploaded: dict[str | None, str] = {}
+    for item in args.already_uploaded or []:
+        ep, sep, vid = item.partition("=")
+        uploaded[ep if sep else None] = vid if sep else ep
+    rows = pipe.import_episodes(args.path, ep_id=args.ep_id, already_uploaded=uploaded)
+    for r in rows:
+        print(f"{r['id']:<28} {r['action']}  ({r['video']})")
+        for w in r["warnings"]:
+            print(f"   warning: {w}")
+        for p in r["limit_problems"]:
+            print(f"   PROBLEM: {p}")
+    if args.dry_run:
+        print(f"DRY RUN: {len(rows)} episode(s) found; nothing was copied or recorded")
+    else:
+        print(f"{len(rows)} episode(s) processed. Next: vlp qa, vlp signoff, vlp approve, then vlp upload")
+    return 0
+
+
+def _mark_uploaded(args: argparse.Namespace, pipe: Any) -> int:
+    items = args.items
+    pairs = [i.partition("=")[::2] for i in items] if all("=" in i for i in items) else None
+    if pairs is None:
+        if len(items) != 2 or "=" in items[0]:
+            raise ConfigError("use `mark-uploaded EP VIDEO_ID` or `mark-uploaded EP=VIDEO_ID EP=VIDEO_ID ...`")
+        pairs = [(items[0], items[1])]
+    for ep, vid in pairs:
+        print(pipe.mark_uploaded(ep, vid, args.by))
+    return 0

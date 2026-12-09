@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 from vlp import __version__, publish, qa
 from vlp.config import ConfigError, Series
+from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
 from vlp.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
+from vlp.publish import limit_errors
 from vlp.research.run import agent_request, research_paths, run_research
 from vlp.review import review
 from vlp.script.providers import get_provider
+from vlp.speech import apply_voice_cfg
 from vlp.util import atomic_write_json, atomic_write_text, log, read_json, sha256_file, sha256_json
 
 
@@ -29,6 +33,10 @@ class Pipeline:
     def lesson(self, ep_id: str) -> Lesson:
         return Lesson.load(self.series.lesson_path(ep_id))
 
+    def style_for(self, lesson: Lesson) -> dict[str, Any]:
+        """Series style plus the lesson's own `voice_cfg` (rate, pitch, lift, pause_scale)."""
+        return apply_voice_cfg(self.style, lesson.data)
+
     def theme(self, lesson: Lesson) -> str:
         return str(lesson.data.get("theme") or self.series.data.get("theme") or self.style.get("theme", "whiteboard"))
 
@@ -36,8 +44,14 @@ class Pipeline:
         return self.series.episode_dir(ep_id)
 
     def sync(self, ep: EpisodeState) -> None:
-        """Roll back if the lesson changed after it was scripted."""
-        path = self.series.lesson_path(ep.id)
+        """Roll back if the lesson changed after it was scripted (or the imported files changed)."""
+        if ep.imported:
+            self._sync_imported(ep)
+            return
+        try:
+            path = self.series.lesson_path(ep.id)
+        except ConfigError:
+            return  # not in the series file (e.g. recorded as uploaded by hand)
         if not ep.at_least("scripted") or not path.is_file():
             return
         current = Lesson.load(path).sha256()
@@ -47,6 +61,121 @@ class Pipeline:
                 return
             ep.rollback("scripted", "lesson file changed")
             ep.data["hashes"]["lesson"] = current
+
+    def episode_ids(self) -> list[str]:
+        """Episodes in the series file, then imported or hand-recorded ones that only exist in the state."""
+        ids = [e["id"] for e in self.series.data["episodes"]]
+        with self.store.open() as st:
+            ids += [e.id for e in st.all() if e.id not in ids]
+        return ids
+
+    # ---- import (already-made videos)
+    def _hashes_imported(self, ep: EpisodeState) -> tuple[str, str] | None:
+        """(video sha, content fingerprint) of the files in the episode folder; None if the video is gone."""
+        out = self.ep_dir(ep.id)
+        video = out / "final.mp4"
+        if not video.is_file():
+            return None
+        info = ep.data["imported"]
+        stat = video.stat()
+        if info.get("video_stat") == [stat.st_size, stat.st_mtime_ns] and info.get("video_sha"):
+            vsha = info["video_sha"]
+        else:
+            vsha = sha256_file(video)
+            info["video_stat"], info["video_sha"] = [stat.st_size, stat.st_mtime_ns], vsha
+        meta = read_json(out / "metadata.json")
+        thumb = out / meta["thumbnail"] if meta.get("thumbnail") else None
+        caps = out / meta["captions"] if meta.get("captions") else None
+        return vsha, content_fingerprint(meta, sha256_file(thumb) if thumb and thumb.is_file() else None,
+                                         sha256_file(caps) if caps and caps.is_file() else None)
+
+    def _imported_items(self, ep_id: str, found_notes: list[str], fingerprint: str) -> list[dict[str, Any]]:
+        items = [{"id": "imported-content", "kind": "imported_unreviewed", "fingerprint": fingerprint,
+                  "detail": "imported video: vlp did not make or check its narration, slides or answers. A person must "
+                            "watch it, check the answers against an official key and the metadata, then sign off."}]
+        for n, note in enumerate(found_notes, 1):
+            items.append({"id": f"imported-note-{n}", "kind": "imported_note", "detail": note,
+                          "fingerprint": sha256_json([note, fingerprint])})
+        return items
+
+    def _sync_imported(self, ep: EpisodeState) -> None:
+        if ep.state == "uploaded":
+            return
+        now = self._hashes_imported(ep)
+        if now is None:
+            log.warning("%s: imported video is missing from %s; re-run `vlp import`", ep.id, self.ep_dir(ep.id))
+            return
+        vsha, fp = now
+        if (vsha, fp) != (ep.data["hashes"].get("video"), ep.data["hashes"].get("lesson")):
+            log.warning("%s: imported files changed since they were checked; approval and QA are revoked", ep.id)
+            ep.import_rendered(vsha, fp, ep.data["imported"].get("source", ""))
+            ep.set_review_items(self._imported_items(ep.id, ep.data["imported"].get("notes", []), fp))
+
+    def import_episodes(self, path: Path, *, ep_id: str | None = None,
+                        already_uploaded: dict[str | None, str] | None = None) -> list[dict[str, Any]]:
+        """Import one episode folder, or every episode subfolder of `path` (sorted). Returns one row per episode.
+
+        Nothing is approved or uploaded here. `already_uploaded` maps an episode id (or None for the
+        single folder) to the YouTube video id of a manual upload, which marks it uploaded."""
+        found = discover(path, ep_id)
+        already_uploaded = already_uploaded or {}
+        rows: list[dict[str, Any]] = []
+        for f in found:
+            vid = already_uploaded.get(f.ep_id) or (already_uploaded.get(None) if len(found) == 1 else None)
+            row: dict[str, Any] = {"id": f.ep_id, "folder": str(f.folder), "video": f.video.name,
+                                   "title": f.title, "warnings": list(f.warnings)}
+            meta = f.metadata()
+            problems = limit_errors(f.title, f.description, f.tags)
+            row["limit_problems"] = problems
+            if self.dry_run:
+                row["action"] = "would mark uploaded" if vid else "would import"
+                row["thumbnail"] = f.thumbnail.name if f.thumbnail else None
+                row["captions"] = f.captions.name if f.captions else None
+                rows.append(row)
+                continue
+            with self.store.open() as st:
+                ep = st.episode(f.ep_id)
+                if ep.state == "uploaded":
+                    row["action"] = f"skipped: already uploaded as {ep.data.get('youtube_video_id')}"
+                    rows.append(row)
+                    continue
+            out = self.ep_dir(f.ep_id)
+            out.mkdir(parents=True, exist_ok=True)
+            if vid:
+                with self.store.open() as st:
+                    st.episode(f.ep_id).mark_uploaded_manually(parse_video_id(vid), "import --already-uploaded")
+                row["action"] = f"recorded as already uploaded: {parse_video_id(vid)}"
+                rows.append(row)
+                continue
+            for src, dst in ((f.video, out / "final.mp4"), (f.thumbnail, out / f.thumbnail.name if f.thumbnail else None),
+                             (f.captions, out / "captions.srt")):
+                if src and dst and (not dst.is_file() or sha256_file(src) != sha256_file(dst)):
+                    shutil.copy2(src, dst)
+            for stale in THUMB_NAMES:  # a thumbnail that was dropped or changed format must not linger
+                if (out / stale).is_file() and (not f.thumbnail or stale != f.thumbnail.name):
+                    (out / stale).unlink()
+            atomic_write_json(out / "metadata.json", meta)
+            with self.store.open() as st:
+                ep = st.episode(f.ep_id)
+                ep.data["imported"] = {**ep.data.get("imported", {}), "source": str(f.folder), "notes": f.notes}
+                ep.data["imported"].pop("video_stat", None)
+                vsha, fp = self._hashes_imported(ep) or ("", "")
+                result = ep.import_rendered(vsha, fp, str(f.folder))
+                ep.data["imported"]["notes"] = f.notes
+                ep.set_review_items(self._imported_items(f.ep_id, f.notes, fp))
+            row.update(action={"new": "imported", "unchanged": "unchanged",
+                               "updated": "updated: approval and QA revoked, check again"}[result],
+                       video_sha256=vsha)
+            rows.append(row)
+        return rows
+
+    def mark_uploaded(self, ep_id: str, video: str, by: str = "") -> str:
+        vid = parse_video_id(video)
+        if self.dry_run:
+            return f"DRY RUN: would record {ep_id} as uploaded: https://youtu.be/{vid}"
+        with self.store.open() as st:
+            st.episode(ep_id).mark_uploaded_manually(vid, by)
+        return f"{ep_id}: recorded as uploaded, https://youtu.be/{vid}; the uploader will skip it"
 
     def _frozen(self, ep: EpisodeState) -> None:
         if ep.state == "uploaded":
@@ -98,7 +227,8 @@ class Pipeline:
         if (lesson.data.get("meta") or {}).get("status") == "draft":
             return (f"{path} is a draft scaffold. Fill it in (see AGENTS.md, 'Lesson format'), remove "
                     "meta.status, then run `vlp script` again.")
-        errors = validate(lesson, self.style.get("speech_rules", {}), self.style["voices"])
+        sty = self.style_for(lesson)
+        errors = validate(lesson, sty.get("speech_rules", {}), sty["voices"], sty)
         if errors:
             raise LessonError("lesson is invalid:\n- " + "\n- ".join(errors))
         with self.store.open() as st:
@@ -122,7 +252,7 @@ class Pipeline:
     # ---- review
     def review(self, ep_id: str) -> dict[str, Any]:
         lesson = self.lesson(ep_id)
-        result = review(lesson, self.style, self.series.sources_root, self.theme(lesson), self.project.root)
+        result = review(lesson, self.style_for(lesson), self.series.sources_root, self.theme(lesson), self.project.root)
         out = self.ep_dir(ep_id)
         with self.store.open() as st:
             ep = st.episode(ep_id)
@@ -158,7 +288,8 @@ class Pipeline:
         out = self.ep_dir(ep_id)
         work = out / "work"
         theme = self.theme(lesson)
-        render_key = sha256_json([lesson.sha256(), self.style, theme, self.tts_provider, __version__])
+        style = self.style_for(lesson)
+        render_key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__])
         with self.store.open() as st:
             ep = st.episode(ep_id)
             self._frozen(ep)
@@ -172,7 +303,7 @@ class Pipeline:
         if self.dry_run:
             return {"dry_run": f"would render {len(lesson.slides)} slides with theme {theme} to {out}"}
         tts = TTS(self.project.output_dir / ".cache" / "tts", self.tts_provider)
-        timeline, stats = produce_audio(lesson, self.style, tts, work)
+        timeline, stats = produce_audio(lesson, style, tts, work)
         atomic_write_json(work / "timeline.json", timeline)
         report = RenderReport()
         logo = self.series.data.get("logo")
@@ -180,7 +311,7 @@ class Pipeline:
         if logo_path and not logo_path.is_file():
             log.warning("logo %s not found; rendering without it", logo_path)
             logo_path = None
-        comp = Compositor(lesson, self.style, theme, logo_path, report)
+        comp = Compositor(lesson, style, theme, logo_path, report)
         stills, labels = [], []
         for i, (s, t) in enumerate(zip(lesson.slides, timeline["slides"], strict=True), 1):
             pts = [(t["start"] + t["end"]) / 2]
@@ -190,7 +321,7 @@ class Pipeline:
                 stills.append(p)
                 labels.append(f"{i}. {s['kind']} @ {publish.ts(p)}")
         saved = comp.render(timeline, work / "final.wav", video, work, stills)
-        thumb = render_thumbnail(lesson.data, self.style, theme, out / "thumbnail.png", logo_path, report)
+        thumb = render_thumbnail(lesson.data, style, theme, out / "thumbnail.png", logo_path, report)
         qa.contact_sheet([saved[p] for p in stills], labels, out / "contact-sheet.png", comp.book)
         publish.write_captions(timeline, out / "captions.srt")
         try:
@@ -213,7 +344,6 @@ class Pipeline:
 
     # ---- qa
     def qa(self, ep_id: str) -> dict[str, Any]:
-        lesson = self.lesson(ep_id)
         out = self.ep_dir(ep_id)
         with self.store.open() as st:
             ep = st.episode(ep_id)
@@ -221,10 +351,15 @@ class Pipeline:
             self.sync(ep)
             if not ep.at_least("rendered"):
                 raise StateError(f"{ep_id} is '{ep.state}'; run `vlp render {ep_id}` first")
+            imported = ep.imported
         meta = read_json(out / "metadata.json")
-        layout = read_json(out / "work" / "layout.json")
-        thumb = out / meta.get("thumbnail", "thumbnail.png")
-        result = qa.gate(out, lesson, meta, layout, meta.get("audio_mix", {}), self.style, thumb)
+        if imported:
+            result = qa.gate_imported(out, meta, self.style)
+        else:
+            lesson = self.lesson(ep_id)
+            layout = read_json(out / "work" / "layout.json")
+            thumb = out / meta.get("thumbnail", "thumbnail.png")
+            result = qa.gate(out, lesson, meta, layout, meta.get("audio_mix", {}), self.style_for(lesson), thumb)
         if self.dry_run:
             return result
         atomic_write_json(out / "qa.json", result)
@@ -247,22 +382,32 @@ class Pipeline:
             return ep.sign_off(by, items)
 
     def approve(self, ep_id: str, by: str) -> None:
-        lesson = self.lesson(ep_id)
         video = self.ep_dir(ep_id) / "final.mp4"
         with self.store.open() as st:
             ep = st.episode(ep_id)
             self.sync(ep)
             if ep.state != "qa_passed" or not video.is_file():
                 raise StateError(f"{ep_id} is '{ep.state}'; only a qa_passed episode can be approved")
-            ep.approve(by, sha256_file(video), lesson.sha256())
+            if ep.imported:  # the approved "lesson" is the title, description, tags, thumbnail and captions
+                _vsha, content = self._hashes_imported(ep) or ("", "")
+                ep.approve(by, sha256_file(video), content)
+            else:
+                ep.approve(by, sha256_file(video), self.lesson(ep_id).sha256())
 
     def status(self) -> list[dict[str, Any]]:
         rows = []
         with self.store.open() as st:
-            for ep in self.series.data["episodes"]:
-                e = st.episode(ep["id"])
+            known = {ep["id"]: ep for ep in self.series.data["episodes"]}
+            for ep_id in [*known, *(e.id for e in st.all() if e.id not in known)]:
+                e = st.episode(ep_id)
                 self.sync(e)
-                rows.append({"id": ep["id"], "topic": ep.get("topic", ""), "state": e.state,
+                topic = known.get(ep_id, {}).get("topic", "")
+                if e.imported:
+                    topic = f"[imported] {read_json(self.ep_dir(ep_id) / 'metadata.json')['title']}" \
+                        if (self.ep_dir(ep_id) / "metadata.json").is_file() else "[imported]"
+                elif e.data.get("manual_upload"):
+                    topic = topic or "[uploaded by hand]"
+                rows.append({"id": ep_id, "topic": topic, "state": e.state,
                              "open_review": len(e.open_review_items()),
                              "video_id": e.data.get("youtube_video_id")})
         return rows
@@ -278,7 +423,7 @@ class Pipeline:
         if privacy == "public" and not (allow_public and yt.get("allow_public")):
             raise StateError("public upload needs allow_public: true in config/channel.yaml AND --allow-public")
         with self.store.open() as st:
-            order = ep_ids or [e["id"] for e in self.series.data["episodes"]]
+            order = ep_ids or self.episode_ids_locked(st)
             for e in order:
                 self.sync(st.episode(e))
             candidates = [e for e in order if st.episode(e).state == "approved"]
@@ -313,10 +458,18 @@ class Pipeline:
                 done.append(vid)
         return done
 
+    def episode_ids_locked(self, st: StateStore) -> list[str]:
+        ids = [e["id"] for e in self.series.data["episodes"]]
+        return ids + [e.id for e in st.all() if e.id not in ids]
+
     def _files(self, ep_id: str, meta: dict[str, Any]) -> dict[str, Path]:
         out = self.ep_dir(ep_id)
-        return {"video": out / "final.mp4", "thumbnail": out / meta.get("thumbnail", "thumbnail.png"),
-                "captions": out / meta.get("captions", "captions.srt")}
+        files = {"video": out / "final.mp4"}
+        for key, default in (("thumbnail", "thumbnail.png"), ("captions", "captions.srt")):
+            path = out / (meta.get(key) or default)
+            if meta.get(key, default) and path.is_file():
+                files[key] = path
+        return files
 
     def abandon_upload(self, ep_id: str) -> dict[str, Any]:
         with self.store.open() as st:
