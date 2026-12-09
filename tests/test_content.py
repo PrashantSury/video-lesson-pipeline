@@ -212,3 +212,17 @@ def test_unknown_cue_is_an_error(lesson_data, tmp_path):
 def test_forbidden_words(lesson_data, tmp_path):
     rules = {"mr": {"forbid_digits": True, "forbid_words": ["नमस्कार"]}}
     assert any("forbid_words" in e for e in validate(lesson(lesson_data, tmp_path), rules, VOICES))
+
+
+def test_wikipedia_splits_scripts(monkeypatch):
+    import vlp.research.providers as prov
+
+    seen = []
+
+    def fake_get(url, headers=None, timeout=20):
+        seen.append(url.split("//")[1].split(".")[0])
+        return json.dumps({"query": {"search": [{"title": f"T{len(seen)}", "snippet": "<b>x</b>"}]}}).encode()
+
+    monkeypatch.setattr(prov, "http_get", fake_get)
+    out = prov.WikipediaProvider().search("week वार", lang="mr")
+    assert seen == ["mr", "en"] and [r.snippet for r in out] == ["x", "x"]

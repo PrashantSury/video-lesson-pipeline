@@ -60,18 +60,28 @@ class WikipediaProvider(SearchProvider):
     name = "wikipedia"
 
     def search(self, query: str, *, lang: str = "en", limit: int = 5) -> list[WebResult]:
+        """Latin-script words go to English Wikipedia, other scripts to the lesson language's wiki."""
+        words = query.split()
+        latin = " ".join(w for w in words if w.isascii())
+        native = " ".join(w for w in words if not w.isascii())
+        jobs = [(lang, native)] if native and lang != "en" else []
+        jobs += [("en", latin or query)] if latin or not jobs else []
+        per_job = [self._one(wl, q, limit) for wl, q in jobs]
         out: list[WebResult] = []
-        for wiki_lang in dict.fromkeys([lang, "en"]):
-            params = urllib.parse.urlencode({"action": "query", "list": "search", "srsearch": query,
-                                             "srlimit": limit, "format": "json", "utf8": 1})
-            data = json.loads(http_get(f"https://{wiki_lang}.wikipedia.org/w/api.php?{params}"))
-            for hit in data.get("query", {}).get("search", []):
-                title = hit["title"]
-                url = f"https://{wiki_lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
-                out.append(WebResult(title, url, _strip_tags(hit.get("snippet", "")), self.name))
-            if out:
-                break
+        for group in zip(*[g + [None] * (limit - len(g)) for g in per_job], strict=True):
+            out += [r for r in group if r is not None]
         return out[:limit]
+
+    def _one(self, wiki_lang: str, query: str, limit: int) -> list[WebResult]:
+        params = urllib.parse.urlencode({"action": "query", "list": "search", "srsearch": query,
+                                         "srlimit": limit, "format": "json", "utf8": 1})
+        data = json.loads(http_get(f"https://{wiki_lang}.wikipedia.org/w/api.php?{params}"))
+        out = []
+        for hit in data.get("query", {}).get("search", []):
+            title = hit["title"]
+            url = f"https://{wiki_lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
+            out.append(WebResult(title, url, _strip_tags(hit.get("snippet", "")), self.name))
+        return out
 
 
 class _DDGParser(HTMLParser):
