@@ -1,0 +1,187 @@
+"""Visual themes. A theme supplies the background, colours and drawing primitives.
+
+* whiteboard: off-white board, Kalam handwriting, marker colours, hand-drawn (wobbly) lines,
+  underlines, circles and arrows (ported from the working MSCE pipeline).
+* cards: clean flat cards with Noto Sans Devanagari and straight shapes.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageDraw
+
+from vlp.render.text import FontBook
+
+Colour = tuple[int, int, int]
+
+
+class Theme:
+    name = "base"
+    board: Colour = (255, 255, 255)
+    ink: Colour = (34, 36, 44)
+    muted: Colour = (120, 126, 136)
+    highlight: Colour = (255, 236, 120)
+    markers: dict[str, Colour] = {}
+
+    def __init__(self, book: FontBook, width: int, height: int):
+        self.book = book
+        self.W, self.H = width, height
+        self.X0, self.X1 = int(width * 0.07), int(width * 0.93)
+
+    def colour(self, name: str | None) -> Colour:
+        return self.markers.get(name or "black", self.ink)
+
+    # primitives (overridden)
+    def line(self, d: ImageDraw.ImageDraw, p0: Any, p1: Any, col: Colour, w: int = 6, seed: int = 0) -> None:
+        d.line([p0, p1], fill=col, width=w)
+
+    def underline(self, d: ImageDraw.ImageDraw, x0: float, x1: float, y: float, col: Colour, w: int = 6,
+                  seed: int = 1) -> None:
+        d.line([(x0, y), (x1, y)], fill=col, width=w)
+
+    def arrow(self, d: ImageDraw.ImageDraw, p0: Any, p1: Any, col: Colour, w: int = 7, seed: int = 3) -> None:
+        self.line(d, p0, p1, col, w, seed)
+        a = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+        for da in (0.45, -0.45):
+            d.line([p1, (p1[0] - 26 * math.cos(a + da), p1[1] - 26 * math.sin(a + da))], fill=col, width=w)
+
+    def ellipse(self, d: ImageDraw.ImageDraw, box: Any, col: Colour, w: int = 6, seed: int = 5) -> None:
+        d.ellipse(box, outline=col, width=w)
+
+    def box(self, d: ImageDraw.ImageDraw, box: Any, col: Colour, w: int = 6, seed: int = 9,
+            fill: Colour | None = None) -> None:
+        d.rounded_rectangle(box, radius=18, outline=col, width=w, fill=fill)
+
+    def background(self, header: str, kind_label: str, footer: str, logo: Path | None) -> Image.Image:
+        raise NotImplementedError
+
+
+class Whiteboard(Theme):
+    name = "whiteboard"
+    board = (250, 249, 244)
+    markers = {"black": (34, 36, 44), "blue": (28, 66, 190), "red": (206, 34, 46), "green": (16, 136, 72),
+               "orange": (232, 118, 20), "purple": (122, 60, 186), "yellow": (206, 150, 0), "pink": (214, 52, 120)}
+
+    def line(self, d, p0, p1, col, w=6, seed=0, wob=2.0):  # type: ignore[override]
+        rnd = random.Random(seed)
+        pts = []
+        n = 14
+        for i in range(n + 1):
+            t = i / n
+            x = p0[0] + (p1[0] - p0[0]) * t
+            y = p0[1] + (p1[1] - p0[1]) * t
+            if 0 < i < n:
+                y += rnd.uniform(-wob, wob) + math.sin(t * math.pi * 2) * wob * .6
+                x += rnd.uniform(-wob, wob) * .5
+            pts.append((x, y))
+        d.line(pts, fill=col, width=w, joint="curve")
+
+    def underline(self, d, x0, x1, y, col, w=6, seed=1):
+        self.line(d, (x0, y), (x1, y + 3), col, w, seed, 2.5)
+        self.line(d, (x0 + 12, y + 12), (x1 - 20, y + 14), col, max(3, w - 2), seed + 7, 2.0)
+
+    def ellipse(self, d, box, col, w=6, seed=5):
+        rnd = random.Random(seed)
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        rx, ry = (box[2] - box[0]) / 2, (box[3] - box[1]) / 2
+        pts = []
+        steps = 60
+        for i in range(int(steps * 1.08) + 1):
+            a = -0.4 + i / steps * 2 * math.pi
+            pts.append((cx + rx * math.cos(a) * (1 + rnd.uniform(-.012, .012)),
+                        cy + ry * math.sin(a) * (1 + rnd.uniform(-.02, .02))))
+        d.line(pts, fill=col, width=w, joint="curve")
+
+    def box(self, d, box, col, w=6, seed=9, fill=None):
+        x0, y0, x1, y1 = box
+        if fill is not None:
+            d.rectangle(box, fill=fill)
+        self.line(d, (x0, y0), (x1, y0 - 2), col, w, seed)
+        self.line(d, (x1, y0), (x1 + 2, y1), col, w, seed + 1)
+        self.line(d, (x1, y1), (x0, y1 + 2), col, w, seed + 2)
+        self.line(d, (x0, y1), (x0 - 2, y0), col, w, seed + 3)
+
+    def background(self, header, kind_label, footer, logo):
+        W, H = self.W, self.H
+        im = Image.new("RGB", (W, H), self.board)
+        d = ImageDraw.Draw(im)
+        rnd = random.Random(2)
+        for _ in range(900):
+            x, y, g = rnd.randrange(W), rnd.randrange(H), rnd.randrange(-6, 5)
+            d.point((x, y), fill=(self.board[0] + g, self.board[1] + g, self.board[2] + g))
+        d.rectangle([0, 0, W - 1, H - 1], outline=(176, 182, 190), width=22)
+        d.rectangle([22, 22, W - 23, H - 23], outline=(120, 126, 136), width=4)
+        right = W - 60 - (110 if logo else 0)
+        if kind_label:
+            f = self.book.get(40)
+            lw = f.length(kind_label) + 60
+            self.box(d, (right - lw, 34, right, 106), self.colour("green"), 5, 4)
+            f.draw(im, (right - lw / 2, 70), kind_label, self.colour("green"), "mm")
+            right -= lw + 30
+        f = self.book.get(50)
+        size = 50
+        while f.length(header) > right - 60 and size > 30:
+            size -= 2
+            f = self.book.get(size)
+        f.draw(im, (60, 70), header, self.colour("blue"), "lm")
+        if logo:
+            paste_logo(im, logo, (W - 150, 24), 92)
+        self.line(d, (50, 122), (W - 50, 124), self.muted, 4, 11, 1.5)
+        d.rounded_rectangle([0, H - 46, W, H - 22], 6, fill=(168, 174, 182))
+        for i, c in enumerate([(30, 30, 36), (28, 66, 190), (206, 34, 46), (16, 136, 72)]):
+            x = W - 760 + i * 170
+            d.rounded_rectangle([x, H - 66, x + 130, H - 40], 10, fill=c)
+            d.polygon([(x + 130, H - 64), (x + 150, H - 53), (x + 130, H - 42)], fill=(225, 225, 220))
+        if footer:
+            self.book.get(28, False).draw(im, (60, H - 70), footer, self.muted, "lm")
+        return im
+
+
+class Cards(Theme):
+    name = "cards"
+    board = (255, 250, 238)
+    ink = (34, 40, 70)
+    markers = {"black": (34, 40, 70), "blue": (40, 86, 214), "red": (225, 50, 50), "green": (22, 150, 80),
+               "orange": (255, 140, 30), "purple": (122, 60, 186), "yellow": (220, 160, 0), "pink": (226, 68, 120)}
+
+    def background(self, header, kind_label, footer, logo):
+        W, H = self.W, self.H
+        im = Image.new("RGB", (W, H), self.board)
+        d = ImageDraw.Draw(im)
+        d.rectangle([0, 0, W, 130], fill=self.colour("blue"))
+        d.rectangle([0, 130, W, 142], fill=(255, 200, 40))
+        self.book.get(50).draw(im, (60, 66), header, (255, 255, 255), "lm")
+        if kind_label:
+            f = self.book.get(38)
+            lw = f.length(kind_label) + 50
+            x1 = W - 60 - (120 if logo else 0)
+            d.rounded_rectangle([x1 - lw, 36, x1, 100], 30, fill=(255, 255, 255))
+            f.draw(im, (x1 - lw / 2, 68), kind_label, self.colour("blue"), "mm")
+        if logo:
+            paste_logo(im, logo, (W - 150, 20), 96)
+        if footer:
+            self.book.get(28, False).draw(im, (60, H - 40), footer, self.muted, "lm")
+        return im
+
+
+THEMES = {"whiteboard": Whiteboard, "cards": Cards}
+
+
+def make_theme(name: str, book: FontBook, width: int, height: int) -> Theme:
+    if name not in THEMES:
+        raise ValueError(f"unknown theme '{name}' (available: {', '.join(THEMES)})")
+    return THEMES[name](book, width, height)
+
+
+def paste_logo(im: Image.Image, logo: Path, xy: tuple[int, int], size: int) -> None:
+    lg = Image.open(logo).convert("RGB")
+    w0, h0 = lg.size
+    c = int(min(w0, h0) * .9)
+    lg = lg.crop(((w0 - c) // 2, (h0 - c) // 2, (w0 + c) // 2, (h0 + c) // 2)).resize((size, size), Image.LANCZOS)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
+    im.paste(lg, xy, mask)

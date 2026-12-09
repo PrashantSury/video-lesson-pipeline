@@ -1,0 +1,21 @@
+# Copy to config/channel.yaml (gitignored) and fill it in. `vlp upload` refuses to run without it.
+youtube:
+  handle: "@YourChannelHandle"       # or set channel_id: UCxxxxxxxx; uploads are refused if the signed-in channel differs
+  # channel_id: ""
+
+  # REQUIRED, no default: a legal declaration (COPPA). true = "made for kids", false = "not made for kids".
+  # made_for_kids: false
+
+  default_privacy: unlisted          # private | unlisted | public. Never public unless allow_public is also true.
+  allow_public: false                # public uploads additionally need `vlp upload --allow-public`
+  category_id: "27"                  # 27 = Education
+  default_language: mr               # language of title/description
+  default_audio_language: mr
+  contains_synthetic_media: false    # set true if your videos show realistic altered/synthetic people or events
+  upload_captions: true
+  captions_name: ""
+  oauth_client_file: ""              # default: <user config dir>/vlp/client_secret.json (run `vlp doctor` to see it)
+
+quota:
+  daily_units: 10000                 # YouTube Data API default per project
+  daily_video_inserts: 100

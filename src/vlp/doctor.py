@@ -1,0 +1,90 @@
+"""`vlp doctor`: check everything a run needs and print the fix for each failure, per OS."""
+
+from __future__ import annotations
+
+import importlib
+import os
+import platform
+import shutil
+import sys
+from pathlib import Path
+
+from vlp.config import ConfigError, Project, font_path, user_dir
+
+WIN, MAC = sys.platform.startswith("win"), sys.platform == "darwin"
+
+
+def fix(win: str, mac: str, linux: str) -> str:
+    return win if WIN else mac if MAC else linux
+
+
+def run(project: Project) -> int:
+    results: list[tuple[str, bool, str, str]] = []
+
+    def check(name: str, ok: bool, detail: str, how: str = "") -> None:
+        results.append((name, ok, detail, how))
+
+    check("python >= 3.11", sys.version_info >= (3, 11), platform.python_version(),
+          fix("winget install Python.Python.3.12", "brew install python@3.12", "sudo apt install python3.12-venv"))
+    for tool in ("ffmpeg", "ffprobe"):
+        path = shutil.which(tool)
+        check(tool, bool(path), path or "not on PATH",
+              fix("winget install Gyan.FFmpeg  (then open a new terminal)", "brew install ffmpeg", "sudo apt install ffmpeg"))
+    from PIL import features
+
+    raqm = bool(features.check("raqm"))
+    try:
+        import freetype  # noqa: F401
+        import uharfbuzz  # noqa: F401
+        hb = True
+    except ImportError:
+        hb = False
+    check("text shaping (Devanagari etc.)", raqm or hb,
+          f"raqm={'yes' if raqm else 'no'}, harfbuzz={'yes' if hb else 'no'} -> using "
+          f"{'raqm' if raqm else 'harfbuzz' if hb else 'NOTHING'}",
+          "pip install uharfbuzz freetype-py   (Windows needs no fribidi.dll with this backend)")
+    try:
+        from vlp.render.text import FontBook, RenderReport
+
+        book = FontBook(project.style(), project.style().get("theme", "whiteboard"), RenderReport())
+        w = book.get(60).length("क्षत्रिय")
+        check("shaping smoke test", w > 0, f"'क्षत्रिय' width {w:.0f}px with {book.backend}")
+    except Exception as exc:  # report, don't crash
+        check("shaping smoke test", False, str(exc), "reinstall with `pip install -e .`")
+    style = project.style()
+    fonts = [*style["fonts"]["whiteboard"].values(), *style["fonts"]["cards"].values(), *style["fonts"]["fallbacks"]]
+    missing = [f for f in fonts if not font_path(f).is_file()]
+    check("bundled fonts", not missing, "all present" if not missing else f"missing: {missing}", "reinstall the package")
+    for mod, extra in (("numpy", ""), ("yaml", ""), ("filelock", ""), ("edge_tts", ""),
+                       ("googleapiclient", "[youtube]"), ("pymupdf", "[sources]")):
+        try:
+            importlib.import_module(mod)
+            check(f"module {mod}", True, "ok")
+        except ImportError:
+            check(f"module {mod}", not extra, "not installed" + (" (optional)" if extra else ""),
+                  f"pip install -e .{extra}" if extra else "pip install -e .")
+    env = project.root / ".env"
+    check(".env", True, "present" if env.is_file() else "absent (only needed for key-based providers)")
+    try:
+        ch = project.channel()
+        check("config/channel.yaml", True, f"made_for_kids={ch['youtube']['made_for_kids']}, "
+                                           f"default_privacy={ch['youtube']['default_privacy']}")
+        secrets = Path(ch["youtube"].get("oauth_client_file") or user_dir() / "client_secret.json").expanduser()
+        check("YouTube OAuth client", secrets.is_file(), str(secrets),
+              "Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Desktop app) -> Download JSON")
+    except ConfigError as exc:
+        check("config/channel.yaml", False, str(exc).splitlines()[0], "copy config/channel.example.yaml and fill it in")
+    check("tesseract (optional OCR)", True, shutil.which("tesseract") or "not installed (only for scanned PDFs)")
+    width = max(len(r[0]) for r in results)
+    bad = 0
+    for name, ok, detail, how in results:
+        print(f"{'OK  ' if ok else 'FAIL'} {name.ljust(width)}  {detail}")
+        if not ok:
+            bad += 1
+            if how:
+                print(f"      fix: {how}")
+    print(f"\n{platform.system()} {platform.release()} · project {project.root} · user dir {user_dir()}")
+    if os.environ.get("VLP_ROOT"):
+        print("VLP_ROOT is set")
+    print("All required checks passed." if not bad else f"{bad} check(s) failed.")
+    return 1 if bad else 0

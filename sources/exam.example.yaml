@@ -1,0 +1,7 @@
+# `vlp sources init` writes sources/<exam>/exam.yaml like this (your copy stays local).
+name: "Example Scholarship Exam"
+board: "Example State Council of Examination"
+medium: marathi
+marking: "1 or 2 marks per question, no negative marking"
+links:
+  - https://example.org/official-exam-page

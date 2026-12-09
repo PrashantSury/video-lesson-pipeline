@@ -1,0 +1,7 @@
+{
+ "exam": "demo-exam",
+ "year": 2026,
+ "set": "A",
+ "source": "synthetic demo key (not a real exam)",
+ "answers": {"1": 2, "2": 3, "3": [1, 4]}
+}

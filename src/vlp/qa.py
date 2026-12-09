@@ -1,0 +1,101 @@
+"""Automated quality gate. Writes qa.json; any failed check keeps the episode out of qa_passed."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageDraw
+
+from vlp.audio import integrated_loudness
+from vlp.lesson import DIGITS, Lesson, Speech
+from vlp.publish import limit_errors, tag_len, utf8_len
+from vlp.render.text import FontBook
+
+THUMB_MAX = 2 * 1024 * 1024
+
+
+def probe(path: Path) -> dict[str, Any]:
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration",
+                        "-of", "json", str(path)], capture_output=True, text=True, timeout=120, check=True)
+    return json.loads(r.stdout)
+
+
+def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, Any], mix_stats: dict[str, Any],
+         style: dict[str, Any], thumbnail: Path) -> dict[str, Any]:
+    q = style["qa"]
+    res: dict[str, Any] = {}
+    ok = True
+
+    def chk(name: str, cond: Any, value: Any) -> None:
+        nonlocal ok
+        res[name] = {"pass": bool(cond), "value": value}
+        ok = ok and bool(cond)
+
+    video = ep_dir / "final.mp4"
+    pr = probe(video)
+    vs = [s for s in pr["streams"] if s["codec_type"] == "video"]
+    want = (int(style["video"]["width"]), int(style["video"]["height"]))
+    got = (vs[0]["width"], vs[0]["height"]) if vs else (0, 0)
+    chk(f"resolution_{want[0]}x{want[1]}", got == want, f"{got[0]}x{got[1]}")
+    dur = float(pr["format"]["duration"])
+    chk(f"duration_{q['duration_min']}_{q['duration_max']}s", q["duration_min"] <= dur <= q["duration_max"], round(dur, 1))
+    chk("audio_present", any(s["codec_type"] == "audio" for s in pr["streams"]), True)
+    integrated, peak = integrated_loudness(video)
+    target = style["loudness"]["integrated"]
+    chk(f"loudness_{target:g}_LUFS", abs(integrated - target) <= q["loudness_tolerance"], integrated)
+    chk(f"true_peak_<={q['true_peak_max']:g}dB", peak <= q["true_peak_max"], peak)
+    if style["music"].get("enabled", True):
+        under = mix_stats.get("music_under_speech_db_rel_voice")
+        chk("music_under_voice_db", under is not None and q["music_under_min_db"] <= under <= q["music_under_max_db"],
+            under)
+    bad = []
+    for slide in lesson.slides:
+        for it in lesson.items(slide):
+            rules = style.get("speech_rules", {}).get(getattr(it, "lang", ""), {})
+            if isinstance(it, Speech) and rules.get("forbid_digits") and DIGITS.search(it.text):
+                bad.append(it.text[:60])
+    chk("no_digits_in_spoken_text", not bad, bad)
+    errs = limit_errors(meta["title"], meta["description"], meta["tags"])
+    chk("youtube_limits", not errs, errs or {"title_chars": len(meta["title"]),
+                                             "description_bytes": utf8_len(meta["description"]),
+                                             "tags_chars": tag_len(meta["tags"])})
+    ch = meta["chapters"]
+    chk("chapters_valid", not ch or (ch[0][0] == 0 and len(ch) >= q["min_chapters"]
+                                     and all(ch[i + 1][0] - ch[i][0] >= 10 for i in range(len(ch) - 1))),
+        [[round(a, 1), b] for a, b in ch])
+    with Image.open(thumbnail) as tim:
+        size = tim.size
+    chk("thumbnail_1280x720_<2MB", size == (1280, 720) and thumbnail.stat().st_size < THUMB_MAX,
+        f"{size} {thumbnail.stat().st_size}B")
+    chk("glyphs_all_covered", not layout.get("missing_glyphs"), layout.get("missing_glyphs"))
+    chk("no_text_overflow", not layout.get("overflow"), layout.get("overflow"))
+    res["_info"] = {"drawn_symbols": layout.get("drawn_symbols"), "fallback_font_chars": layout.get("fallback_font_chars"),
+                    "audio_mix": mix_stats}
+    res["_pass"] = ok
+    return res
+
+
+def lesson_glyph_problems(lesson: Lesson, book: FontBook) -> dict[str, list[str]]:
+    """Characters in on-screen text that no bundled font covers and that have no drawn fallback."""
+    out: dict[str, list[str]] = {}
+    for where, text in lesson.all_text():
+        for ch in book.missing_in(text):
+            out.setdefault(ch, []).append(where)
+    return out
+
+
+def contact_sheet(stills: list[Image.Image], labels: list[str], path: Path, book: FontBook, cols: int = 4) -> None:
+    tw, th = 480, 270
+    rows = (len(stills) + cols - 1) // cols
+    sheet = Image.new("RGB", (cols * tw, max(1, rows) * (th + 40)), (255, 255, 255))
+    d = ImageDraw.Draw(sheet)
+    font = book.get(24, False)
+    for i, (im, lab) in enumerate(zip(stills, labels, strict=True)):
+        x, y = (i % cols) * tw, (i // cols) * (th + 40)
+        sheet.paste(im.convert("RGB").resize((tw, th), Image.LANCZOS), (x, y))
+        d.rectangle([x, y, x + tw - 1, y + th - 1], outline=(200, 200, 200))
+        font.draw(sheet, (x + 8, y + th + 20), lab, (30, 30, 30), "lm")
+    sheet.save(path)

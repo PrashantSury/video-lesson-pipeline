@@ -1,0 +1,28 @@
+# Optional. Copy to config/style.yaml to change defaults; a series can override any of this under `style:`.
+theme: whiteboard                    # whiteboard | cards
+text:
+  backend: auto                      # auto | raqm | harfbuzz  (auto: raqm if Pillow has it, else harfbuzz)
+voices:
+  mr: {provider: edge, voice: mr-IN-AarohiNeural, rate: "-5%", pitch: "+0Hz"}
+  en: {provider: edge, voice: en-IN-NeerjaNeural, rate: "-10%", pitch: "+0Hz"}
+  # Key-based alternatives (set the key in .env):
+  # mr: {provider: google, voice: mr-IN-Wavenet-A, rate: "-5%"}
+  # mr: {provider: elevenlabs, voice: <voice-id>}
+speech_rules:
+  mr:
+    forbid_digits: true              # write numbers as words in Marathi narration
+    forbid_words: []                 # words the narration must never use (e.g. colloquial forms)
+pauses:                              # seconds
+  phrase: 0.22
+  sentence_end: 0.38
+  lang_switch: 0.18
+  slide_gap: 0.6
+music:
+  enabled: true
+  under_speech_db: -28
+  in_gaps_db: -22
+loudness:
+  integrated: -14
+qa:
+  duration_min: 180
+  duration_max: 240

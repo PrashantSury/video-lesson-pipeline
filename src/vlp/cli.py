@@ -1,0 +1,236 @@
+"""Command line: vlp doctor | sources | plan | research | script | review | render | qa | signoff |
+approve | upload | status | auth. The same commands work on Windows, macOS and Linux."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from vlp import __version__
+from vlp.config import ConfigError, Project
+from vlp.lesson import LessonError
+from vlp.manifest import StateError
+from vlp.util import log, setup_logging
+
+
+def _load_env(root: Path) -> None:
+    env = root / ".env"
+    if not env.is_file():
+        return
+    for line in env.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="vlp", description=__doc__)
+    p.add_argument("--version", action="version", version=f"vlp {__version__}")
+    p.add_argument("--root", type=Path, help="project folder (default: search upwards for config/ and content/)")
+    p.add_argument("--dry-run", action="store_true", help="show what would happen; write nothing, upload nothing")
+    p.add_argument("-v", "--verbose", action="store_true")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("doctor", help="check Python, FFmpeg, text shaping, fonts, config and OAuth files")
+
+    src = sub.add_parser("sources", help="manage the sources/ reference tree")
+    ss = src.add_subparsers(dest="sources_cmd", required=True)
+    i = ss.add_parser("init", help="create sources/<exam>/<class>/<paper>/<subject>/... folders")
+    i.add_argument("--exam", required=True)
+    i.add_argument("--class", dest="klass", required=True)
+    i.add_argument("--papers", required=True, help="comma list, e.g. paper-1,paper-2 (or single)")
+    i.add_argument("--subjects", required=True, help="comma list, e.g. marathi,maths,english,intelligence")
+    i.add_argument("--name", default="", help="human-readable exam name")
+    i.add_argument("--medium", default="")
+    x = ss.add_parser("index", help="extract text from PDFs into <subject>/index.json")
+    x.add_argument("ref", help="exam/class/paper/subject")
+    x.add_argument("--ocr", action="store_true", help="OCR pages with no usable text (needs Tesseract)")
+    x.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
+    k = ss.add_parser("key", help="record an official answer key as JSON")
+    k.add_argument("ref", help="exam/class/paper/subject")
+    k.add_argument("--year", type=int, required=True)
+    k.add_argument("--set", dest="set_", required=True)
+    k.add_argument("--answers", required=True, help='"1:1 2:3 70:2/4" (a/b = both accepted)')
+    k.add_argument("--source", default="", help="name of the official key PDF")
+
+    def series_cmd(name: str, help_: str, episodes: bool = True) -> argparse.ArgumentParser:
+        c = sub.add_parser(name, help=help_)
+        c.add_argument("--series", required=True, help="series name (content/series/<name>.yaml) or path")
+        if episodes:
+            c.add_argument("episodes", nargs="*", help="episode ids (default: all in the series)")
+        return c
+
+    pl = series_cmd("plan", "order the episode queue and register episodes as planned", episodes=False)
+    pl.add_argument("--research", action="store_true", help="research topics your sources don't cover")
+    pl.add_argument("--offline", action="store_true")
+    r = series_cmd("research", "research topics: your sources first, then the web")
+    r.add_argument("--offline", action="store_true", help="never search the web")
+    r.add_argument("--web", action="store_true", help="search the web even if sources cover the topic")
+    r.add_argument("--agent", action="store_true", help="write a request for an AI agent's own web tool instead")
+    r.add_argument("--import", dest="import_md", type=Path, help="import an agent-written research note (.md)")
+    s = series_cmd("script", "write (or validate) lesson JSON")
+    s.add_argument("--provider", choices=["manual", "openai", "gemini"])
+    s.add_argument("--offline", action="store_true")
+    series_cmd("review", "automated review; lists needs_review items")
+    rd = series_cmd("render", "TTS, music, slides, video, thumbnail, captions, contact sheet")
+    rd.add_argument("--force", action="store_true", help="re-render even if inputs are unchanged")
+    rd.add_argument("--tts", choices=["edge", "google", "elevenlabs", "silent"], help="override the TTS provider")
+    series_cmd("qa", "quality gate (writes qa.json)")
+    so = series_cmd("signoff", "a human signs off needs_review items")
+    so.add_argument("--by", required=True, help="your name")
+    so.add_argument("--item", action="append", help="item id (repeatable); omit with --all")
+    so.add_argument("--all", action="store_true", help="sign off every open item (you checked them all)")
+    a = series_cmd("approve", "approve qa_passed episodes for upload (required before upload)")
+    a.add_argument("--by", required=True, help="your name")
+    u = series_cmd("upload", "upload approved episodes (never anything else)")
+    u.add_argument("--limit", type=int, help="upload at most N approved episodes")
+    u.add_argument("--privacy", choices=["private", "unlisted", "public"])
+    u.add_argument("--allow-public", action="store_true")
+    u.add_argument("--abandon", action="store_true", help="forget an unfinished upload after checking YouTube Studio")
+    series_cmd("status", "show the state of every episode", episodes=False)
+    au = sub.add_parser("auth", help="sign in to YouTube (stores the token in your user config folder)")
+    au.add_argument("--reset", action="store_true")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    project = Project.find(args.root) if args.root is None else Project(args.root.resolve())
+    _load_env(project.root)
+    setup_logging(project.output_dir / "vlp.log" if not args.dry_run else None, args.verbose)
+    try:
+        return dispatch(args, project)
+    except (ConfigError, LessonError, StateError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("interrupted; state was saved at the last checkpoint", file=sys.stderr)
+        return 130
+    except Exception as exc:
+        log.exception("unexpected error")
+        print(f"error: {exc} (full traceback in output/vlp.log)", file=sys.stderr)
+        return 1
+
+
+def dispatch(args: argparse.Namespace, project: Project) -> int:
+    from vlp.pipeline import Pipeline, dump
+
+    if args.cmd == "doctor":
+        from vlp import doctor
+
+        return doctor.run(project)
+    if args.cmd == "auth":
+        from vlp.upload import build_client
+
+        build_client(project.channel(), reset=args.reset)
+        print("YouTube sign-in OK")
+        return 0
+    if args.cmd == "sources":
+        from vlp import answer_keys, sources
+
+        root = project.root / "sources"
+        if args.sources_cmd == "init":
+            made = sources.init_tree(root, args.exam, args.klass, _split(args.papers), _split(args.subjects),
+                                     exam_name=args.name, medium=args.medium, dry_run=args.dry_run)
+            print(f"{'would create' if args.dry_run else 'created'} {len(made)} file(s) under {root}")
+            return 0
+        subject = root / args.ref
+        if args.sources_cmd == "index":
+            if args.dry_run:
+                print(f"DRY RUN: would index PDFs under {subject}")
+                return 0
+            index = sources.build_index(subject, ocr=args.ocr, ocr_lang=args.ocr_lang)
+            print(f"indexed {len(index['documents'])} document(s) -> {subject / 'index.json'}")
+            return 0
+        if args.sources_cmd == "key":
+            answers = answer_keys.parse_compact(args.answers)
+            path = subject / "answer-keys" / f"{args.year}-{args.set_}.json"
+            if not args.dry_run:
+                answer_keys.write_key(path, exam=args.ref.split("/")[0], year=args.year, set_=args.set_,
+                                      answers=answers, source=args.source)
+            print(f"{len(answers)} answer(s) -> {path}")
+            return 0
+    series = project.series(args.series)
+    pipe = Pipeline(series, dry_run=args.dry_run, tts_provider=getattr(args, "tts", None))
+    eps = getattr(args, "episodes", None) or [e["id"] for e in series.data["episodes"]]
+    if args.cmd == "plan":
+        from vlp.plan import plan
+
+        rows = plan(series)
+        if not args.dry_run:
+            pipe.register([r["id"] for r in rows])
+        for r in rows:
+            print(f"{r['id']:<10} weight {r['weight']:<5g} paper mentions {r['paper_mentions']:<4} local hits "
+                  f"{r['local_hits']:<3} {r['topic']}")
+            if args.research and r["local_hits"] == 0:
+                print("   -> " + str(pipe.research(r["id"], offline=args.offline)))
+        return 0
+    if args.cmd == "status":
+        for r in pipe.status():
+            extra = f" open review items: {r['open_review']}" if r["open_review"] else ""
+            vid = f" https://youtu.be/{r['video_id']}" if r["video_id"] else ""
+            print(f"{r['id']:<10} {r['state']:<10}{extra}{vid}  {r['topic']}")
+        return 0
+    if args.cmd == "research":
+        from vlp.research.run import import_agent_md
+
+        for e in eps:
+            if args.import_md:
+                res = import_agent_md(args.import_md, series.episode(e).get("topic", e))
+                print(f"{e}: imported {len(res.web)} web finding(s), all needs_review")
+                continue
+            print(pipe.research(e, offline=args.offline, force_web=args.web, agent=args.agent))
+        return 0
+    rc = 0
+    for e in eps:
+        try:
+            if args.cmd == "script":
+                print(pipe.script(e, args.provider, offline=args.offline))
+            elif args.cmd == "review":
+                res = pipe.review(e)
+                print(f"{e}: {res['state']}; {len(res['errors'])} error(s), {len(res['needs_review'])} review item(s)")
+                for err in res["errors"]:
+                    print(f"   ERROR {err}")
+                for item in res["needs_review"]:
+                    print(f"   {'signed' if item.get('signed_off') else 'OPEN  '} {item['id']}: {item['detail']}")
+                rc = rc or (1 if res["errors"] else 0)
+            elif args.cmd == "render":
+                print(f"{e}: " + dump(pipe.render(e, force=args.force)))
+            elif args.cmd == "qa":
+                res = pipe.qa(e)
+                print(f"{e}: QA {'PASS' if res['_pass'] else 'FAIL'}")
+                for name, v in res.items():
+                    if isinstance(v, dict) and "pass" in v and not v["pass"]:
+                        print(f"   FAIL {name}: {v['value']}")
+                rc = rc or (0 if res["_pass"] else 1)
+            elif args.cmd == "signoff":
+                if not args.item and not args.all:
+                    raise StateError("give --item ID (repeatable) or --all")
+                print(f"{e}: signed off {pipe.signoff(e, args.by, None if args.all else args.item)}")
+            elif args.cmd == "approve":
+                if args.dry_run:
+                    print(f"DRY RUN: would approve {e}")
+                else:
+                    pipe.approve(e, args.by)
+                    print(f"{e}: approved by {args.by}")
+            elif args.cmd == "upload":
+                break
+        except (LessonError, StateError) as exc:
+            print(f"{e}: {exc}", file=sys.stderr)
+            rc = 2
+    if args.cmd == "upload":
+        if args.abandon:
+            for e in getattr(args, "episodes", []) or []:
+                print(f"{e}: abandoned upload state {dump(pipe.abandon_upload(e))}")
+            return 0
+        done = pipe.upload(getattr(args, "episodes", None) or None, limit=args.limit, privacy=args.privacy,
+                           allow_public=args.allow_public)
+        print(f"uploaded {len(done)} episode(s)")
+    return rc
+
+
+def _split(value: str) -> list[str]:
+    return [v.strip() for v in value.split(",") if v.strip()]

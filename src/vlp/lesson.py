@@ -1,0 +1,271 @@
+"""Lesson format: loading, the `say` narration mini-language, and deterministic validation.
+
+A lesson is a JSON file with slides. Each slide has a `kind` (hook, steps, flow, mcq, practice,
+recap, text) and a `say` list that drives narration, timing and on-screen reveals.
+
+`say` items are strings or objects:
+  "@r1 Marathi text"                  cue r1 fires when this phrase starts, default language
+  "en: English text"                  switch voice language for this phrase
+  "en[rate=-15%,pitch=+2Hz]: text"    per-phrase overrides (rate, pitch, volume, voice)
+  "~1.5"                              explicit pause in seconds
+  "~5t"                               thinking timer of 5 s (countdown on screen, ticks)
+  "@ans"                              a cue on its own (fires at the next item)
+  {"text": "...", "lang": "en", "rate": "-10%", "pitch": "+0Hz", "voice": "...", "cue": "r1",
+   "pause_after": 0.6}
+  {"pause": 2.0}  or  {"timer": 5}
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from vlp.util import read_json, sha256_json
+
+KINDS = ("hook", "steps", "flow", "mcq", "practice", "recap", "text")
+QUESTION_KINDS = ("mcq", "practice")
+OVERRIDE_KEYS = ("rate", "pitch", "volume", "voice")
+DIGITS = re.compile(r"[0-9०-९%]")
+_PREFIX = re.compile(r"^(?P<lang>[a-z]{2,3})?(?:\[(?P<opts>[^\]]*)\])?:\s*", re.IGNORECASE)
+_RATE = re.compile(r"^[+-]\d{1,3}%$")
+_PITCH = re.compile(r"^[+-]\d{1,3}Hz$")
+
+
+class LessonError(ValueError):
+    pass
+
+
+@dataclass
+class Speech:
+    text: str
+    lang: str
+    cues: list[str] = field(default_factory=list)
+    overrides: dict[str, str] = field(default_factory=dict)
+    pause_after: float | None = None
+
+
+@dataclass
+class Pause:
+    duration: float
+    timer: bool = False
+    cues: list[str] = field(default_factory=list)
+
+
+_INLINE_SWITCH = re.compile(r"(?<=[.!?,।])\s+(?=[a-z]{2}(?:\[[^\]]*\])?:\s)")
+
+
+def _parse_overrides(raw: str | None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not raw:
+        return out
+    for part in raw.split(","):
+        if not part.strip():
+            continue
+        if "=" not in part:
+            raise LessonError(f"bad override '{part}' (use key=value)")
+        key, value = (s.strip() for s in part.split("=", 1))
+        if key not in OVERRIDE_KEYS:
+            raise LessonError(f"unknown override '{key}' (allowed: {', '.join(OVERRIDE_KEYS)})")
+        out[key] = value
+    _check_overrides(out)
+    return out
+
+
+def _check_overrides(values: dict[str, str]) -> None:
+    if "rate" in values and not _RATE.match(values["rate"]):
+        raise LessonError(f"rate '{values['rate']}' must look like -10% or +5%")
+    if "volume" in values and not _RATE.match(values["volume"]):
+        raise LessonError(f"volume '{values['volume']}' must look like -10% or +5%")
+    if "pitch" in values and not _PITCH.match(values["pitch"]):
+        raise LessonError(f"pitch '{values['pitch']}' must look like +2Hz or -3Hz")
+
+
+def parse_say(items: list[Any], default_lang: str) -> list[Speech | Pause]:
+    out: list[Speech | Pause] = []
+    pending: list[str] = []
+    for raw in items:
+        if isinstance(raw, dict):
+            cues = pending + ([raw["cue"]] if raw.get("cue") else [])
+            pending = []
+            if "pause" in raw or "timer" in raw:
+                timer = "timer" in raw
+                out.append(Pause(float(raw["timer"] if timer else raw["pause"]), timer, cues))
+                continue
+            text = str(raw.get("text", "")).strip()
+            if not text:
+                raise LessonError(f"say object without text: {raw}")
+            overrides = {k: str(raw[k]) for k in OVERRIDE_KEYS if raw.get(k)}
+            _check_overrides(overrides)
+            pa = raw.get("pause_after")
+            out.append(Speech(text, str(raw.get("lang", default_lang)), cues, overrides,
+                              float(pa) if pa is not None else None))
+            continue
+        token = str(raw).strip()
+        while token.startswith("@"):
+            name, _, rest = token[1:].partition(" ")
+            pending.append(name)
+            token = rest.strip()
+        if not token:
+            continue
+        if token.startswith("~"):
+            value = token[1:]
+            timer = value.endswith("t")
+            try:
+                duration = float(value.rstrip("t"))
+            except ValueError as exc:
+                raise LessonError(f"bad pause '{token}'") from exc
+            out.append(Pause(duration, timer, pending))
+            pending = []
+            continue
+        # "मराठी वाक्य. en: English sentence." switches voice mid-item (after . ! ? , or ।)
+        for piece in _INLINE_SWITCH.split(token):
+            lang, overrides = default_lang, {}
+            match = _PREFIX.match(piece)
+            if match and (match.group("lang") or match.group("opts") is not None):
+                lang = (match.group("lang") or default_lang).lower()
+                overrides = _parse_overrides(match.group("opts"))
+                piece = piece[match.end():].strip()
+            if not piece:
+                raise LessonError(f"empty phrase in say item '{raw}'")
+            out.append(Speech(piece, lang, pending, overrides))
+            pending = []
+    if pending:
+        out.append(Pause(0.01, False, pending))
+    return out
+
+
+@dataclass
+class Lesson:
+    path: Path
+    data: dict[str, Any]
+
+    @classmethod
+    def load(cls, path: Path) -> Lesson:
+        if not Path(path).is_file():
+            raise LessonError(f"Lesson file not found: {path}")
+        try:
+            data = read_json(path)
+        except ValueError as exc:
+            raise LessonError(f"{path}: invalid JSON ({exc})") from exc
+        return cls(Path(path), data)
+
+    @property
+    def language(self) -> str:
+        return str(self.data.get("language", "en"))
+
+    @property
+    def slides(self) -> list[dict[str, Any]]:
+        return list(self.data.get("slides", []))
+
+    def sha256(self) -> str:
+        return sha256_json(self.data)
+
+    def items(self, slide: dict[str, Any]) -> list[Speech | Pause]:
+        return parse_say(slide.get("say", []), self.language)
+
+    def questions(self) -> list[tuple[int, dict[str, Any]]]:
+        return [(i, s) for i, s in enumerate(self.slides, 1) if s.get("kind") in QUESTION_KINDS]
+
+    def all_text(self) -> list[tuple[str, str]]:
+        """(where, text) for every string that is drawn on screen; used by the glyph check."""
+        out: list[tuple[str, str]] = []
+
+        def walk(where: str, value: Any) -> None:
+            if isinstance(value, str):
+                out.append((where, value))
+            elif isinstance(value, list):
+                for i, v in enumerate(value):
+                    walk(f"{where}[{i}]", v)
+            elif isinstance(value, dict):
+                for k, v in value.items():
+                    if k not in ("say", "kind", "color", "icon", "question_ref", "research_refs", "origin", "answer"):
+                        walk(f"{where}.{k}", v)
+
+        for i, slide in enumerate(self.slides, 1):
+            walk(f"slide{i}", slide)
+        for key in ("header", "thumb"):
+            walk(key, self.data.get(key, {}))
+        return out
+
+
+def known_cues(slide: dict[str, Any]) -> set[str]:
+    """Element names a slide can reveal with @cue (must match render/layouts.py)."""
+    kind = slide.get("kind")
+    n = {"steps": len(slide.get("rows", [])), "flow": len(slide.get("steps", [])),
+         "recap": len(slide.get("points", [])), "text": len(slide.get("body", []) if isinstance(slide.get("body"), list)
+                                                           else [1])}
+    if kind == "hook":
+        return {"title", "badge"}
+    if kind in QUESTION_KINDS:
+        return {"q", "ans", "why", *(f"o{k}" for k in range(1, len(slide.get("options", [])) + 1))}
+    prefix = {"steps": "r", "flow": "r", "recap": "p", "text": "b"}[kind]
+    extra = {"steps": {"tip"}, "recap": {"next"}}.get(kind, set())
+    return extra | {f"{prefix}{k}" for k in range(1, n[kind] + 1)}
+
+
+def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any]) -> list[str]:
+    """Deterministic structural checks. Returns error strings (empty = valid)."""
+    d = lesson.data
+    errors: list[str] = []
+    for key in ("id", "title", "slides", "youtube"):
+        if key not in d:
+            errors.append(f"missing top-level '{key}'")
+    if errors:
+        return errors
+    yt = d["youtube"]
+    if not yt.get("title"):
+        errors.append("youtube.title is required")
+    if not d["slides"]:
+        errors.append("at least one slide is required")
+    chapters = 0
+    for i, slide in enumerate(d["slides"], 1):
+        kind = slide.get("kind")
+        if kind not in KINDS:
+            errors.append(f"slide {i}: kind '{kind}' not in {KINDS}")
+            continue
+        if slide.get("chapter"):
+            chapters += 1
+        try:
+            items = parse_say(slide.get("say", []), lesson.language)
+        except LessonError as exc:
+            errors.append(f"slide {i}: {exc}")
+            continue
+        if not any(isinstance(it, Speech) for it in items):
+            errors.append(f"slide {i}: no narration in 'say'")
+        for it in items:
+            if isinstance(it, Speech):
+                if it.lang not in voices:
+                    errors.append(f"slide {i}: no voice configured for language '{it.lang}'")
+                rules = speech_rules.get(it.lang, {})
+                if rules.get("forbid_digits") and DIGITS.search(it.text):
+                    errors.append(f"slide {i}: digits or % in '{it.lang}' speech ('{it.text[:40]}'): "
+                                  "write numbers as words so the voice reads them correctly")
+                for word in rules.get("forbid_words", []):
+                    if word and word in it.text:
+                        errors.append(f"slide {i}: '{word}' is in speech_rules.{it.lang}.forbid_words")
+        used = {c for it in items for c in it.cues}
+        unknown = used - known_cues(slide)
+        if unknown:
+            errors.append(f"slide {i}: unknown cue(s) {sorted(unknown)}; this {kind} slide has "
+                          f"{sorted(known_cues(slide))}")
+        if kind in QUESTION_KINDS:
+            options = slide.get("options")
+            if not isinstance(options, list) or len(options) < 2:
+                errors.append(f"slide {i}: needs a list of options")
+            elif not isinstance(slide.get("answer"), int) or not 1 <= slide["answer"] <= len(options):
+                errors.append(f"slide {i}: answer must be an option number 1..{len(options)}")
+            elif len({str(o).strip().lower() for o in options}) != len(options):
+                errors.append(f"slide {i}: options must be distinct")
+            cues = {c for it in items for c in it.cues}
+            if "ans" not in cues:
+                errors.append(f"slide {i}: say must contain an @ans cue where the answer is revealed")
+            if not any(isinstance(it, Pause) and it.timer for it in items):
+                errors.append(f"slide {i}: add a thinking timer (e.g. \"~5t\") before the answer")
+            ref = slide.get("question_ref")
+            if ref is not None and (not isinstance(ref, dict) or "key" not in ref or "q" not in ref):
+                errors.append(f"slide {i}: question_ref must be {{'key': 'exam/class/paper/subject/YEAR-SET', 'q': N}}")
+    if chapters and chapters < 3:
+        errors.append("YouTube needs at least 3 chapters; mark 3+ slides with 'chapter' or none")
+    return errors

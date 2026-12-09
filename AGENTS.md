@@ -1,0 +1,136 @@
+# AGENTS.md: how an AI agent runs this pipeline
+
+You can take an exam topic all the way to an upload-ready video with only this repo. Read the
+whole file before starting.
+
+## Hard rules (never break these)
+
+1. **No upload without human approval.** Only a person runs `vlp signoff` and `vlp approve`
+   (`--by` is their name). Never run either on their behalf, and never edit `state.json` to fake
+   it. Never pass `--allow-public` unless the person asked for a public upload in so many words.
+2. **Never public by default.** Leave `default_privacy` as `unlisted` (or `private`).
+3. **Never invent answers.** When a question comes from a past paper, set `question_ref` and use
+   the answer in `sources/.../answer-keys/`. If `vlp review` says the lesson contradicts a key,
+   fix the lesson: the key wins over you, the web and any book. If there is no key, the answer
+   stays `needs_review` until a human checks it.
+4. **Cite the web.** Every fact you take from the web must come from a research note (with its URL
+   and access date) and be listed in that slide's `research_refs` (`W1`, `W2`...). Web facts are
+   always `needs_review`.
+5. **Never commit secrets, outputs or sources content.** That covers `.env`, `client_secret*.json`,
+   tokens, `output/`, PDFs, extracted text and `web-research/`. `.gitignore` covers them; don't
+   force-add anything. Don't print keys.
+6. **Spoken numbers are words** in languages with `speech_rules.<lang>.forbid_digits` (Marathi by
+   default). Digits are fine on screen.
+
+## Cold start
+
+```bash
+pip install -e ".[youtube,sources,dev]"
+vlp doctor                          # fix every FAIL it lists (it prints the fix for your OS)
+pytest -q && ruff check src tests   # should pass before you change anything
+```
+
+## The loop for one episode
+
+```bash
+vlp plan     --series S                 # orders episodes; registers them as planned
+vlp research --series S EP              # sources/ first; the web only if sources don't cover it
+vlp script   --series S EP              # writes a scaffold + EP.brief.md (provider manual)
+#   -> you write content/lessons/S/EP.json (format below), remove meta.status, run script again
+vlp review   --series S EP              # fix every ERROR; read output/S/EP/review.md
+vlp render   --series S EP              # output/S/EP/final.mp4, thumbnail, captions, contact sheet
+vlp qa       --series S EP              # fix every FAIL in qa.json, then re-render
+vlp --dry-run upload --series S EP      # show the person exactly what would be uploaded
+```
+
+Then stop and tell the person what needs their sign-off, using the `needs_review` list from `vlp review`
+or `vlp status`, and ask them to approve. The upload happens only after they approve.
+
+### Research: your own web tool comes first
+
+If you have your own web-search or browse tool, **use it** instead of the built-in keyless search:
+
+1. `vlp research --series S EP --agent` writes `<topic>.request.md` into
+   `sources/<exam>/<class>/<paper>/<subject>/web-research/`.
+2. Search with your tool. Write `<topic>.md` in that folder, with one block per source:
+
+   ```
+   ### W1 <page title>
+   - URL: https://...
+   - Accessed: 2026-12-09T10:30+05:30
+   - Provider: agent
+   - Snippet: <what the page actually says, quoted or closely paraphrased>
+   ```
+3. `vlp research --series S EP --import <that .md>` records it (every finding is `needs_review`).
+4. In the lesson, set `"meta": {"research": "<path to the .md>"}` and `research_refs` on slides.
+
+Without your own tool, `vlp research` searches Wikipedia, then DuckDuckGo (and Brave if `BRAVE_API_KEY` is
+set), and writes the same files. `--offline` never touches the web; `--web` searches it even if
+local sources match. Prefer official sources (board or exam-body sites) and record what they say.
+Don't paraphrase a fact into something they don't say.
+
+### Self-review before handing over
+
+* Open `output/S/EP/contact-sheet.png` (one still per slide plus the answer reveal). Look for cut or
+  overlapping text, wrong highlights and unreadable colours.
+* `qa.json` must pass. `layout.json` must have no `missing_glyphs` and no `overflow`.
+  `drawn_symbols` and `fallback_font_chars` are fine.
+* Read `script.md` aloud in your head: one idea per phrase, short sentences, natural pauses.
+
+## Lesson format
+
+Lessons are UTF-8 JSON. The synthetic sample `content/lessons/example/ex01.json` shows every
+feature.
+
+| key | meaning |
+|---|---|
+| `id`, `title`, `language` | episode id, display title, default narration language (`mr`, `en`, ...) |
+| `header` | `{primary, secondary, footer}` shown on every slide |
+| `labels` | on-screen words: `answer`, `option`, `kinds{hook,...}` (defaults are English) |
+| `meta` | `generated_by` (`human`, `agent`, `openai`, `gemini`), `research` (path to research .md) |
+| `slides` | list of slides (below) |
+| `thumb` | `{primary, secondary, badge}` |
+| `youtube` | `{title (≤100 chars), intro, tags, hashtags, sources_note}`; description ≤ 5000 **bytes** |
+
+Slide kinds (each needs `say`; `chapter: "label"` on 3+ slides makes YouTube chapters):
+
+| kind | fields | cues for `@` |
+|---|---|---|
+| `hook` | `title, subtitle, badge` (badge may contain `\n`) | `title` (shows subtitle too), `badge` |
+| `steps` | `heading, rows[{pair:[a,b], note, color, circle} or {t, color}], tip` | `r1..rN, tip` |
+| `flow` | `heading, steps[{t, color}]` | `r1..rN` |
+| `mcq` / `practice` | `tag, q, q2, options[], answer (1-based), why, question_ref{key,q}, research_refs[]` | `q, o1..oN, ans, why` |
+| `recap` | `heading, points[], next` | `p1..pN, next` |
+| `text` | `heading, body[]` | `b1..bN` |
+
+On-screen markup: `{{word}}` uses the accent colour and `[[word]]` is highlighted. Colours are `blue, green, red,
+orange, purple, black`. Symbols like → ★ ✓ ✗ are fine, because missing glyphs are drawn or substituted. Any
+other character no bundled font covers fails review.
+
+`say` items:
+
+* `"@cue text"` reveals element `cue` when the phrase starts. You can stack cues: `"@o1 @o2 text"`.
+* `"en: text"` switches to the English voice, and `"en[rate=-15%,pitch=+2Hz]: text"` adjusts it for
+  that phrase. `"[rate=-10%]: text"` does the same in the default language. You can also switch
+  inside a phrase after punctuation: `"सोमवार. en: Monday."`.
+* `{"text": "...", "lang": "en", "rate": "-10%", "pitch": "-2Hz", "voice": "...", "pause_after": 0.8}`
+* `"~1.5"` / `{"pause": 1.5}` is a silent pause. `"~5t"` / `{"timer": 5}` is a thinking timer; every
+  question needs one before `@ans`.
+
+Questions from a past paper:
+`"question_ref": {"key": "<exam>/<class>/<paper>/<subject>/<YEAR>-<SET>", "q": 21}`.
+Without it the question counts as original and needs a human to check the answer.
+
+## Where things are
+
+| path | what |
+|---|---|
+| `config/*.example.yaml` | copy to `channel.yaml` (required for upload), `style.yaml`, `llm.yaml` |
+| `content/series/<S>.yaml` | episode list, sources pointer, labels, playlist, per-series style |
+| `content/lessons/<S>/<EP>.json` | lessons (gitignored except the example) |
+| `sources/<exam>/<class>/<paper>/<subject>/` | the user's material plus `index.json` and `web-research/` (gitignored) |
+| `output/<S>/state.json` | episode states, review items, upload checkpoints. Don't edit it by hand. |
+| `output/<S>/<EP>/` | `final.mp4, thumbnail.png, captions.srt, metadata.json, qa.json, review.md, script.md, contact-sheet.png` |
+| `src/vlp/` | code; `pipeline.py` orchestrates and `cli.py` is the command line |
+
+If something fails, the message says what to do. The full log is `output/vlp.log`.

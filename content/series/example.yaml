@@ -1,0 +1,29 @@
+# Example series. Copy this file to content/series/<your-series>.yaml and edit.
+name: example
+language: mr                         # default narration language of lessons
+theme: whiteboard
+sources_root: examples/demo-sources  # your real series: leave this out (defaults to sources/)
+sources:                             # which sources/<exam>/<class>/<paper>/<subject>/ folder to research
+  exam: demo-exam
+  class: class-5
+  paper: paper-1
+  subject: reasoning
+labels:
+  chapters: "अध्याय"                 # heading above the chapter list in the description
+description_footer: |
+  This is a synthetic sample lesson made with video-lesson-pipeline.
+playlist:
+  title: "Example lessons"
+style:
+  qa:                                # the sample is short; real lessons default to 180-240 s
+    duration_min: 60
+    duration_max: 240
+research:
+  providers: [wikipedia, duckduckgo] # keyless; add brave if BRAVE_API_KEY is set
+order: auto                          # auto = fixed `order` first, then weight, then previous-paper mentions
+episodes:
+  - id: ex01
+    topic: "Days of the week reasoning"
+    keywords: [days, week, वार, दिवस]
+    weight: 5
+    lesson: content/lessons/example/ex01.json

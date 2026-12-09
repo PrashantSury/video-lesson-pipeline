@@ -1,0 +1,272 @@
+"""Slide layouts. Each slide kind becomes a list of Elements that appear on narration cues.
+
+Cues used per kind (set them in `say` with @name):
+  hook: title, badge            steps: r1..rN, tip       flow: r1..rN
+  mcq/practice: q, o1..oN, ans, why                      recap: p1..pN, next     text: b1..bN
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from PIL import Image, ImageDraw
+
+from vlp.render.text import draw_markup, fit, markup_width
+from vlp.render.theme import Theme
+
+DEFAULT_LABELS = {
+    "answer": "Answer", "option": "Option", "tip": "Tip", "next": "Next",
+    "kinds": {"hook": "Intro", "steps": "Subtopic", "flow": "Trick", "mcq": "Exam question",
+              "practice": "Practice", "recap": "Recap", "text": ""},
+}
+
+
+def rgba(w: float, h: float) -> Image.Image:
+    return Image.new("RGBA", (max(1, int(w)), max(1, int(h))), (0, 0, 0, 0))
+
+
+@dataclass
+class Element:
+    name: str
+    cue: str | None
+    x: float
+    y: float
+    draw: Callable[[int], Image.Image]
+    anim: bool = True
+    variant: Callable[[float, dict[str, float]], int] | None = None
+    _cache: dict[int, Image.Image] | None = None
+
+    def image(self, v: int) -> Image.Image:
+        if self._cache is None:
+            self._cache = {}
+        if v not in self._cache:
+            self._cache[v] = self.draw(v)
+        return self._cache[v]
+
+    def variant_at(self, t: float, cues: dict[str, float]) -> int:
+        return self.variant(t, cues) if self.variant else 0
+
+
+def latest(cues: dict[str, float], t: float, prefix: str) -> str | None:
+    best, best_t = None, -1.0
+    for name, ct in cues.items():
+        if name.startswith(prefix) and name[len(prefix):].isdigit() and best_t <= ct <= t:
+            best, best_t = name, ct
+    return best
+
+
+class Ctx:
+    def __init__(self, theme: Theme, labels: dict[str, Any]):
+        self.theme = theme
+        self.book = theme.book
+        self.labels = {**DEFAULT_LABELS, **labels, "kinds": {**DEFAULT_LABELS["kinds"], **labels.get("kinds", {})}}
+
+    @property
+    def width(self) -> float:
+        return self.theme.X1 - self.theme.X0
+
+
+def _heading(ctx: Ctx, text: str, y: int = 185) -> Element:
+    th = ctx.theme
+
+    def dr(_: int) -> Image.Image:
+        font, lines, _lh = fit(ctx.book, text, ctx.width - 40, 100, 70, where=f"heading '{text[:30]}'")
+        im = rgba(ctx.width, 116)
+        wd = draw_markup(im, font, ctx.width / 2, 50, lines[0], th.ink, centre=True, highlight=th.highlight)
+        th.underline(ImageDraw.Draw(im), ctx.width / 2 - wd / 2, ctx.width / 2 + wd / 2, 98, th.colour("red"), 6, 21)
+        return im
+    return Element("heading", None, th.X0, y - 55, dr, anim=False)
+
+
+def _block(ctx: Ctx, name: str, cue: str | None, text: str, y: float, h: float, *, size: int = 60,
+           colour: str = "black", centre: bool = False, frame: str | None = None, prefix: str = "") -> Element:
+    th = ctx.theme
+    inner = ctx.width - (90 if frame else 30)
+
+    def dr(_: int) -> Image.Image:
+        full = (prefix + " " if prefix else "") + text
+        font, lines, lh = fit(ctx.book, full, inner, h - (30 if frame else 10), size, where=f"{name} '{text[:30]}'")
+        im = rgba(ctx.width, h + 10)
+        d = ImageDraw.Draw(im)
+        if frame:
+            th.box(d, (8, 8, ctx.width - 8, h), th.colour(frame), 5, len(name))
+        top = (h - lh * len(lines)) / 2 + lh / 2
+        for i, line in enumerate(lines):
+            x = ctx.width / 2 if centre else (45 if frame else 15)
+            draw_markup(im, font, x, top + i * lh, line, th.colour(colour), centre=centre, highlight=th.highlight,
+                        accent=th.colour("red"))
+        return im
+    return Element(name, cue, th.X0, y, dr)
+
+
+def _hook(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+    th = ctx.theme
+
+    def title(_: int) -> Image.Image:
+        im = rgba(ctx.width, 420)
+        cx = ctx.width / 2
+        font, lines, _ = fit(ctx.book, slide.get("title", ""), ctx.width - 60, 140, 120, where="hook title")
+        wd = draw_markup(im, font, cx, 120, lines[0], th.colour("blue"), centre=True)
+        th.underline(ImageDraw.Draw(im), cx - wd / 2, cx + wd / 2, 200, th.colour("red"), 7, 31)
+        if slide.get("subtitle"):
+            f2, l2, _ = fit(ctx.book, slide["subtitle"], ctx.width - 60, 100, 70, where="hook subtitle")
+            draw_markup(im, f2, cx, 310, l2[0], th.colour("green"), centre=True)
+        return im
+    els = [Element("title", "title", th.X0, 200, title)]
+    if slide.get("badge"):
+        badge_lines = slide["badge"].split("\n")
+
+        def badge(_: int) -> Image.Image:
+            f = ctx.book.get(48)
+            wmax = min(ctx.width, max(markup_width(f, ln) for ln in badge_lines) + 120)
+            h = 40 + 72 * len(badge_lines)
+            im = rgba(ctx.width, h + 10)
+            x0 = (ctx.width - wmax) / 2
+            th.ellipse(ImageDraw.Draw(im), (x0 + 6, 6, x0 + wmax, h), th.colour("orange"), 6, 5)
+            for i, ln in enumerate(badge_lines):
+                font, lines, _ = fit(ctx.book, ln, wmax - 120, 70, 48, where="hook badge")
+                draw_markup(im, font, ctx.width / 2, 36 + 72 * i + 8, lines[0], th.ink, centre=True)
+            return im
+        els.append(Element("badge", "badge", th.X0, 680, badge))
+    return els
+
+
+def _steps(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+    th = ctx.theme
+    els = [_heading(ctx, slide.get("heading", ""))]
+    rows = slide.get("rows", [])
+    tip_h = 150 if slide.get("tip") else 0
+    top, bottom = 270, ctx.theme.H - 80 - tip_h
+    rh = (bottom - top) / max(1, len(rows))
+    for i, row in enumerate(rows, 1):
+        y = top + (i - 1) * rh
+        col = row.get("color", "blue")
+        if "pair" in row:
+            a, b = row["pair"]
+
+            def dr(_: int, a: str = a, b: str = b, row: dict[str, Any] = row, col: str = col, rh: float = rh) -> Image.Image:
+                im = rgba(ctx.width, rh + 10)
+                d = ImageDraw.Draw(im)
+                cy = rh / 2
+                size = int(min(row.get("size", 66), rh * 0.7))
+                note = row.get("note", "")
+                note_w = ctx.width * 0.38 if note else 0
+                col_w = (ctx.width - note_w - 160) / 2
+                fa, la, _ = fit(ctx.book, a, col_w, rh, size, where=f"pair '{a}'")
+                fb, lb, _ = fit(ctx.book, b, col_w, rh, size, where=f"pair '{b}'")
+                wa = draw_markup(im, fa, 20, cy, la[0], th.ink, accent=th.colour("red"))
+                ax = 20 + wa + 25
+                th.arrow(d, (ax, cy), (ax + 90, cy), th.colour(col), 7, 3 + len(a))
+                wb = draw_markup(im, fb, ax + 120, cy, lb[0], th.colour(col), accent=th.colour("red"))
+                if row.get("circle"):
+                    th.ellipse(d, (ax + 100, cy - size * .75, ax + 140 + wb, cy + size * .75), th.colour("red"), 5, 9)
+                if note:
+                    fn, ln_, lh = fit(ctx.book, note, note_w - 20, rh - 10, 44, bold=False, where=f"note '{note[:20]}'")
+                    for k, line in enumerate(ln_):
+                        draw_markup(im, fn, ctx.width - note_w, cy + (k - (len(ln_) - 1) / 2) * lh, line, th.muted)
+                return im
+            els.append(Element(f"r{i}", f"r{i}", th.X0, y, dr))
+        else:
+            els.append(_block(ctx, f"r{i}", f"r{i}", row.get("t", ""), y, rh, size=row.get("size", 60), colour=col))
+    if slide.get("tip"):
+        els.append(_block(ctx, "tip", "tip", slide["tip"], bottom + 10, tip_h - 20, size=46, colour="black",
+                          frame="orange", prefix="★"))
+    return els
+
+
+def _flow(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+    th = ctx.theme
+    els = [_heading(ctx, slide.get("heading", ""))]
+    steps = slide.get("steps", [])
+    top, bottom = 260, th.H - 90
+    gap = 40
+    bh = (bottom - top - gap * (len(steps) - 1)) / max(1, len(steps))
+    for i, step in enumerate(steps, 1):
+        y = top + (i - 1) * (bh + gap)
+        label = f"{i}."
+        els.append(_block(ctx, f"r{i}", f"r{i}", step.get("t", ""), y, bh, size=step.get("size", 54),
+                          colour=step.get("color", "blue"), frame=step.get("color", "blue"), prefix=label))
+    return els
+
+
+def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+    th = ctx.theme
+    labels = ctx.labels
+    els: list[Element] = []
+    if slide.get("tag"):
+        els.append(_block(ctx, "tag", None, slide["tag"], 150, 80, size=40, colour="purple", centre=True))
+    q_text = slide.get("q", "") + ("\n" + slide["q2"] if slide.get("q2") else "")
+    els.append(_block(ctx, "q", "q", q_text, 235, 230, size=62, colour="black", centre=True))
+    options = slide.get("options", [])
+    answer = slide.get("answer")
+    cols = 2 if len(options) > 2 else len(options)
+    rows = (len(options) + cols - 1) // cols
+    ow = (ctx.width - 40 * (cols - 1)) / cols
+    oh = min(130, 380 / max(1, rows) - 20)
+    for i, opt in enumerate(options, 1):
+        r, c = divmod(i - 1, cols)
+        x = th.X0 + c * (ow + 40)
+        y = 490 + r * (oh + 24)
+
+        def variant(t: float, cues: dict[str, float], i: int = i) -> int:
+            if cues.get("ans", 1e9) <= t:
+                return 2 if i == answer else 3
+            if any(a <= t for a in cues.get("_timers", [])):
+                return 0
+            return 1 if latest(cues, t, "o") == f"o{i}" else 0
+
+        def dr(v: int, i: int = i, opt: str = str(opt), ow: float = ow, oh: float = oh) -> Image.Image:
+            im = rgba(ow + 10, oh + 10)
+            d = ImageDraw.Draw(im)
+            col = {0: th.ink, 1: th.colour("blue"), 2: th.colour("green"), 3: th.muted}[v]
+            fill = {1: (232, 240, 255), 2: (222, 246, 230)}.get(v)
+            th.box(d, (6, 6, ow, oh), col, 7 if v in (1, 2) else 5, 40 + i, fill=fill)
+            text = f"({i})  {opt}" + ("  ✓" if v == 2 else "")
+            font, lines, _ = fit(ctx.book, text, ow - 60, oh - 20, 56, where=f"option {i}")
+            draw_markup(im, font, 30, oh / 2 + 4, lines[0], col)
+            return im
+        els.append(Element(f"o{i}", f"o{i}", x, y, dr, variant=variant))
+    if answer:
+        ans_text = f"✓ {labels['answer']}: {labels['option']} ({answer})  {options[answer - 1] if options else ''}"
+        why = slide.get("why", "")
+        els.append(_block(ctx, "ans", "ans", ans_text, 790, 100, size=54, colour="green", centre=True))
+        if why:
+            els.append(_block(ctx, "why", "why", why, 895, 110, size=46, colour="black", centre=True))
+    return els
+
+
+def _recap(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+    th = ctx.theme
+    els = [_heading(ctx, slide.get("heading", ""))]
+    points = slide.get("points", [])
+    nxt_h = 110 if slide.get("next") else 0
+    top, bottom = 270, th.H - 90 - nxt_h
+    ph = (bottom - top) / max(1, len(points))
+    for i, p in enumerate(points, 1):
+        els.append(_block(ctx, f"p{i}", f"p{i}", p, top + (i - 1) * ph, ph, size=54, colour="blue", prefix="✓"))
+    if slide.get("next"):
+        els.append(_block(ctx, "next", "next", slide["next"], bottom + 5, nxt_h - 10, size=46, colour="purple",
+                          centre=True, frame="purple"))
+    return els
+
+
+def _text(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+    th = ctx.theme
+    els = [_heading(ctx, slide.get("heading", ""))] if slide.get("heading") else []
+    body = slide.get("body", [])
+    body = [body] if isinstance(body, str) else body
+    top, bottom = 270, th.H - 90
+    bh = (bottom - top) / max(1, len(body))
+    for i, b in enumerate(body, 1):
+        els.append(_block(ctx, f"b{i}", f"b{i}", b, top + (i - 1) * bh, bh, size=56))
+    return els
+
+
+BUILDERS = {"hook": _hook, "steps": _steps, "flow": _flow, "mcq": _question, "practice": _question,
+            "recap": _recap, "text": _text}
+
+
+def build(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+    return BUILDERS[slide["kind"]](slide, ctx)

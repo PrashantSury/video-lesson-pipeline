@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Secrets - never commit
+.env
+.env.*
+!.env.example
+client_secret*.json
+token*.json
+*.pem
+*.key
+
+# Your local config (examples are committed)
+config/channel.yaml
+config/style.yaml
+config/llm.yaml
+
+# Everything the pipeline produces
+output/
+*.mp4
+*.wav
+*.mp3
+*.log
+
+# sources/: only the skeleton is committed (READMEs, .gitkeep, *.example.yaml)
+sources/**
+!sources/
+!sources/**/
+!sources/**/README.md
+!sources/**/.gitkeep
+!sources/**/*.example.yaml
+sources/**/web-research/**
+
+# Your own lessons (may quote your sources); the example lesson is committed
+content/lessons/*/
+!content/lessons/example/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# generated briefs
+content/lessons/**/*.brief.md
