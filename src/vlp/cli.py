@@ -93,6 +93,9 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("ref", help="exam/class/paper/subject")
     x.add_argument("--ocr", action="store_true", help="OCR pages with no usable text (needs Tesseract)")
     x.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
+    from vlp.boards import add_fetch_books_parser
+
+    add_fetch_books_parser(ss)
     k = ss.add_parser("key", help="record an official answer key as JSON")
     k.add_argument("ref", help="exam/class/paper/subject")
     k.add_argument("--year", type=int, required=True)
@@ -110,6 +113,21 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--no-index", action="store_true", help="do not rebuild index.json for the touched subjects")
     g.add_argument("--ocr", action="store_true", help="OCR scanned pages with no usable text (needs Tesseract)")
     g.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
+
+    f = ss.add_parser("fetch", help="find missing material on the OFFICIAL sources in exam.yaml; stage, file and index it")
+    f.add_argument("--exam")
+    f.add_argument("--class", dest="klass")
+    f.add_argument("--medium", help="e.g. marathi, english, hindi")
+    f.add_argument("--paper", action="append", help="limit to this paper (repeatable or comma list)")
+    f.add_argument("--subject", action="append", help="limit to this subject (repeatable or comma list)")
+    f.add_argument("--year", action="append", type=int, help="past-paper/answer-key year (repeatable)")
+    f.add_argument("--kind", action="append", help="document type(s): " + ", ".join(sources_folders()))
+    f.add_argument("--index", action="store_true", help="rebuild index.json for the subjects that received files")
+    f.add_argument("--resume", metavar="RUN_ID", help="continue an interrupted run from sources/inbox/fetch-<RUN_ID>/run.json")
+    f.add_argument("--force", action="store_true", help="replace a different file with the same name at the destination")
+    f.add_argument("--ocr", action="store_true", help="OCR scanned pages when classifying/indexing (needs Tesseract)")
+    f.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
+    f.add_argument("--delay", type=float, default=1.0, help="seconds between requests to a site (default 1)")
 
     def series_cmd(name: str, help_: str, episodes: bool = True) -> argparse.ArgumentParser:
         c = sub.add_parser(name, help=help_)
@@ -216,11 +234,28 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
                 raise ConfigError(str(exc)) from exc
             ingest.report(res, root, dry_run=args.dry_run)
             return 0
+        if args.sources_cmd == "fetch":
+            from vlp import fetch
+
+            if not args.resume and not (args.exam and args.klass and args.medium):
+                raise ConfigError("sources fetch needs --exam, --class and --medium (or --resume RUN_ID)")
+            scope = fetch.Scope(args.exam or "", args.klass or "", (args.medium or "").lower(),
+                                [x for v in args.paper or [] for x in _split(v)],
+                                [x for v in args.subject or [] for x in _split(v)], args.year or [],
+                                [x for v in args.kind or [] for x in _split(v)])
+            res = fetch.fetch(root, scope, client=fetch.default_client(args.delay), dry_run=args.dry_run, force=args.force,
+                              index=args.index, ocr=args.ocr, ocr_lang=args.ocr_lang, resume=args.resume)
+            fetch.report(res, root)
+            return 1 if res.failed else 0
         if args.sources_cmd == "init":
             made = sources.init_tree(root, args.exam, args.klass, _split(args.papers), _split(args.subjects),
                                      exam_name=args.name, medium=args.medium, dry_run=args.dry_run)
             print(f"{'would create' if args.dry_run else 'created'} {len(made)} file(s) under {root}")
             return 0
+        if args.sources_cmd == "fetch-books":
+            from vlp.boards import run_cli
+
+            return run_cli(args, root, dry_run=args.dry_run)
         subject = root / args.ref
         if args.sources_cmd == "index":
             if args.dry_run:

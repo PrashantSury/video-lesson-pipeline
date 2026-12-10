@@ -125,7 +125,8 @@ class KnownTree:
         tree = cls(exams={slug: list(pats) for slug, pats in KNOWN_EXAMS.items()})
         if not root.is_dir():
             return tree
-        for exam_dir in sorted(p for p in root.iterdir() if p.is_dir() and p.name != "inbox" and not p.name.startswith(".")):
+        for exam_dir in sorted(p for p in root.iterdir()
+                               if p.is_dir() and p.name not in ("inbox", "boards") and not p.name.startswith(".")):
             aliases = tree.exams.setdefault(exam_dir.name, [])
             for alias in (normalize(exam_dir.name), normalize(str(_read_yaml(exam_dir / "exam.yaml").get("name", "")))):
                 if len(alias) >= 3:

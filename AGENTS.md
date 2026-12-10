@@ -175,6 +175,7 @@ Without it the question counts as original and needs a human to check the answer
 | `content/lessons/<S>/<EP>.json` | lessons (gitignored except the example) |
 | `sources/<exam>/<class>/<paper>/<subject>/` | the user's material plus `index.json` and `web-research/` (gitignored) |
 | `sources/inbox/` | drop folder: `vlp sources ingest` (preview with `vlp --dry-run sources ingest`) files PDFs into the tree above and indexes them |
+| `sources/<exam>/exam.yaml` `official_sources` | catalogs for `vlp sources fetch` (preview with `vlp --dry-run sources fetch --exam E --class C --medium M`): official sites only, `authority: exam_authority` is required to file answer-key PDFs; downloads are staged in `sources/inbox/fetch-<run-id>/` (resume with `--resume`), logged in `<exam>/<class>/provenance.jsonl`; key JSON is only ever written by `vlp sources key` after a human checks the PDF |
 | `output/<S>/state.json` | episode states, review items, upload checkpoints. Don't edit it by hand. |
 | `output/<S>/<EP>/` | `final.mp4, thumbnail.png, captions.srt, metadata.json, qa.json, review.md, script.md, contact-sheet.png` |
 | `src/vlp/` | code; `pipeline.py` orchestrates and `cli.py` is the command line |

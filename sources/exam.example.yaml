@@ -1,7 +1,33 @@
-# `vlp sources init` writes sources/<exam>/exam.yaml like this (your copy stays local).
+# Example sources/<exam>/exam.yaml. `vlp sources init` writes the first four keys; add `official_sources`
+# yourself to let `vlp sources fetch` look for missing material. Your own copy is tracked in git (it holds
+# only configuration and links, never PDFs). NOTHING here is a verified live URL: put in the real official
+# catalog pages yourself.
 name: "Example Scholarship Exam"
 board: "Example State Council of Examination"
 medium: marathi
 marking: "1 or 2 marks per question, no negative marking"
 links:
   - https://example.org/official-exam-page
+
+official_sources:
+  - id: example-council              # short slug, unique in this file
+    publisher: "Example State Council of Examination"
+    authority: exam_authority        # exam_authority | textbook_board. ONLY exam_authority may file answer-keys/
+    allowed_domains: [example.org]   # host names only; subdomains match; links/redirects elsewhere are refused
+    adapter: html_links              # html_links (plain <a href> pages); more adapters can be registered in code
+    document_types: [syllabus, previous-papers, answer-keys]   # folders this source may supply
+    entry_urls:
+      - url: https://example.org/catalog/papers.html
+        kinds: [previous-papers, answer-keys]      # optional; default = document_types
+        next_page_pattern: "next|पुढील|page="      # optional; links matching this are followed as pagination
+        max_pages: 5                               # optional; default 5
+
+  - id: example-textbook-board
+    publisher: "Example Textbook Bureau"
+    authority: textbook_board        # may supply syllabus/books/notes, never answer keys
+    allowed_domains: [books.example.org]
+    adapter: html_links
+    document_types: [syllabus, books]
+    entry_urls:
+      - url: https://books.example.org/class-4.html
+        kinds: [books]
