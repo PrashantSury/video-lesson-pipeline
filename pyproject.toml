@@ -50,7 +50,7 @@ vlp = "vlp.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-vlp = ["assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/translit/*.json"]
+vlp = ["assets/fonts/*.ttf", "assets/fonts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
