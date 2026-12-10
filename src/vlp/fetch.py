@@ -537,10 +537,19 @@ def build_targets(root: Path, scope: Scope, sources: list[Source]) -> list[Targe
     for paper, subject in _paper_subjects(root, scope):
         for kind in kinds:
             files = _content_files(subject_dir(root, scope, paper, subject) / kind)
+            shared: list[str] = []
+            if kind == "books":
+                # Shared textbooks live once under sources/boards/<board>/...; an exam links them via exam.yaml book_sources:.
+                from vlp import boards
+
+                shared = [_rel(b, root) for d in boards.resolve_exam_book_sources(root, scope.exam, scope.klass,
+                                                                                  subject=subject)
+                          for b in sorted(d.glob("*.pdf"))]
             years: list[int | None] = list(scope.years) if (scope.years and kind in YEAR_KINDS) else [None]
             for year in years:
                 found = _year_hit(files, year) if year else files
-                targets.append(Target(paper, subject, kind, year, bool(found), ", ".join(p.name for p in found[:3])))
+                evidence = [p.name for p in found[:3]] + [f"shared {b}" for b in shared[:3]]
+                targets.append(Target(paper, subject, kind, year, bool(found or shared), ", ".join(evidence)))
     return targets
 
 

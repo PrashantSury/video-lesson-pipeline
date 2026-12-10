@@ -500,3 +500,54 @@ def test_gitignore_rules(path, ignored):
     r = subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO, capture_output=True)
     assert r.returncode in (0, 1)
     assert (r.returncode == 0) is ignored
+
+
+# ---------------------------------------------------------------- 9. Phase 1 <-> Phase 2: shared board textbooks
+def _link_shared_book(root: Path, *, pdf: bool, link: bool = True) -> Path:
+    """Create sources/boards/balbharati/class-4/marathi/marathi/ (optionally with a book PDF) and link it from exam.yaml."""
+    sdir = root / "boards" / "balbharati" / KLASS / "marathi" / "marathi"
+    sdir.mkdir(parents=True)
+    if pdf:
+        (sdir / "balbharati-marathi-std4.pdf").write_bytes(b"%PDF-1.4 shared")
+    (sdir / "index.json").write_text("{}", encoding="utf-8")
+    if link:
+        path = root / EXAM / "exam.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["book_sources"] = [{"board": "balbharati"}]
+        path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    return sdir
+
+
+def test_known_tree_ignores_boards_folder(tmp_path):
+    from vlp.ingest import KnownTree
+
+    root = make_root(tmp_path)
+    _link_shared_book(root, pdf=True, link=False)
+    (root / "boards" / "ncert" / KLASS / "english" / "science").mkdir(parents=True)
+    tree = KnownTree.load(root)
+    assert "boards" not in tree.exams
+    assert not any(exam == "boards" for exam, _, _ in tree.papers_by_subject)
+    assert EXAM in tree.exams and "marathi" in tree.subjects
+
+
+def test_shared_board_book_is_local_hit_and_not_fetched(tmp_path):
+    root = make_root(tmp_path)
+    _link_shared_book(root, pdf=True)
+    client = FakeClient({}, {})
+    scope = F.Scope(EXAM, KLASS, "marathi", subjects=["marathi"], kinds=["books"])
+    res = F.fetch(root, scope, client=client)
+    books = [t for t in res.targets if t.kind == "books"]
+    assert books and all(t.hit for t in books)
+    assert "shared boards/balbharati/class-4/marathi/marathi/balbharati-marathi-std4.pdf" in books[0].evidence
+    assert not res.run.gaps and client.calls == []
+
+
+def test_shared_board_folder_without_pdf_or_link_is_still_a_gap(tmp_path):
+    root = make_root(tmp_path / "a")
+    _link_shared_book(root, pdf=False)  # linked, but only index.json
+    scope = F.Scope(EXAM, KLASS, "marathi", subjects=["marathi"], kinds=["books"])
+    assert [t.hit for t in F.build_targets(root, scope, F.load_sources(root, EXAM))] == [False]
+
+    root2 = make_root(tmp_path / "b")
+    _link_shared_book(root2, pdf=True, link=False)  # book exists, but exam.yaml has no book_sources:
+    assert [t.hit for t in F.build_targets(root2, scope, F.load_sources(root2, EXAM))] == [False]
