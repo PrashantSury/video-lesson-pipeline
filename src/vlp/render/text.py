@@ -27,6 +27,9 @@ from vlp.config import font_path
 
 # Characters that must stay in the same run as the previous character (marks, joiners, virama).
 _JOINERS = {"\u200c", "\u200d", "\u094d"}
+# Unicode Script values that carry no script of their own: Common (spaces, ASCII punctuation, ASCII
+# digits), Inherited (combining marks, ZWNJ/ZWJ) and Unknown.
+_NEUTRAL_SCRIPTS = frozenset({"Zyyy", "Zinh", "Zzzz"})
 SUBSTITUTES = {"\u2192\ufe0f": "→", "\u2705": "✓", "\u2714": "✓", "\u2716": "✗", "\u274c": "✗",
                "\u2b50": "★", "\u23f1\ufe0f": "⏱", "\ufe0f": ""}
 DRAWN = {"★", "☆", "✓", "✗", "⏱", "→", "←", "•"}
@@ -80,6 +83,32 @@ def select_backend(name: str = "auto") -> str:
     return "harfbuzz"
 
 
+def script_runs(text: str) -> list[str]:
+    """Split text into runs of one Unicode script (HarfBuzz itemisation, simplified).
+
+    Neutral characters (Common / Inherited / Unknown: spaces, punctuation, ASCII digits, joiners)
+    stay with the current run, so leading "(" in "(भित्रा)" or trailing ")" in "भित्रा)" never start
+    a new run. A new run starts only when a character of a different strong script appears, e.g.
+    "Coward (" | "भित्रा)". Uses the Unicode Script property from fontTools (already a dependency).
+    """
+    from fontTools.unicodedata import script
+
+    runs: list[str] = []
+    current: list[str] = []
+    current_script: str | None = None
+    for ch in text:
+        sc = script(ch)
+        if sc not in _NEUTRAL_SCRIPTS:
+            if current_script is not None and sc != current_script:
+                runs.append("".join(current))
+                current = []
+            current_script = sc
+        current.append(ch)
+    if current:
+        runs.append("".join(current))
+    return runs
+
+
 class _HBFont:
     """One font file at one size, shaped by HarfBuzz and rasterised by FreeType."""
 
@@ -100,11 +129,20 @@ class _HBFont:
     def shape(self, text: str) -> tuple[list[Any], list[Any]]:
         import uharfbuzz as hb
 
-        buf = hb.Buffer()
-        buf.add_str(text)
-        buf.guess_segment_properties()
-        hb.shape(self.hb_font, buf, {"kern": True, "liga": True})
-        return buf.glyph_infos, buf.glyph_positions
+        infos: list[Any] = []
+        positions: list[Any] = []
+        # HarfBuzz shapes one script per buffer: guess_segment_properties() takes the first strong
+        # script, so "Coward (भित्रा)" would be shaped as Latin and the Devanagari matra reordering
+        # and conjuncts would be skipped. Shape each script run separately (same runs for
+        # length() and draw(), which both go through here).
+        for run in script_runs(text):
+            buf = hb.Buffer()
+            buf.add_str(run)
+            buf.guess_segment_properties()
+            hb.shape(self.hb_font, buf, {"kern": True, "liga": True})
+            infos.extend(buf.glyph_infos)
+            positions.extend(buf.glyph_positions)
+        return infos, positions
 
     def length(self, text: str) -> float:
         _, positions = self.shape(text)
