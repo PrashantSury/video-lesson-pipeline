@@ -146,6 +146,10 @@ sources/<exam>/<class>/<paper>/<subject>/
 
 Example: `sources/msce-scholarship/class-4/paper-2/english/previous-papers/2026-A-marathi.pdf`
 
+* **Easiest:** drop PDFs/notes into `sources/inbox/` and run `vlp --dry-run sources ingest` to preview,
+  then `vlp sources ingest`. It detects exam/class/paper/subject/kind from the file name and the first
+  PDF pages, files each PDF and rebuilds `index.json`. Unclassified files stay in the inbox with the
+  override to use (e.g. `vlp sources ingest --subject marathi --kind syllabus`). See `inbox/README.md`.
 * Create folders with
   `vlp sources init --exam msce-scholarship --class class-4 --papers paper-1,paper-2 --subjects marathi,maths`.
 * Build the searchable index with `vlp sources index <exam>/<class>/<paper>/<subject>`

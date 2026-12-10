@@ -147,6 +147,11 @@ review items are kept. Uploaded episodes are frozen and refuse chunk edits.
 ## Your own exam
 
 ```bash
+# easiest: drop PDFs into sources/inbox/, preview, then file + index them
+vlp --dry-run sources ingest
+vlp sources ingest
+
+# or create the folders yourself and copy PDFs in by hand
 vlp sources init --exam my-exam --class class-5 --papers paper-1,paper-2 --subjects marathi,maths
 # copy your PDFs into sources/my-exam/class-5/paper-1/marathi/{syllabus,books,previous-papers,answer-keys}/
 vlp sources index my-exam/class-5/paper-1/marathi            # add --ocr --ocr-lang mar for scans

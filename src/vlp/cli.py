@@ -64,6 +64,12 @@ def _chunks_parser(sub: Any) -> None:
         c.add_argument("--no-stitch", action="store_true", help="do not rebuild final.mp4")
 
 
+def sources_folders() -> list[str]:
+    from vlp.sources import FOLDERS
+
+    return list(FOLDERS)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="vlp", description=__doc__)
     p.add_argument("--version", action="version", version=f"vlp {__version__}")
@@ -93,6 +99,17 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("--set", dest="set_", required=True)
     k.add_argument("--answers", required=True, help='"1:1 2:3 70:2/4" (a/b = both accepted)')
     k.add_argument("--source", default="", help="name of the official key PDF")
+    g = ss.add_parser("ingest", help="file PDFs/notes dropped in sources/inbox/ into the right exam/class/paper/subject/kind")
+    g.add_argument("--inbox", type=Path, help="drop folder (default: sources/inbox)")
+    for flag, what in (("--exam", "exam"), ("--class", "class"), ("--paper", "paper"), ("--subject", "subject")):
+        g.add_argument(flag, dest="ov_" + what.replace("-", "_"), help=f"use this {what} for every file in this run")
+    g.add_argument("--kind", dest="ov_kind", choices=list(sources_folders()),
+                   help="destination subfolder for every file in this run")
+    g.add_argument("--copy", action="store_true", help="copy instead of moving (originals stay in the inbox)")
+    g.add_argument("--force", action="store_true", help="replace a different file with the same name at the destination")
+    g.add_argument("--no-index", action="store_true", help="do not rebuild index.json for the touched subjects")
+    g.add_argument("--ocr", action="store_true", help="OCR scanned pages with no usable text (needs Tesseract)")
+    g.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
 
     def series_cmd(name: str, help_: str, episodes: bool = True) -> argparse.ArgumentParser:
         c = sub.add_parser(name, help=help_)
@@ -186,6 +203,19 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         from vlp import answer_keys, sources
 
         root = project.root / "sources"
+        if args.sources_cmd == "ingest":
+            from vlp import ingest
+
+            overrides = {f: getattr(args, "ov_" + f) for f in ingest.FIELDS}
+            inbox = args.inbox.resolve() if args.inbox else None
+            try:
+                res = ingest.ingest(root, inbox=inbox, overrides=overrides, copy=args.copy, force=args.force,
+                                    index=not args.no_index, ocr=args.ocr, ocr_lang=args.ocr_lang,
+                                    dry_run=args.dry_run)
+            except ValueError as exc:
+                raise ConfigError(str(exc)) from exc
+            ingest.report(res, root, dry_run=args.dry_run)
+            return 0
         if args.sources_cmd == "init":
             made = sources.init_tree(root, args.exam, args.klass, _split(args.papers), _split(args.subjects),
                                      exam_name=args.name, medium=args.medium, dry_run=args.dry_run)
