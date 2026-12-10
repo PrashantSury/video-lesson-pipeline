@@ -59,3 +59,39 @@ def _snippet(text: str, matched: set[str], width: int = 220) -> str:
 def load_index(subject_dir: Path) -> dict[str, Any] | None:
     path = subject_dir / "index.json"
     return read_json(path) if path.is_file() else None
+
+
+def book_dirs(subject_dir: Path) -> list[Path]:
+    """Shared board-textbook folders (sources/boards/...) the exam of this subject folder links to with
+    `book_sources:` in its exam.yaml. [] when there are none or the folder is not inside a sources/<exam>/ tree."""
+    from vlp.boards import BoardError, book_dirs_for_subject_dir
+
+    try:
+        return book_dirs_for_subject_dir(subject_dir)
+    except (BoardError, OSError):
+        return []
+
+
+def search_books(dirs: list[Path], query: str, limit: int = 8) -> list[LocalHit]:
+    """Search the index.json of each shared textbook folder (missing ones are skipped). Hit paths read
+    `boards/<board>/<class>/<medium>/<subject>/<book.pdf>` so the report shows which shared book matched."""
+    hits: list[LocalHit] = []
+    for d in dirs:
+        index = load_index(d)
+        if not index:
+            continue
+        label = "/".join(("boards", *d.parts[-4:]))
+        for hit in search_index(index, query, limit):
+            hit.path = f"{label}/{hit.path}"
+            hits.append(hit)
+    hits.sort(key=lambda h: -h.score)
+    return hits[:limit]
+
+
+def search_all(subject_dir: Path, index: dict[str, Any] | None, query: str, limit: int = 8,
+               shared: list[Path] | None = None) -> list[LocalHit]:
+    """The subject's own index plus the shared textbooks linked by `book_sources:`, best hits first."""
+    hits = search_index(index, query, limit) if index else []
+    hits += search_books(book_dirs(subject_dir) if shared is None else shared, query, limit)
+    hits.sort(key=lambda h: -h.score)
+    return hits[:limit]

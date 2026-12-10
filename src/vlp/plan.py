@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from vlp.config import Series
-from vlp.research.local import load_index, search_index, tokens
+from vlp.research.local import load_index, search_all, tokens
 
 
 def paper_frequency(index: dict[str, Any] | None, words: list[str]) -> int:
@@ -28,7 +28,7 @@ def plan(series: Series) -> list[dict[str, Any]]:
     rows = []
     for pos, ep in enumerate(series.data["episodes"]):
         words = [ep.get("topic", ""), *ep.get("keywords", [])]
-        hits = search_index(index, " ".join(words)) if index else []
+        hits = search_all(series.subject_dir, index, " ".join(words))
         rows.append({"id": ep["id"], "topic": ep.get("topic", ""), "weight": float(ep.get("weight", 0)),
                      "paper_mentions": paper_frequency(index, words), "local_hits": len(hits), "pos": pos,
                      "fixed": ep.get("order") is not None, "order": ep.get("order")})

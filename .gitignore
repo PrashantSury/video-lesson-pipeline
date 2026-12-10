@@ -46,6 +46,9 @@ sources/**
 sources/inbox/**
 !sources/inbox/README.md
 sources/**/web-research/**
+# sources/boards/: shared textbooks. Track only board.yaml settings (+ board.example.yaml, READMEs);
+# PDFs, index.json, provenance.jsonl and the .runs/ staging folder stay ignored by `sources/**` above.
+!sources/boards/**/board.yaml
 
 # Your own lessons (may quote your sources); the example lesson is committed
 content/lessons/*/
