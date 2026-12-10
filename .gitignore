@@ -30,13 +30,21 @@ output/
 *.mp3
 *.log
 
-# sources/: only the skeleton is committed (READMEs, .gitkeep, *.example.yaml)
+# sources/: only the skeleton and config are committed (READMEs, .gitkeep, *.example.yaml and the
+# exam/class/paper/regions YAML). PDFs, extracted text, index.json, provenance.jsonl, fetch run.json,
+# sources/inbox/* and web-research/ stay ignored.
 sources/**
 !sources/
 !sources/**/
 !sources/**/README.md
 !sources/**/.gitkeep
 !sources/**/*.example.yaml
+!sources/*/exam.yaml
+!sources/*/*/class.yaml
+!sources/*/*/*/paper.yaml
+!sources/*/*/*/*/regions.yaml
+sources/inbox/**
+!sources/inbox/README.md
 sources/**/web-research/**
 
 # Your own lessons (may quote your sources); the example lesson is committed

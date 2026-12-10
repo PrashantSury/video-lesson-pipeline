@@ -151,6 +151,10 @@ review items are kept. Uploaded episodes are frozen and refuse chunk edits.
 vlp --dry-run sources ingest
 vlp sources ingest
 
+# or fetch missing official material (catalog pages declared in sources/<exam>/exam.yaml; see sources/exam.example.yaml)
+vlp --dry-run sources fetch --exam my-exam --class class-5 --medium marathi    # preview: no download, no write
+vlp sources fetch --exam my-exam --class class-5 --medium marathi --index        # [--paper --subject --year --kind]
+
 # or create the folders yourself and copy PDFs in by hand
 vlp sources init --exam my-exam --class class-5 --papers paper-1,paper-2 --subjects marathi,maths
 # copy your PDFs into sources/my-exam/class-5/paper-1/marathi/{syllabus,books,previous-papers,answer-keys}/
@@ -161,7 +165,7 @@ vlp sources key   my-exam/class-5/paper-1/marathi --year 2026 --set A --answers 
 Then copy `content/series/example.yaml` to `content/series/<name>.yaml`, point its `sources:` at
 your folder, list your episodes, and run `vlp research`. Lessons go in `content/lessons/<name>/`.
 They follow the format in [AGENTS.md](AGENTS.md#lesson-format), which an AI agent or you can write
-directly. Everything under `sources/` except the READMEs is gitignored. Your lessons and `output/`
+directly. Everything under `sources/` except the READMEs and the config YAML (`exam.yaml`, `class.yaml`, `paper.yaml`, `regions.yaml`) is gitignored. Your lessons and `output/`
 are gitignored too.
 
 ## Voice
