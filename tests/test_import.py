@@ -255,3 +255,45 @@ def test_cli_import_and_mark_uploaded(project, upload_dir, capsys):
     out = capsys.readouterr().out
     assert out.count("uploaded") >= 3 and "dQw4w9WgXcQ" in out
     assert run("qa", "--series", "imp", "ep01-a") == 2  # already uploaded: frozen
+
+
+# ---------------------------------------------------------------- review fixes: captions QA and upload-file tampering
+def test_srt_end_is_the_latest_cue_end_not_the_last_cue(tmp_path):
+    from vlp.qa import _srt_end
+
+    srt = tmp_path / "c.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:01:40,000\nlate\n\n2\n00:00:00,000 --> 00:00:02,000\nlast in file\n", encoding="utf-8")
+    assert _srt_end(srt) == (2, 100.0)
+    srt.write_text("1\n00:00:00,000 --> 00:00:02,500\na\n\n2\n00:00:03,000 --> 00:00:07,250\nb\n", encoding="utf-8")
+    assert _srt_end(srt) == (2, 7.25)
+    srt.write_text("nothing here", encoding="utf-8")
+    assert _srt_end(srt) == (0, 0.0)
+
+
+def test_import_qa_rejects_out_of_order_caption_past_the_video(pipe, upload_dir):
+    (upload_dir / "ep01-a" / "captions.srt").write_text(
+        "1\n00:00:00,000 --> 00:01:40,000\nruns past the 4 s video\n\n2\n00:00:00,000 --> 00:00:02,000\nlast cue ends early\n",
+        encoding="utf-8")
+    pipe.import_episodes(upload_dir)
+    res = pipe.qa("ep01-a")
+    assert res["_pass"] is False
+    assert res["captions_in_range"]["pass"] is False and res["captions_in_range"]["value"]["last_end_s"] == 100.0
+    assert pipe.status()[0]["state"] == "rendered"
+
+
+@pytest.mark.parametrize("victim", ["captions.srt", "thumbnail.png", "metadata.json"])
+def test_imported_upload_files_changed_after_approval_block_the_upload(pipe, upload_dir, fake_yt, victim):
+    pipe.import_episodes(upload_dir)
+    pipe.qa("ep01-a")
+    pipe.signoff("ep01-a", "P", None)
+    pipe.approve("ep01-a", "P")
+    path = pipe.ep_dir("ep01-a") / victim
+    if victim == "thumbnail.png":
+        Image.new("RGB", (1280, 720), "black").save(path)
+    elif victim == "captions.srt":
+        path.write_text("1\n00:00:00,000 --> 00:00:01,000\nedited\n", encoding="utf-8")
+    else:
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**meta, "extra": "edited after approval"}), encoding="utf-8")
+    assert pipe.upload(["ep01-a"], limit=None, privacy=None, allow_public=False, client=fake_yt, media=fake_media) == []
+    assert fake_yt.insert_calls == 0 and pipe.status()[0]["state"] == "rendered"

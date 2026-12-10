@@ -194,9 +194,10 @@ def _prepare(project, states):
             ep.advance("scripted", lesson=lesson_sha)
             ep.advance("reviewed")
             ep.advance("rendered", video=sha)
-            ep.advance("qa_passed")
+            bundle = pipe.bundle_sha256(ep_id)
+            ep.advance("qa_passed", bundle=bundle)
             if state == "approved":
-                ep.approve("Prashant", sha, lesson_sha)
+                ep.approve("Prashant", sha, lesson_sha, bundle)
     return pipe
 
 

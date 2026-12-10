@@ -76,6 +76,8 @@ class EpisodeState:
             self.data.pop("approval", None)
             if ORDER[to] < ORDER["rendered"]:
                 self.data["hashes"].pop("video", None)
+            if ORDER[to] < ORDER["qa_passed"]:
+                self.data["hashes"].pop("bundle", None)  # the QA'd upload files (metadata, thumbnail, captions)
 
     # ---- review items
     def set_review_items(self, items: list[dict[str, Any]]) -> None:
@@ -105,7 +107,7 @@ class EpisodeState:
         return done
 
     # ---- approval and upload
-    def approve(self, by: str, video_sha256: str, lesson_sha256: str) -> None:
+    def approve(self, by: str, video_sha256: str, lesson_sha256: str, bundle_sha256: str | None = None) -> None:
         if not by.strip():
             raise StateError("--by NAME is required: approval must name a person")
         if self.state != "qa_passed":
@@ -118,8 +120,10 @@ class EpisodeState:
             raise StateError(f"{self.id}: the video changed after QA. Re-run `vlp qa` first.")
         if self.data["hashes"].get("lesson") != lesson_sha256:
             raise StateError(f"{self.id}: the lesson changed after QA. Re-run the stages first.")
+        if self.data["hashes"].get("bundle") != bundle_sha256:
+            raise StateError(f"{self.id}: metadata.json, the thumbnail or the captions changed after QA. Re-run `vlp qa` first.")
         self.data["approval"] = {"by": by, "at": now_iso(), "video_sha256": video_sha256,
-                                 "lesson_sha256": lesson_sha256}
+                                 "lesson_sha256": lesson_sha256, "bundle_sha256": bundle_sha256}
         self._set("approved", f"approved by {by}")
 
     # ---- imported (already-made) videos and videos uploaded by hand
@@ -162,11 +166,14 @@ class EpisodeState:
         self.data["manual_upload"] = {"by": by, "at": now_iso()}
         self._set("uploaded", f"recorded as uploaded manually: https://youtu.be/{video_id}")
 
-    def require_uploadable(self, video_sha256: str) -> None:
+    def require_uploadable(self, video_sha256: str, bundle_sha256: str | None = None) -> None:
         if self.state != "approved" or not self.data.get("approval"):
             raise StateError(f"{self.id} is '{self.state}', not approved. Run `vlp approve {self.id} --by NAME`.")
         if self.data["approval"]["video_sha256"] != video_sha256:
             raise StateError(f"{self.id}: final.mp4 differs from the approved video. Re-run qa and approve.")
+        if self.data["approval"].get("bundle_sha256") != bundle_sha256:
+            raise StateError(f"{self.id}: metadata.json, the thumbnail or the captions differ from what was approved "
+                             "(or the approval predates this check). Re-run `vlp qa` and approve again.")
 
     def mark_uploaded(self, video_id: str) -> None:
         if self.state != "approved":

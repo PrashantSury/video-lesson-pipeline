@@ -18,6 +18,12 @@ def fix(win: str, mac: str, linux: str) -> str:
     return win if WIN else mac if MAC else linux
 
 
+def _say(text: str) -> None:
+    """print() that never crashes on a console whose encoding (e.g. Windows cp1252) can't show a character."""
+    enc = getattr(sys.stdout, "encoding", None) or "ascii"
+    print(text.encode(enc, errors="replace").decode(enc, errors="replace"))
+
+
 def run(project: Project) -> int:
     results: list[tuple[str, bool, str, str]] = []
 
@@ -48,7 +54,7 @@ def run(project: Project) -> int:
 
         book = FontBook(project.style(), project.style().get("theme", "whiteboard"), RenderReport())
         w = book.get(60).length("क्षत्रिय")
-        check("shaping smoke test", w > 0, f"'क्षत्रिय' width {w:.0f}px with {book.backend}")
+        check("shaping smoke test", w > 0, f"Devanagari sample width {w:.0f}px with {book.backend}")
     except Exception as exc:  # report, don't crash
         check("shaping smoke test", False, str(exc), "reinstall with `pip install -e .`")
     style = project.style()
@@ -78,13 +84,13 @@ def run(project: Project) -> int:
     width = max(len(r[0]) for r in results)
     bad = 0
     for name, ok, detail, how in results:
-        print(f"{'OK  ' if ok else 'FAIL'} {name.ljust(width)}  {detail}")
+        _say(f"{'OK  ' if ok else 'FAIL'} {name.ljust(width)}  {detail}")
         if not ok:
             bad += 1
             if how:
-                print(f"      fix: {how}")
-    print(f"\n{platform.system()} {platform.release()} · project {project.root} · user dir {user_dir()}")
+                _say(f"      fix: {how}")
+    _say(f"\n{platform.system()} {platform.release()} | project {project.root} | user dir {user_dir()}")
     if os.environ.get("VLP_ROOT"):
-        print("VLP_ROOT is set")
-    print("All required checks passed." if not bad else f"{bad} check(s) failed.")
+        _say("VLP_ROOT is set")
+    _say("All required checks passed." if not bad else f"{bad} check(s) failed.")
     return 1 if bad else 0

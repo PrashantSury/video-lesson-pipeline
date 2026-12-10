@@ -180,8 +180,8 @@ class Uploader:
                 "status": status}
 
     def upload(self, ep: EpisodeState, files: dict[str, Path], meta: dict[str, Any], video_sha256: str, privacy: str,
-               playlist: str | None, playlist_id: str | None = None) -> str:
-        ep.require_uploadable(video_sha256)
+               playlist: str | None, playlist_id: str | None = None, bundle_sha256: str | None = None) -> str:
+        ep.require_uploadable(video_sha256, bundle_sha256)
         errs = limit_errors(meta["title"], meta["description"], meta["tags"] + [f"vlp-{video_sha256[:16]}"])
         if errs:
             raise UploadError("metadata breaks YouTube limits: " + "; ".join(errs))
@@ -321,8 +321,9 @@ def build_client(channel: dict[str, Any], reset: bool = False) -> Any:
     return build("youtube", "v3", http=http, cache_discovery=False)
 
 
-def dry_run_report(meta: dict[str, Any], body: dict[str, Any], files: dict[str, Path], playlist: str | None) -> str:
-    return ("DRY RUN: would call videos.insert(part=snippet,status) with\n"
+def dry_run_report(meta: dict[str, Any], body: dict[str, Any], files: dict[str, Path], playlist: str | None,
+                   status: str | None = None) -> str:
+    return ("DRY RUN: " + (f"Status: {status}\n" if status else "") + "would call videos.insert(part=snippet,status) with\n"
             + json.dumps(body, ensure_ascii=False, indent=1)
             + f"\nmedia={files['video']}\nthen playlistItems.insert(playlist={playlist}), "
               f"thumbnails.set({files.get('thumbnail')}), captions.insert({files.get('captions')})")

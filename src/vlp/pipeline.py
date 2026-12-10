@@ -47,6 +47,7 @@ class Pipeline:
         """Roll back if the lesson changed after it was scripted (or the imported files changed)."""
         if ep.imported:
             self._sync_imported(ep)
+            self._sync_bundle(ep)
             return
         try:
             path = self.series.lesson_path(ep.id)
@@ -61,6 +62,30 @@ class Pipeline:
                 return
             ep.rollback("scripted", "lesson file changed")
             ep.data["hashes"]["lesson"] = current
+        self._sync_bundle(ep)
+
+    def bundle_sha256(self, ep_id: str) -> str | None:
+        """Digest of everything published besides the video: metadata.json and the thumbnail and captions files it
+        names (file names and contents). None when there is no metadata.json yet."""
+        out = self.ep_dir(ep_id)
+        mpath = out / "metadata.json"
+        if not mpath.is_file():
+            return None
+        files = self._files(ep_id, read_json(mpath))
+        return sha256_json({"metadata": sha256_file(mpath),
+                            **{k: [files[k].name, sha256_file(files[k])] if k in files else None
+                               for k in ("thumbnail", "captions")}})
+
+    def _sync_bundle(self, ep: EpisodeState) -> None:
+        """QA and approval cover metadata.json, the thumbnail and the captions too: if any changed (or QA predates
+        this check) the episode drops back to `rendered` and must pass QA and be approved again."""
+        if ep.state not in ("qa_passed", "approved"):
+            return
+        now = self.bundle_sha256(ep.id)
+        if now is None or ep.data["hashes"].get("bundle") != now:
+            log.warning("%s: metadata.json, thumbnail or captions changed since QA (or QA predates this check); "
+                        "QA and approval are revoked", ep.id)
+            ep.rollback("rendered", "upload files (metadata, thumbnail, captions) changed")
 
     def episode_ids(self) -> list[str]:
         """Episodes in the series file, then imported or hand-recorded ones that only exist in the state."""
@@ -271,6 +296,9 @@ class Pipeline:
                 atomic_write_text(out / "review.md", "\n".join(lines) + "\n")
                 atomic_write_text(out / "script.md", publish.script_md(
                     lesson.data, None, [lesson.items(s) for s in lesson.slides], ep.data["needs_review"]))
+                if result.errors and ep.at_least("reviewed"):
+                    # a failed review invalidates everything downstream: no render, QA, approval or upload until it passes
+                    ep.rollback("scripted", "automated review found errors")
                 if not result.errors and ep.state == "scripted":
                     ep.advance("reviewed", note="automated review passed", review=sha256_json(result.items))
             return {"errors": result.errors, "verified": result.verified, "needs_review": ep.data["needs_review"],
@@ -618,6 +646,7 @@ class Pipeline:
             if not ep.at_least("rendered"):
                 raise StateError(f"{ep_id} is '{ep.state}'; run `vlp render {ep_id}` first")
             imported = ep.imported
+        bundle = self.bundle_sha256(ep_id)
         meta = read_json(out / "metadata.json")
         if imported:
             result = qa.gate_imported(out, meta, self.style)
@@ -634,8 +663,11 @@ class Pipeline:
             video_hash = sha256_file(out / "final.mp4")
             if ep.data["hashes"].get("video") != video_hash:
                 raise StateError(f"{ep_id}: final.mp4 changed since render; run `vlp render {ep_id}` again")
+            if bundle != self.bundle_sha256(ep_id):
+                raise StateError(f"{ep_id}: metadata.json, thumbnail or captions changed while QA ran; "
+                                 f"run `vlp qa {ep_id}` again")
             if result["_pass"] and ep.state == "rendered":
-                ep.advance("qa_passed", note="qa gate passed", qa=sha256_json(result))
+                ep.advance("qa_passed", note="qa gate passed", qa=sha256_json(result), bundle=bundle)
             elif not result["_pass"] and ep.at_least("qa_passed"):
                 ep.rollback("rendered", "qa failed")
         return result
@@ -656,9 +688,9 @@ class Pipeline:
                 raise StateError(f"{ep_id} is '{ep.state}'; only a qa_passed episode can be approved")
             if ep.imported:  # the approved "lesson" is the title, description, tags, thumbnail and captions
                 _vsha, content = self._hashes_imported(ep) or ("", "")
-                ep.approve(by, sha256_file(video), content)
+                ep.approve(by, sha256_file(video), content, self.bundle_sha256(ep_id))
             else:
-                ep.approve(by, sha256_file(video), self.lesson(ep_id).sha256())
+                ep.approve(by, sha256_file(video), self.lesson(ep_id).sha256(), self.bundle_sha256(ep_id))
 
     def status(self) -> list[dict[str, Any]]:
         rows = []
@@ -692,8 +724,12 @@ class Pipeline:
             order = ep_ids or self.episode_ids_locked(st)
             for e in order:
                 self.sync(st.episode(e))
-            candidates = [e for e in order if st.episode(e).state == "approved"]
-            skipped = [e for e in (ep_ids or []) if st.episode(e).state != "approved"]
+            # a dry run may preview QA-passed episodes so reviewers can see the payload before approving; a real
+            # upload never goes past `approved`
+            ok_states = ("approved", "qa_passed") if self.dry_run else ("approved",)
+            candidates = [e for e in order if st.episode(e).state in ok_states]
+            skipped = [e for e in (ep_ids or []) if st.episode(e).state not in ok_states]
+            states = {e: st.episode(e).state for e in candidates}
         for e in skipped:
             log.warning("%s is not approved; skipped (run `vlp approve %s --by NAME`)", e, e)
         if limit is not None:
@@ -707,7 +743,9 @@ class Pipeline:
                 meta = read_json(self.ep_dir(e) / "metadata.json")
                 files = self._files(e, meta)
                 up = Uploader(None, channel, lambda: None, Quota(self.project.output_dir / ".quota.json", channel["quota"]))
-                print(dry_run_report(meta, up.body(meta, privacy, "vlp-<hash>"), files, playlist.get("title")))
+                status = states[e] if states[e] == "approved" else \
+                    f"{states[e]} (NOT YET APPROVED - run `vlp approve {e} --by NAME` before a real upload)"
+                print(dry_run_report(meta, up.body(meta, privacy, "vlp-<hash>"), files, playlist.get("title"), status))
             return done
         client = client or build_client(channel)
         quota = Quota(self.project.output_dir / ".quota.json", channel["quota"])
@@ -719,7 +757,7 @@ class Pipeline:
                 uploader = Uploader(client, channel, st.save, quota, media) if media else \
                     Uploader(client, channel, st.save, quota)
                 vid = uploader.upload(ep, files, meta, sha256_file(files["video"]), privacy, playlist.get("title"),
-                                      playlist.get("id"))
+                                      playlist.get("id"), bundle_sha256=self.bundle_sha256(e))
                 log.info("%s uploaded: https://youtu.be/%s (%s)", e, vid, privacy)
                 done.append(vid)
         return done

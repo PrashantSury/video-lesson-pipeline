@@ -179,6 +179,8 @@ def mix(voice: np.ndarray, timeline: dict[str, Any], music_cfg: dict[str, Any]) 
         gain_db = gaps + (under - gaps) * act
         g = np.repeat(10 ** (gain_db / 20), hop)[:n]
         m = make_music(n / SR, int(music_cfg.get("seed", 4)))
+        if len(m) < n:  # n / SR * SR can round down by a sample: pad so the music always spans the voice
+            m = np.pad(m, (0, n - len(m)))
         m = m / (np.sqrt(np.mean(m ** 2)) + 1e-9) * vrms
         mm = m[:n] * g
         out = out + mm

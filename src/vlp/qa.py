@@ -109,15 +109,15 @@ def contact_sheet(stills: list[Image.Image], labels: list[str], path: Path, book
 
 
 def _srt_end(path: Path) -> tuple[int, float]:
-    """(number of cues, end time in seconds of the last cue) of an .srt file."""
+    """(number of cues, latest end time in seconds over all cues) of an .srt file. Cues may be out of order."""
     import re
 
     text = path.read_text(encoding="utf-8-sig")
     ends = re.findall(r"-->\s*(\d+):(\d+):(\d+)[,.](\d+)", text)
     if not ends:
         return 0, 0.0
-    h, m, sec, ms = (int(x) for x in ends[-1])
-    return len(ends), h * 3600 + m * 60 + sec + ms / 1000
+    latest = max(int(h) * 3600 + int(m) * 60 + int(sec) + int(ms.ljust(3, "0")[:3]) / 1000 for h, m, sec, ms in ends)
+    return len(ends), latest
 
 
 def gate_imported(ep_dir: Path, meta: dict[str, Any], style: dict[str, Any]) -> dict[str, Any]:
