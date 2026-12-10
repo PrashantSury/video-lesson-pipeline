@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from vlp import __version__, publish, qa
+from vlp import __version__, chunks, publish, qa
 from vlp.config import ConfigError, Series
 from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
 from vlp.lesson import Lesson, LessonError, validate
@@ -17,7 +17,7 @@ from vlp.research.run import agent_request, research_paths, run_research
 from vlp.review import review
 from vlp.script.providers import get_provider
 from vlp.speech import apply_voice_cfg
-from vlp.util import atomic_write_json, atomic_write_text, log, read_json, sha256_file, sha256_json
+from vlp.util import atomic_write_json, atomic_write_text, log, now_iso, read_json, sha256_file, sha256_json
 
 
 class Pipeline:
@@ -276,20 +276,63 @@ class Pipeline:
             return {"errors": result.errors, "verified": result.verified, "needs_review": ep.data["needs_review"],
                     "state": ep.state}
 
-    # ---- render
-    def render(self, ep_id: str, *, force: bool = False) -> dict[str, Any]:
-        from vlp.audio import produce_audio
-        from vlp.render.compositor import Compositor
-        from vlp.render.text import RenderReport
-        from vlp.render.thumbnail import render_thumbnail
-        from vlp.tts import TTS
+    # ---- render (chunked: one cached MP4 per slide, stitched into final.mp4)
+    def _logo(self) -> Path | None:
+        logo = self.series.data.get("logo")
+        path = (self.project.root / logo) if logo and not Path(logo).is_absolute() else (Path(logo) if logo else None)
+        if path and not path.is_file():
+            log.warning("logo %s not found; rendering without it", path)
+            return None
+        return path
 
+    def _plan(self, ep_id: str) -> dict[str, Any]:
+        """Everything render, `chunks list` and the edit commands need to know, without touching TTS or ffmpeg."""
         lesson = self.lesson(ep_id)
+        style = self.style_for(lesson)
+        theme = self.theme(lesson)
+        cdir = self.ep_dir(ep_id) / "chunks"
+        infos = chunks.derive(lesson.slides)
+        customs = chunks.load_custom(cdir)
+        ctx = chunks.hash_context(lesson.data, style, theme, self._logo(), self.tts_provider)
+        hashes = []
+        for k, info in enumerate(infos):
+            if info.id in customs:
+                hashes.append(chunks.custom_hash(customs[info.id]["sha256"], ctx))
+            else:
+                hashes.append(chunks.chunk_hash(info, ctx, k == 0, k == len(infos) - 1))
+        key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__,
+                           {i: c["sha256"] for i, c in customs.items()}])
+        return {"lesson": lesson, "style": style, "theme": theme, "cdir": cdir, "infos": infos, "customs": customs,
+                "hashes": hashes, "key": key, "manifest": chunks.load_manifest(cdir)}
+
+    @staticmethod
+    def _record(manifest: dict[str, Any], info: chunks.ChunkInfo, h: str) -> dict[str, Any] | None:
+        """The manifest record that matches this chunk: same hash (wherever it moved to), else same id."""
+        recs = manifest.get("chunks", [])
+        return next((r for r in recs if r["hash"] == h), None) or next((r for r in recs if r["id"] == info.id), None)
+
+    def render(self, ep_id: str, *, force: bool = False, chunk: list[str] | None = None,
+               no_stitch: bool = False) -> dict[str, Any]:
+        """Incremental render. Chunks whose hash is unchanged and whose MP4 exists are reused; `force` redoes all of
+        them, `chunk` redoes just the named ones (and, when stitching, any that are out of date)."""
+        import time
+
+        import numpy as np
+
+        from vlp.audio import build_timeline, produce_audio
+        from vlp.render.compositor import Compositor
+        from vlp.render.text import FontBook, RenderReport
+        from vlp.render.thumbnail import render_thumbnail
+        from vlp.tts import SR, TTS, read_wav, write_wav
+
+        t_start = time.monotonic()
+        plan = self._plan(ep_id)
+        lesson, style, theme, cdir = plan["lesson"], plan["style"], plan["theme"], plan["cdir"]
+        infos, customs, hashes, manifest = plan["infos"], plan["customs"], plan["hashes"], plan["manifest"]
+        picked = {chunks.resolve(s, infos).index for s in chunk or []}
         out = self.ep_dir(ep_id)
         work = out / "work"
-        theme = self.theme(lesson)
-        style = self.style_for(lesson)
-        render_key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__])
+        render_key = plan["key"]
         with self.store.open() as st:
             ep = st.episode(ep_id)
             self._frozen(ep)
@@ -297,32 +340,110 @@ class Pipeline:
             if not ep.at_least("reviewed"):
                 raise StateError(f"{ep_id} is '{ep.state}'; run `vlp review {ep_id}` first")
             video = out / "final.mp4"
-            if (not force and ep.data["hashes"].get("render") == render_key and video.is_file()
-                    and ep.data["hashes"].get("video") == sha256_file(video)):
+            if (not force and not picked and not no_stitch and ep.data["hashes"].get("render") == render_key
+                    and video.is_file() and ep.data["hashes"].get("video") == sha256_file(video)):
                 return {"skipped": True, "video": str(video)}
         if self.dry_run:
-            return {"dry_run": f"would render {len(lesson.slides)} slides with theme {theme} to {out}"}
+            return {"dry_run": f"would render {len(lesson.slides)} chunks with theme {theme} to {out}"}
+        for stray in sorted(set(customs) - {i.id for i in infos}):
+            log.warning("%s: replacement clip '%s' matches no slide id any more (kept in %s); give the slide that id "
+                        "or run `vlp chunks restore`", ep_id, stray, chunks.custom_dir(cdir))
+        fps = int(style["video"]["fps"])
         tts = TTS(self.project.output_dir / ".cache" / "tts", self.tts_provider)
-        timeline, stats = produce_audio(lesson, style, tts, work)
+        clips = {k: (customs[i.id]["frames"], read_wav(chunks.custom_dir(cdir) / f"{i.id}.wav"))
+                 for k, i in enumerate(infos) if i.id in customs}
+        timeline, voice = build_timeline(lesson, style, tts, clips)
         atomic_write_json(work / "timeline.json", timeline)
-        report = RenderReport()
-        logo = self.series.data.get("logo")
-        logo_path = (self.project.root / logo) if logo and not Path(logo).is_absolute() else (Path(logo) if logo else None)
-        if logo_path and not logo_path.is_file():
-            log.warning("logo %s not found; rendering without it", logo_path)
-            logo_path = None
-        comp = Compositor(lesson, style, theme, logo_path, report)
+        cdir.mkdir(parents=True, exist_ok=True)
+        logo = self._logo()
+        ticks = None
+        records: list[dict[str, Any]] = []
+        rendered, reused, skipped = [], [], []
+        for k, info in enumerate(infos):
+            ts = timeline["slides"][k]
+            t0 = 0.0 if k == 0 else ts["start"]
+            frames = round((ts["end"] - t0) * fps)
+            name = chunks.file_name(info, len(infos))
+            path = cdir / name
+            h = hashes[k]
+            old = self._record(manifest, info, h)
+            fresh = old is not None and old["hash"] == h and old.get("frames") == frames
+            if fresh and old is not None and not path.is_file() and (cdir / old["file"]).is_file():
+                chunks.copy_atomic(cdir / old["file"], path)  # the chunk moved (slides reordered or renamed)
+            cached = fresh and path.is_file() and old is not None
+            want = (info.index in picked) if picked else force
+            if not want and not cached and picked and no_stitch:
+                skipped.append(info.id)  # previewing other chunks only: leave this one dirty
+                if old is not None:
+                    records.append(old)
+                continue
+            if cached and not want and old is not None:
+                reused.append(info.id)
+                records.append({**old, "index": info.index, "file": name, "start": round(t0, 4),
+                                "end": round(ts["end"], 4), "duration": round(ts["end"] - t0, 4), "title": info.title})
+                continue
+            log.info("%s: chunk %s (%d/%d) ...", ep_id, info.id, info.index, len(infos))
+            report = RenderReport()
+            if info.id in customs:
+                chunks.copy_atomic(chunks.custom_dir(cdir) / f"{info.id}.mp4", path)
+            else:
+                if ticks is None:
+                    from vlp.audio import tick_sounds
+                    ticks = tick_sounds(timeline, len(voice))
+                a, b = int(t0 * SR), int(ts["end"] * SR)
+                local = {"start": round(ts["start"] - t0, 4), "end": round(ts["end"] - t0, 4),
+                         "cues": {c: round(v - t0, 4) for c, v in ts["cues"].items()},
+                         "timers": [(round(x - t0, 4), round(y - t0, 4)) for x, y in ts["timers"]]}
+                wav = work / "chunk-audio.wav"
+                work.mkdir(parents=True, exist_ok=True)
+                write_wav(wav, np.pad((voice[a:b] + ticks[a:b]), (0, max(0, frames * SR // fps - (b - a))))[:frames * SR // fps])
+                Compositor(lesson, style, theme, logo, report).render_chunk(info.index - 1, local, frames, wav, path,
+                                                                            work / "chunk-frames")
+                wav.unlink(missing_ok=True)
+            enc = chunks.probe_enc(path)
+            if enc["frames"] not in (None, frames):
+                raise StateError(f"{ep_id}: chunk {info.id} has {enc['frames']} frames, expected {frames}")
+            rendered.append(info.id)
+            records.append({"index": info.index, "id": info.id, "kind": info.kind, "title": info.title, "file": name,
+                            "hash": h, "start": round(t0, 4), "end": round(ts["end"], 4),
+                            "duration": round(ts["end"] - t0, 4), "frames": frames, "custom": info.id in customs,
+                            "enc": enc, "layout": report.to_json(), "rendered_at": now_iso()})
+        manifest.update({"episode": ep_id, "fps": fps, "width": int(style["video"]["width"]),
+                         "height": int(style["video"]["height"]), "total": round(timeline["total"], 4),
+                         "chunks": records, "version_vlp": __version__})
+        gone = chunks.prune(cdir, {r["file"] for r in records})
+        result: dict[str, Any] = {"chunks": len(infos), "rendered": rendered, "reused": reused, "skipped_dirty": skipped,
+                                  "removed": gone, "stitched": False}
+        if no_stitch:
+            chunks.save_manifest(cdir, manifest)
+            result.update(seconds=round(time.monotonic() - t_start, 1),
+                          note="chunks only: final.mp4 was not rebuilt (run `vlp render` to stitch it)")
+            return result
+        stats = produce_audio(timeline, voice, style, work)
+        sigs = {json.dumps(chunks.signature(r["enc"]), sort_keys=True) for r in records}
+        video_path = out / "final.mp4"
+        names = [r["file"] for r in records]
+        copy = len(sigs) == 1
+        chunks.stitch(cdir, names, work / "final.wav", video_path, timeline["total"], style["video"], copy)
+        if copy and abs(chunks.media_duration(video_path) - timeline["total"]) > 0.25:
+            log.warning("%s: stream-copy stitch has the wrong length; re-encoding instead", ep_id)
+            copy = False
+            chunks.stitch(cdir, names, work / "final.wav", video_path, timeline["total"], style["video"], False)
+        if not copy:
+            log.warning("%s: chunks differ in encoding (%d variants); final.mp4 was re-encoded, not stream-copied",
+                        ep_id, len(sigs))
+        thumb_report = RenderReport()
+        thumb = render_thumbnail(lesson.data, style, theme, out / "thumbnail.png", logo, thumb_report)
+        layout = chunks.merge_layout([r["layout"] for r in records] + [thumb_report.to_json()])
         stills, labels = [], []
         for i, (s, t) in enumerate(zip(lesson.slides, timeline["slides"], strict=True), 1):
             pts = [(t["start"] + t["end"]) / 2]
-            if s["kind"] in ("mcq", "practice"):
-                pts = ([t["timers"][0][0] + 2.0] if t["timers"] else []) + [t["end"] - 0.6]
+            if s["kind"] in ("mcq", "practice") and t["timers"]:
+                pts = [t["timers"][0][0] + 2.0, t["end"] - 0.6]
             for p in pts:
-                stills.append(p)
+                stills.append(chunks.extract_frame(video_path, min(p, timeline["total"] - 0.1)))
                 labels.append(f"{i}. {s['kind']} @ {publish.ts(p)}")
-        saved = comp.render(timeline, work / "final.wav", video, work, stills)
-        thumb = render_thumbnail(lesson.data, style, theme, out / "thumbnail.png", logo_path, report)
-        qa.contact_sheet([saved[p] for p in stills], labels, out / "contact-sheet.png", comp.book)
+        qa.contact_sheet(stills, labels, out / "contact-sheet.png", FontBook(style, theme, RenderReport()))
         publish.write_captions(timeline, out / "captions.srt")
         try:
             channel_yt = self.project.channel()["youtube"]
@@ -331,16 +452,161 @@ class Pipeline:
         meta = publish.metadata(lesson.data, timeline, self.series.data, channel_yt)
         meta.update({"thumbnail": thumb.name, "captions": "captions.srt", "audio_mix": stats})
         atomic_write_json(out / "metadata.json", meta)
-        atomic_write_json(work / "layout.json", report.to_json())
+        atomic_write_json(work / "layout.json", layout)
         atomic_write_text(out / "script.md", publish.script_md(lesson.data, timeline,
                                                                  [lesson.items(s) for s in lesson.slides]))
+        vsha = sha256_file(video_path)
+        manifest["stitched"] = {"at": now_iso(), "render_key": render_key, "video_sha256": vsha, "stream_copy": copy,
+                                "chunk_hashes": [r["hash"] for r in records]}
+        chunks.save_manifest(cdir, manifest)
         with self.store.open() as st:
             ep = st.episode(ep_id)
-            if ep.at_least("rendered"):
-                ep.rollback("reviewed", "re-rendered")
-            ep.advance("rendered", note=f"{timeline['total']:.1f}s", render=render_key, video=sha256_file(video))
-        return {"video": str(video), "duration": round(timeline["total"], 1), "layout": report.to_json(),
-                "audio_mix": stats}
+            if ep.at_least("rendered"):  # any new final.mp4 needs fresh QA and a fresh approval
+                ep.rollback("reviewed", "re-stitched")
+            ep.advance("rendered", note=f"{timeline['total']:.1f}s", render=render_key, video=vsha)
+        result.update(video=str(video_path), duration=round(timeline["total"], 1), stitched=True, stream_copy=copy,
+                      seconds=round(time.monotonic() - t_start, 1), layout=layout, audio_mix=stats)
+        return result
+
+    # ---- chunks (list / export / apply / replace / restore)
+    def chunks_list(self, ep_id: str) -> list[dict[str, Any]]:
+        """One row per slide: status is cached (up-to-date MP4), dirty (needs render) or custom (replacement clip)."""
+        plan = self._plan(ep_id)
+        rows = []
+        for info, h in zip(plan["infos"], plan["hashes"], strict=True):
+            rec = self._record(plan["manifest"], info, h)
+            path = plan["cdir"] / (rec["file"] if rec else chunks.file_name(info, len(plan["infos"])))
+            ok = bool(rec and rec["hash"] == h and path.is_file())
+            status = ("custom" if info.id in plan["customs"] else "cached") if ok else "dirty"
+            if info.id in plan["customs"] and not ok:
+                status = "dirty"
+            rows.append({"index": info.index, "id": info.id, "kind": info.kind, "title": info.title, "status": status,
+                         "custom": info.id in plan["customs"], "path": str(path), "stale": bool(rec) and not ok,
+                         "start": rec["start"] if rec else None, "end": rec["end"] if rec else None,
+                         "duration": rec["duration"] if rec else None})
+        return rows
+
+    def chunks_summary(self, ep_id: str) -> str:
+        plan = self._plan(ep_id)
+        rows = self.chunks_list(ep_id)
+        dirty = [r["id"] for r in rows if r["status"] == "dirty"]
+        stitched = plan["manifest"].get("stitched")
+        video = self.ep_dir(ep_id) / "final.mp4"
+        if not video.is_file() or not stitched:
+            final = "final.mp4: not built yet"
+        elif dirty or stitched["render_key"] != plan["key"]:
+            final = "final.mp4: OUT OF DATE (run `vlp render`)"
+        else:
+            final = "final.mp4: up to date"
+        return f"{len(rows)} chunk(s), {len(dirty)} dirty. {final}"
+
+    def chunks_export(self, ep_id: str, select: list[str] | None, out: Path | None) -> list[Path]:
+        lesson = self.lesson(ep_id)
+        infos = chunks.derive(lesson.slides)
+        picked = [chunks.resolve(s, infos) for s in select] if select else infos
+        dest = out or self.ep_dir(ep_id) / "chunks" / "json"
+        if self.dry_run:
+            return [dest / f"{i.index:02d}_{i.id}.json" for i in picked]
+        dest.mkdir(parents=True, exist_ok=True)
+        paths = []
+        for info in picked:
+            path = dest / f"{info.index:02d}_{info.id}.json"
+            atomic_write_json(path, chunks.export_doc(ep_id, info))
+            paths.append(path)
+        return paths
+
+    def chunks_apply(self, ep_id: str, files: list[Path], *, select: str | None = None, render: bool = True,
+                     stitch: bool = True, force: bool = False) -> dict[str, Any]:
+        """Check edited chunk file(s), write them into the lesson JSON atomically, review, then render only what
+        changed. Nothing is written if any file fails validation or the review finds errors."""
+        path = self.series.lesson_path(ep_id)
+        lesson = self.lesson(ep_id)
+        with self.store.open() as st:
+            self._frozen(st.episode(ep_id))
+        slides = list(lesson.slides)
+        infos = chunks.derive(slides)
+        done: dict[int, dict[str, Any]] = {}
+        for f in files:
+            doc = chunks.read_doc(Path(f))
+            if doc.get("episode") not in (None, ep_id):
+                raise chunks.ChunkError(f"{f}: this chunk is from episode '{doc['episode']}', not {ep_id}")
+            wanted = select or (doc.get("id") if any(i.id == doc.get("id") for i in infos) else doc.get("index"))
+            if wanted is None:
+                raise chunks.ChunkError(f"{f}: no chunk id or index; use `vlp chunks update <ep> <id> --from-file ...`")
+            info = chunks.resolve(str(wanted), infos)
+            if info.index in done:
+                raise chunks.ChunkError(f"chunk {info.id} given twice")
+            base = doc.get("base_sha256")
+            if base and base != sha256_json(info.slide) and not force:
+                raise chunks.ChunkError(f"{f}: chunk {info.id} changed in the lesson after you exported it. Export it "
+                                        "again, or use --force to overwrite it")
+            new = dict(doc["slide"])
+            if new.get("id") == info.id and "id" not in info.slide:
+                new.pop("id")  # the derived id is not pinned into the lesson
+            elif "id" in info.slide and "id" not in new:
+                new["id"] = info.slide["id"]
+            done[info.index] = new
+        data = json.loads(json.dumps(lesson.data))
+        for n, new in done.items():
+            data["slides"][n - 1] = new
+        candidate = Lesson(path, data)
+        style = self.style_for(candidate)
+        checked = review(candidate, style, self.series.sources_root, self.theme(candidate), self.project.root)
+        if checked.errors:
+            raise chunks.ChunkError("the edited chunk(s) were not applied; fix these first:\n  - "
+                                    + "\n  - ".join(checked.errors))
+        new_infos = chunks.derive(data["slides"])
+        changed = [new_infos[n - 1].id for n, new in done.items() if new != slides[n - 1]]
+        if not changed:
+            return {"changed": [], "note": "no difference from the lesson; nothing written"}
+        if self.dry_run:
+            return {"dry_run": f"would update chunk(s) {changed} in {path}"}
+        atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+        out: dict[str, Any] = {"changed": changed, "lesson": str(path)}
+        res = self.review(ep_id)  # the lesson changed: back to scripted, then the automated review again
+        out["state"] = res["state"]
+        if res["errors"]:
+            out["errors"] = res["errors"]
+            return out
+        if render:
+            out["render"] = self.render(ep_id, chunk=None if stitch else changed, no_stitch=not stitch)
+            with self.store.open() as st:
+                out["state"] = st.episode(ep_id).state
+        else:
+            out["note"] = "lesson updated; run `vlp render` to re-render the changed chunk(s) and stitch final.mp4"
+        return out
+
+    def _need_chunk(self, ep_id: str, select: str) -> tuple[Path, chunks.ChunkInfo]:
+        lesson = self.lesson(ep_id)
+        info = chunks.resolve(select, chunks.derive(lesson.slides))
+        with self.store.open() as st:
+            ep = st.episode(ep_id)
+            self._frozen(ep)
+            self.sync(ep)
+            if not ep.at_least("reviewed"):
+                raise StateError(f"{ep_id} is '{ep.state}'; run `vlp review {ep_id}` first")
+        return self.ep_dir(ep_id) / "chunks", info
+
+    def chunks_replace(self, ep_id: str, select: str, clip: Path, *, stitch: bool = True) -> dict[str, Any]:
+        cdir, info = self._need_chunk(ep_id, select)
+        if self.dry_run:
+            return {"dry_run": f"would replace chunk {info.id} with {clip}"}
+        video = self.style_for(self.lesson(ep_id))["video"]
+        rec = chunks.normalise_clip(Path(clip), info.id, cdir, video)
+        if "id" not in info.slide:
+            log.warning("%s: the replacement is stored under the derived id '%s'; add \"id\": \"%s\" to that slide in "
+                        "the lesson if you may edit its heading, or the clip stops matching", ep_id, info.id, info.id)
+        res = self.render(ep_id, chunk=None if stitch else [info.id], no_stitch=not stitch)
+        return {"replaced": info.id, "frames": rec["frames"], "seconds": rec["duration"], "render": res}
+
+    def chunks_restore(self, ep_id: str, select: str, *, stitch: bool = True) -> dict[str, Any]:
+        cdir, info = self._need_chunk(ep_id, select)
+        if self.dry_run:
+            return {"dry_run": f"would restore the generated slide for chunk {info.id}"}
+        if not chunks.drop_custom(cdir, info.id):
+            raise chunks.ChunkError(f"chunk {info.id} is not a replaced chunk; nothing to restore")
+        res = self.render(ep_id, chunk=None if stitch else [info.id], no_stitch=not stitch)
+        return {"restored": info.id, "render": res}
 
     # ---- qa
     def qa(self, ep_id: str) -> dict[str, Any]:

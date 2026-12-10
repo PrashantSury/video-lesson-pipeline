@@ -64,6 +64,27 @@ can sign off, then follow the same `qa -> signoff -> approve -> upload` gate. Ch
 the approval. Windows example: `vlp import --series class4-english C:\yt\upload`. Never run `signoff` or
 `approve` for them, and never guess a video id for `mark-uploaded`: ask.
 
+### Fixing one slide (chunks)
+
+Each slide is a chunk (`output/S/EP/chunks/NN_id.mp4`). To change one, never re-render the whole episode:
+
+```bash
+vlp chunks list   --series S EP                       # ids, status cached/dirty/custom, time ranges
+vlp chunks export --series S EP --chunk ID --out DIR   # DIR/NN_ID.json: edit only its "slide" object
+vlp chunks apply  --series S EP DIR/NN_ID.json         # validates, writes the lesson, re-renders that chunk, re-stitches
+vlp chunks update --series S EP ID --from-file slide.json   # same for one chunk (bare slide JSON works too)
+vlp chunks replace --series S EP ID clip.mp4           # person-supplied video in place of the slide
+vlp chunks restore --series S EP ID
+vlp render --series S EP --chunk ID --no-stitch        # preview just that chunk's MP4
+```
+
+PowerShell: the same commands, e.g. `vlp chunks apply --series S EP C:\edit\03_flow.json`. Rules: if `apply` refuses
+(validation errors, or "changed after you exported it"), fix that and re-export; do not edit the lesson JSON by hand
+around it. Any change to `final.mp4` resets the episode to `rendered`, revoking `qa_passed` and `approved`: run
+`vlp qa` again and ask the person to sign off and approve again. Do not run `signoff` or `approve` yourself. Give a
+slide `"id": "name"` before using `replace`, so its clip keeps matching if the heading is edited. `render` is
+incremental by default; use `--force` only if you suspect a stale cache.
+
 ### Research: your own web tool comes first
 
 If you have your own web-search or browse tool, **use it** instead of the built-in keyless search:
@@ -106,7 +127,7 @@ feature.
 | `header` | `{primary, secondary, footer}` shown on every slide |
 | `labels` | on-screen words: `answer`, `option`, `kinds{hook,...}` (defaults are English) |
 | `meta` | `generated_by` (`human`, `agent`, `openai`, `gemini`), `research` (path to research .md) |
-| `slides` | list of slides (below) |
+| `slides` | list of slides (below); each may have an `id` (lowercase letters, digits, `-`, `_`; unique) that names its chunk |
 | `thumb` | `{primary, secondary, badge}` |
 | `youtube` | `{title (≤100 chars), intro, tags, hashtags, sources_note}`; description ≤ 5000 **bytes** |
 

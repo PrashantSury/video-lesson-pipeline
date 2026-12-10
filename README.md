@@ -7,6 +7,7 @@ a voice), check them automatically, and upload them to YouTube only after a huma
 plan → research → script → review → render → qa → (human) signoff + approve → upload
 
 already-made videos: import → qa → (human) signoff + approve → upload
+fix one slide:      chunks export → edit → chunks apply (re-renders just that chunk) → qa → approve
 ```
 
 * **Your sources first, then the web.** Put your own syllabus, books, previous papers and
@@ -98,6 +99,50 @@ vlp status --series example
 
 Add `--tts silent` to `render` if you are offline. Open `output/example/ex01/contact-sheet.png`
 for a one-glance check of every slide.
+
+## Edit one slide without redoing the episode (chunks)
+
+Every slide is a **chunk**: its own playable MP4 in `output/<series>/<ep>/chunks/01_hook.mp4`, `02_steps.mp4`, ... plus
+`chunks/manifest.json` (hash, start/end, duration, frames, custom or generated). `vlp render` is incremental: a chunk is
+reused when its hash (slide JSON, header/labels/theme, voice/pause/video style, TTS provider, vlp version) is unchanged
+and its MP4 exists. Only the changed chunks are rendered; then `final.mp4` is **stitched** by stream copy
+(`ffmpeg -f concat -c:v copy`, no re-encode of the picture) and the whole episode's sound is rebuilt in one go: voice, one
+continuous music bed and a two-pass -14 LUFS normalisation over the full length, so the volume is the same across chunk
+boundaries. Captions, chapters, `metadata.json` timings and the contact sheet are regenerated on every stitch. Every
+slide starts and ends on a whole video frame, so a chunk's length depends only on that slide: editing one slide
+moves the later ones in time but does not re-render them. A chunk MP4 has the slide's own narration for previewing;
+the final mix is built from the whole episode. Give a slide an `"id": "my-slide"` (lowercase, digits, `-`, `_`) to
+pin its name, otherwise it is `<kind>-<title slug>`.
+
+```bash
+vlp chunks list   --series example ex01                      # index, id, type, time range, cached/dirty/custom, path
+vlp chunks export --series example ex01 --chunk flow         # -> output/example/ex01/chunks/json/03_flow.json
+#   edit the "slide" object in that file (a person or an AI agent), then:
+vlp chunks apply  --series example ex01 output/example/ex01/chunks/json/03_flow.json
+vlp chunks update --series example ex01 flow --from-file fixed-slide.json   # same, one chunk by id or index
+vlp chunks replace --series example ex01 flow my-clip.mp4    # your own video instead of the generated slide
+vlp chunks restore --series example ex01 flow                # bring the generated slide back
+vlp render --series example ex01 --chunk flow --no-stitch    # just (re)make that chunk's MP4 to preview it
+vlp render --series example ex01 --force                     # ignore the cache and redo every chunk
+```
+
+`apply` checks the edit first (the same validation and answer-key review as `vlp review`; nothing is written if it
+fails, or if the slide changed in the lesson after you exported it, unless `--force`), writes the lesson JSON
+atomically, then re-renders only the changed chunk and re-stitches. `--no-render` only writes the lesson; `--no-stitch`
+re-renders the chunk but keeps the old `final.mp4`. `replace` transcodes any clip to the episode's size (padded
+with white), fps, pixel format and encoder settings, uses the clip's own sound in the final mix (silence if it has
+none) and shows no captions for it. PowerShell (Windows) is the same, with Windows paths:
+
+```powershell
+vlp chunks export --series example ex01 --chunk flow --out C:\edit
+vlp chunks apply  --series example ex01 C:\edit\03_flow.json
+vlp chunks replace --series example ex01 flow C:\clips\intro.mp4
+```
+
+**Safety:** any change to `final.mp4` (edit, replace, restore or re-render) puts the episode back at `rendered` and
+revokes `qa_passed` and `approved`, so nothing edited can be uploaded without a fresh `vlp qa`, sign-off and
+`vlp approve`. A chunk edit also changes the lesson, which re-runs the automated review; sign-offs for unchanged
+review items are kept. Uploaded episodes are frozen and refuse chunk edits.
 
 ## Your own exam
 

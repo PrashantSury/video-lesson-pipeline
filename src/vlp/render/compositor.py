@@ -52,24 +52,6 @@ class Compositor:
         self.ctx = Ctx(self.theme, lesson.data.get("labels", {}))
         self.margin = int(style.get("text", {}).get("safe_margin", 40))
 
-    def build(self, timeline: dict[str, Any]) -> list[BuiltSlide]:
-        header = self.lesson.data.get("header", {})
-        head = "   ·   ".join(x for x in (header.get("primary"), header.get("secondary")) if x)
-        footer = header.get("footer", "")
-        built = []
-        for i, (slide, ts) in enumerate(zip(self.lesson.slides, timeline["slides"], strict=True), 1):
-            self.report.context = f"slide {i} ({slide['kind']})"
-            label = slide.get("label", self.ctx.labels["kinds"].get(slide["kind"], ""))
-            bg = self.theme.background(head, label, footer, self.logo)
-            elements = build(slide, self.ctx)
-            for el in elements:
-                self.report.context = f"slide {i} ({slide['kind']}) {el.name}"
-                self._check_bounds(i, el, el.image(0))
-            cues = dict(ts["cues"])
-            cues["_timers"] = [a for a, _ in ts["timers"]]
-            built.append(BuiltSlide(bg, elements, cues, ts))
-        return built
-
     def _check_bounds(self, slide_no: int, el: Element, im: Image.Image) -> None:
         bbox = im.getchannel("A").getbbox() if im.mode == "RGBA" else (0, 0, im.width, im.height)
         if not bbox:
@@ -141,42 +123,70 @@ class Compositor:
         return sorted(t for t in times if start <= t < end)
 
     # ---- output
-    def render(self, timeline: dict[str, Any], audio: Path, out: Path, work: Path,
-               stills: list[float] | None = None) -> dict[float, Image.Image]:
-        built = self.build(timeline)
-        frames_dir = work / "frames"
-        frames_dir.mkdir(parents=True, exist_ok=True)
-        for old in frames_dir.glob("*.png"):
+    def render_chunk(self, index: int, timing: dict[str, Any], frames: int, audio: Path | None, out: Path,
+                     work: Path) -> None:
+        """Render one slide to a standalone MP4 of exactly `frames` frames.
+
+        `timing` is the slide's timeline entry shifted so the chunk starts at 0 (cues, timers and `end` are
+        chunk-relative), so the picture depends only on the slide and its own timing, never on where it sits
+        in the episode. That is what makes a chunk cacheable."""
+        slide = self.lesson.slides[index]
+        label = slide.get("label", self.ctx.labels["kinds"].get(slide["kind"], ""))
+        header = self.lesson.data.get("header", {})
+        head = "   ·   ".join(x for x in (header.get("primary"), header.get("secondary")) if x)
+        self.report.context = f"slide {index + 1} ({slide['kind']})"
+        elements = build(slide, self.ctx)
+        for el in elements:
+            self.report.context = f"slide {index + 1} ({slide['kind']}) {el.name}"
+            self._check_bounds(index + 1, el, el.image(0))
+        cues = dict(timing["cues"])
+        cues["_timers"] = [a for a, _ in timing["timers"]]
+        built = BuiltSlide(self.theme.background(head, label, header.get("footer", ""), self.logo), elements, cues, timing)
+        at = sorted({min(frames - 1, max(0, int(t * self.fps + 0.5 + 1e-6))) for t in [0.0, *self.events(built)]})
+        work.mkdir(parents=True, exist_ok=True)
+        for old in work.glob("*.png"):
             old.unlink()
-        entries: list[tuple[str, float]] = []
-        saved: dict[float, Image.Image] = {}
-        wanted = sorted(stills or [])
-        n = 0
-        for s in built:
-            times = self.events(s)
-            for k, t in enumerate(times):
-                nxt = times[k + 1] if k + 1 < len(times) else s.timing["end"]
-                fr = self.frame(s, t)
-                name = f"f{n:05d}.png"
-                fr.save(frames_dir / name, compress_level=1)
-                entries.append((name, max(1 / self.fps, nxt - t)))
-                n += 1
-                for w in wanted:
-                    if t <= w < nxt and w not in saved:
-                        saved[w] = self.frame(s, w)
-        listing = work / "frames.txt"
         lines = []
-        for name, dur in entries:
-            lines += [f"file 'frames/{name}'", f"duration {dur:.4f}"]
-        lines.append(f"file 'frames/{entries[-1][0]}'")
+        for k, f in enumerate(at):
+            nxt = at[k + 1] if k + 1 < len(at) else frames
+            name = f"f{k:04d}.png"
+            self.frame(built, f / self.fps).save(work / name, compress_level=1)
+            lines += [f"file '{name}'", f"duration {(nxt - f) / self.fps:.6f}"]
+        lines.append(f"file 'f{len(at) - 1:04d}.png'")
+        listing = work / "frames.txt"
         listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        v = self.style["video"]
-        tmp = out.with_suffix(".part.mp4")
-        subprocess.run(["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-f", "concat", "-safe", "0",
-                        "-i", str(listing), "-i", str(audio), "-fps_mode", "cfr", "-r", str(self.fps),
-                        "-c:v", "libx264", "-preset", str(v["preset"]), "-crf", str(v["crf"]), "-pix_fmt", "yuv420p",
-                        "-tune", "stillimage", "-c:a", "aac", "-b:a", str(v["audio_bitrate"]), "-ar", "48000",
-                        "-t", f"{timeline['total']:.3f}", "-movflags", "+faststart", str(tmp)],
-                       check=True, timeout=3600)
-        tmp.replace(out)
-        return saved
+        encode_video(listing, audio, out, self.style["video"], frames)
+        for old in work.glob("*.png"):
+            old.unlink()
+
+
+def encode_args(video: dict[str, Any], fps: int | None = None) -> list[str]:
+    """The one set of video encoder settings every chunk shares (so chunks can be joined with stream copy)."""
+    return ["-c:v", "libx264", "-preset", str(video["preset"]), "-crf", str(video["crf"]), "-pix_fmt", "yuv420p",
+            "-tune", "stillimage", "-r", str(fps or int(video["fps"])), "-g", str(2 * int(video["fps"])),
+            "-bf", "0", "-sc_threshold", "0"]
+
+
+def audio_args(video: dict[str, Any]) -> list[str]:
+    return ["-c:a", "aac", "-b:a", str(video["audio_bitrate"]), "-ar", "48000", "-ac", "1"]
+
+
+def encode_video(listing: Path, audio: Path | None, out: Path, video: dict[str, Any], frames: int) -> None:
+    """Encode a frames.txt concat listing (+ optional wav) into a CFR H.264/AAC MP4 of exactly `frames` frames.
+
+    Two steps (picture, then mux the sound): ffmpeg cuts a concat-demuxer picture short when a second
+    input is attached in the same command."""
+    fps = int(video["fps"])
+    secs = f"{frames / fps:.6f}"
+    pic, tmp = out.with_suffix(".pic.mp4"), out.with_suffix(".part.mp4")
+    subprocess.run(["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
+                    "-fps_mode", "cfr", *encode_args(video), "-frames:v", str(frames), str(pic)], check=True, timeout=3600)
+    cmd = ["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-i", str(pic)]
+    cmd += ["-i", str(audio)] if audio is not None else ["-f", "lavfi", "-t", secs, "-i", "anullsrc=r=48000:cl=mono"]
+    cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", *audio_args(video), "-t", secs, "-movflags", "+faststart",
+            str(tmp)]
+    try:
+        subprocess.run(cmd, check=True, timeout=3600)
+    finally:
+        pic.unlink(missing_ok=True)
+    tmp.replace(out)

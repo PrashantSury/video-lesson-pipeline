@@ -8,6 +8,7 @@ under speech (22 dB in gaps), thinking-timer ticks, two-pass ffmpeg loudnorm to 
 from __future__ import annotations
 
 import json
+import math
 import re
 import subprocess
 from pathlib import Path
@@ -29,18 +30,36 @@ def _default_pause(it: Speech, p: dict[str, Any]) -> float:
     return float(p["sentence_end"] if it.text.rstrip()[-1:] in ".?!।" else p["phrase"])
 
 
-def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS) -> tuple[dict[str, Any], np.ndarray]:
+def frame_align(t: float, fps: int) -> float:
+    """Round a time up to a whole video frame, so every slide (chunk) is a whole number of frames long."""
+    return math.ceil(t * fps - 1e-6) / fps
+
+
+def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS,
+                   custom: dict[int, tuple[int, np.ndarray]] | None = None) -> tuple[dict[str, Any], np.ndarray]:
     """Per-segment pause model: each spoken segment owes a pause that is paid when the next thing
-    starts (a cue, a timer or the end of the slide caps it), scaled by pauses.scale."""
+    starts (a cue, a timer or the end of the slide caps it), scaled by pauses.scale.
+
+    Every slide starts and ends on a whole video frame, so a slide's video chunk has a length that depends
+    only on that slide. `custom` maps a 0-based slide index to (frames, mono audio at 48 kHz) of a
+    replacement clip: that slide is exactly the clip, with the clip's own sound instead of narration."""
     p = style["pauses"]
     voices = style["voices"]
+    fps = int(style["video"]["fps"])
+    custom = custom or {}
     scale = float(p.get("scale", 1.0))
     words = lesson.data.get("translit") or {}
-    t = float(p["lead"])
+    t = 0.0 if 0 in custom else frame_align(float(p["lead"]), fps)
     slides: list[dict[str, Any]] = []
     chunks: list[tuple[float, np.ndarray]] = []
-    for slide in lesson.slides:
+    for idx, slide in enumerate(lesson.slides):
         start = t
+        if idx in custom:
+            frames, clip_audio = custom[idx]
+            chunks.append((t, clip_audio))
+            t = start + frames / fps
+            slides.append({"start": start, "end": t, "cues": {}, "segs": [], "timers": [], "custom": True})
+            continue
         cues: dict[str, float] = {}
         segs: list[dict[str, Any]] = []
         timers: list[tuple[float, float]] = []
@@ -74,8 +93,9 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS) -> tuple[dic
                 prev = None
         t += min(carry, float(p["slide_end_max"])) + float(p["slide_end_pad"])
         slides.append({"start": start, "end": t, "cues": cues, "segs": segs, "timers": timers})
-        t += p["slide_gap"]
-    total = t - p["slide_gap"] + p["tail"]
+        last = idx == len(lesson.slides) - 1
+        t = frame_align(t + (float(p["tail"]) if last else float(p["slide_gap"])), fps)
+    total = t
     slides[-1]["end"] = total
     for i in range(len(slides) - 1):
         slides[i]["end"] = slides[i + 1]["start"]
@@ -204,12 +224,13 @@ def loudnorm(src: Path, dst: Path, integrated: float = -14, true_peak: float = -
     tmp.unlink(missing_ok=True)
 
 
-def produce_audio(lesson: Lesson, style: dict[str, Any], tts: TTS, work: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Returns (timeline, mix stats); writes work/final.wav."""
-    timeline, voice = build_timeline(lesson, style, tts)
+def produce_audio(timeline: dict[str, Any], voice: np.ndarray, style: dict[str, Any], work: Path) -> dict[str, Any]:
+    """Mix the whole episode (voice or clip sound, ticks, one music bed), then normalise it to -14 LUFS in
+    two passes over the full length, so levels are seamless across slide (chunk) boundaries.
+    Returns the mix stats; writes work/final.wav."""
     mixed, stats = mix(voice, timeline, style["music"])
     work.mkdir(parents=True, exist_ok=True)
     write_wav(work / "mix.wav", mixed)
     ld = style["loudness"]
     loudnorm(work / "mix.wav", work / "final.wav", ld["integrated"], ld["true_peak"], ld["lra"])
-    return timeline, stats
+    return stats

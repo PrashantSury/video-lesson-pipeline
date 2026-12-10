@@ -245,8 +245,16 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
     if not d["slides"]:
         errors.append("at least one slide is required")
     chapters = 0
+    seen_ids: set[str] = set()
     for i, slide in enumerate(d["slides"], 1):
         kind = slide.get("kind")
+        if slide.get("id") is not None:
+            sid = str(slide["id"])
+            if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", sid):
+                errors.append(f"slide {i}: id '{sid}' must be lowercase letters, digits, - or _ (max 40 characters)")
+            elif sid in seen_ids:
+                errors.append(f"slide {i}: id '{sid}' is used by another slide")
+            seen_ids.add(sid)
         if kind not in KINDS:
             errors.append(f"slide {i}: kind '{kind}' not in {KINDS}")
             continue

@@ -1,5 +1,5 @@
 """Command line: vlp doctor | sources | plan | research | script | review | render | qa | signoff |
-approve | upload | status | auth. The same commands work on Windows, macOS and Linux."""
+approve | upload | status | chunks | auth. The same commands work on Windows, macOS and Linux."""
 
 from __future__ import annotations
 
@@ -25,6 +25,43 @@ def _load_env(root: Path) -> None:
         if line and not line.startswith("#") and "=" in line:
             key, value = line.split("=", 1)
             os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+TTS_CHOICES = ["edge", "google", "elevenlabs", "silent"]
+
+
+def _chunks_parser(sub: Any) -> None:
+    ch = sub.add_parser("chunks", help="inspect and edit one slide (chunk) of a rendered episode without redoing the rest")
+    cs = ch.add_subparsers(dest="chunks_cmd", required=True)
+
+    def cmd(name: str, help_: str, render_opts: bool = False) -> argparse.ArgumentParser:
+        c = cs.add_parser(name, help=help_)
+        c.add_argument("--series", required=True, help="series name (content/series/<name>.yaml) or path")
+        c.add_argument("episode", help="episode id")
+        if render_opts:
+            c.add_argument("--tts", choices=TTS_CHOICES, help="override the TTS provider")
+        return c
+
+    cmd("list", "index, id, type, time range, status (cached/dirty/custom) and MP4 path of every chunk", True)
+    ex = cmd("export", "write chunk(s) as standalone JSON files to edit")
+    ex.add_argument("--chunk", action="append", metavar="ID_OR_INDEX", help="only this chunk (repeatable); default all")
+    ex.add_argument("--out", type=Path, help="folder for the JSON files (default: <episode output>/chunks/json)")
+    ap = cmd("apply", "validate edited chunk JSON file(s), write them into the lesson, re-render and re-stitch", True)
+    ap.add_argument("files", nargs="+", type=Path, help="chunk JSON file(s) from `vlp chunks export`")
+    up = cmd("update", "apply one chunk JSON file to the chunk named by id or index", True)
+    up.add_argument("chunk", metavar="ID_OR_INDEX")
+    up.add_argument("--from-file", required=True, type=Path, dest="files_one", help="the edited chunk (or bare slide) JSON")
+    for c in (ap, up):
+        c.add_argument("--no-render", action="store_true", help="only write the lesson; render later with `vlp render`")
+        c.add_argument("--no-stitch", action="store_true", help="re-render the chunk but do not rebuild final.mp4")
+        c.add_argument("--force", action="store_true", help="apply even if the chunk changed since it was exported")
+    rp = cmd("replace", "replace a chunk with your own video clip (normalised to the episode's format)", True)
+    rp.add_argument("chunk", metavar="ID_OR_INDEX")
+    rp.add_argument("clip", type=Path, help="video file (any format ffmpeg reads); its own sound is used")
+    rs = cmd("restore", "put the generated slide back in place of a replaced chunk", True)
+    rs.add_argument("chunk", metavar="ID_OR_INDEX")
+    for c in (rp, rs):
+        c.add_argument("--no-stitch", action="store_true", help="do not rebuild final.mp4")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -78,7 +115,11 @@ def build_parser() -> argparse.ArgumentParser:
     series_cmd("review", "automated review; lists needs_review items")
     rd = series_cmd("render", "TTS, music, slides, video, thumbnail, captions, contact sheet")
     rd.add_argument("--force", action="store_true", help="re-render even if inputs are unchanged")
-    rd.add_argument("--tts", choices=["edge", "google", "elevenlabs", "silent"], help="override the TTS provider")
+    rd.add_argument("--tts", choices=TTS_CHOICES, help="override the TTS provider")
+    rd.add_argument("--chunk", action="append", metavar="ID_OR_INDEX",
+                    help="re-render just this chunk (slide id or 1-based index; repeatable); others are reused")
+    rd.add_argument("--no-stitch", action="store_true", help="render chunk MP4s only; do not rebuild final.mp4")
+    _chunks_parser(sub)
     series_cmd("qa", "quality gate (writes qa.json)")
     so = series_cmd("signoff", "a human signs off needs_review items")
     so.add_argument("--by", required=True, help="your name")
@@ -172,6 +213,8 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         return _import(args, pipe)
     if args.cmd == "mark-uploaded":
         return _mark_uploaded(args, pipe)
+    if args.cmd == "chunks":
+        return _chunks(args, pipe)
     eps = getattr(args, "episodes", None) or pipe.episode_ids()
     if args.cmd == "plan":
         from vlp.plan import plan
@@ -215,7 +258,7 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
                     print(f"   {'signed' if item.get('signed_off') else 'OPEN  '} {item['id']}: {item['detail']}")
                 rc = rc or (1 if res["errors"] else 0)
             elif args.cmd == "render":
-                print(f"{e}: " + dump(pipe.render(e, force=args.force)))
+                print(f"{e}: " + dump(pipe.render(e, force=args.force, chunk=args.chunk, no_stitch=args.no_stitch)))
             elif args.cmd == "qa":
                 res = pipe.qa(e)
                 print(f"{e}: QA {'PASS' if res['_pass'] else 'FAIL'}")
@@ -247,6 +290,42 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
                            allow_public=args.allow_public)
         print(f"uploaded {len(done)} episode(s)")
     return rc
+
+
+def _chunks(args: argparse.Namespace, pipe: Any) -> int:
+    from vlp.pipeline import dump
+
+    ep, sub = args.episode, args.chunks_cmd
+    if sub == "list":
+        rows = pipe.chunks_list(ep)
+        print(f"{'#':>3}  {'id':<28} {'type':<9} {'start-end':<15} {'dur':>6}  {'status':<7} file")
+        for r in rows:
+            span = f"{r['start']:.1f}-{r['end']:.1f}s" if r["start"] is not None else "-"
+            dur = f"{r['duration']:.1f}s" if r["duration"] is not None else "-"
+            print(f"{r['index']:>3}  {r['id']:<28} {r['kind']:<9} {span:<15} {dur:>6}  {r['status']:<7} {r['path']}")
+            if r["title"] and r["title"] != r["kind"]:
+                print(f"     {r['title'][:90]}")
+        info = pipe.chunks_summary(ep)
+        print(info)
+        return 0
+    if sub == "export":
+        for path in pipe.chunks_export(ep, args.chunk, args.out):
+            print(path)
+        return 0
+    if sub in ("apply", "update"):
+        files = args.files if sub == "apply" else [args.files_one]
+        sel = None if sub == "apply" else args.chunk
+        res = pipe.chunks_apply(ep, files, select=sel, render=not args.no_render, stitch=not args.no_stitch,
+                                force=args.force)
+        print(f"{ep}: " + dump(res))
+        return 0
+    if sub == "replace":
+        print(f"{ep}: " + dump(pipe.chunks_replace(ep, args.chunk, args.clip, stitch=not args.no_stitch)))
+        return 0
+    if sub == "restore":
+        print(f"{ep}: " + dump(pipe.chunks_restore(ep, args.chunk, stitch=not args.no_stitch)))
+        return 0
+    return 1
 
 
 def _split(value: str) -> list[str]:
