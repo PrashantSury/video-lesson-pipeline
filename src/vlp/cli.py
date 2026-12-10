@@ -93,6 +93,9 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("ref", help="exam/class/paper/subject")
     x.add_argument("--ocr", action="store_true", help="OCR pages with no usable text (needs Tesseract)")
     x.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
+    from vlp.boards import add_fetch_books_parser
+
+    add_fetch_books_parser(ss)
     k = ss.add_parser("key", help="record an official answer key as JSON")
     k.add_argument("ref", help="exam/class/paper/subject")
     k.add_argument("--year", type=int, required=True)
@@ -221,6 +224,10 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
                                      exam_name=args.name, medium=args.medium, dry_run=args.dry_run)
             print(f"{'would create' if args.dry_run else 'created'} {len(made)} file(s) under {root}")
             return 0
+        if args.sources_cmd == "fetch-books":
+            from vlp.boards import run_cli
+
+            return run_cli(args, root, dry_run=args.dry_run)
         subject = root / args.ref
         if args.sources_cmd == "index":
             if args.dry_run:

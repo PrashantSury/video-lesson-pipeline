@@ -1,0 +1,40 @@
+# sources/boards/board.yaml - optional settings for `vlp sources fetch-books` (copy this file to board.yaml).
+# Built in without any file: `balbharati` (adapter ebalbharati) and `ncert` (adapter ncert). Add or override boards here.
+#
+# Shared textbook store (one copy, used by every exam):
+#   sources/boards/<board>/<class>/<medium>/<subject>/<book>.pdf   (+ provenance.jsonl, index.json)
+#   e.g. sources/boards/balbharati/class-4/marathi/english/<book>.pdf
+#
+# Fetch (nothing is downloaded unless you run it; try --dry-run first):
+#   vlp --dry-run sources fetch-books --board balbharati --class class-4 --medium marathi --subject english
+#   vlp sources fetch-books --board balbharati --class class-4 --medium marathi --index --ocr --ocr-lang mar
+#   vlp sources fetch-books --resume 20261210-101500-ab12        # continue an interrupted run
+boards:
+  balbharati:
+    name: "Balbharati (Maharashtra State Bureau of Textbook Production)"
+    adapter: ebalbharati          # ebalbharati | ncert | any adapter registered in vlp.boards.ADAPTERS
+    # Page (or JSON feed) that lists the PDFs. {class} -> class-4, {class_number} -> 4, {medium} -> marathi.
+    # If the URL contains {class}/{medium}, rows without their own class/medium hint are assumed to match it.
+    # The built-in default is an unverified guess: check the real catalog page and put its address here.
+    catalog_url: "https://example.org/balbharati/catalog?std={class_number}&medium={medium}"
+    mediums: [marathi, english, hindi]   # extra mediums allowed for this board (marathi, english, hindi always are)
+  ncert:
+    name: "NCERT"
+    adapter: ncert
+    catalog_url: "https://example.org/ncert/textbooks"
+  # A custom board uses the same keys; the folder name is the key:
+  # my-board:
+  #   adapter: ncert
+  #   catalog_url: "https://example.org/my-board/books.json"   # JSON: a list of {title, url, class, medium, subject}
+
+# Link an exam to the shared books in sources/<exam>/exam.yaml (no PDFs are copied):
+#
+#   book_sources:
+#     - board: balbharati
+#       medium: marathi             # default: the exam's own `medium:`; "*" = any medium
+#       subjects: [english, maths]  # default: the subject being searched; omit for every subject
+#       class: class-4              # default: the class being searched; a list or "*" = several/all classes
+#     - ncert/class-6               # shorthand: board[/class[/medium[/subject]]]
+#
+# `vlp research` / `vlp plan` then search each linked folder's index.json (build it with --index) next to
+# the exam's own sources, and cite hits as boards/<board>/<class>/<medium>/<subject>/<book>.pdf.
