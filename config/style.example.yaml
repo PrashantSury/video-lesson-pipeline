@@ -1,6 +1,14 @@
 # Optional. Copy to config/style.yaml to change defaults; a series can override any of this under `style:`.
 # These values are the built-in defaults ("voice v2": one conversational Marathi voice).
 theme: whiteboard                    # whiteboard | cards
+
+# Slide fonts (paths relative to src/vlp/assets/fonts unless absolute).
+# whiteboard default: Mukta (clean, very readable on phones). Kalam handwriting is still bundled:
+# swap in Kalam-Regular.ttf / Kalam-Bold.ttf below to go back to it.
+# fonts:
+#   whiteboard: {regular: Mukta-Regular.ttf, bold: Mukta-Bold.ttf}
+#   cards:      {regular: NotoSansDevanagari-Regular.ttf, bold: NotoSansDevanagari-Bold.ttf}
+#   fallbacks:  [NotoSansDevanagari-Regular.ttf, NotoSansSymbols-Regular.ttf]
 text:
   backend: auto                      # auto | raqm | harfbuzz  (auto: raqm if Pillow has it, else harfbuzz)
 

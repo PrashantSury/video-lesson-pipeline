@@ -277,5 +277,5 @@ See `docs/REVIEW_FIXES.md` for how each issue found in the original helper proje
 
 ## Licence
 
-MIT (see `LICENSE`). The bundled fonts (Kalam, Noto Sans Devanagari, Noto Sans Symbols) are under
+MIT (see `LICENSE`). The bundled fonts (Mukta, Kalam, Noto Sans Devanagari, Noto Sans Symbols) are under
 the SIL Open Font License 1.1 (`src/vlp/assets/fonts/OFL-*.txt`).

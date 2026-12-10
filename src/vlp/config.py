@@ -29,7 +29,7 @@ DEFAULT_STYLE: dict[str, Any] = {
     "text": {"backend": "auto", "min_size": 26, "safe_margin": 40},
     "fonts": {
         # Paths are relative to the package assets/fonts folder unless absolute.
-        "whiteboard": {"regular": "Kalam-Regular.ttf", "bold": "Kalam-Bold.ttf"},
+        "whiteboard": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
         "cards": {"regular": "NotoSansDevanagari-Regular.ttf", "bold": "NotoSansDevanagari-Bold.ttf"},
         "fallbacks": ["NotoSansDevanagari-Regular.ttf", "NotoSansSymbols-Regular.ttf"],
     },
