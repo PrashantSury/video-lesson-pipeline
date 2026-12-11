@@ -24,6 +24,7 @@ from typing import Any
 from PIL import Image, ImageDraw, ImageFont, features
 
 from vlp.config import font_path
+from vlp.render import shapes
 
 # Characters that must stay in the same run as the previous character (marks, joiners, virama).
 _JOINERS = {"\u200c", "\u200d", "\u094d"}
@@ -350,8 +351,12 @@ def markup_width(font: Font, text: str) -> float:
 
 
 def draw_markup(image: Image.Image, font: Font, x: float, y: float, text: str, colour: Any, *,
-                centre: bool = False, highlight: Any = (255, 236, 120), accent: Any = (206, 34, 46)) -> float:
-    """[[x]] = highlighted, {{x}} = accent colour. y is the vertical middle. Returns width."""
+                centre: bool = False, highlight: Any = (255, 236, 120), accent: Any = (206, 34, 46),
+                highlight_ink: Any = None, smooth: bool = False) -> float:
+    """[[x]] = highlighted, {{x}} = accent colour. y is the vertical middle. Returns width.
+
+    `highlight` is the pill behind [[x]] (None = no pill), `highlight_ink` the text colour inside it (default:
+    the normal colour). `smooth` anti-aliases the pill."""
     parts = [p for p in MARKUP.split(text) if p]
     widths = [font.length(p[2:-2] if p[:2] in ("[[", "{{") else p) for p in parts]
     total = sum(widths)
@@ -359,8 +364,13 @@ def draw_markup(image: Image.Image, font: Font, x: float, y: float, text: str, c
     draw = ImageDraw.Draw(image)
     for part, width in zip(parts, widths, strict=True):
         if part.startswith("[["):
-            draw.rounded_rectangle([cx - 6, y - font.size * .55, cx + width + 6, y + font.size * .62], 10, fill=highlight)
-            font.draw(image, (cx, y), part[2:-2], colour, "lm")
+            if highlight is not None:
+                box = (cx - 6, y - font.size * .55, cx + width + 6, y + font.size * .62)
+                if smooth:
+                    shapes.rrect(image, box, 10, fill=highlight)
+                else:
+                    draw.rounded_rectangle(box, 10, fill=highlight)
+            font.draw(image, (cx, y), part[2:-2], highlight_ink if highlight_ink is not None else colour, "lm")
         elif part.startswith("{{"):
             font.draw(image, (cx, y), part[2:-2], accent, "lm")
         else:

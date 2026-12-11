@@ -1,7 +1,7 @@
 # Example series. Copy this file to content/series/<your-series>.yaml and edit.
 name: example
 language: mr                         # default narration language of lessons
-theme: whiteboard
+theme: chai_hybrid
 sources_root: examples/demo-sources  # your real series: leave this out (defaults to sources/)
 sources:                             # which sources/<exam>/<class>/<paper>/<subject>/ folder to research
   exam: demo-exam

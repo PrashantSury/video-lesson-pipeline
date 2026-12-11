@@ -13,6 +13,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from vlp.render import shapes
 from vlp.render.text import draw_markup, fit, markup_width
 from vlp.render.theme import Theme
 
@@ -74,14 +75,15 @@ def _heading(ctx: Ctx, text: str, y: int = 185) -> Element:
     def dr(_: int) -> Image.Image:
         font, lines, _lh = fit(ctx.book, text, ctx.width - 40, 100, 70, where=f"heading '{text[:30]}'")
         im = rgba(ctx.width, 116)
-        wd = draw_markup(im, font, ctx.width / 2, 50, lines[0], th.ink, centre=True, highlight=th.highlight)
+        wd = draw_markup(im, font, ctx.width / 2, 50, lines[0], th.ink, centre=True, **th.mark())
         th.underline(ImageDraw.Draw(im), ctx.width / 2 - wd / 2, ctx.width / 2 + wd / 2, 98, th.colour("red"), 6, 21)
         return im
     return Element("heading", None, th.X0, y - 55, dr, anim=False)
 
 
 def _block(ctx: Ctx, name: str, cue: str | None, text: str, y: float, h: float, *, size: int = 60,
-           colour: str = "black", centre: bool = False, frame: str | None = None, prefix: str = "") -> Element:
+           colour: str = "black", centre: bool = False, frame: str | None = None, prefix: str = "",
+           tip: bool = False) -> Element:
     th = ctx.theme
     inner = ctx.width - (90 if frame else 30)
 
@@ -91,14 +93,29 @@ def _block(ctx: Ctx, name: str, cue: str | None, text: str, y: float, h: float, 
         im = rgba(ctx.width, h + 10)
         d = ImageDraw.Draw(im)
         if frame:
-            th.box(d, (8, 8, ctx.width - 8, h), th.colour(frame), 5, len(name))
+            th.card(d, (8, 8, ctx.width - 8, h), th.colour(frame), len(name), tip=tip)
         top = (h - lh * len(lines)) / 2 + lh / 2
         for i, line in enumerate(lines):
             x = ctx.width / 2 if centre else (45 if frame else 15)
-            draw_markup(im, font, x, top + i * lh, line, th.colour(colour), centre=centre, highlight=th.highlight,
-                        accent=th.colour("red"))
+            draw_markup(im, font, x, top + i * lh, line, th.colour(colour), centre=centre, **th.mark())
         return im
     return Element(name, cue, th.X0, y, dr)
+
+
+def _panel(ctx: Ctx, top: float, bottom: float, rows: int) -> list[Element]:
+    """A hairline card with row dividers behind a list (ChaiCode themes only; legacy themes have no panels)."""
+    th = ctx.theme
+    if not getattr(th, "panels", False):
+        return []
+    pad = 16
+    h = bottom - top
+
+    def dr(_: int) -> Image.Image:
+        im = rgba(ctx.width + 2 * pad, h + 6)
+        rh = h / max(1, rows)
+        th.panel(im, (2, 2, ctx.width + 2 * pad - 2, h - 4), [2 + i * rh for i in range(1, rows)])
+        return im
+    return [Element("panel", None, th.X0 - pad, top - 2, dr, anim=False)]
 
 
 def _hook(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
@@ -108,11 +125,11 @@ def _hook(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
         im = rgba(ctx.width, 420)
         cx = ctx.width / 2
         font, lines, _ = fit(ctx.book, slide.get("title", ""), ctx.width - 60, 140, 120, where="hook title")
-        wd = draw_markup(im, font, cx, 120, lines[0], th.colour("blue"), centre=True)
+        wd = draw_markup(im, font, cx, 120, lines[0], th.title_ink, centre=True, **th.mark())
         th.underline(ImageDraw.Draw(im), cx - wd / 2, cx + wd / 2, 200, th.colour("red"), 7, 31)
         if slide.get("subtitle"):
             f2, l2, _ = fit(ctx.book, slide["subtitle"], ctx.width - 60, 100, 70, where="hook subtitle")
-            draw_markup(im, f2, cx, 310, l2[0], th.colour("green"), centre=True)
+            draw_markup(im, f2, cx, 310, l2[0], th.subtitle_ink, centre=True, **th.mark())
         return im
     els = [Element("title", "title", th.X0, 200, title)]
     if slide.get("badge"):
@@ -127,7 +144,7 @@ def _hook(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             th.ellipse(ImageDraw.Draw(im), (x0 + 6, 6, x0 + wmax, h), th.colour("orange"), 6, 5)
             for i, ln in enumerate(badge_lines):
                 font, lines, _ = fit(ctx.book, ln, wmax - 120, 70, 48, where="hook badge")
-                draw_markup(im, font, ctx.width / 2, 36 + 72 * i + 8, lines[0], th.ink, centre=True)
+                draw_markup(im, font, ctx.width / 2, 36 + 72 * i + 8, lines[0], th.ink, centre=True, **th.mark())
             return im
         els.append(Element("badge", "badge", th.X0, 680, badge))
     return els
@@ -140,6 +157,7 @@ def _steps(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     tip_h = 150 if slide.get("tip") else 0
     top, bottom = 270, ctx.theme.H - 80 - tip_h
     rh = (bottom - top) / max(1, len(rows))
+    els += _panel(ctx, top, bottom, len(rows))
     for i, row in enumerate(rows, 1):
         y = top + (i - 1) * rh
         col = row.get("color", "blue")
@@ -156,10 +174,10 @@ def _steps(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
                 col_w = (ctx.width - note_w - 160) / 2
                 fa, la, _ = fit(ctx.book, a, col_w, rh, size, where=f"pair '{a}'")
                 fb, lb, _ = fit(ctx.book, b, col_w, rh, size, where=f"pair '{b}'")
-                wa = draw_markup(im, fa, 20, cy, la[0], th.ink, accent=th.colour("red"))
+                wa = draw_markup(im, fa, 20, cy, la[0], th.ink, **th.mark())
                 ax = 20 + wa + 25
                 th.arrow(d, (ax, cy), (ax + 90, cy), th.colour(col), 7, 3 + len(a))
-                wb = draw_markup(im, fb, ax + 120, cy, lb[0], th.colour(col), accent=th.colour("red"))
+                wb = draw_markup(im, fb, ax + 120, cy, lb[0], th.colour(col), **th.mark())
                 if row.get("circle"):
                     th.ellipse(d, (ax + 100, cy - size * .75, ax + 140 + wb, cy + size * .75), th.colour("red"), 5, 9)
                 if note:
@@ -172,7 +190,7 @@ def _steps(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             els.append(_block(ctx, f"r{i}", f"r{i}", row.get("t", ""), y, rh, size=row.get("size", 60), colour=col))
     if slide.get("tip"):
         els.append(_block(ctx, "tip", "tip", slide["tip"], bottom + 10, tip_h - 20, size=46, colour="black",
-                          frame="orange", prefix="★"))
+                          frame="orange", prefix="★", tip=True))
     return els
 
 
@@ -220,12 +238,13 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
         def dr(v: int, i: int = i, opt: str = str(opt), ow: float = ow, oh: float = oh) -> Image.Image:
             im = rgba(ow + 10, oh + 10)
             d = ImageDraw.Draw(im)
-            col = {0: th.ink, 1: th.colour("blue"), 2: th.colour("green"), 3: th.muted}[v]
-            fill = {1: (232, 240, 255), 2: (222, 246, 230)}.get(v)
-            th.box(d, (6, 6, ow, oh), col, 7 if v in (1, 2) else 5, 40 + i, fill=fill)
-            text = f"({i})  {opt}" + ("  ✓" if v == 2 else "")
-            font, lines, _ = fit(ctx.book, text, ow - 60, oh - 20, 56, where=f"option {i}")
-            draw_markup(im, font, 30, oh / 2 + 4, lines[0], col)
+            st = th.option_style(v)
+            th.box(d, (6, 6, ow, oh), st.stroke, st.width, 40 + i, fill=st.fill)
+            text = f"({i})  {opt}" + ("  ✓" if v == 2 and st.check is None else "")
+            font, lines, _ = fit(ctx.book, text, ow - 60 - (60 if st.check else 0), oh - 20, 56, where=f"option {i}")
+            draw_markup(im, font, 30, oh / 2 + 4, lines[0], st.text, **th.mark())
+            if v == 2 and st.check is not None:
+                shapes.check(im, ow - 50, oh / 2 + 4, 34, st.check, 5)
             return im
         els.append(Element(f"o{i}", f"o{i}", x, y, dr, variant=variant))
     if answer:
@@ -244,11 +263,12 @@ def _recap(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     nxt_h = 110 if slide.get("next") else 0
     top, bottom = 270, th.H - 90 - nxt_h
     ph = (bottom - top) / max(1, len(points))
+    els += _panel(ctx, top, bottom, len(points))
     for i, p in enumerate(points, 1):
         els.append(_block(ctx, f"p{i}", f"p{i}", p, top + (i - 1) * ph, ph, size=54, colour="blue", prefix="✓"))
     if slide.get("next"):
         els.append(_block(ctx, "next", "next", slide["next"], bottom + 5, nxt_h - 10, size=46, colour="purple",
-                          centre=True, frame="purple"))
+                          centre=True, frame="purple", tip=True))
     return els
 
 

@@ -23,14 +23,21 @@ class ConfigError(ValueError):
     """A configuration file is missing or invalid. The message says how to fix it."""
 
 
+# chai_hybrid = ChaiCode Dark (concept/title/summary slides) + ChaiCode Warm Light (worked examples, quizzes).
+# Legacy presets stay selectable: whiteboard, cards (and single-mode chai_dark / chai_light).
+DEFAULT_THEME = "chai_hybrid"
+
 DEFAULT_STYLE: dict[str, Any] = {
-    "theme": "whiteboard",
+    "theme": DEFAULT_THEME,
     "video": {"width": 1920, "height": 1080, "fps": 30, "crf": 20, "preset": "medium", "audio_bitrate": "160k"},
     "text": {"backend": "auto", "min_size": 26, "safe_margin": 40},
     "fonts": {
         # Paths are relative to the package assets/fonts folder unless absolute.
         "whiteboard": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
         "cards": {"regular": "NotoSansDevanagari-Regular.ttf", "bold": "NotoSansDevanagari-Bold.ttf"},
+        "chai_hybrid": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "chai_dark": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "chai_light": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
         "fallbacks": ["NotoSansDevanagari-Regular.ttf", "NotoSansSymbols-Regular.ttf"],
     },
     "voices": {

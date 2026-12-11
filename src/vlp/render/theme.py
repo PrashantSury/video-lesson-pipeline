@@ -3,12 +3,18 @@
 * whiteboard: off-white board, Kalam handwriting, marker colours, hand-drawn (wobbly) lines,
   underlines, circles and arrows (ported from the working MSCE pipeline).
 * cards: clean flat cards with Noto Sans Devanagari and straight shapes.
+* chai_hybrid (default): ChaiCode Dark for concept/title/summary slides and ChaiCode Warm Light for worked
+  examples, quizzes and step-by-step slides (see vlp.render.chai). chai_dark / chai_light use one mode only.
+
+A theme may be a "mode switcher": `for_kind(kind, slide)` returns the theme to draw that slide with (the
+legacy themes return themselves), so layouts and the compositor never need to know about modes.
 """
 
 from __future__ import annotations
 
 import math
 import random
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +23,18 @@ from PIL import Image, ImageDraw
 from vlp.render.text import FontBook
 
 Colour = tuple[int, int, int]
+HEADER_SEP = "   ·   "  # the compositor joins header primary/secondary with this
+
+
+@dataclass(frozen=True)
+class OptionStyle:
+    """How one MCQ option box is drawn. v: 0 idle, 1 being read, 2 the answer, 3 a wrong option."""
+
+    text: Any
+    stroke: Any
+    fill: Any = None
+    width: int = 5
+    check: Any = None  # colour of a separately drawn tick (None: a "✓" is appended to the text)
 
 
 class Theme:
@@ -24,8 +42,12 @@ class Theme:
     board: Colour = (255, 255, 255)
     ink: Colour = (34, 36, 44)
     muted: Colour = (120, 126, 136)
-    highlight: Colour = (255, 236, 120)
+    highlight: Any = (255, 236, 120)  # pill behind [[x]]; None = no pill
+    highlight_ink: Any = None  # text colour inside the pill / for [[x]] when there is no pill
+    smooth: bool = False  # anti-aliased pills in draw_markup
     markers: dict[str, Colour] = {}
+    mode = "legacy"
+    shows_progress = False  # draws a "03 / 08" counter + bar, so the picture depends on the slide's position
 
     def __init__(self, book: FontBook, width: int, height: int):
         self.book = book
@@ -34,6 +56,32 @@ class Theme:
 
     def colour(self, name: str | None) -> Colour:
         return self.markers.get(name or "black", self.ink)
+
+    @property
+    def title_ink(self) -> Colour:
+        return self.colour("blue")
+
+    @property
+    def subtitle_ink(self) -> Colour:
+        return self.colour("green")
+
+    def mark(self) -> dict[str, Any]:
+        """Keyword arguments for draw_markup so [[x]] and {{x}} follow this theme."""
+        return {"highlight": self.highlight, "highlight_ink": self.highlight_ink, "accent": self.colour("red"),
+                "smooth": self.smooth}
+
+    def for_kind(self, kind: str | None, slide: dict[str, Any] | None = None) -> Theme:
+        """The theme to draw a slide of this kind with (mode switchers override this)."""
+        return self
+
+    def option_style(self, v: int) -> OptionStyle:
+        col = {0: self.ink, 1: self.colour("blue"), 2: self.colour("green"), 3: self.muted}[v]
+        fill = {1: (232, 240, 255), 2: (222, 246, 230)}.get(v)
+        return OptionStyle(text=col, stroke=col, fill=fill, width=7 if v in (1, 2) else 5)
+
+    def timer_style(self) -> dict[str, Any]:
+        return {"fill": (255, 255, 255), "outline": self.colour("orange"), "pie": (255, 225, 190),
+                "text": self.colour("red")}
 
     # primitives (overridden)
     def line(self, d: ImageDraw.ImageDraw, p0: Any, p1: Any, col: Colour, w: int = 6, seed: int = 0) -> None:
@@ -56,7 +104,12 @@ class Theme:
             fill: Colour | None = None) -> None:
         d.rounded_rectangle(box, radius=18, outline=col, width=w, fill=fill)
 
-    def background(self, header: str, kind_label: str, footer: str, logo: Path | None) -> Image.Image:
+    def card(self, d: ImageDraw.ImageDraw, box: Any, col: Colour, seed: int = 9, tip: bool = False) -> None:
+        """A framed block (flow step, tip, "next" box). Legacy themes draw the coloured hand-drawn box."""
+        self.box(d, box, col, 5, seed)
+
+    def background(self, header: str, kind_label: str, footer: str, logo: Path | None, *,
+                   kind: str | None = None, progress: tuple[int, int] | None = None) -> Image.Image:
         raise NotImplementedError
 
 
@@ -105,7 +158,7 @@ class Whiteboard(Theme):
         self.line(d, (x1, y1), (x0, y1 + 2), col, w, seed + 2)
         self.line(d, (x0, y1), (x0 - 2, y0), col, w, seed + 3)
 
-    def background(self, header, kind_label, footer, logo):
+    def background(self, header, kind_label, footer, logo, *, kind=None, progress=None):
         W, H = self.W, self.H
         im = Image.new("RGB", (W, H), self.board)
         d = ImageDraw.Draw(im)
@@ -148,7 +201,7 @@ class Cards(Theme):
     markers = {"black": (34, 40, 70), "blue": (40, 86, 214), "red": (225, 50, 50), "green": (22, 150, 80),
                "orange": (255, 140, 30), "purple": (122, 60, 186), "yellow": (220, 160, 0), "pink": (226, 68, 120)}
 
-    def background(self, header, kind_label, footer, logo):
+    def background(self, header, kind_label, footer, logo, *, kind=None, progress=None):
         W, H = self.W, self.H
         im = Image.new("RGB", (W, H), self.board)
         d = ImageDraw.Draw(im)
@@ -168,7 +221,17 @@ class Cards(Theme):
         return im
 
 
-THEMES = {"whiteboard": Whiteboard, "cards": Cards}
+THEMES: dict[str, type[Theme]] = {"whiteboard": Whiteboard, "cards": Cards}
+
+
+def register_theme(cls: type[Theme]) -> type[Theme]:
+    THEMES[cls.name] = cls
+    return cls
+
+
+def theme_shows_progress(name: str) -> bool:
+    cls = THEMES.get(name)
+    return bool(cls and cls.shows_progress)
 
 
 def make_theme(name: str, book: FontBook, width: int, height: int) -> Theme:
@@ -185,3 +248,6 @@ def paste_logo(im: Image.Image, logo: Path, xy: tuple[int, int], size: int) -> N
     mask = Image.new("L", (size, size), 0)
     ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
     im.paste(lg, xy, mask)
+
+
+from vlp.render import chai as _chai  # noqa: E402,F401  (registers chai_hybrid / chai_dark / chai_light)

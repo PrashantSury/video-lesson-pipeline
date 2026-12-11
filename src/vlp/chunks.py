@@ -28,6 +28,7 @@ from PIL import Image
 from vlp import __version__
 from vlp.lesson import LessonError
 from vlp.render.compositor import audio_args, encode_args
+from vlp.render.theme import theme_shows_progress
 from vlp.tts import SR
 from vlp.util import atomic_write_json, now_iso, read_json, sha256_file, sha256_json
 
@@ -101,16 +102,20 @@ def file_name(info: ChunkInfo, total: int) -> str:
 
 def hash_context(lesson_data: dict[str, Any], style: dict[str, Any], theme: str, logo: Path | None,
                  tts_provider: str | None) -> dict[str, Any]:
-    return {"v": __version__, "theme": theme, "tts": tts_provider or "",
-            "lesson": {k: lesson_data.get(k) for k in ("language", "header", "labels", "translit", "theme")},
-            "style": {k: v for k, v in style.items() if k not in _NOT_IN_HASH},
-            "logo": sha256_file(logo) if logo and logo.is_file() else ""}
+    ctx = {"v": __version__, "theme": theme, "tts": tts_provider or "",
+           "lesson": {k: lesson_data.get(k) for k in ("language", "header", "labels", "translit", "theme")},
+           "style": {k: v for k, v in style.items() if k not in _NOT_IN_HASH},
+           "logo": sha256_file(logo) if logo and logo.is_file() else ""}
+    if theme_shows_progress(theme):  # the "03 / 08" counter and bar make a slide's picture depend on its place
+        ctx["progress"] = len(lesson_data.get("slides") or [])
+    return ctx
 
 
 def chunk_hash(info: ChunkInfo, ctx: dict[str, Any], first: bool, last: bool) -> str:
     """Hash of everything that decides this slide's video and length. First/last matter: the first chunk
-    carries the lead-in and the last one the tail."""
-    return sha256_json({"ctx": ctx, "slide": info.slide, "first": first, "last": last})
+    carries the lead-in and the last one the tail. Position only counts for themes that draw a progress bar."""
+    where = {"pos": info.index} if ctx.get("progress") else {}
+    return sha256_json({"ctx": ctx, "slide": info.slide, "first": first, "last": last, **where})
 
 
 def custom_hash(clip_sha: str, ctx: dict[str, Any]) -> str:

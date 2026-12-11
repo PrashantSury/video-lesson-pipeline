@@ -100,6 +100,17 @@ vlp status --series example
 Add `--tts silent` to `render` if you are offline. Open `output/example/ex01/contact-sheet.png`
 for a one-glance check of every slide.
 
+## Slide themes
+
+The default theme is **`chai_hybrid`** (set `theme:` in `config/style.yaml`, a series or a lesson): **ChaiCode Dark** (warm
+near-black, faint amber glow and hex lattice, white Mukta headlines, hairline cards, pale-cream highlight) for title,
+concept/rule (`steps`) and summary (`recap`) slides, and **ChaiCode Warm Light** (cream paper, charcoal text, soft cream
+highlight pills) for step-by-step (`flow`), `mcq`, `practice` and `text` slides. A slide can force a mode with
+`"mode": "dark"` or `"mode": "light"`. Thumbnails use the Dark look. `chai_dark` / `chai_light` use one mode for every
+slide; the legacy `whiteboard` and `cards` themes are unchanged. `[[x]]` marks the one highlighted phrase in a block.
+The dark/light backdrops are rendered once and cached. These themes draw a `03 / 08` counter and progress bar, so a
+chunk's hash includes its position (inserting a slide re-renders the slides after it).
+
 ## Edit one slide without redoing the episode (chunks)
 
 Every slide is a **chunk**: its own playable MP4 in `output/<series>/<ep>/chunks/01_hook.mp4`, `02_steps.mp4`, ... plus

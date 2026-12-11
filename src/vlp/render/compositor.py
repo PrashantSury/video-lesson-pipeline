@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 from vlp.lesson import Lesson
 from vlp.render.layouts import Ctx, Element, build
 from vlp.render.text import FontBook, RenderReport
-from vlp.render.theme import Theme, make_theme
+from vlp.render.theme import HEADER_SEP, Theme, make_theme
 
 POP = 0.35
 POP_STEPS = (0.0, 0.12, 0.24)
@@ -36,6 +36,7 @@ class BuiltSlide:
     elements: list[Element]
     cues: dict[str, Any]
     timing: dict[str, Any]
+    theme: Theme | None = None  # the theme this slide was drawn with (a mode switcher picks one per slide)
 
 
 class Compositor:
@@ -49,7 +50,8 @@ class Compositor:
         self.book = FontBook(style, theme_name, self.report)
         self.theme: Theme = make_theme(theme_name, self.book, self.W, self.H)
         self.logo = logo
-        self.ctx = Ctx(self.theme, lesson.data.get("labels", {}))
+        self.labels = lesson.data.get("labels", {})
+        self.ctx = Ctx(self.theme, self.labels)
         self.margin = int(style.get("text", {}).get("safe_margin", 40))
 
     def _check_bounds(self, slide_no: int, el: Element, im: Image.Image) -> None:
@@ -83,7 +85,7 @@ class Compositor:
                 fr.paste(im, (int(el.x), int(el.y)), im)
         for a, b in s.timing["timers"]:
             if a <= t < b:
-                self._timer(fr, b - t, b - a)
+                self._timer(fr, b - t, b - a, s.theme or self.theme)
         return fr
 
     def _start(self, el: Element, s: BuiltSlide) -> float:
@@ -91,16 +93,15 @@ class Compositor:
             return s.timing["start"] - 1
         return float(s.cues.get(el.cue, s.timing["start"]))
 
-    def _timer(self, fr: Image.Image, remaining: float, total: float) -> None:
+    def _timer(self, fr: Image.Image, remaining: float, total: float, th: Theme | None = None) -> None:
         d = ImageDraw.Draw(fr)
         cx, cy, r = self.W - 190, 230, 70
-        th = self.theme
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255), outline=th.colour("orange"), width=8)
+        ts = (th or self.theme).timer_style()
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=ts["fill"], outline=ts["outline"], width=8)
         frac = max(0.0, min(1.0, remaining / total))
-        d.pieslice([cx - r + 14, cy - r + 14, cx + r - 14, cy + r - 14], -90, -90 + 360 * frac,
-                   fill=(255, 225, 190))
+        d.pieslice([cx - r + 14, cy - r + 14, cx + r - 14, cy + r - 14], -90, -90 + 360 * frac, fill=ts["pie"])
         sec = int(remaining) + (1 if remaining % 1 > 0.001 else 0)
-        self.book.get(64).draw(fr, (cx, cy), str(sec), th.colour("red"), "mm")
+        self.book.get(64).draw(fr, (cx, cy), str(sec), ts["text"], "mm")
 
     def events(self, s: BuiltSlide) -> list[float]:
         start, end = s.timing["start"], s.timing["end"]
@@ -122,26 +123,34 @@ class Compositor:
             times.add(b)
         return sorted(t for t in times if start <= t < end)
 
+    def build_slide(self, index: int, timing: dict[str, Any]) -> BuiltSlide:
+        """Lay out slide `index` (0-based) with its theme mode and background; no frames are drawn yet."""
+        slide = self.lesson.slides[index]
+        label = slide.get("label", self.ctx.labels["kinds"].get(slide["kind"], ""))
+        header = self.lesson.data.get("header", {})
+        head = HEADER_SEP.join(x for x in (header.get("primary"), header.get("secondary")) if x)
+        self.report.context = f"slide {index + 1} ({slide['kind']})"
+        theme = self.theme.for_kind(slide["kind"], slide)  # chai_hybrid: dark or warm-light per slide kind
+        ctx = self.ctx if theme is self.theme else Ctx(theme, self.labels)
+        elements = build(slide, ctx)
+        for el in elements:
+            self.report.context = f"slide {index + 1} ({slide['kind']}) {el.name}"
+            self._check_bounds(index + 1, el, el.image(0))
+        cues = dict(timing["cues"])
+        cues["_timers"] = [a for a, _ in timing["timers"]]
+        background = theme.background(head, label, header.get("footer", ""), self.logo, kind=slide["kind"],
+                                       progress=(index + 1, len(self.lesson.slides)))
+        return BuiltSlide(background, elements, cues, timing, theme)
+
     # ---- output
     def render_chunk(self, index: int, timing: dict[str, Any], frames: int, audio: Path | None, out: Path,
                      work: Path) -> None:
         """Render one slide to a standalone MP4 of exactly `frames` frames.
 
         `timing` is the slide's timeline entry shifted so the chunk starts at 0 (cues, timers and `end` are
-        chunk-relative), so the picture depends only on the slide and its own timing, never on where it sits
-        in the episode. That is what makes a chunk cacheable."""
-        slide = self.lesson.slides[index]
-        label = slide.get("label", self.ctx.labels["kinds"].get(slide["kind"], ""))
-        header = self.lesson.data.get("header", {})
-        head = "   ·   ".join(x for x in (header.get("primary"), header.get("secondary")) if x)
-        self.report.context = f"slide {index + 1} ({slide['kind']})"
-        elements = build(slide, self.ctx)
-        for el in elements:
-            self.report.context = f"slide {index + 1} ({slide['kind']}) {el.name}"
-            self._check_bounds(index + 1, el, el.image(0))
-        cues = dict(timing["cues"])
-        cues["_timers"] = [a for a, _ in timing["timers"]]
-        built = BuiltSlide(self.theme.background(head, label, header.get("footer", ""), self.logo), elements, cues, timing)
+        chunk-relative), so the picture depends only on the slide and its own timing (and, for themes that draw a
+        progress bar, its position: the chunk hash covers that). That is what makes a chunk cacheable."""
+        built = self.build_slide(index, timing)
         at = sorted({min(frames - 1, max(0, int(t * self.fps + 0.5 + 1e-6))) for t in [0.0, *self.events(built)]})
         work.mkdir(parents=True, exist_ok=True)
         for old in work.glob("*.png"):

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from vlp.config import DEFAULT_THEME
 from vlp.util import atomic_write_json, retry
 
 LESSON_SPEC = """Return ONE JSON object for a narrated lesson video, with keys:
@@ -45,7 +46,7 @@ class ManualProvider(ScriptProvider):
         ep = brief["episode"]
         scaffold = {
             "id": ep["id"], "slug": ep.get("slug", ep["id"]), "title": ep.get("topic", ""),
-            "language": brief["language"], "theme": brief.get("theme", "whiteboard"),
+            "language": brief["language"], "theme": brief.get("theme", DEFAULT_THEME),
             "header": brief.get("header", {}), "labels": brief.get("labels", {}),
             "meta": {"generated_by": "manual", "research": brief.get("research_file"), "status": "draft"},
             "slides": [

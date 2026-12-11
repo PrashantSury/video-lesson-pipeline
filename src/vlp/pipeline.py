@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp import __version__, chunks, publish, qa
-from vlp.config import ConfigError, Series
+from vlp.config import DEFAULT_THEME, ConfigError, Series
 from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
 from vlp.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
@@ -38,7 +38,7 @@ class Pipeline:
         return apply_voice_cfg(self.style, lesson.data)
 
     def theme(self, lesson: Lesson) -> str:
-        return str(lesson.data.get("theme") or self.series.data.get("theme") or self.style.get("theme", "whiteboard"))
+        return str(lesson.data.get("theme") or self.series.data.get("theme") or self.style.get("theme", DEFAULT_THEME))
 
     def ep_dir(self, ep_id: str) -> Path:
         return self.series.episode_dir(ep_id)
@@ -270,7 +270,7 @@ class Pipeline:
             md = Path(research_ref)
             md = md if md.is_absolute() else self.project.root / md
             text = md.read_text(encoding="utf-8") if md.is_file() else ""
-        return {"episode": ep, "language": self.series.language, "theme": self.series.data.get("theme", "whiteboard"),
+        return {"episode": ep, "language": self.series.language, "theme": self.series.data.get("theme", DEFAULT_THEME),
                 "header": self.series.data.get("header", {}), "labels": self.series.data.get("labels", {}),
                 "sources": self.series.sources_ref, "research_file": research_ref, "research_text": text}
 

@@ -3,7 +3,7 @@
  "translit": {"monday": "मंडे", "tuesday": "ट्यूसडे", "wednesday": "वेन्सडे", "days": "डेज", "see": "सी", "time": "टाइम"},
  "title": "वारांचे गणित · Days of the week",
  "language": "mr",
- "theme": "whiteboard",
+ "theme": "chai_hybrid",
  "header": {"primary": "बुद्धिमत्ता · वारांचे गणित", "secondary": "Days of the week", "footer": "Synthetic sample lesson"},
  "labels": {"answer": "उत्तर", "option": "पर्याय", "kinds": {"hook": "सुरुवात", "steps": "समजून घ्या", "flow": "पद्धत", "mcq": "प्रश्न", "practice": "सराव", "recap": "उजळणी"}},
  "meta": {"generated_by": "human", "notes": "Synthetic example. Not taken from any textbook or exam."},

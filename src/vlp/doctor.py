@@ -9,7 +9,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from vlp.config import ConfigError, Project, font_path, user_dir
+from vlp.config import DEFAULT_THEME, ConfigError, Project, font_path, user_dir
 
 WIN, MAC = sys.platform.startswith("win"), sys.platform == "darwin"
 
@@ -52,13 +52,14 @@ def run(project: Project) -> int:
     try:
         from vlp.render.text import FontBook, RenderReport
 
-        book = FontBook(project.style(), project.style().get("theme", "whiteboard"), RenderReport())
+        book = FontBook(project.style(), project.style().get("theme", DEFAULT_THEME), RenderReport())
         w = book.get(60).length("क्षत्रिय")
         check("shaping smoke test", w > 0, f"Devanagari sample width {w:.0f}px with {book.backend}")
     except Exception as exc:  # report, don't crash
         check("shaping smoke test", False, str(exc), "reinstall with `pip install -e .`")
     style = project.style()
-    fonts = [*style["fonts"]["whiteboard"].values(), *style["fonts"]["cards"].values(), *style["fonts"]["fallbacks"]]
+    fonts = [*style["fonts"][DEFAULT_THEME].values(), *style["fonts"]["whiteboard"].values(),
+             *style["fonts"]["cards"].values(), *style["fonts"]["fallbacks"]]
     missing = [f for f in fonts if not font_path(f).is_file()]
     check("bundled fonts", not missing, "all present" if not missing else f"missing: {missing}", "reinstall the package")
     for mod, extra in (("numpy", ""), ("yaml", ""), ("filelock", ""), ("edge_tts", ""),
