@@ -280,23 +280,29 @@ class Pipeline:
                 "header": self.series.data.get("header", {}), "labels": self.series.data.get("labels", {}),
                 "sources": self.series.sources_ref, "research_file": research_ref, "research_text": text}
 
+    def _layout_errors(self, lesson: Any, style: dict[str, Any], theme: str) -> list[str]:
+        """Draw every slide once in this theme and report any text that does not fit its box."""
+        from vlp.render.compositor import Compositor
+
+        compositor = Compositor(lesson, style, theme, self._logo())
+        for index in range(len(lesson.slides)):
+            slide = compositor.build_slide(index, {"start": 0, "cues": {"ans": 0}, "timers": []})
+            compositor.frame(slide, 1)  # also fit the revealed answer option, including its check mark
+        errors = []
+        for problem in compositor.report.overflow:
+            detail = f"{problem['where']} needs {problem['needed']}, available {problem['box']}"
+            if problem.get("lines", 0) > problem.get("max_lines", 0):
+                detail += f" ({problem['lines']} lines, max {problem['max_lines']})"
+            errors.append(f"text overflow in theme {theme}: {detail}")
+        return errors
+
     # ---- review
     def review(self, ep_id: str) -> dict[str, Any]:
         lesson = self.lesson(ep_id)
         style, theme = self.style_for(lesson), self.theme(lesson)
         result = review(lesson, style, self.series.sources_root, theme, self.project.root)
-        if self.theme_override and not result.errors:
-            from vlp.render.compositor import Compositor
-
-            compositor = Compositor(lesson, style, theme, self._logo())
-            for index in range(len(lesson.slides)):
-                slide = compositor.build_slide(index, {"start": 0, "cues": {"ans": 0}, "timers": []})
-                compositor.frame(slide, 1)  # also fit the revealed answer option, including its check mark
-            for problem in compositor.report.overflow:
-                detail = f"{problem['where']} needs {problem['needed']}, available {problem['box']}"
-                if problem.get("lines", 0) > problem.get("max_lines", 0):
-                    detail += f" ({problem['lines']} lines, max {problem['max_lines']})"
-                result.errors.append(f"text overflow in theme {theme}: {detail}")
+        if not result.errors:  # every theme, not only a --theme override
+            result.errors.extend(self._layout_errors(lesson, style, theme))
         out = self.ep_dir(ep_id)
         with self.store.open() as st:
             ep = st.episode(ep_id)

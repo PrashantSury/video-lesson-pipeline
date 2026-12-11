@@ -342,3 +342,25 @@ def test_thumbnail_fits_all_words_or_reports_overflow(tmp_path, monkeypatch):
     render_thumbnail({"thumb": {"primary": "One\nTwo\nThree"}}, DEFAULT_STYLE, "chai_hybrid", out, report=report)
     assert report.overflow[0]["where"] == "thumbnail primary"
     assert report.overflow[0]["lines"] == 3
+
+
+def test_review_detects_slide_overflow_without_theme_override(project, capsys):
+    args = ["--root", str(project.root)]
+    path = project.series("example").lesson_path("ex01")
+    lesson = json.loads(path.read_text(encoding="utf-8"))
+    lesson["slides"][0]["title"] = "W" * 150
+    path.write_text(json.dumps(lesson), encoding="utf-8")
+    assert main([*args, "script", "--series", "example", "ex01"]) == 0
+    assert main([*args, "review", "--series", "example", "ex01"]) == 1
+    out = capsys.readouterr().out
+    assert "text overflow in theme" in out and "hook title" in out
+
+
+def test_every_command_survives_devanagari_on_cp1252_console(monkeypatch):
+    from vlp.cli import _safe_console
+
+    out = Console()
+    monkeypatch.setattr("sys.stdout", out.stream)
+    _safe_console()
+    print("पाठ १ ★ done")
+    assert out.text() == "??? ? ? done\n"

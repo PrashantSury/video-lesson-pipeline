@@ -28,6 +28,12 @@ def _frames(path: Path) -> int:
     return int(r.stdout.strip())
 
 
+@pytest.fixture(autouse=True)
+def _small_video_skips_text_fit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests render 640x360 for speed; the fixed-pixel layouts are designed for 1920x1080, so skip text fit."""
+    monkeypatch.setattr(Pipeline, "_layout_errors", lambda *_: [])
+
+
 @pytest.fixture(scope="module")
 def base_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A small project (3 slides, 640x360, silent voice) rendered once; each test works on a copy."""
@@ -51,6 +57,8 @@ def base_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     try:
         pipe = Pipeline(Project(root).series("example"), tts_provider="silent")
         pipe.script("ex01")
+        # 640x360 is a speed-only size the fixed-pixel layouts are not designed for, so skip the text-fit check here
+        mp.setattr(Pipeline, "_layout_errors", lambda *_: [])
         assert not pipe.review("ex01")["errors"]
         pipe.render("ex01")
     finally:

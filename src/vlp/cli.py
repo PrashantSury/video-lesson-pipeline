@@ -4,6 +4,8 @@ approve | upload | status | chunks | auth. The same commands work on Windows, ma
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import os
 import sys
 from pathlib import Path
@@ -193,7 +195,27 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _safe_console() -> None:
+    """Never crash printing Hindi/Marathi text on a legacy (e.g. Windows CP1252) console."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(ValueError, OSError):
+                reconfigure(errors="replace")
+
+
+def _console_json(obj: object) -> str:
+    """JSON for the console; \\u-escaped when the console cannot show a character, so it still parses."""
+    text = json.dumps(obj, ensure_ascii=False, indent=1)
+    try:
+        text.encode(sys.stdout.encoding or "utf-8")
+    except (UnicodeEncodeError, LookupError):
+        text = json.dumps(obj, ensure_ascii=True, indent=1)
+    return text
+
+
 def main(argv: list[str] | None = None) -> int:
+    _safe_console()
     args = build_parser().parse_args(argv)
     if args.cmd == "themes":  # works anywhere: needs no project, writes no log
         return _themes(args)
@@ -361,10 +383,7 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
                 rc = rc or (1 if res["errors"] else 0)
             elif args.cmd == "render":
                 result = pipe.render(e, force=args.force, chunk=args.chunk, no_stitch=args.no_stitch)
-                try:
-                    print(f"{e}: " + dump(result))
-                except UnicodeEncodeError:
-                    print(f"{e}: " + dump(result, ensure_ascii=True))
+                print(f"{e}: " + _console_json(result))
             elif args.cmd == "qa":
                 res = pipe.qa(e)
                 print(f"{e}: QA {'PASS' if res['_pass'] else 'FAIL'}")
