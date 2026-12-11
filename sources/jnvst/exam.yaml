@@ -1,0 +1,37 @@
+# DRAFT sources/jnvst/exam.yaml   (JNVST = Class VI admission test, taken while in Class 5)
+# NOT FETCHABLE YET: https://navodaya.gov.in/ is now a Vite/React single-page app. Every page (including
+# /nvs/en/Admission-JNVST/Admission-Notifications/) returns an 884-byte HTML shell with <div id="root"> and no links, so
+# html_links finds nothing. UNVERIFIED: the real PDF URLs (prospectus, the one published past paper) could not be read from this box.
+# Third-party summary (previousyearquestions.app, 2026-11-28; unverified): NVS publishes ONE actual past paper (the 2026
+# English Class VI booklet, no answer key) plus prospectuses with sample questions (2020, 2022, 2027). Open the
+# Admission Notifications page in a browser, download the PDFs by hand into sources/inbox/.
+name: "Jawahar Navodaya Vidyalaya Selection Test (Class VI entry)"
+board: "Navodaya Vidyalaya Samiti (NVS)"
+medium: marathi
+# 2027 pattern per a third-party summary of the NVS prospectus (unverified): 80 Q, 100 marks, 1.25 each, 2 hours, no negative marking
+marking: "80 MCQs, 100 marks (1.25 each), no negative marking (JNVST 2027 pattern; verify in the official prospectus)"
+links:
+  - https://navodaya.gov.in/nvs/en/Admission-JNVST/Admission-Notifications/
+
+# official_sources: (none verified) -- add one once a static page with PDF links is found, e.g.
+# - id: nvs
+#   publisher: "Navodaya Vidyalaya Samiti"
+#   authority: exam_authority
+#   allowed_domains: [navodaya.gov.in]
+#   adapter: html_links
+#   document_types: [syllabus, previous-papers]
+#   entry_urls: [{url: "https://navodaya.gov.in/nvs/en/Admission-JNVST/Admission-Notifications/"}]   # JS-only today
+
+book_sources:
+  # Textbook class = exam class (Class 5 books). JNVST sections: mental ability (no textbook), arithmetic, language, and a
+  # little environment/GK. `subject_map` links the exam's names to the textbook folders.
+  - board: balbharati
+    medium: marathi
+    class: class-5
+    subjects: [maths, marathi, evs]
+    subject_map: {arithmetic: maths, language: marathi}
+  - board: ncert                # English-medium extras (Class 5 Maths / Looking Around): only if you download them
+    medium: english
+    class: class-5
+    subjects: [maths, evs]
+    subject_map: {arithmetic: maths}

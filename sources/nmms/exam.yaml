@@ -1,0 +1,38 @@
+# DRAFT sources/nmms/exam.yaml  (National Means-cum-Merit Scholarship, Std 8, Maharashtra: run by MSCE Pune)
+# PARTLY VERIFIED. The live MSCE home page (https://mscepune.in/) links only ONE NMMS document in static HTML:
+#   https://mscenmms.s3.ap-south-1.amazonaws.com/Information/Notification-Note-2026-27.pdf  (HEAD 200, 4.7 MB; exam notification
+#   with pattern/syllabus details). The NMMS application/result portals (2027.mscenmms.in, 2025.mscenmms.in) are React SPAs
+#   (no links in HTML). Older NMMS final answer keys (2017-18 ... 2020-21, /NTSNmsSec/*.pdf) appear in the page source ONLY
+#   inside HTML comments, i.e. they are retired; the one I HEAD-checked (NMMS FINAL ANS. KEY-converted.pdf) returned 404.
+#   => No NMMS question papers or answer keys are published in a fetchable place. Use the manual inbox for them.
+name: "NMMS Scholarship Exam, Maharashtra (Std 8)"
+board: "Maharashtra State Council of Examination, Pune (MSCE)"
+medium: marathi
+links:
+  - https://mscepune.in/
+  - https://2027.mscenmms.in/
+  - https://mscenmms.s3.ap-south-1.amazonaws.com/Information/Notification-Note-2026-27.pdf
+
+official_sources:
+  # Low yield by design: the home page is large (TET, TAIT, clerical exams ...) but fetch only downloads links that match a
+  # requested gap, and only the notification note is NMMS-related. Run with --dry-run first.
+  - id: msce-nmms
+    publisher: "Maharashtra State Council of Examination, Pune"
+    authority: exam_authority
+    allowed_domains: [mscepune.in, mscenmms.s3.ap-south-1.amazonaws.com]
+    adapter: html_links
+    document_types: [syllabus]
+    entry_urls:
+      - url: https://mscepune.in/
+        kinds: [syllabus]
+        max_pages: 1
+
+book_sources:
+  # NMMS Std 8: MAT (mental ability, no textbook) + SAT (science, social science, maths). The SAT covers the Class 7 and 8
+  # textbooks per the national NMMS scheme (not checked against the MSCE notification PDF: verify). `social-science` holds
+  # the history, civics and geography books.
+  - board: balbharati
+    medium: marathi
+    class: class-8
+    book_class: [class-7, class-8]
+    subjects: [science, social-science, maths]

@@ -1,0 +1,25 @@
+# DRAFT sources/mtse/exam.yaml  (Maharashtra Talent Search Examination, Std 8 / 9 / 10)
+# Official organiser (verified on the site): Modern Education Society's Centre for Talent Search & Excellence, N. Wadia College,
+# Pune -> https://www.mtsexam.org/ . It is NOT run by MSCE.
+# VERIFIED, but nothing to fetch:
+#   * Syllabus (https://www.mtsexam.org/Syllabus.aspx): plain text only - Paper I Mental Ability (MAT, a bit above the Std 7
+#     scholarship mental-ability level), Paper II Scholastic Aptitude (SAT) = the school syllabus of the whole year, plus a 50-mark
+#     interview for Std 10. No PDF.
+#   * Previous papers (https://www.mtsexam.org/PreviousQuestionPapers.aspx): NOT downloadable. "Paper sets of last 5 years for
+#     Std VIII, IX, X are available on payment of Rs. 177 by cash (Rs. 250 by post)" from the Centre. No answer keys online.
+# => official_sources intentionally omitted (html_links would find 0 PDFs). Buy/obtain the paper sets and drop them in inbox/.
+name: "Maharashtra Talent Search Examination (MTSE)"
+board: "Modern Education Society's Centre for Talent Search & Excellence, N. Wadia College, Pune"
+medium: marathi
+links:
+  - https://www.mtsexam.org/Syllabus.aspx
+  - https://www.mtsexam.org/PreviousQuestionPapers.aspx
+  - https://www.mtsexam.org/ExaminationPattern.aspx
+
+book_sources:
+  # MTSE Std 8/9/10: Paper I mental ability (no textbook), Paper II scholastic aptitude = the school syllabus of that year.
+  # `social-science` holds the history, civics and geography books.
+  - board: balbharati
+    medium: marathi
+    class: [class-8, class-9, class-10]
+    subjects: [science, social-science, maths]

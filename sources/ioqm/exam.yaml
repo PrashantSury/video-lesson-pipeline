@@ -1,0 +1,35 @@
+# DRAFT sources/ioqm/exam.yaml  (Indian Olympiad Qualifier in Mathematics; also lists PRMO/RMO/INMO)
+# VERIFIED. Organiser site: Homi Bhabha Centre for Science Education, TIFR (olympiads.hbcse.tifr.res.in, static WordPress;
+# robots.txt only blocks /wp-admin/). One page lists ALL olympiads' past papers (332 document links by vlp's html_links: astronomy, biology, chemistry,
+# physics, maths ...): html_links will see them all but vlp only keeps ones matching the requested exam/class/subject.
+# IOQM-specific PDFs on that page: IOQM 2020-21 (question + answer key), 2021-22 Part A + answer key + Part B, 2022-23,
+# 2023-24 (paper with answer key), 2024 (English, Hindi, answer key); PRMO 2017-2019 papers + keys. Example (HEAD 200):
+#   https://olympiads.hbcse.tifr.res.in/wp-content/uploads/2026/10/IOQM-question-paper.pdf  (289 KB)
+# Syllabus page https://olympiads.hbcse.tifr.res.in/syllabus/ is text only (no PDF). The odd link
+# http://158.144.44.253/olympiads/... on that page is refused automatically (outside allowed_domains).
+name: "Indian Olympiad Qualifier in Mathematics (IOQM)"
+board: "Homi Bhabha Centre for Science Education (HBCSE), TIFR"
+medium: english
+links:
+  - https://olympiads.hbcse.tifr.res.in/past-papers-sample-questions/
+  - https://olympiads.hbcse.tifr.res.in/syllabus/
+  - https://olympiads.hbcse.tifr.res.in/mathematical-olympiad-2026-2027/
+
+official_sources:
+  - id: hbcse-olympiads
+    publisher: "Homi Bhabha Centre for Science Education (HBCSE), TIFR"
+    authority: exam_authority
+    allowed_domains: [olympiads.hbcse.tifr.res.in]
+    adapter: html_links
+    document_types: [previous-papers, answer-keys]
+    entry_urls:
+      - url: https://olympiads.hbcse.tifr.res.in/past-papers-sample-questions/
+        kinds: [previous-papers, answer-keys]
+        max_pages: 1
+
+book_sources:
+  # IOQM is beyond the textbook, but the NCERT Class 10 maths book is the base. Same folder rules as CBSE.
+  - board: ncert
+    medium: english
+    subjects: [maths]
+    class: class-10

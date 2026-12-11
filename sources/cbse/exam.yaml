@@ -1,0 +1,48 @@
+# DRAFT sources/cbse/exam.yaml  (CBSE Class 10)
+# VERIFIED. cbseacademic.nic.in is static HTML with relative <a href="web_material/..."> PDF links, so html_links works.
+# Counts found (unique PDF links): SQP 2026-27 = 103, SQP 2025-26 = 132, SQP 2024-25 = 126 (counted by running vlp's html_links over the saved pages) (Class X sample papers "*-SQP.pdf",
+# Hindi versions "*_hi.pdf" and marking schemes "*-MS.pdf"); Curriculum 2026-27 = 171 (all classes, filter by class).
+# Examples (HEAD 200 application/pdf):
+#   https://cbseacademic.nic.in/web_material/SQP/ClassX_2026_27/Science-SQP.pdf   (878 KB)
+#   https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart1/Curriculum_SecP1_2026-27.pdf   (22.5 MB)
+# robots.txt: the host returns a generic "URL is inaccessible" page for /robots.txt (treated as no rules by vlp: check).
+# CBSE publishes SAMPLE papers and marking schemes, not the actual board question papers; "answer-keys" here = marking schemes.
+name: "CBSE Class 10 Board Exam"
+board: "Central Board of Secondary Education (CBSE) - Academic Unit"
+medium: english
+links:
+  - https://cbseacademic.nic.in/SQP_CLASSX_2026-27.html
+  - https://cbseacademic.nic.in/curriculum_2027.html
+
+official_sources:
+  - id: cbse-academic
+    publisher: "CBSE Academic Unit"
+    authority: exam_authority
+    allowed_domains: [cbseacademic.nic.in]
+    adapter: html_links
+    document_types: [syllabus, previous-papers, answer-keys]
+    entry_urls:
+      - url: https://cbseacademic.nic.in/SQP_CLASSX_2026-27.html
+        kinds: [previous-papers, answer-keys]
+        max_pages: 1
+      - url: https://cbseacademic.nic.in/SQP_CLASSX_2025-26.html
+        kinds: [previous-papers, answer-keys]
+        max_pages: 1
+      - url: https://cbseacademic.nic.in/SQP_CLASSX_2024-25.html
+        kinds: [previous-papers, answer-keys]
+        max_pages: 1
+      - url: https://cbseacademic.nic.in/curriculum_2027.html
+        kinds: [syllabus]
+        max_pages: 1
+
+book_sources:
+  # NCERT Class 10. The NCERT catalog adapter is unverified (JS page + TLS chain problem), so the usual way is to download the
+  # books by hand into sources/boards/ncert/class-10/english/<subject>/ with these folder names (or via DIKSHA).
+  - board: ncert
+    medium: english
+    class: class-10
+    subjects: [maths, science, social-science, english, hindi]
+    subject_map:
+      language-1: english
+      language-2: hindi
+      social-science: [social-science, history, geography, civics, economics]

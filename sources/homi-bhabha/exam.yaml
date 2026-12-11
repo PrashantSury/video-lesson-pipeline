@@ -1,0 +1,46 @@
+# DRAFT sources/homi-bhabha/exam.yaml  (Homi Bhabha Bal Vaidnyanik Competition, Std 6 and Std 9)
+# VERIFIED. Organiser: Mumbai Science Teachers' Association (msta.in, static WordPress). robots.txt only blocks /wp-admin/.
+# PDFs live on msta.in itself (wp-content/uploads). 2024 theory question papers + 2026-27 FINAL answer keys are on the
+# home page; 2021-22 papers/answer keys + action-research topics are on /downloads/.
+# SYLLABUS has no PDF: it is plain text on https://msta.in/homi-bhabha-exams/ ("For 6th std. - Textbooks of 4th, 5th and 6th
+# std. of Maharashtra State Board ..."): save that page as notes/PDF by hand if you want it indexed.
+name: "Homi Bhabha Bal Vaidnyanik Spardha (Std 6 / Std 9)"
+board: "Mumbai Science Teachers' Association (MSTA)"
+medium: marathi
+links:
+  - https://msta.in/homi-bhabha-exams/
+  - https://msta.in/
+  - https://msta.in/downloads/
+  - https://msta.in/practical-examination-information/
+
+official_sources:
+  - id: msta
+    publisher: "Mumbai Science Teachers' Association"
+    authority: exam_authority
+    allowed_domains: [msta.in]
+    adapter: html_links
+    document_types: [previous-papers, answer-keys]
+    entry_urls:
+      # home page: 20 document links (4 theory papers 2024: Std 6/9 x Marathi/English; 4 final answer keys 2026-27; practical samples ...)
+      - url: https://msta.in/
+        kinds: [previous-papers, answer-keys]
+        max_pages: 1
+      # downloads page: 12 document links (2021 papers + revised answer keys, 2022-23 action-research projects)
+      - url: https://msta.in/downloads/
+        kinds: [previous-papers, answer-keys]
+        max_pages: 1
+
+book_sources:
+  # Verified on https://msta.in/homi-bhabha-exams/: Std 6 paper = Maharashtra textbooks of Std 4, 5 and 6 (about 10% / 20% /
+  # 60% of the questions); Std 9 paper = Std 7, 8 and 9. Std 4/5 science is the EVS book, Std 6+ is science, so `science` maps to both.
+  - board: balbharati
+    medium: marathi
+    class: class-6
+    book_class: [class-4, class-5, class-6]
+    subjects: [science, evs]
+    subject_map: {science: [science, evs]}
+  - board: balbharati
+    medium: marathi
+    class: class-9
+    book_class: [class-7, class-8, class-9]
+    subjects: [science]

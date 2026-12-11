@@ -1,0 +1,21 @@
+# DRAFT sources/drawing-intermediate/exam.yaml  (Intermediate Government Grade Drawing Examination; usually taken around Std 8 = class-8)
+# The Elementary and Intermediate exams share the same two official Information Books (links below); init them as two exams.
+# NOT FETCHABLE YET. Organiser = Maharashtra State Board of Art Education (msbae.ac.in) under the Directorate of Art
+# (doa.maharashtra.gov.in). msbae.ac.in is a create-react-app single-page app (HTML shell only); the DOA "Examination" page
+# (https://doa.maharashtra.gov.in/Site/1548/Examination) has no PDF links in its HTML (only a circular title). dge.doamh.in did not
+# answer from this box (timeout), so it is UNVERIFIED.
+# What IS verified (found via search, HEAD 200 application/pdf): the official Drawing Grade Information Books (syllabus,
+# subjects, timings) on the board's CMS host:
+#   English: https://doaadmin.bynaricexam.com/data/circular/1768380197318_Drawing_Grade_Information_Book_(English).pdf  (556 KB)
+#   Marathi: https://doaadmin.bynaricexam.com/data/circular/1768380256142_Drawing_Grade_Information_Book_(Marathi).pdf  (722 KB)
+# The exams are practical (object/memory drawing, design, geometry and lettering): there are no MCQ question papers or answer
+# keys to fetch. Download the two info books by hand into sources/inbox/ (ingest with --kind syllabus).
+name: "Government Drawing Grade Examination - Intermediate"
+board: "Maharashtra State Board of Art Education / Directorate of Art, Maharashtra"
+medium: marathi
+links:
+  - https://doa.maharashtra.gov.in/Site/1548/Examination
+  - https://msbae.ac.in/
+  - "https://doaadmin.bynaricexam.com/data/circular/1768380256142_Drawing_Grade_Information_Book_(Marathi).pdf"
+  - "https://doaadmin.bynaricexam.com/data/circular/1768380197318_Drawing_Grade_Information_Book_(English).pdf"
+# official_sources: none possible until a static page that links these PDFs exists. No book_sources: practical drawing exam.

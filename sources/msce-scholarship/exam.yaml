@@ -1,0 +1,46 @@
+# DRAFT sources/msce-scholarship/exam.yaml
+# IMPORTANT: Maharashtra currently runs TWO MSCE scholarship pairs (both linked on https://mscepune.in/ on 2026-12-11):
+#   * Std 4 (PSE) + Std 7 (UPS)  -> https://2026-2.puppssmsce.in/   (what Prashant calls class-4 / class-7)
+#   * Std 5 (PUP) + Std 8 (PSS)  -> https://2026.puppssmsce.in/
+# Both portals are React single-page apps (JS only): no PDF links in the HTML, so `html_links` cannot read them.
+# The class 4/7 papers and final answer keys DO exist as direct PDFs on the official S3 bucket (HEAD 200 verified), e.g.
+#   https://mscepuppss.s3.ap-south-1.amazonaws.com/Question_Papers/April_2026/4th_Paper-I/Marathi/0101_4th_MarathiI-P-1_26_A.pdf
+#   https://mscepuppss.s3.ap-south-1.amazonaws.com/Final_Answer_Key/FEB_2026/PSE_4th/PAPER_1/4_MARATHI_1.pdf
+# but the bucket cannot be listed (AccessDenied) and no static page lists them -> download by hand into sources/inbox/.
+name: "MSCE Scholarship (Std 4 PSE / Std 7 UPS; Std 5 PUP / Std 8 PSS)"
+board: "Maharashtra State Council of Examination, Pune (MSCE)"
+medium: marathi
+# Pattern as reported by third-party sites (careers360, aglasem), NOT yet checked on an official page: verify.
+marking: "2 papers x 75 MCQs x 2 marks = 150 marks per paper, no negative marking; Paper 1 = first language + maths, Paper 2 = third language (English) + intelligence test"
+links:
+  - https://mscepune.in/
+  - https://2026-2.puppssmsce.in/            # Std 4 / Std 7 portal (JS app)
+  - https://2026.puppssmsce.in/              # Std 5 / Std 8 portal (JS app)
+  - https://mscepune.in/dtedola/scholarship_syllabusNew.aspx   # Std 5 / Std 8 syllabus PDFs (static, verified)
+
+official_sources:
+  # NOTE: the verified static syllabus page below is for Std 5 / Std 8. Initialised as class-4 / class-7, `vlp sources fetch` finds
+  # nothing for those classes (the Std 5/8 PDFs are skipped as "other class"). Keep it for when class-5 / class-8 folders exist.
+  # VERIFIED, works with html_links: 52 unique syllabus PDFs (all mediums, per subject) but for Std 5 and Std 8 ONLY.
+  # hrefs use backslashes (SCHOLARSHIP_SYLLABUS_MEDIUMWISE\MARATHI\MARATHI MEDIUM_5th_MATHS.pdf); vlp's normalize_url turns
+  # them into %5C and the server answers 200 application/pdf for that form (checked with HEAD).
+  # There is no Std 4 / Std 7 syllabus on this page.
+  - id: msce-syllabus-5-8
+    publisher: "Maharashtra State Council of Examination, Pune"
+    authority: exam_authority
+    allowed_domains: [mscepune.in]
+    adapter: html_links
+    document_types: [syllabus]
+    entry_urls:
+      - url: https://mscepune.in/dtedola/scholarship_syllabusNew.aspx
+        kinds: [syllabus]
+        max_pages: 1
+
+book_sources:
+  # Shared Balbharati textbooks. Textbook class = exam class (Std 4 exam -> Class 4 books, Std 7 -> Class 7 books).
+  # Scholarship Paper 1 = Marathi + maths, Paper 2 = English + intelligence: `intelligence` has no textbook (see
+  # docs/SOURCE_LINKS.md for the guide books). EVS/science are not tested, so they are not linked.
+  - board: balbharati
+    medium: marathi
+    class: [class-4, class-7]
+    subjects: [marathi, maths, english]

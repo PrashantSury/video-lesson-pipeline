@@ -1,0 +1,29 @@
+# sources/boards/board.yaml  (final, 2026-12-11). Optional: the same Balbharati/NCERT settings are now the built-in defaults of
+# vlp (src/vlp/boards.py + boards_ebalbharati.py), so `vlp sources fetch-books --board balbharati ...` works without this file.
+# Copy it only if you want to change something (for example allowed_domains or the NCERT catalog).
+boards:
+  balbharati:
+    name: "Balbharati (Maharashtra State Bureau of Textbook Production and Curriculum Research)"
+    # `ebalbharati` (alias `ebalbharati_postback`) reads the real eBalbharati catalog: an ASP.NET page whose class/medium filter
+    # and paging are form postbacks (12 books per page; class ids 201..212, medium ids 301 Marathi / 302 Hindi / 303 English).
+    # Verified 2026-12-11 with `vlp --dry-run sources fetch-books --board balbharati --class class-4 --medium marathi` (5 exam
+    # books + 3 co-curricular books skipped). class/medium are NOT URL parameters on this site.
+    adapter: ebalbharati
+    catalog_url: "https://books.ebalbharati.in/ebook.aspx"
+    mediums: [marathi, english, hindi]
+    # Catalog = books.ebalbharati.in, PDFs = ebooks.ebalbharati.in: allow the parent domain. robots.txt of both: 404 (no rules).
+    # The site is slow (30+ s per answer is normal); use --delay 2 to be gentle.
+    allowed_domains: [ebalbharati.in]
+
+  ncert:
+    name: "NCERT"
+    # NOT verified from the research box. https://ncert.nic.in/textbook.php builds its book list with JavaScript (no
+    # <a href=*.pdf> in the HTML) and its server sends an incomplete TLS certificate chain (curl: "unable to get local issuer
+    # certificate"), so `fetch-books --board ncert` may fail or find 0 books. Test it once on your PC with --dry-run.
+    # Fallback: NCERT chapter PDFs are also on DIKSHA (https://diksha.gov.in/, public JSON API, CC BY-NC-ND 4.0), but that
+    # needs a new adapter (not built yet); or download the books by hand into sources/boards/ncert/<class>/<medium>/<subject>/.
+    # NCERT's terms: personal use only, do not host or redistribute the PDFs.
+    adapter: ncert
+    catalog_url: "https://ncert.nic.in/textbook.php"
+    mediums: [english, hindi]
+    allowed_domains: [ncert.nic.in]

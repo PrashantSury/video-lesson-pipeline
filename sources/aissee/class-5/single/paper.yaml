@@ -1,0 +1,18 @@
+subjects:
+  maths:
+    questions: ''
+    marks: ''
+    weight_percent: null
+  intelligence:
+    questions: ''
+    marks: ''
+    weight_percent: null
+  language:
+    questions: ''
+    marks: ''
+    weight_percent: null
+  gk:
+    questions: ''
+    marks: ''
+    weight_percent: null
+topics: {}

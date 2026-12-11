@@ -1,0 +1,23 @@
+# DRAFT sources/ssc/exam.yaml  (Maharashtra SSC, Std 10: MSBSHSE, Pune)
+# PARTLY VERIFIED. https://www.mahahsscboard.in/ is a SvelteKit single-page app (HTML shell only, no links), so html_links
+# cannot read the question-paper page (https://www.mahahsscboard.in/en/questionPaper). Per a third-party index (Shishya) the
+# board's paper files sit on a DigitalOcean Spaces bucket (digitaloceanspaces.com); UNVERIFIED (host name not seen by me).
+# VERIFIED direct PDF (HEAD 200, 6.1 MB): the board's syllabus for Std IX and X
+#   https://www.mahahsscboard.in/sscsyllabus.pdf      (title: "Syllabi for Standards IX and X", 2012 sanction: old - check currency)
+# Previous papers (March 2024 / July 2024 / March 2025 / July 2025 / March 2026 / June 2026) exist on the board's question-paper page;
+# download by hand into sources/inbox/ (browser needed to expand the list).
+name: "Maharashtra SSC (Std 10) Board Exam"
+board: "Maharashtra State Board of Secondary and Higher Secondary Education (MSBSHSE), Pune"
+medium: marathi
+links:
+  - https://www.mahahsscboard.in/en/questionPaper
+  - https://www.mahahsscboard.in/sscsyllabus.pdf
+# official_sources: none possible yet (no static catalog page).
+
+book_sources:
+  # Maharashtra SSC (Std 10) textbooks. `social-science` holds history & political science and geography; `hindi` appears only
+  # if the Marathi-medium Class 10 catalog lists a Hindi book.
+  - board: balbharati
+    medium: marathi
+    class: class-10
+    subjects: [marathi, english, hindi, maths, science, social-science]

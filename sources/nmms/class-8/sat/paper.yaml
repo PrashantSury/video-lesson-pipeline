@@ -1,0 +1,18 @@
+subjects:
+  mental-ability:
+    questions: ''
+    marks: ''
+    weight_percent: null
+  science:
+    questions: ''
+    marks: ''
+    weight_percent: null
+  social-science:
+    questions: ''
+    marks: ''
+    weight_percent: null
+  maths:
+    questions: ''
+    marks: ''
+    weight_percent: null
+topics: {}

@@ -1,0 +1,39 @@
+# DRAFT sources/aissee/exam.yaml   (All India Sainik Schools Entrance Exam; Class VI entry = taken while in Class 5)
+# VERIFIED. exams.nta.nic.in is a static WordPress site; the PDFs are served from the government CDN cdnbbsr.s3waas.gov.in
+# (both hosts must be in allowed_domains). robots.txt on exams.nta.nic.in: only /wp-admin/ disallowed.
+name: "All India Sainik Schools Entrance Examination (AISSEE)"
+board: "National Testing Agency (NTA) for the Sainik Schools Society"
+medium: english
+links:
+  - https://exams.nta.nic.in/sainik-school-society/
+  - https://exams.nta.nic.in/document-category/aissee-2026-public-notices/
+  - https://exams.nta.nic.in/aissee-2026-archive/
+
+official_sources:
+  - id: nta-aissee
+    publisher: "National Testing Agency (NTA)"
+    authority: exam_authority
+    allowed_domains: [exams.nta.nic.in, cdnbbsr.s3waas.gov.in]
+    adapter: html_links
+    document_types: [syllabus, previous-papers, answer-keys]
+    entry_urls:
+      # AISSEE-2027 Information Bulletin (contains the syllabus/pattern), correction notices. 4 document links found.
+      - url: https://exams.nta.nic.in/sainik-school-society/
+        kinds: [syllabus]
+        max_pages: 1
+      # 2026 public notices: 12 PDF links incl. "Final Answer Keys of AISSEE - 2026 (Class VI)" and "(Class IX)".
+      - url: https://exams.nta.nic.in/document-category/aissee-2026-public-notices/
+        kinds: [answer-keys, previous-papers]
+        max_pages: 1
+      # archive page: 1 PDF link only (no question papers published there)
+      - url: https://exams.nta.nic.in/aissee-2026-archive/
+        kinds: [syllabus, answer-keys]
+        max_pages: 1
+
+book_sources:
+  # AISSEE Class VI entry is taken in Class 5; the paper is in English. `intelligence` and `gk` have no textbook.
+  - board: ncert
+    medium: english
+    class: class-5
+    subjects: [maths, english]
+    subject_map: {language: english}
