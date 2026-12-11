@@ -30,7 +30,6 @@ with `@register_adapter("name")`; then use `adapter: name` in exam.yaml.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import time
@@ -46,11 +45,12 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Protocol
 
+import yaml
+
 from vlp.config import ConfigError
 from vlp.ingest import (
     Detection,
     KnownTree,
-    _read_yaml,
     classify,
     extract_text,
     infer_paper,
@@ -58,7 +58,16 @@ from vlp.ingest import (
     say,
 )
 from vlp.sources import FOLDERS, build_index, init_tree
-from vlp.util import atomic_write_bytes, atomic_write_json, now_iso, sha256_bytes, sha256_file
+from vlp.util import (
+    atomic_write_bytes,
+    atomic_write_json,
+    is_windows_reserved,
+    now_iso,
+    replace_with_retry,
+    sha256_bytes,
+    sha256_file,
+    windows_safe_name,
+)
 
 AUTHORITIES = ("exam_authority", "textbook_board")
 YEAR_KINDS = ("previous-papers", "answer-keys")
@@ -194,18 +203,62 @@ def parse_sources(data: dict[str, Any]) -> list[Source]:
                 re.compile(pattern)
             except re.error as exc:
                 raise FetchError(f"exam.yaml: {where}: bad next_page_pattern: {exc}") from exc
-            entries.append(Entry(url, kinds, pattern, max(1, int(e.get("max_pages") or DEFAULT_MAX_PAGES))))
+            try:
+                max_pages = max(1, int(e.get("max_pages") or DEFAULT_MAX_PAGES))
+            except (TypeError, ValueError):
+                raise FetchError(f"exam.yaml: {where}: max_pages must be a whole number (got {e.get('max_pages')!r})") from None
+            entries.append(Entry(url, kinds, pattern, max_pages))
         if not entries:
             raise FetchError(f"exam.yaml: {where} needs at least one entry_urls item")
         out.append(Source(sid, str(s.get("publisher") or sid), authority, domains, adapter, types, tuple(entries)))
     return out
 
 
+def read_yaml_strict(path: Path) -> dict[str, Any]:
+    """{} for a missing or empty file; a clear FetchError naming the file for bad YAML or a non-mapping top level
+    (never a silent {} that would later be reported as "no official_sources" / "not found")."""
+    if not path.is_file():
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise FetchError(f"{path}: invalid YAML ({' '.join(str(exc).split())})") from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        raise FetchError(f"{path}: cannot read ({exc})") from exc
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise FetchError(f"{path}: top level must be a mapping (key: value), not {type(data).__name__}")
+    return data
+
+
+_SLUG = re.compile(r"[^\W_][\w\-\u0900-\u097f]*")
+
+
+def check_slug(value: str, what: str) -> str:
+    """A path component that can never leave sources/: letters/digits (incl. Devanagari), '-' and '_' only,
+    no leading dot/underscore/hyphen, no '/', '\\' or '..', and no Windows device name (CON, NUL, COM1 ...)."""
+    if not isinstance(value, str) or not _SLUG.fullmatch(value) or is_windows_reserved(value) or len(value) > 80:
+        raise FetchError(f"{what} {value!r} is not a safe name (use letters, digits and '-', e.g. class-4)")
+    return value
+
+
+def validate_scope(scope: Scope) -> None:
+    check_slug(scope.exam, "--exam")
+    check_slug(scope.klass, "--class")
+    check_slug(scope.medium, "--medium")
+    for p in scope.papers:
+        check_slug(p, "--paper")
+    for s in scope.subjects:
+        check_slug(s, "--subject")
+
+
 def load_sources(root: Path, exam: str) -> list[Source]:
+    check_slug(exam, "--exam")
     path = root / exam / "exam.yaml"
     if not path.is_file():
         raise FetchError(f"{path} not found. Run `vlp sources init --exam {exam} ...` and add `official_sources` to exam.yaml")
-    return parse_sources(_read_yaml(path))
+    return parse_sources(read_yaml_strict(path))
 
 
 # ---------------------------------------------------------------- HTTP (pluggable; tests pass a fake)
@@ -251,6 +304,9 @@ class UrllibClient:
         opener = urllib.request.build_opener(_Guard(allow))
         try:
             with opener.open(req, timeout=self.timeout) as r:
+                declared = r.headers.get("Content-Length")
+                if method != "HEAD" and declared and declared.strip().isdigit() and int(declared) > limit:
+                    raise TransportError("too_large")  # refused before buffering anything
                 body = r.read(limit + 1) if method != "HEAD" else b""
                 if len(body) > limit:
                     raise TransportError("too_large")
@@ -262,14 +318,17 @@ class UrllibClient:
                 raise exc.reason from exc
             raise TransportError(f"network_error: {exc.reason}") from exc
 
-    def _robots_ok(self, url: str) -> bool:
+    def _robots_ok(self, url: str, allow: Callable[[str], bool] | None = None) -> bool:
         p = urllib.parse.urlsplit(url)
         origin = f"{p.scheme}://{p.netloc}"
+        host = (p.hostname or "").lower()
+        # robots.txt may redirect (http -> https, www -> bare), but never off the source's allowed hosts
+        robots_allow = allow or (lambda u: host_allowed(u, (host,)))
         if origin not in self._robots:
             rp: urllib.robotparser.RobotFileParser | None = urllib.robotparser.RobotFileParser()
             try:
                 self._pause()
-                r = self._open(origin + "/robots.txt", "GET", None, 512 * 1024)
+                r = self._open(origin + "/robots.txt", "GET", robots_allow, 512 * 1024)
                 if r.status >= 400:
                     rp = None  # no robots.txt: allowed
                 else:
@@ -281,7 +340,7 @@ class UrllibClient:
         return rp is None or rp.can_fetch(self.user_agent, url)
 
     def request(self, url: str, *, method: str = "GET", allow: Callable[[str], bool] | None = None) -> Response:
-        if self.respect_robots and not self._robots_ok(url):
+        if self.respect_robots and not self._robots_ok(url, allow):
             raise TransportError("disallowed_by_robots_txt")
         self._pause()
         return self._open(url, method, allow, MAX_PDF_BYTES)
@@ -505,11 +564,12 @@ def _content_files(folder: Path) -> list[Path]:
 
 def _paper_subjects(root: Path, scope: Scope) -> list[tuple[str, str]]:
     class_dir = root / scope.exam / scope.klass
-    cy = _read_yaml(class_dir / "class.yaml")
+    cy = read_yaml_strict(class_dir / "class.yaml")
     if not cy:
         if scope.papers and scope.subjects:
             return [(p, s) for p in scope.papers for s in scope.subjects]
-        raise FetchError(f"{class_dir / 'class.yaml'} not found. Give --paper and --subject, or run "
+        state = "is empty" if (class_dir / "class.yaml").is_file() else "not found"
+        raise FetchError(f"{class_dir / 'class.yaml'} {state}. Give --paper and --subject, or run "
                          f"`vlp sources init --exam {scope.exam} --class {scope.klass} --papers ... --subjects ...`")
     papers = [str(p) for p in cy.get("papers") or []]
     unknown = [p for p in scope.papers if p not in papers]
@@ -517,7 +577,7 @@ def _paper_subjects(root: Path, scope: Scope) -> list[tuple[str, str]]:
         raise FetchError(f"paper {unknown} is not in {class_dir / 'class.yaml'} (papers: {', '.join(papers)})")
     pairs: list[tuple[str, str]] = []
     for paper in scope.papers or papers:
-        py = _read_yaml(class_dir / paper / "paper.yaml").get("subjects")
+        py = read_yaml_strict(class_dir / paper / "paper.yaml").get("subjects")
         subs = [str(s) for s in (py if isinstance(py, dict) and py else cy.get("subjects") or [])]
         pairs += [(paper, s) for s in subs if not scope.subjects or s in scope.subjects]
     if not pairs:
@@ -542,9 +602,9 @@ def build_targets(root: Path, scope: Scope, sources: list[Source]) -> list[Targe
                 # Shared textbooks live once under sources/boards/<board>/...; an exam links them via exam.yaml book_sources:.
                 from vlp import boards
 
-                shared = [_rel(b, root) for d in boards.resolve_exam_book_sources(root, scope.exam, scope.klass,
-                                                                                  subject=subject)
-                          for b in sorted(d.glob("*.pdf"))]
+                # Only books of the requested medium count: a Marathi-medium fetch never treats an English book as a hit.
+                dirs = boards.resolve_exam_book_sources(root, scope.exam, scope.klass, subject=subject, medium=scope.medium)
+                shared = [_rel(b, root) for d in dirs for b in sorted(d.glob("*.pdf"))]
             years: list[int | None] = list(scope.years) if (scope.years and kind in YEAR_KINDS) else [None]
             for year in years:
                 found = _year_hit(files, year) if year else files
@@ -629,7 +689,7 @@ def canonical_name(kind: str, orig: str, name_blob: str, text: str, subject: str
 def safe_filename(url: str, fallback: str = "download") -> str:
     name = urllib.parse.unquote(Path(urllib.parse.urlsplit(url).path).name)
     name = re.sub(r"[^\w.\-\u0900-\u097f]+", "_", unicodedata.normalize("NFC", name)).strip("._") or fallback
-    return name if name.lower().endswith(".pdf") else name + ".pdf"
+    return windows_safe_name(name if name.lower().endswith(".pdf") else name + ".pdf")
 
 
 # ---------------------------------------------------------------- run state
@@ -707,9 +767,11 @@ def _read_provenance(root: Path, scope: Scope) -> list[dict[str, Any]]:
     if path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
             try:
-                out.append(json.loads(line))
+                rec = json.loads(line)
             except ValueError:
                 continue
+            if isinstance(rec, dict):  # a hand-edited or truncated line is skipped, never a crash
+                out.append(rec)
     return out
 
 
@@ -915,7 +977,7 @@ def _decide(root: Path, run: Run, item: Item, run_dir: Path, tree: KnownTree, sr
     dest_dir.mkdir(parents=True, exist_ok=True)
     tmp = dest_dir / f".{name}.part"
     shutil.copy2(staged, tmp)
-    os.replace(tmp, dest)
+    replace_with_retry(tmp, dest)
     staged.unlink(missing_ok=True)
     item.file, item.destination, item.status = "", _rel(dest, root), "filed"
     item.reason = "canonical_name" if renamed else "filed"
@@ -981,12 +1043,14 @@ def fetch(root: Path, scope: Scope, *, client: HttpClient, dry_run: bool = False
         if not state.is_file():
             raise FetchError(f"no run to resume: {state} not found")
         run = Run.from_json(json.loads(state.read_text(encoding="utf-8")))
+        validate_scope(run.scope)
         sources = {s.id: s for s in load_sources(root, run.scope.exam)}
         result = FetchResult(run, [], dry_run, run_path(root, resume))
         if dry_run:
             return result
         _execute(root, run, result.run_dir, sources, client, tree, force=force, ocr=ocr, ocr_lang=ocr_lang)  # type: ignore[arg-type]
     else:
+        validate_scope(scope)
         src_list = load_sources(root, scope.exam)
         unknown = [k for k in scope.kinds if k not in FOLDERS]
         if unknown:

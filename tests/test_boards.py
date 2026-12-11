@@ -93,7 +93,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(urllib.request, "urlopen", boom)
     monkeypatch.setattr(socket.socket, "connect", boom)
-    monkeypatch.setattr(boards, "default_fetcher", boom)
+    monkeypatch.setattr(boards, "make_live_fetcher", boom)
 
 
 @pytest.fixture
@@ -495,13 +495,12 @@ def cli_setup(project) -> FakeNet:
     sources = project.root / "sources"
     balbharati_cfg(sources)
     net = net_for_html()
-    boards.default_fetcher = net  # the autouse fixture restores the original afterwards
     return net
 
 
 def test_cli_fetch_books_dry_run_then_real_run(project, capsys, monkeypatch):
     net = cli_setup(project)
-    monkeypatch.setattr(boards, "default_fetcher", net)
+    monkeypatch.setattr(boards, "make_live_fetcher", lambda allowed, delay=1.0: net)
     sources = project.root / "sources"
     before = tree(sources)
     assert run_cli(project, "--dry-run", "sources", "fetch-books", "--board", "balbharati", "--class", "class-4",
@@ -517,7 +516,7 @@ def test_cli_fetch_books_dry_run_then_real_run(project, capsys, monkeypatch):
 
 def test_cli_resume_and_exit_codes(project, capsys, monkeypatch):
     net = cli_setup(project)
-    monkeypatch.setattr(boards, "default_fetcher", net)
+    monkeypatch.setattr(boards, "make_live_fetcher", lambda allowed, delay=1.0: net)
     net.fail = {BASE + "pdf/class4_maths.pdf"}
     args = ("sources", "fetch-books", "--board", "balbharati", "--class", "class-4", "--medium", "marathi")
     assert run_cli(project, *args) == 1
@@ -541,7 +540,7 @@ def test_cli_errors_are_clean(project, capsys):
 
 def test_cli_output_with_devanagari_on_a_strict_cp1252_stdout(project, monkeypatch):
     net = cli_setup(project)
-    monkeypatch.setattr(boards, "default_fetcher", net)
+    monkeypatch.setattr(boards, "make_live_fetcher", lambda allowed, delay=1.0: net)
     con = StrictCp1252()
     monkeypatch.setattr(sys, "stdout", con.stream)
     for extra in (["--dry-run"], []):

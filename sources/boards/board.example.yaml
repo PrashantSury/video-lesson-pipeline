@@ -18,6 +18,10 @@ boards:
     # The built-in default is an unverified guess: check the real catalog page and put its address here.
     catalog_url: "https://example.org/balbharati/catalog?std={class_number}&medium={medium}"
     mediums: [marathi, english, hindi]   # extra mediums allowed for this board (marathi, english, hindi always are)
+    # Hosts the catalog and its PDFs may come from (subdomains included). Default: the catalog_url host (without
+    # "www."). Book links and redirects outside these hosts are refused. robots.txt is honoured and requests are
+    # spaced by --delay seconds (default 1), e.g. `vlp sources fetch-books ... --delay 2`.
+    allowed_domains: [example.org]
   ncert:
     name: "NCERT"
     adapter: ncert

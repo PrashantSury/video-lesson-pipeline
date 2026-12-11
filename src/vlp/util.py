@@ -39,8 +39,8 @@ def sha256_json(value: Any) -> str:
     return sha256_bytes(json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8"))
 
 
-def _replace_with_retry(src: Path, dst: Path, attempts: int = 10) -> None:
-    # On Windows, antivirus or an open editor can briefly lock the target file.
+def replace_with_retry(src: Path, dst: Path, attempts: int = 10) -> None:
+    """os.replace that retries briefly: on Windows, antivirus or an open editor can lock the target for a moment."""
     for attempt in range(attempts):
         try:
             os.replace(src, dst)
@@ -49,6 +49,34 @@ def _replace_with_retry(src: Path, dst: Path, attempts: int = 10) -> None:
             if attempt == attempts - 1:
                 raise
             time.sleep(0.05 * (attempt + 1))
+
+
+_replace_with_retry = replace_with_retry  # backwards-compatible private name
+
+WINDOWS_RESERVED = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                              *(f"LPT{i}" for i in range(1, 10))})
+MAX_FILENAME_CHARS = 150
+
+
+def is_windows_reserved(name: str) -> bool:
+    """CON, nul.pdf, Com1.tar.gz, 'LPT9 .txt' ... (Windows ignores the extension and trailing spaces/dots)."""
+    return name.split(".", 1)[0].rstrip(" .").upper() in WINDOWS_RESERVED
+
+
+def windows_safe_name(name: str, max_chars: int = MAX_FILENAME_CHARS) -> str:
+    """A file/folder name Windows accepts: no reserved device name (prefixed with '_'), no trailing dot/space,
+    and at most ``max_chars`` characters (the stem is cut and tagged with a short hash so names stay unique)."""
+    name = name.rstrip(" .") or "_"
+    if is_windows_reserved(name):
+        name = "_" + name
+    if len(name) > max_chars:
+        stem, dot, ext = name.rpartition(".")
+        if not dot or len(ext) > 10:
+            stem, ext = name, ""
+        tag = "-" + sha256_bytes(name.encode("utf-8"))[:8]
+        keep = max(1, max_chars - len(tag) - (len(ext) + 1 if ext else 0))
+        name = stem[:keep].rstrip(" .") + tag + (f".{ext}" if ext else "")
+    return name
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:
@@ -60,7 +88,7 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        _replace_with_retry(Path(tmp), path)
+        replace_with_retry(Path(tmp), path)
     finally:
         Path(tmp).unlink(missing_ok=True)
 

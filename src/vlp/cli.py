@@ -204,6 +204,22 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
+def _board_subject_dir(root: Path, ref: str) -> Path | None:
+    """`boards/<board>/<class>/<medium>/<subject>` (optionally prefixed `sources/`) -> that folder; None if `ref` is
+    not under sources/boards/. Anything else under boards/ (too short, '..', missing folder) is a ConfigError."""
+    parts = [p for p in ref.replace("\\", "/").split("/") if p not in ("", ".")]
+    if parts[:1] == ["sources"] and parts[1:2] == ["boards"]:
+        parts = parts[1:]
+    if parts[:1] != ["boards"]:
+        return None
+    if len(parts) != 5 or any(p == ".." or p.startswith(".") for p in parts):
+        raise ConfigError(f"shared textbook index needs boards/<board>/<class>/<medium>/<subject> (got {ref!r})")
+    folder = root.joinpath(*parts)
+    if not folder.is_dir():
+        raise ConfigError(f"{folder} does not exist (fetch the books first with `vlp sources fetch-books`)")
+    return folder
+
+
 def dispatch(args: argparse.Namespace, project: Project) -> int:
     from vlp.pipeline import Pipeline, dump
 
@@ -258,6 +274,16 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             return run_cli(args, root, dry_run=args.dry_run)
         subject = root / args.ref
         if args.sources_cmd == "index":
+            board_dir = _board_subject_dir(root, args.ref)
+            if board_dir is not None:  # shared textbooks keep PDFs flat: sources.build_index would write 0 documents
+                from vlp.boards import build_board_index
+
+                if args.dry_run:
+                    print(f"DRY RUN: would index shared textbooks under {board_dir}")
+                    return 0
+                index = build_board_index(board_dir, ocr=args.ocr, ocr_lang=args.ocr_lang)
+                print(f"indexed {len(index['documents'])} shared textbook(s) -> {board_dir / 'index.json'}")
+                return 0
             if args.dry_run:
                 print(f"DRY RUN: would index PDFs under {subject}")
                 return 0

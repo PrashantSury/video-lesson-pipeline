@@ -12,7 +12,10 @@ An exam links to the shared books with ``book_sources:`` in ``sources/<exam>/exa
 can all search the same textbook without duplicating PDFs.
 
 This module never touches the network by itself: catalog pages and PDFs are read through an injectable
-``fetcher(url) -> bytes`` (default: :func:`default_fetcher`, a polite stdlib ``urllib`` GET that tests never use).
+``fetcher(url) -> bytes``. The default (:func:`make_live_fetcher`, never used by tests) reuses the guarded HTTP stack
+of ``vlp sources fetch``: host allowlist (board.yaml ``allowed_domains``, default = the catalog host and its
+subdomains), redirect host check, robots.txt, ``--delay`` rate limit and a size cap. Whatever the fetcher, a book URL
+outside ``allowed_domains`` is refused before it is fetched.
 Console output is plain ASCII-tagged text that survives a Windows cp1252 console.
 """
 
@@ -34,7 +37,17 @@ from urllib.parse import unquote, urljoin, urlparse
 import yaml
 
 from vlp.config import ConfigError
-from vlp.util import _replace_with_retry, atomic_write_bytes, atomic_write_json, now_iso, read_json, sha256_bytes, sha256_file
+from vlp.fetch import host_allowed
+from vlp.util import (
+    atomic_write_bytes,
+    atomic_write_json,
+    now_iso,
+    read_json,
+    replace_with_retry,
+    sha256_bytes,
+    sha256_file,
+    windows_safe_name,
+)
 
 Fetcher = Callable[[str], bytes]
 Printer = Callable[[str], None]
@@ -167,7 +180,7 @@ def _filename_for(url: str, title: str) -> str:
     if not name.lower().endswith(".pdf"):
         name = f"{slug(title)[:80]}.pdf"
     name = _clean_chars(name, ".-", "_").strip("._") or "book.pdf"
-    return name if name.lower().endswith(".pdf") else name + ".pdf"
+    return windows_safe_name(name if name.lower().endswith(".pdf") else name + ".pdf")
 
 
 # ---------------------------------------------------------------- config
@@ -195,7 +208,7 @@ def load_board_config(sources_root: Path) -> dict[str, dict[str, Any]]:
         adapter = cfg.get("adapter")
         if not isinstance(adapter, str) or not adapter:
             raise BoardError(f"{where}: board '{name}' needs an 'adapter' ({', '.join(sorted(ADAPTERS))})")
-        for field_ in ("mediums", "classes", "subjects"):
+        for field_ in ("mediums", "classes", "subjects", "allowed_domains"):
             if field_ in cfg and not isinstance(cfg[field_], list):
                 raise BoardError(f"{where}: '{field_}' of board '{name}' must be a list")
         boards[key] = cfg
@@ -203,7 +216,7 @@ def load_board_config(sources_root: Path) -> dict[str, dict[str, Any]]:
     top = root / "board.yaml"
     if top.is_file():
         data = _load_yaml(top)
-        entries = data.get("boards", {}) if isinstance(data, dict) else None
+        entries = (data.get("boards") or {}) if isinstance(data, dict) else None  # empty / comments-only file: {}
         if not isinstance(entries, dict):
             raise BoardError(f"{top}: expected a top-level 'boards:' mapping (see board.example.yaml)")
         for name, cfg in entries.items():
@@ -217,10 +230,35 @@ def load_board_config(sources_root: Path) -> dict[str, dict[str, Any]]:
 
 
 def _load_yaml(path: Path) -> Any:
+    """Parsed YAML; an empty or comments-only file is {} (not an error)."""
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
-        raise BoardError(f"{path}: invalid YAML ({exc})") from exc
+        raise BoardError(f"{path}: invalid YAML ({' '.join(str(exc).split())})") from exc
+    return {} if data is None else data
+
+
+def _host(url: str) -> str:
+    return (urlparse(url).hostname or "").lower()
+
+
+def board_allowed_domains(cfg: dict[str, Any], catalog_url: str) -> tuple[str, ...]:
+    """Hosts this board may be fetched from: board.yaml ``allowed_domains`` or, by default, the catalog host
+    (a leading ``www.`` dropped) and its subdomains. The catalog URL itself must be http(s) and inside them."""
+    raw = cfg.get("allowed_domains")
+    if raw:
+        if not all(isinstance(d, str) and d.strip() for d in raw):
+            raise BoardError("board.yaml: allowed_domains must be a list of host names like ebalbharati.in")
+        domains = tuple(d.strip().lower().lstrip(".") for d in raw)
+        bad = [d for d in domains if re.search(r"[/:*\s]", d)]
+        if bad:
+            raise BoardError(f"board.yaml: allowed_domains must be bare host names like example.org (got {bad})")
+    else:
+        host = _host(catalog_url)
+        domains = (host[4:] if host.startswith("www.") and host.count(".") >= 2 else host,) if host else ()
+    if not host_allowed(catalog_url, domains):
+        raise BoardError(f"catalog_url {catalog_url} is not an http(s) URL inside allowed_domains ({', '.join(domains)})")
+    return domains
 
 
 def validate_request(boards: dict[str, dict[str, Any]], board: str, klass: str, medium: str) -> tuple[str, str, str]:
@@ -403,7 +441,7 @@ class CatalogAdapter:
                    fetcher: Fetcher | None = None) -> list[BookEntry]:
         url = self.catalog_url(cfg, klass, medium)
         scoped_class, scoped_medium = "{class" in str(cfg.get("catalog_url", "")), "{medium}" in str(cfg.get("catalog_url", ""))
-        payload = (fetcher or default_fetcher)(url)
+        payload = (fetcher or make_live_fetcher(board_allowed_domains(cfg, url)))(url)
         out: list[BookEntry] = []
         seen: set[tuple[str, str]] = set()
         want_subject = canonical_subject(subject) if subject else None
@@ -413,7 +451,7 @@ class CatalogAdapter:
             raw_medium = raw.medium or (medium if scoped_medium else None)
             if raw_class != klass or raw_medium != medium:
                 continue
-            subj = raw.subject or "general"
+            subj = windows_safe_name(raw.subject or "general")
             if want_subject and subj != want_subject:
                 continue
             entry = BookEntry(board=board, klass=klass, medium=medium, subject=subj, title=raw.title, url=raw.url)
@@ -455,15 +493,23 @@ register_adapter(NcertAdapter())
 register_adapter(EBalbharatiAdapter(), "balbharati")
 
 
-def default_fetcher(url: str) -> bytes:  # pragma: no cover - the only network code; never used by tests
-    """One polite GET with a timeout. Only http(s) URLs are allowed."""
-    import urllib.request
+def make_live_fetcher(allowed_domains: Iterable[str], delay: float = 1.0, client: Any = None) -> Fetcher:
+    """The real fetcher: ``vlp.fetch``'s guarded stack (UrllibClient + Fetcher): only ``allowed_domains`` (and their
+    subdomains), redirects re-checked against them, robots.txt honoured, one request per ``delay`` seconds,
+    Content-Length and a hard size cap checked. Transport failures become :class:`BoardError`. ``client`` is for tests."""
+    from vlp import fetch as F
 
-    if urlparse(url).scheme not in ("http", "https"):
-        raise BoardError(f"refusing non-http(s) URL: {url}")
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return resp.read()
+    src = F.Source(id="boards", publisher="board", authority="textbook_board",
+                   allowed_domains=tuple(allowed_domains), adapter="html_links", document_types=("books",), entries=())
+    guarded = F.Fetcher(client or F.UrllibClient(delay=delay, user_agent=USER_AGENT), src)
+
+    def get(url: str) -> bytes:
+        try:
+            return guarded.get(url).body
+        except F.TransportError as exc:
+            raise BoardError(f"{url}: {exc.reason}") from None
+
+    return get
 
 
 # ---------------------------------------------------------------- run state
@@ -558,12 +604,12 @@ def _append_provenance(sdir: Path, state: RunState, it: RunItem) -> None:
 def _move_into_place(src: Path, dst: Path) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     try:
-        _replace_with_retry(src, dst)
+        replace_with_retry(src, dst)
     except OSError:  # e.g. staging on another drive: copy to a temp name beside dst, then atomically replace
         tmp = dst.with_name(f".{dst.name}.{uuid.uuid4().hex[:8]}.tmp")
         try:
             shutil.copyfile(src, tmp)
-            _replace_with_retry(tmp, dst)
+            replace_with_retry(tmp, dst)
         finally:
             tmp.unlink(missing_ok=True)
         src.unlink(missing_ok=True)
@@ -577,7 +623,7 @@ def _label(state: RunState, it: RunItem) -> str:
 def fetch_books(sources_root: Path, board: str | None = None, klass: str | None = None, medium: str | None = None,
                 subject: str | None = None, *, index: bool = False, resume: str | None = None, ocr: bool = False,
                 ocr_lang: str = "eng", dry_run: bool = False, fetcher: Fetcher | None = None,
-                printer: Printer | None = None) -> FetchResult:
+                printer: Printer | None = None, delay: float = 1.0) -> FetchResult:
     """Download one board's textbooks for a class/medium (optionally one subject) into the shared store.
 
     Per-run staging under sources/boards/.runs/<run_id>/ plus state.json makes ``resume=<run_id>`` safe: installed,
@@ -585,17 +631,22 @@ def fetch_books(sources_root: Path, board: str | None = None, klass: str | None 
     new download; pending/failed items are retried. A destination PDF with the same SHA-256 is a ``duplicate``
     (staged copy deleted); one with a different SHA-256 is a ``conflict`` (the existing file is never overwritten,
     the new file stays in the run's staging folder). ``dry_run`` reads the catalog (one fetcher call) but writes nothing.
+    Book URLs outside the board's ``allowed_domains`` are refused (never fetched), whichever ``fetcher`` is used.
     """
     say_ = printer or say
     root = Path(sources_root)
     boards = load_board_config(root)
-    fetch = fetcher or default_fetcher
 
     if resume:
         rdir = _run_dir(root, resume)
         if not (rdir / "state.json").is_file():
             raise BoardError(f"no such run '{resume}' (looked for {rdir / 'state.json'})")
         state = RunState.from_json(read_json(rdir / "state.json"))
+        if state.board not in boards:
+            raise BoardError(f"--resume {resume}: board '{state.board}' is no longer configured")
+        cfg = boards[state.board]
+        allowed = board_allowed_domains(cfg, get_adapter(str(cfg["adapter"])).catalog_url(cfg, state.klass, state.medium))
+        fetch = fetcher or make_live_fetcher(allowed, delay)
         for what, given, have in (("board", board and slug(board), state.board),
                                   ("class", klass and normalize_class(klass), state.klass),
                                   ("medium", medium and slug(medium), state.medium)):
@@ -612,8 +663,15 @@ def fetch_books(sources_root: Path, board: str | None = None, klass: str | None 
         b, k, m = validate_request(boards, board, klass, medium)
         cfg = boards[b]
         adapter = get_adapter(str(cfg["adapter"]))
+        allowed = board_allowed_domains(cfg, adapter.catalog_url(cfg, k, m))
+        fetch = fetcher or make_live_fetcher(allowed, delay)
         subj = canonical_subject(subject) if subject else None
-        entries = adapter.list_books(cfg, b, k, m, subj, fetch)
+        entries = []
+        for e in adapter.list_books(cfg, b, k, m, subj, fetch):
+            if host_allowed(e.url, allowed):
+                entries.append(e)
+            else:
+                say_(f"[refused] {e.url} (outside allowed_domains: {', '.join(allowed)})")
         run_id = f"{now_iso()[:19].replace('-', '').replace(':', '').replace('T', '-')}-{uuid.uuid4().hex[:4]}"
         state = RunState(run_id=run_id, board=b, klass=k, medium=m, subject=subj, index=index, ocr=ocr, ocr_lang=ocr_lang,
                          created=now_iso(), items=[RunItem(e.subject, e.title, e.url, e.filename) for e in entries])
@@ -633,7 +691,7 @@ def fetch_books(sources_root: Path, board: str | None = None, klass: str | None 
         if it.status in DONE:
             say_(f"[skip] {_label(state, it)} ({it.status} in this run)")
             continue
-        _process_item(root, rdir, state, it, fetch, say_)
+        _process_item(root, rdir, state, it, fetch, say_, allowed)
     result.counts = _tally(state.items)
     if state.items and all(i.status in ("installed", "duplicate") for i in state.items):
         shutil.rmtree(rdir / "staging", ignore_errors=True)
@@ -662,11 +720,14 @@ def _dry_run_report(root: Path, state: RunState, say_: Printer) -> None:
             say_(f"[dry-run] would index {BOARDS_DIR}/{state.board}/{state.klass}/{state.medium}/{sdir}/index.json")
 
 
-def _process_item(root: Path, rdir: Path, state: RunState, it: RunItem, fetch: Fetcher, say_: Printer) -> None:
+def _process_item(root: Path, rdir: Path, state: RunState, it: RunItem, fetch: Fetcher, say_: Printer,
+                  allowed: tuple[str, ...]) -> None:
     sdir = _subject_dir(root, state.board, state.klass, state.medium, it.subject)
     staged = rdir / "staging" / it.subject / it.filename
     try:
         if it.status != "downloaded" or not staged.is_file() or sha256_file(staged) != it.sha256:
+            if not host_allowed(it.url, allowed):  # e.g. a hand-edited state.json or a narrowed allowed_domains
+                raise BoardError(f"outside allowed_domains ({', '.join(allowed)})")
             data = fetch(it.url)
             if not data.startswith(b"%PDF-"):
                 raise BoardError("download is not a PDF (no %PDF- header)")
@@ -765,7 +826,8 @@ def read_exam_book_sources(sources_root: Path, exam: str) -> tuple[list[dict[str
     return [_norm_entry(e) for e in raw], slug(str(data.get("medium") or "")) if data.get("medium") else ""
 
 
-def resolve_exam_book_sources(sources_root: Path, exam: str, klass: str, subject: str | None = None) -> list[Path]:
+def resolve_exam_book_sources(sources_root: Path, exam: str, klass: str, subject: str | None = None,
+                              medium: str | None = None) -> list[Path]:
     """Existing shared-textbook folders (sources/boards/<board>/<class>/<medium>/<subject>/) that ``exam`` links to.
 
     ``exam.yaml``::
@@ -779,6 +841,10 @@ def resolve_exam_book_sources(sources_root: Path, exam: str, klass: str, subject
 
     Only folders that exist are returned (sorted, no duplicates); missing ones and missing index.json are not errors.
     Entries whose class list does not include ``klass`` contribute nothing.
+
+    ``medium`` (e.g. ``vlp sources fetch --medium``) is strict: only folders of exactly that medium are returned. It
+    overrides the exam's ``medium:``, narrows ``"*"`` entries, and an entry pinned to other mediums contributes nothing.
+    Without ``medium`` the entry's medium, else the exam's ``medium:``, else any medium is used.
     """
     root = Path(sources_root)
     entries, exam_medium = read_exam_book_sources(root, exam)
@@ -789,6 +855,7 @@ def resolve_exam_book_sources(sources_root: Path, exam: str, klass: str, subject
     except ValueError:
         return []
     want_subject = canonical_subject(subject) if subject else None
+    want_medium = slug(medium) if medium and medium.strip() else None
     base = boards_root(root)
     found: dict[Path, None] = {}
     for e in entries:
@@ -796,6 +863,10 @@ def resolve_exam_book_sources(sources_root: Path, exam: str, klass: str, subject
         if not _is_wild(classes) and want_class not in {_safe_class(c) for c in classes}:
             continue
         mediums = ["*" if _is_wild([m]) else slug(m) for m in e["medium"]] or ([exam_medium] if exam_medium else ["*"])
+        if want_medium:
+            if e["medium"] and not _is_wild(mediums) and want_medium not in mediums:
+                continue
+            mediums = [want_medium]
         subjects = ["*" if _is_wild([x]) else canonical_subject(x) for x in e["subject"]]
         if want_subject and subjects and not _is_wild(subjects) and want_subject not in subjects:
             continue
@@ -821,10 +892,11 @@ def _safe_class(value: str) -> str:
         return value
 
 
-def book_dirs_for_subject_dir(subject_dir: Path) -> list[Path]:
+def book_dirs_for_subject_dir(subject_dir: Path, *, strict: bool = False) -> list[Path]:
     """Shared textbook folders for a series' ``sources/<exam>/<class>/[<paper>/]<subject>`` folder.
 
-    Looks upwards for the folder holding exam.yaml; returns [] for any other layout. Never raises for odd trees.
+    Looks upwards for the folder holding exam.yaml; returns [] for any other layout. A broken ``book_sources:`` /
+    exam.yaml gives [] too, unless ``strict`` (then the BoardError/OSError is raised so callers can warn about it).
     """
     sdir = Path(subject_dir)
     for depth in range(1, 5):
@@ -836,6 +908,8 @@ def book_dirs_for_subject_dir(subject_dir: Path) -> list[Path]:
             try:
                 return resolve_exam_book_sources(exam_dir.parent, exam_dir.name, rel[0], rel[-1] if len(rel) > 1 else None)
             except (BoardError, OSError):
+                if strict:
+                    raise
                 return []
     return []
 
@@ -860,11 +934,12 @@ def add_fetch_books_parser(sources_sub: Any) -> None:
     f.add_argument("--resume", metavar="RUN_ID", help="continue an interrupted run from sources/boards/.runs/<RUN_ID>")
     f.add_argument("--ocr", action="store_true", help="OCR scanned pages with no usable text when indexing (needs Tesseract)")
     f.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
+    f.add_argument("--delay", type=float, default=1.0, help="seconds between requests to a site (default 1)")
 
 
 def run_cli(args: Any, sources_root: Path, *, dry_run: bool) -> int:
     res = fetch_books(sources_root, args.board, args.klass, args.medium, args.subject, index=args.index, resume=args.resume,
-                      ocr=args.ocr, ocr_lang=args.ocr_lang, dry_run=dry_run)
+                      ocr=args.ocr, ocr_lang=args.ocr_lang, dry_run=dry_run, delay=max(0.0, args.delay))
     return 0 if res.ok or dry_run else 1
 
 
@@ -877,12 +952,14 @@ __all__ = [
     "FetchResult",
     "RunItem",
     "RunState",
+    "board_allowed_domains",
     "board_label",
     "book_dirs_for_subject_dir",
     "build_board_index",
     "fetch_books",
     "get_adapter",
     "load_board_config",
+    "make_live_fetcher",
     "normalize_class",
     "register_adapter",
     "resolve_exam_book_sources",

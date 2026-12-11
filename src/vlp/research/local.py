@@ -64,12 +64,18 @@ def load_index(subject_dir: Path) -> dict[str, Any] | None:
 def book_dirs(subject_dir: Path) -> list[Path]:
     """Shared board-textbook folders (sources/boards/...) the exam of this subject folder links to with
     `book_sources:` in its exam.yaml. [] when there are none or the folder is not inside a sources/<exam>/ tree."""
+    return book_dirs_checked(subject_dir)[0]
+
+
+def book_dirs_checked(subject_dir: Path) -> tuple[list[Path], str | None]:
+    """Like :func:`book_dirs`, plus a warning (None when fine) when exam.yaml / `book_sources:` is broken, so
+    `research` and `plan` can say so instead of silently searching without the shared textbooks."""
     from vlp.boards import BoardError, book_dirs_for_subject_dir
 
     try:
-        return book_dirs_for_subject_dir(subject_dir)
-    except (BoardError, OSError):
-        return []
+        return book_dirs_for_subject_dir(subject_dir, strict=True), None
+    except (BoardError, OSError) as exc:
+        return [], f"warning: shared textbooks (exam.yaml book_sources:) were skipped: {exc}"
 
 
 def search_books(dirs: list[Path], query: str, limit: int = 8) -> list[LocalHit]:

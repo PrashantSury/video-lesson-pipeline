@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp.research.local import LocalHit, book_dirs, load_index, search_all
+from vlp.research.local import LocalHit, book_dirs_checked, load_index, search_all
 from vlp.research.providers import WebResult, web_search
 from vlp.util import atomic_write_json, atomic_write_text, now_iso
 
@@ -54,7 +54,9 @@ def run_research(topic: str, subject_dir: Path, *, keywords: list[str] | None = 
     query = " ".join([topic, *(keywords or [])])
     res = Research(topic=topic, query=query, created=now_iso())
     index = load_index(subject_dir)
-    shared = book_dirs(subject_dir)
+    shared, warning = book_dirs_checked(subject_dir)
+    if warning:
+        res.notes.append(warning)
     if index is None:
         res.notes.append(f"no index at {subject_dir / 'index.json'} (run `vlp sources index`)")
     if index is not None or shared:
