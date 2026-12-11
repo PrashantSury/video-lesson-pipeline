@@ -271,7 +271,8 @@ class Response:
 
 
 class HttpClient(Protocol):
-    def request(self, url: str, *, method: str = "GET", allow: Callable[[str], bool] | None = None) -> Response: ...
+    def request(self, url: str, *, method: str = "GET", allow: Callable[[str], bool] | None = None,
+                data: bytes | None = None, headers: dict[str, str] | None = None) -> Response: ...
 
 
 class _Guard(urllib.request.HTTPRedirectHandler):
@@ -299,8 +300,9 @@ class UrllibClient:
             time.sleep(wait)
         self._last = time.monotonic()
 
-    def _open(self, url: str, method: str, allow: Callable[[str], bool] | None, limit: int) -> Response:
-        req = urllib.request.Request(url, method=method, headers={"User-Agent": self.user_agent})
+    def _open(self, url: str, method: str, allow: Callable[[str], bool] | None, limit: int,
+              data: bytes | None = None, headers: dict[str, str] | None = None) -> Response:
+        req = urllib.request.Request(url, data=data, method=method, headers={"User-Agent": self.user_agent, **(headers or {})})
         opener = urllib.request.build_opener(_Guard(allow))
         try:
             with opener.open(req, timeout=self.timeout) as r:
@@ -339,11 +341,14 @@ class UrllibClient:
         rp = self._robots[origin]
         return rp is None or rp.can_fetch(self.user_agent, url)
 
-    def request(self, url: str, *, method: str = "GET", allow: Callable[[str], bool] | None = None) -> Response:
+    def request(self, url: str, *, method: str = "GET", allow: Callable[[str], bool] | None = None,
+                data: bytes | None = None, headers: dict[str, str] | None = None) -> Response:
         if self.respect_robots and not self._robots_ok(url, allow):
             raise TransportError("disallowed_by_robots_txt")
         self._pause()
-        return self._open(url, method, allow, MAX_PDF_BYTES)
+        if data is None and not headers:
+            return self._open(url, method, allow, MAX_PDF_BYTES)
+        return self._open(url, method, allow, MAX_PDF_BYTES, data, headers)
 
 
 def default_client(delay: float = 1.0) -> HttpClient:
@@ -356,11 +361,19 @@ class Fetcher:
     def __init__(self, client: HttpClient, source: Source):
         self.client, self.source = client, source
 
-    def get(self, url: str, *, method: str = "GET") -> Response:
+    def get(self, url: str, *, method: str = "GET", data: bytes | None = None,
+            headers: dict[str, str] | None = None) -> Response:
+        """GET (or HEAD). ``data``/``headers`` are only for POST form submissions (catalogs driven by form postbacks);
+        they are passed to the client only when given, so a minimal client that only knows GET keeps working."""
         if not self.source.allows(url):
             raise TransportError("outside_allowed_domains")
+        extra: dict[str, Any] = {}
+        if data is not None:
+            extra["data"] = data
+        if headers:
+            extra["headers"] = headers
         try:
-            resp = self.client.request(url, method=method, allow=self.source.allows)
+            resp = self.client.request(url, method=method, allow=self.source.allows, **extra)
         except TransportError:
             raise
         except OSError as exc:

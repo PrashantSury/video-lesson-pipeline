@@ -256,6 +256,10 @@ def board_allowed_domains(cfg: dict[str, Any], catalog_url: str) -> tuple[str, .
     else:
         host = _host(catalog_url)
         domains = (host[4:] if host.startswith("www.") and host.count(".") >= 2 else host,) if host else ()
+        adapter = ADAPTERS.get(slug(str(cfg.get("adapter") or "")))
+        wider = getattr(adapter, "default_allowed_domains", None)  # e.g. catalog on books.x.in, PDFs on ebooks.x.in
+        if wider and host_allowed(catalog_url, tuple(wider)):
+            domains = tuple(wider)
     if not host_allowed(catalog_url, domains):
         raise BoardError(f"catalog_url {catalog_url} is not an http(s) URL inside allowed_domains ({', '.join(domains)})")
     return domains
@@ -467,11 +471,6 @@ class NcertAdapter(CatalogAdapter):
     default_catalog_url = "https://ncert.nic.in/textbook.php"  # unverified default: override `catalog_url` in board.yaml
 
 
-class EBalbharatiAdapter(CatalogAdapter):
-    name = "ebalbharati"
-    default_catalog_url = "https://www.ebalbharati.in/"  # unverified default: override `catalog_url` in board.yaml
-
-
 ADAPTERS: dict[str, CatalogAdapter] = {}
 
 
@@ -490,26 +489,44 @@ def get_adapter(name: str) -> CatalogAdapter:
 
 
 register_adapter(NcertAdapter())
-register_adapter(EBalbharatiAdapter(), "balbharati")
+# The eBalbharati adapter (postback catalog, registered as "ebalbharati" / "balbharati" / "ebalbharati_postback") lives in
+# vlp.boards_ebalbharati; it is imported at the bottom of this module so every user of `vlp.boards` gets it.
 
 
-def make_live_fetcher(allowed_domains: Iterable[str], delay: float = 1.0, client: Any = None) -> Fetcher:
+class LiveFetcher:
+    """``fetcher(url) -> bytes`` for GET, plus ``.post(url, body, headers) -> bytes`` for form-postback catalogs. Both go
+    through the same guarded :class:`vlp.fetch.Fetcher` (allowed hosts, redirect check, robots.txt, ``--delay``)."""
+
+    def __init__(self, guarded: Any):
+        from vlp import fetch as F
+
+        self._guarded, self._transport_error = guarded, F.TransportError
+
+    def __call__(self, url: str) -> bytes:
+        try:
+            return self._guarded.get(url).body
+        except self._transport_error as exc:
+            raise BoardError(f"{url}: {exc.reason}") from None
+
+    def post(self, url: str, body: bytes, headers: dict[str, str] | None = None) -> bytes:
+        try:
+            return self._guarded.get(url, method="POST", data=body, headers=headers).body
+        except self._transport_error as exc:
+            raise BoardError(f"{url}: {exc.reason}") from None
+
+
+def make_live_fetcher(allowed_domains: Iterable[str], delay: float = 1.0, client: Any = None,
+                      timeout: float = 90.0) -> LiveFetcher:
     """The real fetcher: ``vlp.fetch``'s guarded stack (UrllibClient + Fetcher): only ``allowed_domains`` (and their
     subdomains), redirects re-checked against them, robots.txt honoured, one request per ``delay`` seconds,
-    Content-Length and a hard size cap checked. Transport failures become :class:`BoardError`. ``client`` is for tests."""
+    Content-Length and a hard size cap checked. Transport failures become :class:`BoardError`. ``client`` is for tests.
+    The result is callable (GET -> bytes) and has ``.post(url, body, headers)`` for catalogs that need a form POST.
+    ``timeout`` is generous because some state sites (ebalbharati.in) take 30+ s to answer."""
     from vlp import fetch as F
 
     src = F.Source(id="boards", publisher="board", authority="textbook_board",
                    allowed_domains=tuple(allowed_domains), adapter="html_links", document_types=("books",), entries=())
-    guarded = F.Fetcher(client or F.UrllibClient(delay=delay, user_agent=USER_AGENT), src)
-
-    def get(url: str) -> bytes:
-        try:
-            return guarded.get(url).body
-        except F.TransportError as exc:
-            raise BoardError(f"{url}: {exc.reason}") from None
-
-    return get
+    return LiveFetcher(F.Fetcher(client or F.UrllibClient(delay=delay, user_agent=USER_AGENT, timeout=timeout), src))
 
 
 # ---------------------------------------------------------------- run state
@@ -802,8 +819,13 @@ def _norm_entry(entry: Any) -> dict[str, Any]:
     if not isinstance(entry, dict) or not entry.get("board"):
         raise BoardError(f"book_sources entry needs a board: {entry!r}")
     subj = entry.get("subjects", entry.get("subject"))
+    smap = entry.get("subject_map") or {}
+    if not isinstance(smap, dict):
+        raise BoardError(f"book_sources subject_map must be a mapping of exam subject -> textbook subject(s): {entry!r}")
     return {"board": slug(str(entry["board"])), "class": _as_list(entry.get("class", entry.get("classes"))),
-            "medium": _as_list(entry.get("medium", entry.get("mediums"))), "subject": _as_list(subj)}
+            "medium": _as_list(entry.get("medium", entry.get("mediums"))), "subject": _as_list(subj),
+            "book_class": _as_list(entry.get("book_class", entry.get("book_classes"))),
+            "subject_map": {canonical_subject(str(k)): [canonical_subject(x) for x in _as_list(v)] for k, v in smap.items()}}
 
 
 def _is_wild(values: list[str]) -> bool:
@@ -837,6 +859,9 @@ def resolve_exam_book_sources(sources_root: Path, exam: str, klass: str, subject
             class: class-4             # optional; default = the class asked for; list or "*" = every class
             medium: marathi            # optional; default = the exam's `medium:`; list or "*" = any
             subjects: [english, maths] # optional; default = the subject asked for (or every subject)
+            book_class: [class-4, class-5]  # optional: textbook classes to search; default = the exam class asked for
+                                       # (e.g. a Std 6 exam that tests the Std 4-6 textbooks)
+            subject_map: {arithmetic: maths}  # optional: exam subject -> textbook subject folder(s) when the names differ
           - ncert/class-6              # shorthand board[/class[/medium[/subject]]]
 
     Only folders that exist are returned (sorted, no duplicates); missing ones and missing index.json are not errors.
@@ -868,20 +893,24 @@ def resolve_exam_book_sources(sources_root: Path, exam: str, klass: str, subject
                 continue
             mediums = [want_medium]
         subjects = ["*" if _is_wild([x]) else canonical_subject(x) for x in e["subject"]]
-        if want_subject and subjects and not _is_wild(subjects) and want_subject not in subjects:
+        mapped = e["subject_map"].get(want_subject) if want_subject else None
+        if mapped is None and want_subject and subjects and not _is_wild(subjects) and want_subject not in subjects:
             continue
-        bdir = base / e["board"] / want_class
-        if not bdir.is_dir():
-            continue
-        for mdir in sorted(p for p in bdir.iterdir() if p.is_dir()):
-            if not _is_wild(mediums) and mdir.name not in mediums:
+        folder_names = mapped or ([want_subject] if want_subject else None)  # textbook subject folders to take
+        book_classes = [_safe_class(c) for c in e["book_class"]] if e["book_class"] else [want_class]
+        for bclass in dict.fromkeys(book_classes):
+            bdir = base / e["board"] / bclass
+            if not bdir.is_dir():
                 continue
-            for sdir in sorted(p for p in mdir.iterdir() if p.is_dir()):
-                if want_subject and sdir.name != want_subject:
+            for mdir in sorted(p for p in bdir.iterdir() if p.is_dir()):
+                if not _is_wild(mediums) and mdir.name not in mediums:
                     continue
-                if subjects and not _is_wild(subjects) and sdir.name not in subjects:
-                    continue
-                found[sdir] = None
+                for sdir in sorted(p for p in mdir.iterdir() if p.is_dir()):
+                    if folder_names and sdir.name not in folder_names:
+                        continue
+                    if not mapped and subjects and not _is_wild(subjects) and sdir.name not in subjects:
+                        continue
+                    found[sdir] = None
     return sorted(found)
 
 
@@ -950,6 +979,7 @@ __all__ = [
     "BookEntry",
     "CatalogAdapter",
     "FetchResult",
+    "LiveFetcher",
     "RunItem",
     "RunState",
     "board_allowed_domains",
@@ -966,3 +996,6 @@ __all__ = [
     "safe_text",
     "say",
 ]
+
+
+from vlp import boards_ebalbharati as _boards_ebalbharati  # noqa: E402,F401  (registers the eBalbharati adapter)

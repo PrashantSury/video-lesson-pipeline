@@ -1,5 +1,5 @@
 # sources/boards/board.yaml - optional settings for `vlp sources fetch-books` (copy this file to board.yaml).
-# Built in without any file: `balbharati` (adapter ebalbharati) and `ncert` (adapter ncert). Add or override boards here.
+# Built in without any file: `balbharati` (adapter ebalbharati, verified catalog) and `ncert` (adapter ncert). Add or override boards here.
 #
 # Shared textbook store (one copy, used by every exam):
 #   sources/boards/<board>/<class>/<medium>/<subject>/<book>.pdf   (+ provenance.jsonl, index.json)
@@ -12,20 +12,27 @@
 boards:
   balbharati:
     name: "Balbharati (Maharashtra State Bureau of Textbook Production)"
-    adapter: ebalbharati          # ebalbharati | ncert | any adapter registered in vlp.boards.ADAPTERS
-    # Page (or JSON feed) that lists the PDFs. {class} -> class-4, {class_number} -> 4, {medium} -> marathi.
-    # If the URL contains {class}/{medium}, rows without their own class/medium hint are assumed to match it.
-    # The built-in default is an unverified guess: check the real catalog page and put its address here.
-    catalog_url: "https://example.org/balbharati/catalog?std={class_number}&medium={medium}"
+    # `ebalbharati` reads the live eBalbharati catalog (an ASP.NET page whose class/medium filter and paging are form
+    # postbacks) and falls back to plain <a href=*.pdf> pages for any other catalog_url. Also known as `ebalbharati_postback`.
+    # Titles are mapped to subject folders (maths, marathi, english, science, evs, social-science, ...); the trailing
+    # word of a title is the medium, and co-curricular books (work/physical/art education) are skipped unless you pass
+    # `--subject co-curricular`. These two lines are the built-in defaults, so you can omit this whole board.
+    adapter: ebalbharati
+    catalog_url: "https://books.ebalbharati.in/ebook.aspx"   # verified 2026-12-11; class/medium are NOT URL parameters here
     mediums: [marathi, english, hindi]   # extra mediums allowed for this board (marathi, english, hindi always are)
-    # Hosts the catalog and its PDFs may come from (subdomains included). Default: the catalog_url host (without
-    # "www."). Book links and redirects outside these hosts are refused. robots.txt is honoured and requests are
-    # spaced by --delay seconds (default 1), e.g. `vlp sources fetch-books ... --delay 2`.
-    allowed_domains: [example.org]
+    # Hosts the catalog and its PDFs may come from (subdomains included). The catalog is on books.ebalbharati.in but the
+    # PDFs are on ebooks.ebalbharati.in, so allow the parent domain. Book links and redirects outside these hosts are
+    # refused. robots.txt is honoured and requests are spaced by --delay seconds (default 1; try --delay 2).
+    allowed_domains: [ebalbharati.in]
   ncert:
     name: "NCERT"
     adapter: ncert
-    catalog_url: "https://example.org/ncert/textbooks"
+    # NCERT builds its book list with JavaScript and its server sends an incomplete TLS certificate chain (some computers
+    # fail with "unable to get local issuer certificate"), so `fetch-books --board ncert` may find nothing or fail. Fallback:
+    # DIKSHA (https://diksha.gov.in/) carries NCERT chapter PDFs, or download the books by hand into
+    # sources/boards/ncert/<class>/<medium>/<subject>/ . See docs/SOURCE_LINKS.md.
+    catalog_url: "https://ncert.nic.in/textbook.php"
+    allowed_domains: [ncert.nic.in]
   # A custom board uses the same keys; the folder name is the key:
   # my-board:
   #   adapter: ncert
@@ -38,6 +45,9 @@ boards:
 #       medium: marathi             # default: the exam's own `medium:`; "*" = any medium
 #       subjects: [english, maths]  # default: the subject being searched; omit for every subject
 #       class: class-4              # default: the class being searched; a list or "*" = several/all classes
+#                                   #   (these are the EXAM classes the entry applies to)
+#       book_class: [class-4, class-5]   # textbook classes to search; default = the exam class being searched
+#       subject_map: {arithmetic: maths} # exam subject -> textbook subject folder(s), when the names differ
 #     - ncert/class-6               # shorthand: board[/class[/medium[/subject]]]
 #
 # `vlp research` / `vlp plan` then search each linked folder's index.json (build it with --index) next to

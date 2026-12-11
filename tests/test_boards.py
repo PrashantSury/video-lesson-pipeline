@@ -672,4 +672,6 @@ def test_example_board_yaml_loads_cleanly(sources):
     (sources / "boards").mkdir()
     shutil.copy(REPO / "sources/boards/board.example.yaml", sources / "boards/board.yaml")
     cfg = load_board_config(sources)
-    assert cfg["balbharati"]["adapter"] == "ebalbharati" and "{medium}" in cfg["balbharati"]["catalog_url"]
+    assert cfg["balbharati"]["adapter"] == "ebalbharati"
+    assert cfg["balbharati"]["catalog_url"] == "https://books.ebalbharati.in/ebook.aspx"
+    assert cfg["balbharati"]["allowed_domains"] == ["ebalbharati.in"] and cfg["ncert"]["allowed_domains"] == ["ncert.nic.in"]

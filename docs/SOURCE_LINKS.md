@@ -9,6 +9,11 @@ Note: Prashant's PC was offline during this run, so all browsing went over this 
 hosts were slow or timed out intermittently: ncert.nic.in fails TLS from here, www.mscepune.in, navodaya.gov.in assets and
 dge.doamh.in timed out).
 
+> **Update 2026-12-11 (evening):** the eBalbharati postback adapter described below is now built into `vlp`
+> (`src/vlp/boards_ebalbharati.py`, registered as `ebalbharati` / `balbharati` / `ebalbharati_postback`) and is the default for
+> the `balbharati` board, so `vlp sources fetch-books --board balbharati ...` works without a `board.yaml`. The NCERT adapter
+> is unchanged (see the TLS note). Exam `book_sources` can now use `book_class:` and `subject_map:`; see `sources/boards/README.md`.
+
 ## A. Textbook boards (shared) — `authority: textbook_board`
 
 | Source | Verified entry URL | allowed_domains | Gives | Built-in adapter can parse it? | Blocker / what the page really does |
