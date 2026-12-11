@@ -399,7 +399,7 @@ def wrap(font: Font, text: str, max_width: float) -> list[str]:
 
 
 def fit(book: FontBook, text: str, max_width: float, max_height: float, size: int, *, bold: bool = True,
-        line_gap: float = 1.3, where: str = "") -> tuple[Font, list[str], float]:
+        line_gap: float = 1.3, max_lines: int | None = None, where: str = "") -> tuple[Font, list[str], float]:
     """Largest size (down to style.text.min_size) where wrapped text fits. Records overflow if none does."""
     current = size
     while True:
@@ -407,11 +407,12 @@ def fit(book: FontBook, text: str, max_width: float, max_height: float, size: in
         lines = wrap(font, text, max_width)
         height = len(lines) * current * line_gap
         widest = max((markup_width(font, ln) for ln in lines), default=0)
-        if widest <= max_width and height <= max_height:
+        if widest <= max_width and height <= max_height and (max_lines is None or len(lines) <= max_lines):
             return font, lines, current * line_gap
         if current <= book.min_size:
             book.report.overflow.append({"where": where or book.report.context, "text": plain(text)[:80],
                                          "needed": [round(widest), round(height)],
-                                         "box": [round(max_width), round(max_height)]})
+                                         "box": [round(max_width), round(max_height)],
+                                         **({"lines": len(lines), "max_lines": max_lines} if max_lines is not None else {})})
             return font, lines, current * line_gap
         current = max(book.min_size, current - 2)

@@ -32,6 +32,8 @@ from vlp.render.theme import theme_shows_progress
 from vlp.tts import SR
 from vlp.util import atomic_write_json, now_iso, read_json, sha256_file, sha256_json
 
+LAYOUT_REVISION = 1  # changes to text fitting affect both cached chunks and the assembled video
+
 MANIFEST_VERSION = 1
 CHUNK_DOC = 1
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
@@ -102,7 +104,7 @@ def file_name(info: ChunkInfo, total: int) -> str:
 
 def hash_context(lesson_data: dict[str, Any], style: dict[str, Any], theme: str, logo: Path | None,
                  tts_provider: str | None) -> dict[str, Any]:
-    ctx = {"v": __version__, "theme": theme, "tts": tts_provider or "",
+    ctx = {"v": __version__, "layout_revision": LAYOUT_REVISION, "theme": theme, "tts": tts_provider or "",
            "lesson": {k: lesson_data.get(k) for k in ("language", "header", "labels", "translit", "theme")},
            "style": {k: v for k, v in style.items() if k not in _NOT_IN_HASH},
            "logo": sha256_file(logo) if logo and logo.is_file() else ""}

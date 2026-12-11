@@ -19,6 +19,7 @@ from vlp.config import DEFAULT_STYLE, DEFAULT_THEME, ConfigError
 from vlp.lesson import Lesson
 from vlp.pipeline import Pipeline
 from vlp.render import chai, looks
+from vlp.render import thumbnail as thumbnail_module
 from vlp.render.gallery import SAMPLE_TITLE, contact_sheet, render_scene, table
 from vlp.render.text import FontBook, RenderReport
 from vlp.render.theme import THEMES, UnknownThemeError, check_theme, make_theme, resolve_theme, theme_names
@@ -280,3 +281,64 @@ def test_render_and_chunks_accept_theme_and_reject_unknown(project, capsys):
     assert "unknown theme 'rainbow'" in err and "masterji" in err and "glass_purple" in err
     assert run("chunks", "list", "--series", "example", "ex01", "--theme", "neon_blue") == 0
     assert run("chunks", "list", "--series", "example", "ex01", "--theme", "nope") == 2
+
+
+def test_manual_scaffold_uses_style_theme(project):
+    (project.root / "config/style.yaml").write_text("theme: cards\n", encoding="utf-8")
+    series = project.series("example")
+    series.data.pop("theme")
+    series.episode("ex01")["lesson"] = "draft.json"
+    pipe = Pipeline(series)
+    pipe.script("ex01", provider="manual", offline=True)
+    assert pipe.lesson("ex01").data["theme"] == pipe.theme(pipe.lesson("ex01")) == "cards"
+
+
+def test_theme_review_detects_slide_overflow(project, capsys):
+    args = ["--root", str(project.root)]
+    path = project.series("example").lesson_path("ex01")
+    lesson = json.loads(path.read_text(encoding="utf-8"))
+    lesson["slides"][0]["title"] = "W" * 150
+    path.write_text(json.dumps(lesson), encoding="utf-8")
+    assert main([*args, "script", "--series", "example", "ex01"]) == 0
+    assert main([*args, "review", "--series", "example", "ex01", "--theme", "masterji"]) == 1
+    assert "text overflow in theme masterji: hook title" in capsys.readouterr().out
+
+
+def test_render_summary_on_cp1252_does_not_retry_the_render(project, monkeypatch):
+    calls = []
+    summary = {"layout": {"drawn_symbols": {"★": 2}}}
+
+    def render(self, episode, **options):
+        calls.append(episode)
+        return summary
+
+    out = Console()
+    monkeypatch.setattr("sys.stdout", out.stream)
+    monkeypatch.setattr(Pipeline, "render", render)
+    assert main(["--root", str(project.root), "render", "--series", "example", "ex01"]) == 0
+    assert calls == ["ex01"]
+    assert json.loads(out.text().removeprefix("ex01: ")) == summary
+
+
+def test_thumbnail_fits_all_words_or_reports_overflow(tmp_path, monkeypatch):
+    primary = "Practice with worked examples to understand the rules and solve each question with confidence"
+    secondary = "Learn the rules through worked examples and then try the practice questions on your own"
+    badge = " ".join(["Practice"] * 7)
+    drawn = []
+    draw_markup = thumbnail_module.draw_markup
+
+    def record(image, font, x, y, text, *args, **kwargs):
+        drawn.append(text)
+        return draw_markup(image, font, x, y, text, *args, **kwargs)
+
+    monkeypatch.setattr(thumbnail_module, "draw_markup", record)
+    report = RenderReport()
+    out = tmp_path / "thumbnail.png"
+    render_thumbnail({"thumb": {"primary": primary, "secondary": secondary, "badge": badge}},
+                     DEFAULT_STYLE, "chai_hybrid", out, report=report)
+    assert " ".join(drawn) == f"{primary} {secondary} {badge}"
+    assert not report.overflow
+
+    render_thumbnail({"thumb": {"primary": "One\nTwo\nThree"}}, DEFAULT_STYLE, "chai_hybrid", out, report=report)
+    assert report.overflow[0]["where"] == "thumbnail primary"
+    assert report.overflow[0]["lines"] == 3

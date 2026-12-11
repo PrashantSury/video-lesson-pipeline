@@ -360,7 +360,11 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
                     print(f"   {'signed' if item.get('signed_off') else 'OPEN  '} {item['id']}: {item['detail']}")
                 rc = rc or (1 if res["errors"] else 0)
             elif args.cmd == "render":
-                print(f"{e}: " + dump(pipe.render(e, force=args.force, chunk=args.chunk, no_stitch=args.no_stitch)))
+                result = pipe.render(e, force=args.force, chunk=args.chunk, no_stitch=args.no_stitch)
+                try:
+                    print(f"{e}: " + dump(result))
+                except UnicodeEncodeError:
+                    print(f"{e}: " + dump(result, ensure_ascii=True))
             elif args.cmd == "qa":
                 res = pipe.qa(e)
                 print(f"{e}: QA {'PASS' if res['_pass'] else 'FAIL'}")

@@ -275,14 +275,28 @@ class Pipeline:
             md = Path(research_ref)
             md = md if md.is_absolute() else self.project.root / md
             text = md.read_text(encoding="utf-8") if md.is_file() else ""
-        return {"episode": ep, "language": self.series.language, "theme": self.series.data.get("theme", DEFAULT_THEME),
+        theme = resolve_theme(series=self.series.data.get("theme"), style=self.style.get("theme"))
+        return {"episode": ep, "language": self.series.language, "theme": theme,
                 "header": self.series.data.get("header", {}), "labels": self.series.data.get("labels", {}),
                 "sources": self.series.sources_ref, "research_file": research_ref, "research_text": text}
 
     # ---- review
     def review(self, ep_id: str) -> dict[str, Any]:
         lesson = self.lesson(ep_id)
-        result = review(lesson, self.style_for(lesson), self.series.sources_root, self.theme(lesson), self.project.root)
+        style, theme = self.style_for(lesson), self.theme(lesson)
+        result = review(lesson, style, self.series.sources_root, theme, self.project.root)
+        if self.theme_override and not result.errors:
+            from vlp.render.compositor import Compositor
+
+            compositor = Compositor(lesson, style, theme, self._logo())
+            for index in range(len(lesson.slides)):
+                slide = compositor.build_slide(index, {"start": 0, "cues": {"ans": 0}, "timers": []})
+                compositor.frame(slide, 1)  # also fit the revealed answer option, including its check mark
+            for problem in compositor.report.overflow:
+                detail = f"{problem['where']} needs {problem['needed']}, available {problem['box']}"
+                if problem.get("lines", 0) > problem.get("max_lines", 0):
+                    detail += f" ({problem['lines']} lines, max {problem['max_lines']})"
+                result.errors.append(f"text overflow in theme {theme}: {detail}")
         out = self.ep_dir(ep_id)
         with self.store.open() as st:
             ep = st.episode(ep_id)
@@ -333,7 +347,7 @@ class Pipeline:
                 hashes.append(chunks.custom_hash(customs[info.id]["sha256"], ctx))
             else:
                 hashes.append(chunks.chunk_hash(info, ctx, k == 0, k == len(infos) - 1))
-        key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__,
+        key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__, chunks.LAYOUT_REVISION,
                            {i: c["sha256"] for i, c in customs.items()}])
         return {"lesson": lesson, "style": style, "theme": theme, "cdir": cdir, "infos": infos, "customs": customs,
                 "hashes": hashes, "key": key, "manifest": chunks.load_manifest(cdir)}
@@ -788,5 +802,5 @@ class Pipeline:
             return old
 
 
-def dump(obj: Any) -> str:
-    return json.dumps(obj, ensure_ascii=False, indent=1)
+def dump(obj: Any, *, ensure_ascii: bool = False) -> str:
+    return json.dumps(obj, ensure_ascii=ensure_ascii, indent=1)

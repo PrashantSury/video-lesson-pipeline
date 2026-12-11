@@ -91,7 +91,7 @@ def _heading(ctx: Ctx, text: str, y: int = 185) -> Element:
     th = ctx.theme
 
     def dr(_: int) -> Image.Image:
-        font, lines, _lh = fit(ctx.book, text, ctx.width - 40, 100, 70, where=f"heading '{text[:30]}'")
+        font, lines, _lh = fit(ctx.book, text, ctx.width - 40, 100, 70, max_lines=1, where=f"heading '{text[:30]}'")
         im = rgba(ctx.width, 116)
         wd = draw_markup(im, font, ctx.width / 2, 50, lines[0], th.heading_ink, centre=True, **th.mark())
         if not (th.underline_key and "[[" in lines[0]):
@@ -150,12 +150,12 @@ def _hook(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     def title(_: int) -> Image.Image:
         im = rgba(ctx.width, 420)
         cx = ctx.width / 2
-        font, lines, _ = fit(ctx.book, slide.get("title", ""), ctx.width - 60, 140, 120, where="hook title")
+        font, lines, _ = fit(ctx.book, slide.get("title", ""), ctx.width - 60, 140, 120, max_lines=1, where="hook title")
         wd = draw_markup(im, font, cx, 120, lines[0], th.title_ink, centre=True, **th.mark())
         if not (th.underline_key and "[[" in lines[0]):
             th.underline(ImageDraw.Draw(im), cx - wd / 2, cx + wd / 2, 200, th.colour("red"), 7, 31)
         if slide.get("subtitle"):
-            f2, l2, _ = fit(ctx.book, slide["subtitle"], ctx.width - 60, 100, 70, where="hook subtitle")
+            f2, l2, _ = fit(ctx.book, slide["subtitle"], ctx.width - 60, 100, 70, max_lines=1, where="hook subtitle")
             draw_markup(im, f2, cx, 310, l2[0], th.subtitle_ink, centre=True, **th.mark())
         return im
     els = [Element("title", "title", th.X0, 200, title)]
@@ -170,7 +170,7 @@ def _hook(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             x0 = (ctx.width - wmax) / 2
             th.ellipse(ImageDraw.Draw(im), (x0 + 6, 6, x0 + wmax, h), th.colour("orange"), 6, 5)
             for i, ln in enumerate(badge_lines):
-                font, lines, _ = fit(ctx.book, ln, wmax - 120, 70, 48, where="hook badge")
+                font, lines, _ = fit(ctx.book, ln, wmax - 120, 70, 48, max_lines=1, where="hook badge")
                 draw_markup(im, font, ctx.width / 2, 36 + 72 * i + 8, lines[0], th.ink, centre=True, **th.mark())
             return im
         els.append(Element("badge", "badge", th.X0, 680, badge))
@@ -199,8 +199,8 @@ def _steps(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
                 note = row.get("note", "")
                 note_w = ctx.width * 0.38 if note else 0
                 col_w = (ctx.width - note_w - 160) / 2
-                fa, la, _ = fit(ctx.book, a, col_w, rh, size, where=f"pair '{a}'")
-                fb, lb, _ = fit(ctx.book, b, col_w, rh, size, where=f"pair '{b}'")
+                fa, la, _ = fit(ctx.book, a, col_w, rh, size, max_lines=1, where=f"pair '{a}'")
+                fb, lb, _ = fit(ctx.book, b, col_w, rh, size, max_lines=1, where=f"pair '{b}'")
                 wa = draw_markup(im, fa, 20, cy, la[0], th.ink, **th.mark())
                 ax = 20 + wa + 25
                 th.arrow(d, (ax, cy), (ax + 90, cy), th.colour(col), 7, 3 + len(a))
@@ -285,7 +285,8 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             if not gp:
                 th.box(d, (6, 6, ow, oh), st.stroke, st.width, 40 + i, fill=st.fill)
             text = f"({i})  {opt}" + ("  ✓" if v == 2 and st.check is None else "")
-            font, lines, _ = fit(ctx.book, text, ow - 60 - (60 if st.check else 0), oh - 20, 56, where=f"option {i}")
+            font, lines, _ = fit(ctx.book, text, ow - 60 - (60 if st.check else 0), oh - 20, 56,
+                                 max_lines=1, where=f"option {i}")
             draw_markup(im, font, 30, oh / 2 + 4, lines[0], st.text, **th.mark())
             if v == 2 and st.check is not None:
                 shapes.check(im, ow - 50, oh / 2 + 4, 34, st.check, 5)
