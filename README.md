@@ -111,6 +111,24 @@ slide; the legacy `whiteboard` and `cards` themes are unchanged. `[[x]]` marks t
 The dark/light backdrops are rendered once and cached. These themes draw a `03 / 08` counter and progress bar, so a
 chunk's hash includes its position (inserting a slide re-renders the slides after it).
 
+More looks, all selectable by name (same layouts, cached canvases, Mukta text, vector arrows):
+
+| theme | look | good for |
+| --- | --- | --- |
+| `masterji` | warm dark, orange underline under the `[[key phrase]]`, curved hand-drawn arrows, slashed-out wrong options | worked examples, MCQ elimination |
+| `amber_glow` | black-amber canvas, warm halo and orbit line, glowing amber-gold cards | exam tricks, maths shortcuts |
+| `editorial_cream` | cream paper, terracotta watercolour washes, navy ink, terracotta badges | grammar, reading passages |
+| `classroom` | periwinkle canvas, indigo header banner, white cards, pastel pills | Class 4-5 MSCE / JNVST |
+| `neon_blue` | cyber-navy canvas with light streaks, glowing cyan frames | science, mental ability |
+| `chalkboard` | green board with chalk dust, double chalk frame, chalk-yellow underlines | maths, grammar |
+| `glass_purple` | purple-magenta gradient waves, frosted glass cards, neon-pink accents | Class 8-10, tech topics |
+
+Which theme a video uses (most specific wins): `vlp render ... --theme <name>` (also on `vlp review` and the
+`vlp chunks` commands) > `"theme"` in the episode JSON > `theme:` in the series file > `theme:` in `style.yaml` >
+`chai_hybrid`. An unknown name is an error that lists the valid ones. The theme is part of every chunk's hash, so
+switching themes never reuses stale chunks. `vlp themes` lists them all; `vlp themes --preview themes.png
+[--scene hook|steps|flow|mcq|practice|recap|text]` renders one labelled contact sheet of every theme.
+
 ## Edit one slide without redoing the episode (chunks)
 
 Every slide is a **chunk**: its own playable MP4 in `output/<series>/<ep>/chunks/01_hook.mp4`, `02_steps.mp4`, ... plus

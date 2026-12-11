@@ -165,6 +165,8 @@ class ChaiTheme(Theme):
     smooth = True
     shows_progress = True
     panels = True  # layouts put a hairline card behind row lists
+    underline_w = 4.0  # heading / title rule width (px at 1920)
+    vibe = "ChaiCode single mode"
 
     def __init__(self, book: Any, width: int, height: int):
         super().__init__(book, width, height)
@@ -200,12 +202,27 @@ class ChaiTheme(Theme):
     def timer_style(self) -> dict[str, Any]:
         return dict(self.palette.timer)
 
+    # ---- the cached full-frame canvas (subclasses with their own look override this)
+    def canvas(self, w: int, h: int) -> Image.Image:
+        """Read-only cached canvas for a frame of this size (copy before drawing on it)."""
+        return backdrop(self.mode, w, h)
+
+    def thumb_canvas(self, w: int, h: int) -> Image.Image:
+        return self.canvas(w, h)
+
+    def chip_look(self, index: int, kind_chip: bool = False) -> tuple[Any, Any, Any]:
+        """(fill, stroke, text colour) of header chip `index` (kind_chip: the slide-type chip on the right)."""
+        return None, self.palette.chip_stroke, self.palette.chip_text
+
+    def _chrome(self, im: Image.Image, kind: str | None) -> None:
+        """Extra per-slide decoration drawn before the chips (none for ChaiCode)."""
+
     # ---- primitives: crisp anti-aliased vectors
     def underline(self, d, x0, x1, y, col, w=6, seed=1):  # type: ignore[override]
         im = _target(d)
         if im is None:
             return super().underline(d, x0, x1, y, col, w, seed)
-        shapes.line(im, [(x0, y), (x1, y)], self.palette.accent_line, 4)
+        shapes.line(im, [(x0, y), (x1, y)], self.palette.accent_line, self.underline_w)
 
     def arrow(self, d, p0, p1, col, w=7, seed=3):  # type: ignore[override]
         im = _target(d)
@@ -247,7 +264,8 @@ class ChaiTheme(Theme):
     # ---- full-frame background: canvas + chips + footer progress bar
     def background(self, header, kind_label, footer, logo, *, kind=None, progress=None):  # type: ignore[override]
         p, W, H, X0, X1, k = self.palette, self.W, self.H, self.X0, self.X1, self.k
-        im = backdrop(self.mode, W, H).copy()
+        im = self.canvas(W, H).copy()
+        self._chrome(im, kind)
         top, ch = 44 * k, 46 * k
         right = float(X1)
         if logo:
@@ -257,30 +275,31 @@ class ChaiTheme(Theme):
             right -= size + 20 * k
         f = self.book.get(int(26 * k), False)
 
-        def chip(x: float, text: str, dot: Colour | None = None, align_right: bool = False) -> float:
+        def chip(x: float, text: str, dot: Colour | None = None, align_right: bool = False, index: int = 0) -> float:
             tw = f.length(text)
             wd = tw + 2 * 22 * k + (22 * k if dot else 0)
             if align_right:
                 x -= wd
-            shapes.rrect(im, (x, top, x + wd, top + ch), ch / 2, outline=p.chip_stroke, width=1.6)
+            fill, stroke, ink = self.chip_look(index, kind_chip=align_right)
+            shapes.rrect(im, (x, top, x + wd, top + ch), ch / 2, fill=fill, outline=stroke, width=1.6)
             tx = x + 22 * k
             if dot:
                 shapes.circle(im, tx + 6 * k, top + ch / 2, 6 * k, fill=dot)
                 tx += 22 * k
-            f.draw(im, (tx, top + ch / 2), text, p.chip_text, "lm")
+            f.draw(im, (tx, top + ch / 2), text, ink, "lm")
             return wd
 
         if kind_label:
             kind_label = _ellipsize(f, kind_label, 380 * k)
-            right -= chip(right, kind_label, dot=p.green, align_right=True) + 14 * k
+            right -= chip(right, kind_label, dot=getattr(self, 'chip_dot', None) or p.green, align_right=True) + 14 * k
         x = float(X0)
         room = right - X0
-        for part in [s for s in header.split(HEADER_SEP) if s.strip()]:
+        for n, part in enumerate([s for s in header.split(HEADER_SEP) if s.strip()]):
             part = _ellipsize(f, part, max(60 * k, room - 44 * k))
             wd = f.length(part) + 44 * k
             if x + wd > right and x > X0:
                 break
-            x += chip(x, part) + 14 * k
+            x += chip(x, part, index=n) + 14 * k
             room = right - x
         self._footer(im, footer, progress)
         return im
@@ -309,6 +328,8 @@ class ChaiTheme(Theme):
 @register_theme
 class ChaiDark(ChaiTheme):
     name = "chai_dark"
+    vibe = "ChaiCode Dark: warm near-black, hex glow, cream highlights"
+    best_for = "Premium look; Class 7-10, Balvaidnyanik, NMMS"
     palette = DARK
     mode = "dark"
 
@@ -316,6 +337,8 @@ class ChaiDark(ChaiTheme):
 @register_theme
 class ChaiLight(ChaiTheme):
     name = "chai_light"
+    vibe = "ChaiCode Warm Light: cream paper, charcoal ink"
+    best_for = "Bright phones/TVs; Class 4-6 worked examples"
     palette = LIGHT
     mode = "light"
 
@@ -326,6 +349,8 @@ class ChaiHybrid(ChaiDark):
 
     name = "chai_hybrid"
     mode = "dark"
+    vibe = "Dark concept/summary slides + warm-light worked examples"
+    best_for = "Default; long lessons alternating concept and solving"
 
     def __init__(self, book: Any, width: int, height: int):
         super().__init__(book, width, height)

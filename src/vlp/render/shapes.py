@@ -8,10 +8,11 @@ transparent RGBA element images (translucent fills keep their alpha).
 from __future__ import annotations
 
 import math
+import random
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 SS = 4  # supersampling factor
 
@@ -97,3 +98,88 @@ def arrow(im: Image.Image, p0: tuple[float, float], p1: tuple[float, float], fil
 def check(im: Image.Image, cx: float, cy: float, size: float, fill: Any, width: float = 4) -> None:
     line(im, [(cx - size * .5, cy + size * .02), (cx - size * .12, cy + size * .38), (cx + size * .55, cy - size * .38)],
          fill, width)
+
+
+# ---------------------------------------------------------------- effects used by the extra themes (vlp.render.looks)
+def _paste_layer(im: Image.Image, layer: Image.Image, x0: int, y0: int) -> None:
+    """Composite a 1x RGBA layer at (x0, y0), cropping whatever hangs outside `im`."""
+    cx0, cy0 = max(0, -x0), max(0, -y0)
+    cx1, cy1 = min(layer.width, im.width - x0), min(layer.height, im.height - y0)
+    if cx1 <= cx0 or cy1 <= cy0:
+        return
+    part = layer.crop((cx0, cy0, cx1, cy1))
+    if im.mode == "RGBA":
+        im.alpha_composite(part, (x0 + cx0, y0 + cy0))
+    else:
+        im.paste(part.convert("RGB"), (x0 + cx0, y0 + cy0), part.getchannel("A"))
+
+
+def _soft(im: Image.Image, box: Sequence[float], radius: float, colour: Any, blur: float, *, outline: float = 0,
+          offset: tuple[float, float] = (0, 0), strength: float = 1.0) -> None:
+    pad = int(math.ceil(blur * 3 + outline + 2))
+    bx0, by0, bx1, by1 = box[0] + offset[0], box[1] + offset[1], box[2] + offset[0], box[3] + offset[1]
+    x0, y0 = int(math.floor(bx0)) - pad, int(math.floor(by0)) - pad
+    x1, y1 = int(math.ceil(bx1)) + pad, int(math.ceil(by1)) + pad
+    if x1 <= x0 or y1 <= y0:
+        return
+    mask = Image.new("L", (x1 - x0, y1 - y0), 0)
+    rect = [bx0 - x0, by0 - y0, bx1 - x0, by1 - y0]
+    md = ImageDraw.Draw(mask)
+    if outline:
+        md.rounded_rectangle(rect, radius=radius, outline=255, width=max(1, round(outline)))
+    else:
+        md.rounded_rectangle(rect, radius=radius, fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(blur))
+    factor = strength * (colour[3] / 255 if len(colour) > 3 else 1.0)
+    mask = mask.point(lambda v: min(255, int(v * factor)))
+    layer = Image.new("RGBA", mask.size, (*colour[:3], 0))
+    layer.putalpha(mask)
+    _paste_layer(im, layer, x0, y0)
+
+
+def glow(im: Image.Image, box: Sequence[float], radius: float, colour: Any, width: float = 3, blur: float = 7,
+         strength: float = 1.0) -> None:
+    """A soft neon halo around a rounded rectangle outline (draw the crisp outline on top afterwards)."""
+    _soft(im, box, radius, colour, blur, outline=width, strength=strength)
+
+
+def shadow(im: Image.Image, box: Sequence[float], radius: float, colour: Any, offset: tuple[float, float] = (0, 5),
+           blur: float = 6) -> None:
+    """A soft drop shadow under a rounded rectangle."""
+    _soft(im, box, radius, colour, blur, offset=offset)
+
+
+def bezier(p0: tuple[float, float], c: tuple[float, float], p1: tuple[float, float],
+           n: int = 28) -> list[tuple[float, float]]:
+    """Points along a quadratic Bezier curve."""
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        a, b, d = (1 - t) ** 2, 2 * (1 - t) * t, t * t
+        out.append((a * p0[0] + b * c[0] + d * p1[0], a * p0[1] + b * c[1] + d * p1[1]))
+    return out
+
+
+def curve_arrow(im: Image.Image, p0: tuple[float, float], ctrl: tuple[float, float], p1: tuple[float, float],
+                fill: Any, width: float = 4, head: float = 20) -> None:
+    """A curved, hand-drawn-looking arrow (vector: never a font glyph)."""
+    line(im, bezier(p0, ctrl, p1), fill, width)
+    a = math.atan2(p1[1] - ctrl[1], p1[0] - ctrl[0])
+    for da in (0.5, -0.5):
+        line(im, [p1, (p1[0] - head * math.cos(a + da), p1[1] - head * math.sin(a + da))], fill, width)
+
+
+def rough_line(im: Image.Image, p0: tuple[float, float], p1: tuple[float, float], fill: Any, width: float = 4,
+               seed: int = 0, wobble: float = 1.6, passes: int = 2) -> None:
+    """A chalk-like stroke: a few slightly jittered, slightly transparent passes."""
+    rnd = random.Random(seed)
+    n = max(2, int(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 40))
+    col = tuple(fill[:3])
+    for k in range(passes):
+        pts = []
+        for i in range(n + 1):
+            t = i / n
+            jx = rnd.uniform(-wobble, wobble) if 0 < i < n else 0.0
+            jy = rnd.uniform(-wobble, wobble)
+            pts.append((p0[0] + (p1[0] - p0[0]) * t + jx, p0[1] + (p1[1] - p0[1]) * t + jy))
+        line(im, pts, (*col, 235 if k == 0 else 130), width if k == 0 else max(1.5, width * .55))

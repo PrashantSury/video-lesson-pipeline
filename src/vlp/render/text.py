@@ -352,11 +352,12 @@ def markup_width(font: Font, text: str) -> float:
 
 def draw_markup(image: Image.Image, font: Font, x: float, y: float, text: str, colour: Any, *,
                 centre: bool = False, highlight: Any = (255, 236, 120), accent: Any = (206, 34, 46),
-                highlight_ink: Any = None, smooth: bool = False) -> float:
+                highlight_ink: Any = None, smooth: bool = False, highlight_underline: Any = None) -> float:
     """[[x]] = highlighted, {{x}} = accent colour. y is the vertical middle. Returns width.
 
     `highlight` is the pill behind [[x]] (None = no pill), `highlight_ink` the text colour inside it (default:
-    the normal colour). `smooth` anti-aliases the pill."""
+    the normal colour). `smooth` anti-aliases the pill. `highlight_underline` (a colour) also draws a bold
+    MasterJi-style bar under each [[x]]."""
     parts = [p for p in MARKUP.split(text) if p]
     widths = [font.length(p[2:-2] if p[:2] in ("[[", "{{") else p) for p in parts]
     total = sum(widths)
@@ -371,6 +372,9 @@ def draw_markup(image: Image.Image, font: Font, x: float, y: float, text: str, c
                 else:
                     draw.rounded_rectangle(box, 10, fill=highlight)
             font.draw(image, (cx, y), part[2:-2], highlight_ink if highlight_ink is not None else colour, "lm")
+            if highlight_underline is not None:
+                uy = y + font.size * .62
+                shapes.line(image, [(cx + 2, uy), (cx + width - 2, uy)], highlight_underline, max(3.0, font.size * .07))
         elif part.startswith("{{"):
             font.draw(image, (cx, y), part[2:-2], accent, "lm")
         else:

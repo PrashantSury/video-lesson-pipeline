@@ -24,7 +24,8 @@ class ConfigError(ValueError):
 
 
 # chai_hybrid = ChaiCode Dark (concept/title/summary slides) + ChaiCode Warm Light (worked examples, quizzes).
-# Legacy presets stay selectable: whiteboard, cards (and single-mode chai_dark / chai_light).
+# Also selectable: chai_dark, chai_light, masterji, amber_glow, editorial_cream, classroom, neon_blue, chalkboard,
+# glass_purple and the legacy whiteboard / cards (`vlp themes` lists them; `vlp themes --preview x.png` shows them).
 DEFAULT_THEME = "chai_hybrid"
 
 DEFAULT_STYLE: dict[str, Any] = {
@@ -38,6 +39,13 @@ DEFAULT_STYLE: dict[str, Any] = {
         "chai_hybrid": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
         "chai_dark": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
         "chai_light": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "masterji": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "amber_glow": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "editorial_cream": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "classroom": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "neon_blue": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "chalkboard": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
+        "glass_purple": {"regular": "Mukta-Regular.ttf", "bold": "Mukta-Bold.ttf"},
         "fallbacks": ["NotoSansDevanagari-Regular.ttf", "NotoSansSymbols-Regular.ttf"],
     },
     "voices": {

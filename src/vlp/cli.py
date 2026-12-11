@@ -1,4 +1,4 @@
-"""Command line: vlp doctor | sources | plan | research | script | review | render | qa | signoff |
+"""Command line: vlp doctor | themes | sources | plan | research | script | review | render | qa | signoff |
 approve | upload | status | chunks | auth. The same commands work on Windows, macOS and Linux."""
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ def _load_env(root: Path) -> None:
 
 
 TTS_CHOICES = ["edge", "google", "elevenlabs", "silent"]
+THEME_HELP = "render with this theme (overrides the episode JSON and series theme; see `vlp themes`)"
 
 
 def _chunks_parser(sub: Any) -> None:
@@ -40,6 +41,7 @@ def _chunks_parser(sub: Any) -> None:
         c.add_argument("episode", help="episode id")
         if render_opts:
             c.add_argument("--tts", choices=TTS_CHOICES, help="override the TTS provider")
+            c.add_argument("--theme", metavar="NAME", help=THEME_HELP)
         return c
 
     cmd("list", "index, id, type, time range, status (cached/dirty/custom) and MP4 path of every chunk", True)
@@ -79,6 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("doctor", help="check Python, FFmpeg, text shaping, fonts, config and OAuth files")
+    th = sub.add_parser("themes", help="list the slide themes; --preview renders a contact sheet of all of them")
+    th.add_argument("--preview", type=Path, metavar="OUT.png", help="write a labelled grid of every theme to this PNG")
+    th.add_argument("--scene", default="hook", choices=["hook", "steps", "flow", "mcq", "practice", "recap", "text"],
+                    help="which slide type the preview shows (default: hook)")
 
     src = sub.add_parser("sources", help="manage the sources/ reference tree")
     ss = src.add_subparsers(dest="sources_cmd", required=True)
@@ -147,8 +153,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = series_cmd("script", "write (or validate) lesson JSON")
     s.add_argument("--provider", choices=["manual", "openai", "gemini"])
     s.add_argument("--offline", action="store_true")
-    series_cmd("review", "automated review; lists needs_review items")
+    rv = series_cmd("review", "automated review; lists needs_review items")
+    rv.add_argument("--theme", metavar="NAME", help="check text fit with this theme's fonts (see `vlp themes`)")
     rd = series_cmd("render", "TTS, music, slides, video, thumbnail, captions, contact sheet")
+    rd.add_argument("--theme", metavar="NAME", help=THEME_HELP)
     rd.add_argument("--force", action="store_true", help="re-render even if inputs are unchanged")
     rd.add_argument("--tts", choices=TTS_CHOICES, help="override the TTS provider")
     rd.add_argument("--chunk", action="append", metavar="ID_OR_INDEX",
@@ -187,6 +195,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.cmd == "themes":  # works anywhere: needs no project, writes no log
+        return _themes(args)
     project = Project.find(args.root) if args.root is None else Project(args.root.resolve())
     _load_env(project.root)
     setup_logging(project.output_dir / "vlp.log" if not args.dry_run else None, args.verbose)
@@ -299,7 +309,8 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             print(f"{len(answers)} answer(s) -> {path}")
             return 0
     series = project.series(args.series)
-    pipe = Pipeline(series, dry_run=args.dry_run, tts_provider=getattr(args, "tts", None))
+    pipe = Pipeline(series, dry_run=args.dry_run, tts_provider=getattr(args, "tts", None),
+                    theme=getattr(args, "theme", None))
     if args.cmd == "import":
         return _import(args, pipe)
     if args.cmd == "mark-uploaded":
@@ -417,6 +428,24 @@ def _chunks(args: argparse.Namespace, pipe: Any) -> int:
         print(f"{ep}: " + dump(pipe.chunks_restore(ep, args.chunk, stitch=not args.no_stitch)))
         return 0
     return 1
+
+
+def _themes(args: argparse.Namespace) -> int:
+    from vlp.render.gallery import contact_sheet, table
+
+    for line in table():
+        print(line)
+    if args.preview:
+        if args.dry_run:
+            print(f"DRY RUN: would write a {args.scene} contact sheet of every theme to {args.preview}")
+            return 0
+        try:
+            out = contact_sheet(args.preview, args.scene)
+        except (OSError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print(f"preview ({args.scene}) -> {out}")
+    return 0
 
 
 def _split(value: str) -> list[str]:

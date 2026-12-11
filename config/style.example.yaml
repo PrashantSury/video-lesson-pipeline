@@ -1,6 +1,8 @@
 # Optional. Copy to config/style.yaml to change defaults; a series can override any of this under `style:`.
 # These values are the built-in defaults ("voice v2": one conversational Marathi voice).
-theme: chai_hybrid                    # chai_hybrid (default) | chai_dark | chai_light | whiteboard | cards
+theme: chai_hybrid                    # chai_hybrid (default) | chai_dark | chai_light | masterji | amber_glow |
+                                      # editorial_cream | classroom | neon_blue | chalkboard | glass_purple | whiteboard | cards
+                                      # (`vlp themes --preview themes.png` shows them all; `vlp render --theme X` overrides)
 
 # Slide fonts (paths relative to src/vlp/assets/fonts unless absolute).
 # whiteboard default: Mukta (clean, very readable on phones). Kalam handwriting is still bundled:

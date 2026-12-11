@@ -13,6 +13,7 @@ from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video
 from vlp.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
 from vlp.publish import limit_errors
+from vlp.render.theme import check_theme, resolve_theme
 from vlp.research.run import agent_request, research_paths, run_research
 from vlp.review import review
 from vlp.script.providers import get_provider
@@ -21,12 +22,14 @@ from vlp.util import atomic_write_json, atomic_write_text, log, now_iso, read_js
 
 
 class Pipeline:
-    def __init__(self, series: Series, *, dry_run: bool = False, tts_provider: str | None = None):
+    def __init__(self, series: Series, *, dry_run: bool = False, tts_provider: str | None = None,
+                 theme: str | None = None):
         self.series = series
         self.project = series.project
         self.style = series.style()
         self.dry_run = dry_run
         self.tts_provider = tts_provider
+        self.theme_override = check_theme(theme, "--theme") if theme else None
         self.store = StateStore(series.out_dir)
 
     # ---- helpers
@@ -38,7 +41,9 @@ class Pipeline:
         return apply_voice_cfg(self.style, lesson.data)
 
     def theme(self, lesson: Lesson) -> str:
-        return str(lesson.data.get("theme") or self.series.data.get("theme") or self.style.get("theme", DEFAULT_THEME))
+        """Most specific wins: CLI --theme > episode JSON "theme" > series `theme:` > style `theme:` > default."""
+        return resolve_theme(self.theme_override, lesson.data.get("theme"), self.series.data.get("theme"),
+                             self.style.get("theme", DEFAULT_THEME))
 
     def ep_dir(self, ep_id: str) -> Path:
         return self.series.episode_dir(ep_id)

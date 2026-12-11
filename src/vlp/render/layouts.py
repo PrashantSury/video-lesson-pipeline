@@ -50,6 +50,24 @@ class Element:
         return self.variant(t, cues) if self.variant else 0
 
 
+def fx_pad(th: Theme) -> int:
+    """Extra transparent margin around framed elements for themes whose cards glow or cast shadows (0 = none,
+    which keeps every element image exactly as it was for the ChaiCode and legacy themes)."""
+    return int(getattr(th, "fx_pad", 0))
+
+
+def framed(th: Theme, w: float, h: float, frame: Callable[[ImageDraw.ImageDraw, int], None],
+           content: Image.Image | None = None) -> Image.Image:
+    """An element image of size (w, h) with `frame(draw, offset)` drawn first and `content` on top, grown by the
+    theme's fx_pad on every side so glows and shadows are not clipped. The caller shifts the Element by -pad."""
+    gp = fx_pad(th)
+    im = rgba(w + 2 * gp, h + 2 * gp)
+    frame(ImageDraw.Draw(im), gp)
+    if content is not None:
+        im.alpha_composite(content, (gp, gp))
+    return im
+
+
 def latest(cues: dict[str, float], t: float, prefix: str) -> str | None:
     best, best_t = None, -1.0
     for name, ct in cues.items():
@@ -75,8 +93,9 @@ def _heading(ctx: Ctx, text: str, y: int = 185) -> Element:
     def dr(_: int) -> Image.Image:
         font, lines, _lh = fit(ctx.book, text, ctx.width - 40, 100, 70, where=f"heading '{text[:30]}'")
         im = rgba(ctx.width, 116)
-        wd = draw_markup(im, font, ctx.width / 2, 50, lines[0], th.ink, centre=True, **th.mark())
-        th.underline(ImageDraw.Draw(im), ctx.width / 2 - wd / 2, ctx.width / 2 + wd / 2, 98, th.colour("red"), 6, 21)
+        wd = draw_markup(im, font, ctx.width / 2, 50, lines[0], th.heading_ink, centre=True, **th.mark())
+        if not (th.underline_key and "[[" in lines[0]):
+            th.underline(ImageDraw.Draw(im), ctx.width / 2 - wd / 2, ctx.width / 2 + wd / 2, 98, th.colour("red"), 6, 21)
         return im
     return Element("heading", None, th.X0, y - 55, dr, anim=False)
 
@@ -92,14 +111,19 @@ def _block(ctx: Ctx, name: str, cue: str | None, text: str, y: float, h: float, 
         font, lines, lh = fit(ctx.book, full, inner, h - (30 if frame else 10), size, where=f"{name} '{text[:30]}'")
         im = rgba(ctx.width, h + 10)
         d = ImageDraw.Draw(im)
-        if frame:
+        gp = fx_pad(th) if frame else 0
+        if frame and not gp:
             th.card(d, (8, 8, ctx.width - 8, h), th.colour(frame), len(name), tip=tip)
         top = (h - lh * len(lines)) / 2 + lh / 2
         for i, line in enumerate(lines):
             x = ctx.width / 2 if centre else (45 if frame else 15)
             draw_markup(im, font, x, top + i * lh, line, th.colour(colour), centre=centre, **th.mark())
+        if gp:
+            return framed(th, ctx.width, h + 10, lambda dd, o: th.card(dd, (8 + o, 8 + o, ctx.width - 8 + o, h + o),
+                                                                       th.colour(frame), len(name), tip=tip), im)
         return im
-    return Element(name, cue, th.X0, y, dr)
+    gp = fx_pad(th) if frame else 0
+    return Element(name, cue, th.X0 - gp, y - gp, dr)
 
 
 def _panel(ctx: Ctx, top: float, bottom: float, rows: int) -> list[Element]:
@@ -109,13 +133,15 @@ def _panel(ctx: Ctx, top: float, bottom: float, rows: int) -> list[Element]:
         return []
     pad = 16
     h = bottom - top
+    gp = fx_pad(th)
 
     def dr(_: int) -> Image.Image:
-        im = rgba(ctx.width + 2 * pad, h + 6)
+        im = rgba(ctx.width + 2 * pad + 2 * gp, h + 6 + 2 * gp)
         rh = h / max(1, rows)
-        th.panel(im, (2, 2, ctx.width + 2 * pad - 2, h - 4), [2 + i * rh for i in range(1, rows)])
+        th.panel(im, (2 + gp, 2 + gp, ctx.width + 2 * pad - 2 + gp, h - 4 + gp),
+                 [2 + gp + i * rh for i in range(1, rows)])
         return im
-    return [Element("panel", None, th.X0 - pad, top - 2, dr, anim=False)]
+    return [Element("panel", None, th.X0 - pad - gp, top - 2 - gp, dr, anim=False)]
 
 
 def _hook(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
@@ -126,7 +152,8 @@ def _hook(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
         cx = ctx.width / 2
         font, lines, _ = fit(ctx.book, slide.get("title", ""), ctx.width - 60, 140, 120, where="hook title")
         wd = draw_markup(im, font, cx, 120, lines[0], th.title_ink, centre=True, **th.mark())
-        th.underline(ImageDraw.Draw(im), cx - wd / 2, cx + wd / 2, 200, th.colour("red"), 7, 31)
+        if not (th.underline_key and "[[" in lines[0]):
+            th.underline(ImageDraw.Draw(im), cx - wd / 2, cx + wd / 2, 200, th.colour("red"), 7, 31)
         if slide.get("subtitle"):
             f2, l2, _ = fit(ctx.book, slide["subtitle"], ctx.width - 60, 100, 70, where="hook subtitle")
             draw_markup(im, f2, cx, 310, l2[0], th.subtitle_ink, centre=True, **th.mark())
@@ -206,7 +233,22 @@ def _flow(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
         label = f"{i}."
         els.append(_block(ctx, f"r{i}", f"r{i}", step.get("t", ""), y, bh, size=step.get("size", 54),
                           colour=step.get("color", "blue"), frame=step.get("color", "blue"), prefix=label))
+        if i > 1 and getattr(th, "flow_arrows", False):
+            els.append(_connector(ctx, f"r{i}", y - gap - bh / 2, y + bh / 2))
     return els
+
+
+def _connector(ctx: Ctx, cue: str, y0: float, y1: float) -> Element:
+    """A curved hand-drawn arrow in the left margin from one flow card to the next (MasterJi)."""
+    th = ctx.theme
+    w = 76
+
+    def dr(_: int) -> Image.Image:
+        im = rgba(w, y1 - y0 + 20)
+        x = w - 6
+        th.flow_arrow(im, (x, 10), (6, (y1 - y0) / 2 + 10), (x, y1 - y0 + 10))
+        return im
+    return Element(f"{cue}-arrow", cue, th.X0 - w + 4, y0 - 10, dr)
 
 
 def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
@@ -239,14 +281,22 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             im = rgba(ow + 10, oh + 10)
             d = ImageDraw.Draw(im)
             st = th.option_style(v)
-            th.box(d, (6, 6, ow, oh), st.stroke, st.width, 40 + i, fill=st.fill)
+            gp = fx_pad(th)
+            if not gp:
+                th.box(d, (6, 6, ow, oh), st.stroke, st.width, 40 + i, fill=st.fill)
             text = f"({i})  {opt}" + ("  ✓" if v == 2 and st.check is None else "")
             font, lines, _ = fit(ctx.book, text, ow - 60 - (60 if st.check else 0), oh - 20, 56, where=f"option {i}")
             draw_markup(im, font, 30, oh / 2 + 4, lines[0], st.text, **th.mark())
             if v == 2 and st.check is not None:
                 shapes.check(im, ow - 50, oh / 2 + 4, 34, st.check, 5)
+            if st.strike is not None:  # eliminated option: a hand-drawn diagonal slash
+                shapes.line(im, [(ow * .5 - oh * .9, oh - 12), (ow * .5 + oh * .9, 18)], st.strike, 4)
+            if gp:
+                return framed(th, ow + 10, oh + 10, lambda dd, o: th.box(dd, (6 + o, 6 + o, ow + o, oh + o), st.stroke,
+                                                                         st.width, 40 + i, fill=st.fill), im)
             return im
-        els.append(Element(f"o{i}", f"o{i}", x, y, dr, variant=variant))
+        gp = fx_pad(th)
+        els.append(Element(f"o{i}", f"o{i}", x - gp, y - gp, dr, variant=variant))
     if answer:
         ans_text = f"✓ {labels['answer']}: {labels['option']} ({answer})  {options[answer - 1] if options else ''}"
         why = slide.get("why", "")

@@ -5,6 +5,11 @@
 * cards: clean flat cards with Noto Sans Devanagari and straight shapes.
 * chai_hybrid (default): ChaiCode Dark for concept/title/summary slides and ChaiCode Warm Light for worked
   examples, quizzes and step-by-step slides (see vlp.render.chai). chai_dark / chai_light use one mode only.
+* masterji, amber_glow, editorial_cream, classroom, neon_blue, chalkboard, glass_purple: extra looks built on the
+  ChaiCode machinery (see vlp.render.looks).
+
+Which theme a video uses: `vlp render --theme` > the episode JSON "theme" > the series / style `theme:` >
+DEFAULT_THEME (`resolve_theme`).
 
 A theme may be a "mode switcher": `for_kind(kind, slide)` returns the theme to draw that slide with (the
 legacy themes return themselves), so layouts and the compositor never need to know about modes.
@@ -12,6 +17,7 @@ legacy themes return themselves), so layouts and the compositor never need to kn
 
 from __future__ import annotations
 
+import difflib
 import math
 import random
 from dataclasses import dataclass
@@ -20,6 +26,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from vlp.config import DEFAULT_THEME, ConfigError
 from vlp.render.text import FontBook
 
 Colour = tuple[int, int, int]
@@ -35,6 +42,7 @@ class OptionStyle:
     fill: Any = None
     width: int = 5
     check: Any = None  # colour of a separately drawn tick (None: a "✓" is appended to the text)
+    strike: Any = None  # colour of a diagonal "eliminated" slash across the option (None: no slash)
 
 
 class Theme:
@@ -48,6 +56,10 @@ class Theme:
     markers: dict[str, Colour] = {}
     mode = "legacy"
     shows_progress = False  # draws a "03 / 08" counter + bar, so the picture depends on the slide's position
+    underline_key = False  # headings with a [[key phrase]] underline only that phrase (no full-width rule)
+    highlight_underline: Any = None  # colour of a bar drawn under every [[x]] (None: no bar)
+    vibe = ""  # one line for `vlp themes`
+    best_for = ""
 
     def __init__(self, book: FontBook, width: int, height: int):
         self.book = book
@@ -65,10 +77,17 @@ class Theme:
     def subtitle_ink(self) -> Colour:
         return self.colour("green")
 
+    @property
+    def heading_ink(self) -> Colour:
+        return self.ink
+
     def mark(self) -> dict[str, Any]:
         """Keyword arguments for draw_markup so [[x]] and {{x}} follow this theme."""
-        return {"highlight": self.highlight, "highlight_ink": self.highlight_ink, "accent": self.colour("red"),
-                "smooth": self.smooth}
+        out = {"highlight": self.highlight, "highlight_ink": self.highlight_ink, "accent": self.colour("red"),
+               "smooth": self.smooth}
+        if self.highlight_underline is not None:
+            out["highlight_underline"] = self.highlight_underline
+        return out
 
     def for_kind(self, kind: str | None, slide: dict[str, Any] | None = None) -> Theme:
         """The theme to draw a slide of this kind with (mode switchers override this)."""
@@ -115,6 +134,8 @@ class Theme:
 
 class Whiteboard(Theme):
     name = "whiteboard"
+    vibe = "Off-white marker board, hand-drawn wobbly lines"
+    best_for = "Classic teacher-at-the-board lessons"
     board = (250, 249, 244)
     markers = {"black": (34, 36, 44), "blue": (28, 66, 190), "red": (206, 34, 46), "green": (16, 136, 72),
                "orange": (232, 118, 20), "purple": (122, 60, 186), "yellow": (206, 150, 0), "pink": (214, 52, 120)}
@@ -196,6 +217,8 @@ class Whiteboard(Theme):
 
 class Cards(Theme):
     name = "cards"
+    vibe = "Flat cards, blue header bar, Noto Sans"
+    best_for = "Plain, no-frills explainers"
     board = (255, 250, 238)
     ink = (34, 40, 70)
     markers = {"black": (34, 40, 70), "blue": (40, 86, 214), "red": (225, 50, 50), "green": (22, 150, 80),
@@ -234,10 +257,40 @@ def theme_shows_progress(name: str) -> bool:
     return bool(cls and cls.shows_progress)
 
 
+class UnknownThemeError(ConfigError):
+    """A theme name that is not registered (a ConfigError, so the CLI prints it cleanly and exits 2)."""
+
+
+def theme_names() -> list[str]:
+    """Registered theme names in display order: the default first, the legacy whiteboard / cards last."""
+    legacy = [n for n in ("whiteboard", "cards") if n in THEMES]  # the original looks go last
+    rest = [n for n in THEMES if n != DEFAULT_THEME and n not in legacy]
+    return [n for n in (DEFAULT_THEME,) if n in THEMES] + rest + legacy
+
+
+def check_theme(name: str, where: str = "") -> str:
+    """`name` if it is a registered theme, else UnknownThemeError with the valid names (ASCII only)."""
+    if name in THEMES:
+        return name
+    near = difflib.get_close_matches(str(name), list(THEMES), n=1)
+    hint = f" Did you mean '{near[0]}'?" if near else ""
+    src = f" (from {where})" if where else ""
+    raise UnknownThemeError(f"unknown theme '{name}'{src}.{hint} Valid themes: {', '.join(theme_names())}")
+
+
+def resolve_theme(cli: str | None = None, episode: str | None = None, series: str | None = None,
+                  style: str | None = None) -> str:
+    """The theme a video uses; the most specific setting wins: CLI --theme > episode JSON "theme" >
+    series / style `theme:` > DEFAULT_THEME. The winner is validated (unknown names raise UnknownThemeError)."""
+    for value, where in ((cli, "--theme"), (episode, "the episode JSON"), (series, "the series file"),
+                         (style, "style.yaml")):
+        if value:
+            return check_theme(str(value), where)
+    return DEFAULT_THEME
+
+
 def make_theme(name: str, book: FontBook, width: int, height: int) -> Theme:
-    if name not in THEMES:
-        raise ValueError(f"unknown theme '{name}' (available: {', '.join(THEMES)})")
-    return THEMES[name](book, width, height)
+    return THEMES[check_theme(name)](book, width, height)
 
 
 def paste_logo(im: Image.Image, logo: Path, xy: tuple[int, int], size: int) -> None:
@@ -251,3 +304,4 @@ def paste_logo(im: Image.Image, logo: Path, xy: tuple[int, int], size: int) -> N
 
 
 from vlp.render import chai as _chai  # noqa: E402,F401  (registers chai_hybrid / chai_dark / chai_light)
+from vlp.render import looks as _looks  # noqa: E402,F401  (registers masterji, amber_glow ... glass_purple)

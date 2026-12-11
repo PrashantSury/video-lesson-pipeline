@@ -8,7 +8,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.render import shapes
-from vlp.render.chai import ChaiTheme, backdrop
+from vlp.render.chai import ChaiTheme
 from vlp.render.text import FontBook, RenderReport, draw_markup, fit
 from vlp.render.theme import HEADER_SEP, make_theme, paste_logo
 
@@ -31,7 +31,7 @@ def _chai_thumbnail(lesson_data: dict[str, Any], th: dict[str, Any], book: FontB
     """ChaiCode look for YouTube: big white Mukta headline with a cream highlight, hairline chip and pill, no clutter."""
     W, H = 1280, 720
     p = theme.palette
-    im = backdrop(theme.mode, W, H).copy()
+    im = theme.thumb_canvas(W, H).copy()
     book.report.context = "thumbnail"
     header = lesson_data.get("header", {})
     chip_text = (header.get("primary") or "").split(HEADER_SEP)[0]
