@@ -307,8 +307,8 @@ thumbnail step fails, re-running `vlp upload` retries only that step.
 
 ## CI
 
-`docs/ci-example.yml` is a ready GitHub Actions workflow (tests and ruff on Windows, macOS and
-Ubuntu). It isn't installed. To use it, copy it to `.github/workflows/ci.yml`.
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs Ruff and pytest on Windows, macOS
+and Ubuntu using Python 3.11 and 3.12 on pushes and pull requests.
 
 ## Development
 
