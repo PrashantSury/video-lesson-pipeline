@@ -43,13 +43,26 @@ class SearchProvider:
         raise NotImplementedError
 
 
-def http_get(url: str, headers: dict[str, str] | None = None, timeout: int = 20) -> bytes:
+class ResponseTooLarge(ValueError):
+    """The research response exceeded the configured byte limit."""
+
+
+def http_get(url: str, headers: dict[str, str] | None = None, timeout: int = 20, *,
+             max_bytes: int = 2 * 1024 * 1024) -> bytes:
+    if max_bytes < 0:
+        raise ValueError("max_bytes must be non-negative")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
 
     def go() -> bytes:
+        body = bytearray()
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
-    return retry(go, attempts=3, base_delay=1.0, what=f"GET {url[:60]}")
+            while chunk := resp.read(min(64 * 1024, max_bytes - len(body) + 1)):
+                body.extend(chunk)
+                if len(body) > max_bytes:
+                    raise ResponseTooLarge(f"research response exceeds the {max_bytes}-byte limit")
+        return bytes(body)
+    return retry(go, attempts=3, base_delay=1.0, what=f"GET {url[:60]}",
+                 give_up=lambda exc: isinstance(exc, ResponseTooLarge))
 
 
 def _strip_tags(text: str) -> str:
