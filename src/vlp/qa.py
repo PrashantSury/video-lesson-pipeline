@@ -102,7 +102,7 @@ def contact_sheet(stills: list[Image.Image], labels: list[str], path: Path, book
     font = book.get(24, False)
     for i, (im, lab) in enumerate(zip(stills, labels, strict=True)):
         x, y = (i % cols) * tw, (i // cols) * (th + 40)
-        sheet.paste(im.convert("RGB").resize((tw, th), Image.LANCZOS), (x, y))
+        sheet.paste(im.convert("RGB").resize((tw, th), Image.Resampling.LANCZOS), (x, y))
         d.rectangle([x, y, x + tw - 1, y + th - 1], outline=(200, 200, 200))
         font.draw(sheet, (x + 8, y + th + 20), lab, (30, 30, 30), "lm")
     sheet.save(path)

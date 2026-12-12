@@ -297,7 +297,7 @@ def paste_logo(im: Image.Image, logo: Path, xy: tuple[int, int], size: int) -> N
     lg = Image.open(logo).convert("RGB")
     w0, h0 = lg.size
     c = int(min(w0, h0) * .9)
-    lg = lg.crop(((w0 - c) // 2, (h0 - c) // 2, (w0 + c) // 2, (h0 + c) // 2)).resize((size, size), Image.LANCZOS)
+    lg = lg.crop(((w0 - c) // 2, (h0 - c) // 2, (w0 + c) // 2, (h0 + c) // 2)).resize((size, size), Image.Resampling.LANCZOS)
     mask = Image.new("L", (size, size), 0)
     ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
     im.paste(lg, xy, mask)

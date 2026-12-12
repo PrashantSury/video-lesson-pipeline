@@ -99,7 +99,7 @@ def contact_sheet(out: Path, scene: str = "hook", style: dict[str, Any] | None =
         r, c = divmod(i, cols)
         x = margin + c * (tile_w + gap)
         y = margin + title_h + r * (tile_h + label_h + gap)
-        frame = render_scene(name, scene, style, report).resize((tile_w, tile_h), Image.LANCZOS)
+        frame = render_scene(name, scene, style, report).resize((tile_w, tile_h), Image.Resampling.LANCZOS)
         sheet.paste(frame, (x, y))
         d.rectangle([x - 1, y - 1, x + tile_w, y + tile_h], outline=(70, 66, 62), width=1)
         label = name + ("  (default)" if name == DEFAULT_THEME else "")

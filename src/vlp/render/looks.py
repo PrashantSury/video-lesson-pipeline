@@ -129,14 +129,14 @@ def _smooth_noise(w: int, h: int, cells: int, seed: int) -> np.ndarray:
     rng = np.random.default_rng(seed)
     gw, gh = cells, max(2, int(cells * h / max(1, w)))
     small = Image.fromarray((rng.random((gh, gw)) * 255).astype(np.uint8), "L")
-    return np.asarray(small.resize((w, h), Image.BICUBIC), dtype=np.float32) / 255.0
+    return np.asarray(small.resize((w, h), Image.Resampling.BICUBIC), dtype=np.float32) / 255.0
 
 
 def _layer_mask(w: int, h: int, paint: Any, blur: float = 0, ss: int = 2) -> np.ndarray:
     """Draw with PIL on a supersampled L layer (via `paint(draw, ss)`), return a 0..1 mask."""
     layer = Image.new("L", (w * ss, h * ss), 0)
     paint(ImageDraw.Draw(layer), ss)
-    small = layer.resize((w, h), Image.BOX)
+    small = layer.resize((w, h), Image.Resampling.BOX)
     if blur:
         small = small.filter(ImageFilter.GaussianBlur(blur))
     return np.asarray(small, dtype=np.float32) / 255.0

@@ -78,7 +78,7 @@ class Compositor:
             if el.anim and progress < 1:
                 sc = 0.85 + 0.15 * ease_back(max(0.0, progress))
                 alpha = min(1.0, progress * 2 + 0.25)
-                im2 = im.resize((max(1, int(im.width * sc)), max(1, int(im.height * sc))), Image.BILINEAR)
+                im2 = im.resize((max(1, int(im.width * sc)), max(1, int(im.height * sc))), Image.Resampling.BILINEAR)
                 if alpha < 1:
                     im2.putalpha(im2.getchannel("A").point(lambda x, a=alpha: int(x * a)))
                 fr.paste(im2, (int(el.x + (im.width - im2.width) / 2), int(el.y + (im.height - im2.height) / 2)), im2)

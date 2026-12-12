@@ -40,7 +40,7 @@ youtube = [
 openai = ["openai>=1.55,<3"]
 gemini = ["google-genai>=1.0,<3"]
 sources = ["pymupdf>=1.24,<3", "pytesseract>=0.3.10,<1"]
-dev = ["pytest>=8,<10", "ruff>=0.8"]
+dev = ["pytest>=8,<10", "ruff>=0.8", "mypy>=1.13,<2"]
 all = ["video-lesson-pipeline[youtube,openai,gemini,sources]"]
 
 [project.scripts]
@@ -55,6 +55,27 @@ vlp = ["assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/translit/*.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["numpy", "numpy.*"]
+follow_imports = "skip"
+follow_imports_for_stubs = true
+
+[[tool.mypy.overrides]]
+module = ["vlp.config", "vlp.sources"]
+disable_error_code = ["import-untyped"] # The runtime YAML dependency does not ship typing stubs.
+
+[[tool.mypy.overrides]]
+module = [
+    "vlp.boards", "vlp.cli", "vlp.fetch", "vlp.ingest", "vlp.lesson", "vlp.pipeline",
+    "vlp.render.layouts", "vlp.render.shapes", "vlp.render.thumbnail",
+    "vlp.script.providers", "vlp.upload",
+]
+ignore_errors = true # Existing errors in dynamic data, renderer layouts and optional SDKs.
 
 [tool.ruff]
 line-length = 130

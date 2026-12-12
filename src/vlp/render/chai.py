@@ -120,7 +120,7 @@ def _hex_mask(w: int, h: int, alpha: int, size: float, fade_to: float, spread: f
             pts = [((x + size * math.cos(math.radians(60 * k))) * ss, (y + size * math.sin(math.radians(60 * k))) * ss)
                    for k in range(6)]
             d.polygon(pts, outline=a, width=ss)
-    small = layer.resize((w, h), Image.BOX)
+    small = layer.resize((w, h), Image.Resampling.BOX)
     return np.asarray(small, dtype=np.float32) / 255.0
 
 

@@ -18,7 +18,7 @@ SS = 4  # supersampling factor
 
 
 def _composite(im: Image.Image, layer: Image.Image, x0: int, y0: int) -> None:
-    small = layer.resize((layer.width // SS, layer.height // SS), Image.LANCZOS)
+    small = layer.resize((layer.width // SS, layer.height // SS), Image.Resampling.LANCZOS)
     if im.mode == "RGBA":
         # alpha_composite needs the layer fully inside the image; crop what hangs outside
         cx0, cy0 = max(0, -x0), max(0, -y0)

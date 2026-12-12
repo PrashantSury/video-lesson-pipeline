@@ -88,7 +88,7 @@ cp config/channel.example.yaml config/channel.yaml && nano config/channel.yaml
 Optional extras: `.[openai]` and `.[gemini]` add LLM script writers (keys go in `.env`; see
 `.env.example`). `.[sources]` adds PDF extraction (PyMuPDF) and OCR (needs the Tesseract program;
 `winget install UB-Mannheim.TesseractOCR`, `brew install tesseract tesseract-lang`, or
-`apt install tesseract-ocr tesseract-ocr-mar`). `.[dev]` adds pytest and ruff.
+`apt install tesseract-ocr tesseract-ocr-mar`). `.[dev]` adds pytest, Ruff and mypy.
 
 ## Try the sample (no keys, no uploads)
 
@@ -313,7 +313,7 @@ thumbnail step fails, re-running `vlp upload` retries only that step.
 
 ## CI
 
-The [GitHub Actions workflow](.github/workflows/ci.yml) runs Ruff and pytest on Windows, macOS
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs Ruff, mypy and pytest on Windows, macOS
 and Ubuntu using Python 3.11 and 3.12 on pushes and pull requests.
 
 ## Development

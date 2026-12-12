@@ -27,7 +27,7 @@ def tag_len(tags: list[str]) -> int:
 
 
 def chapters(lesson: dict[str, Any], timeline: dict[str, Any]) -> list[tuple[float, str]]:
-    out = []
+    out: list[tuple[float, str]] = []
     for i, (slide, t) in enumerate(zip(lesson["slides"], timeline["slides"], strict=True)):
         if slide.get("chapter"):
             out.append((0.0 if not out else t["start"], slide["chapter"]))

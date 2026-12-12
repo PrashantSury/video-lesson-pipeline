@@ -84,3 +84,9 @@ The episode remains at `qa_passed` while a person checks and signs off on review
 | Research, lesson loading, and review | [research/run.py](../src/vlp/research/run.py), [lesson.py](../src/vlp/lesson.py), [review.py](../src/vlp/review.py) |
 | Narration, video composition, and file checks | [tts.py](../src/vlp/tts.py), [render/compositor.py](../src/vlp/render/compositor.py), [qa.py](../src/vlp/qa.py) |
 | State transitions and YouTube uploads | [manifest.py](../src/vlp/manifest.py), [upload.py](../src/vlp/upload.py) |
+
+## Maintenance notes
+
+- A future split of `fetch.py` could separate catalog adapters, download policy and resume bookkeeping.
+- A future split of `boards.py` could separate board configuration and textbook indexing from discovery and downloads.
+- A future split of `pipeline.py` could move render and chunk assembly, import handling and upload coordination into separate modules while keeping episode state transitions in the orchestration layer.
