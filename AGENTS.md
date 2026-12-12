@@ -142,6 +142,11 @@ Slide kinds (each needs `say`; `chapter: "label"` on 3+ slides makes YouTube cha
 | `recap` | `heading, points[], next` | `p1..pN, next` |
 | `text` | `heading, body[]` | `b1..bN` |
 
+For a visual on a `text`, `steps`, `mcq` or `practice` slide, add `"figure": "diagram.png"` and put the prepared
+PNG in the adjacent `<episode>.assets/` directory. Verify the crop, provenance and reuse terms. Put the
+question, options, formulas and explanatory labels in native Unicode fields. A figure edit invalidates the
+rendered slide and requires the episode's review and QA workflow.
+
 On-screen markup: `{{word}}` uses the accent colour and `[[word]]` is highlighted. Colours are `blue, green, red,
 orange, purple, black`. Symbols like → ★ ✓ ✗ are fine, because missing glyphs are drawn or substituted. Any
 other character no bundled font covers fails review.

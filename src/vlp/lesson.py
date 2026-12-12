@@ -178,7 +178,26 @@ class Lesson:
         return list(self.data.get("slides", []))
 
     def sha256(self) -> str:
-        return sha256_json(self.data)
+        figures = [self.figure_digest(slide) for slide in self.slides if "figure" in slide]
+        return sha256_json([self.data, figures] if figures else self.data)
+
+    def figure_path(self, slide: dict[str, Any]) -> Path:
+        """Resolve a prepared graphic inside the episode's own asset folder."""
+        name = slide["figure"]
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+\.png", name):
+            raise LessonError("figure must be a PNG filename, such as cell-diagram.png")
+        if slide.get("kind") not in {"text", "steps", "mcq", "practice"}:
+            raise LessonError("figure is supported on text, steps, mcq and practice slides")
+        folder = self.path.with_suffix(".assets").resolve()
+        path = (folder / name).resolve()
+        if not path.is_relative_to(folder) or not path.is_file():
+            raise LessonError(f"figure not found in the lesson asset folder: {name}")
+        return path
+
+    def figure_digest(self, slide: dict[str, Any]) -> str:
+        from vlp.util import sha256_file
+
+        return sha256_file(self.figure_path(slide))
 
     def items(self, slide: dict[str, Any]) -> list[Speech | Pause]:
         return parse_say(slide.get("say", []), self.language)

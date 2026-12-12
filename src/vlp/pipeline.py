@@ -14,9 +14,10 @@ from vlp.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
 from vlp.publish import limit_errors
 from vlp.render.theme import check_theme, resolve_theme
+from vlp.research.local import indexed_excerpts
 from vlp.research.run import agent_request, research_paths, run_research
 from vlp.review import review
-from vlp.script.providers import get_provider
+from vlp.script.providers import PLAN_SPEC, get_provider
 from vlp.speech import apply_voice_cfg
 from vlp.util import atomic_write_json, atomic_write_text, log, now_iso, read_json, sha256_file, sha256_json
 
@@ -237,22 +238,44 @@ class Pipeline:
         return md
 
     # ---- script
-    def script(self, ep_id: str, provider: str | None = None, *, offline: bool = False) -> str:
+    def script(self, ep_id: str, provider: str | None = None, *, offline: bool = False,
+               audience: str | None = None, plan_only: bool = False, use_plan: bool = False) -> str:
         path = self.series.lesson_path(ep_id)
+        plan_path = path.with_suffix(".slide-plan.md")
+        name = provider or self.project.llm()["provider"]
+        if name == "manual" and (plan_only or use_plan):
+            raise LessonError("automatic slide planning and plan-based scripting require --provider openai or gemini")
         with self.store.open() as st:
             ep = st.episode(ep_id)
             self._frozen(ep)
             research_ref = ep.data.get("research")
-        if not research_ref and not path.is_file():
+        if self.dry_run:
+            target = plan_path if plan_only else path
+            return f"DRY RUN: would write/validate {target} with provider {name}"
+        slide_plan = plan_path.read_text(encoding="utf-8") if use_plan and plan_path.is_file() else ""
+        if use_plan and not slide_plan.strip():
+            raise LessonError(f"no slide plan at {plan_path}; run script --plan-only first")
+        if not research_ref and (not path.is_file() or name != "manual"):
             md = self.research(ep_id, offline=offline)
             research_ref = str(md.relative_to(self.project.root)).replace("\\", "/") \
                 if md.is_relative_to(self.project.root) else str(md)
-        name = provider or self.project.llm()["provider"]
-        if self.dry_run:
-            return f"DRY RUN: would write/validate {path} with provider {name}"
-        if not path.is_file() or name != "manual":
+        if plan_only or not path.is_file() or name != "manual":
             brief = self._brief(ep_id, research_ref)
-            get_provider(name, self.project.llm()).write(brief, path)
+            if audience:
+                brief["audience"] = audience
+            elif use_plan:
+                brief.pop("audience")
+            if slide_plan:
+                brief["slide_plan"] = slide_plan
+            writer = get_provider(name, self.project.llm())
+            if plan_only:
+                result = writer.generate(PLAN_SPEC, brief)
+                markdown = result.get("markdown")
+                if not isinstance(markdown, str) or not markdown.strip():
+                    raise LessonError(f"{name} returned an empty or invalid slide plan")
+                atomic_write_text(plan_path, markdown.strip() + "\n")
+                return f"{ep_id}: slide plan written to {plan_path}"
+            writer.write(brief, path)
         lesson = self.lesson(ep_id)
         if (lesson.data.get("meta") or {}).get("status") == "draft":
             return (f"{path} is a draft scaffold. Fill it in (see AGENTS.md, 'Lesson format'), remove "
@@ -271,14 +294,23 @@ class Pipeline:
     def _brief(self, ep_id: str, research_ref: str | None) -> dict[str, Any]:
         ep = self.series.episode(ep_id)
         text = ""
+        excerpts = {}
         if research_ref:
             md = Path(research_ref)
             md = md if md.is_absolute() else self.project.root / md
             text = md.read_text(encoding="utf-8") if md.is_file() else ""
+            report = md.with_suffix(".json")
+            if report.is_file():
+                data = read_json(report)
+                if data.get("local"):
+                    excerpts = indexed_excerpts(self.series.subject_dir, data["local"], data.get("query", ""))
         theme = resolve_theme(series=self.series.data.get("theme"), style=self.style.get("theme"))
         return {"episode": ep, "language": self.series.language, "theme": theme,
+                "audience": ep.get("audience") or self.series.data.get("audience") or "students learning this topic",
+                "duration_seconds": {key: self.style["qa"][key] for key in ("duration_min", "duration_max")},
                 "header": self.series.data.get("header", {}), "labels": self.series.data.get("labels", {}),
-                "sources": self.series.sources_ref, "research_file": research_ref, "research_text": text}
+                "sources": self.series.sources_ref, "research_file": research_ref, "research_text": text,
+                "local_excerpts": excerpts}
 
     def _layout_errors(self, lesson: Any, style: dict[str, Any], theme: str) -> list[str]:
         """Draw every slide once in this theme and report any text that does not fit its box."""
@@ -352,7 +384,8 @@ class Pipeline:
             if info.id in customs:
                 hashes.append(chunks.custom_hash(customs[info.id]["sha256"], ctx))
             else:
-                hashes.append(chunks.chunk_hash(info, ctx, k == 0, k == len(infos) - 1))
+                slide_ctx = {**ctx, "figure": lesson.figure_digest(info.slide)} if "figure" in info.slide else ctx
+                hashes.append(chunks.chunk_hash(info, slide_ctx, k == 0, k == len(infos) - 1))
         key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__, chunks.LAYOUT_REVISION,
                            {i: c["sha256"] for i, c in customs.items()}])
         return {"lesson": lesson, "style": style, "theme": theme, "cdir": cdir, "infos": infos, "customs": customs,

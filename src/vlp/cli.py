@@ -154,7 +154,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--import", dest="import_md", type=Path, help="import an agent-written research note (.md)")
     s = series_cmd("script", "write (or validate) lesson JSON")
     s.add_argument("--provider", choices=["manual", "openai", "gemini"])
-    s.add_argument("--offline", action="store_true")
+    s.add_argument("--offline", action="store_true", help="skip web research; writing providers still need internet access")
+    s.add_argument("--audience", help="who the video is for and what they know")
+    design = s.add_mutually_exclusive_group()
+    design.add_argument("--plan-only", action="store_true", help="write a source-based slide plan for review")
+    design.add_argument("--use-plan", action="store_true", help="generate lesson JSON from the saved slide plan")
     rv = series_cmd("review", "automated review; lists needs_review items")
     rv.add_argument("--theme", metavar="NAME", help="check text fit with this theme's fonts (see `vlp themes`)")
     rd = series_cmd("render", "TTS, music, slides, video, thumbnail, captions, contact sheet")
@@ -372,7 +376,8 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
     for e in eps:
         try:
             if args.cmd == "script":
-                print(pipe.script(e, args.provider, offline=args.offline))
+                print(pipe.script(e, args.provider, offline=args.offline, audience=args.audience,
+                                  plan_only=args.plan_only, use_plan=args.use_plan))
             elif args.cmd == "review":
                 res = pipe.review(e)
                 print(f"{e}: {res['state']}; {len(res['errors'])} error(s), {len(res['needs_review'])} review item(s)")

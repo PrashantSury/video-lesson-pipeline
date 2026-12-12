@@ -467,6 +467,37 @@ class EditorialCream(LookTheme):
         return (255, 250, 243, 200), self.palette.chip_stroke, self.palette.chip_text
 
 
+@lru_cache(maxsize=4)
+def _workbook_canvas(w: int, h: int) -> Image.Image:
+    image = Image.new("RGB", (w, h), "#F8FAFC")
+    draw = ImageDraw.Draw(image)
+    step = max(16, round(w / 48))
+    for x in range(0, w, step):
+        draw.line((x, 0, x, h), fill="#E6EDF5")
+    for y in range(0, h, step):
+        draw.line((0, y, w, y), fill="#E6EDF5")
+    return image
+
+
+@register_theme
+class Workbook(LookTheme):
+    name = "workbook"
+    vibe = "Light grid paper, navy ink, blue accents and yellow highlights"
+    best_for = "Illustrated reading comprehension and worked exam examples"
+    palette = _pal(
+        name, bg=H("#F8FAFC"), head=H("#1E40AF"), body=H("#0F172A"), muted=H("#475569"),
+        chip_stroke=H("#CBD5E1"), chip_text=H("#0F172A"), card_fill=H("#FFFFFF"), card_stroke=H("#A6BED7"),
+        cream=H("#0F172A"), pill_fill=H("#FDE68A"), green=H("#047857"), track=H("#CBD5E1"), prog=H("#1E40AF"),
+        tip_stroke=H("#B45309"), tip_fill=H("#FEF3C7"), accent_line=H("#1E40AF"),
+        colours={**CREAM.colours, "black": H("#0F172A"), "blue": H("#1E40AF"), "red": H("#1E40AF"),
+                 "green": H("#047857"), "orange": H("#92400E")},
+        timer={"fill": H("#FFFFFF"), "outline": H("#1E40AF"), "pie": H("#DBEAFE"), "text": H("#0F172A")},
+    )
+
+    def canvas(self, w: int, h: int) -> Image.Image:
+        return _workbook_canvas(w, h).copy()
+
+
 @register_theme
 class Classroom(LookTheme):
     """Periwinkle classroom: slides with a heading get a tall indigo banner holding the white heading."""

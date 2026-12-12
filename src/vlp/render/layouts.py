@@ -8,6 +8,7 @@ Cues used per kind (set them in `say` with @name):
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import copy
 from dataclasses import dataclass
 from typing import Any
 
@@ -225,6 +226,23 @@ def _flow(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     th = ctx.theme
     els = [_heading(ctx, slide.get("heading", ""))]
     steps = slide.get("steps", [])
+    layout = slide.get("layout")
+    if layout in {"sequence", "comparison"} and 2 <= len(steps) <= 3:
+        gap = 64
+        width = (ctx.width - gap * (len(steps) - 1)) / len(steps)
+        for i, step in enumerate(steps, 1):
+            col = copy(th)
+            col.X0 = th.X0 + (i - 1) * (width + gap)
+            col.X1 = col.X0 + width
+            cue = f"r{i}"
+            colour = step.get("color", "blue")
+            els.append(_block(Ctx(col, ctx.labels), cue, cue, step["t"], 362, 300, size=64,
+                              colour=colour, centre=True, frame=colour, tip=layout == "comparison" and i == 2))
+            if layout == "sequence" and i > 1:
+                arrow = rgba(gap, 40)
+                th.arrow(ImageDraw.Draw(arrow), (8, 20), (gap - 8, 20), th.colour("blue"), 4)
+                els.append(Element(f"{cue}-arrow", cue, col.X0 - gap, 490, lambda _, im=arrow: im, anim=False))
+        return els
     top, bottom = 260, th.H - 90
     gap = 40
     bh = (bottom - top - gap * (len(steps) - 1)) / max(1, len(steps))
@@ -261,14 +279,15 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     els.append(_block(ctx, "q", "q", q_text, 235, 230, size=62, colour="black", centre=True))
     options = slide.get("options", [])
     answer = slide.get("answer")
-    cols = 2 if len(options) > 2 else len(options)
+    with_figure = "figure" in slide
+    cols = 1 if with_figure else (2 if len(options) > 2 else len(options))
     rows = (len(options) + cols - 1) // cols
     ow = (ctx.width - 40 * (cols - 1)) / cols
-    oh = min(130, 380 / max(1, rows) - 20)
+    oh = min(65 if with_figure else 130, 380 / max(1, rows) - 20)
     for i, opt in enumerate(options, 1):
         r, c = divmod(i - 1, cols)
         x = th.X0 + c * (ow + 40)
-        y = 490 + r * (oh + 24)
+        y = (475 + r * (oh + 10)) if with_figure else (490 + r * (oh + 24))
 
         def variant(t: float, cues: dict[str, float], i: int = i) -> int:
             if cues.get("ans", 1e9) <= t:
@@ -325,9 +344,15 @@ def _recap(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
 
 def _text(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     th = ctx.theme
-    els = [_heading(ctx, slide.get("heading", ""))] if slide.get("heading") else []
     body = slide.get("body", [])
     body = [body] if isinstance(body, str) else body
+    if slide.get("layout") == "question":
+        els = [_block(ctx, "prompt", None, slide["heading"], 285, 335, size=104, centre=True)]
+        for i, line in enumerate(body, 1):
+            els.append(_block(ctx, f"b{i}", f"b{i}", line, 660 + (i - 1) * 100, 96,
+                              size=54, colour="blue", centre=True))
+        return els
+    els = [_heading(ctx, slide.get("heading", ""))] if slide.get("heading") else []
     top, bottom = 270, th.H - 90
     bh = (bottom - top) / max(1, len(body))
     for i, b in enumerate(body, 1):

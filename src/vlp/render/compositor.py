@@ -9,13 +9,14 @@ constant-frame-rate H.264 video, muxed with the normalised audio.
 from __future__ import annotations
 
 import subprocess
+from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageDraw
 
-from vlp.lesson import Lesson
+from vlp.lesson import Lesson, LessonError
 from vlp.render.layouts import Ctx, Element, build
 from vlp.render.text import FontBook, RenderReport
 from vlp.render.theme import HEADER_SEP, Theme, make_theme
@@ -132,7 +133,14 @@ class Compositor:
         self.report.context = f"slide {index + 1} ({slide['kind']})"
         theme = self.theme.for_kind(slide["kind"], slide)  # chai_hybrid: dark or warm-light per slide kind
         ctx = self.ctx if theme is self.theme else Ctx(theme, self.labels)
-        elements = build(slide, ctx)
+        elements = []
+        if "figure" in slide:
+            text_theme = copy(theme)
+            split = theme.X0 + round((theme.X1 - theme.X0) * 0.45)
+            text_theme.X0 = split + 18
+            ctx = Ctx(text_theme, self.labels)
+            elements.append(self._figure(slide, theme.X0, split - theme.X0 - 18))
+        elements.extend(build(slide, ctx))
         for el in elements:
             self.report.context = f"slide {index + 1} ({slide['kind']}) {el.name}"
             self._check_bounds(index + 1, el, el.image(0))
@@ -141,6 +149,21 @@ class Compositor:
         background = theme.background(head, label, header.get("footer", ""), self.logo, kind=slide["kind"],
                                        progress=(index + 1, len(self.lesson.slides)))
         return BuiltSlide(background, elements, cues, timing, theme)
+
+    def _figure(self, slide: dict[str, Any], x: int, width: int) -> Element:
+        path = self.lesson.figure_path(slide)
+        top, bottom = 245, self.H - 95
+        panel = Image.new("RGBA", (width, bottom - top), "#F8FAFC")
+        ImageDraw.Draw(panel).rounded_rectangle((0, 0, width - 1, panel.height - 1), radius=14,
+                                                outline="#CBD5E1", width=2)
+        try:
+            with Image.open(path, formats=["PNG"]) as source:
+                figure = source.convert("RGBA")
+        except (OSError, Image.DecompressionBombError) as exc:
+            raise LessonError(f"cannot read PNG figure {path.name}: {exc}") from exc
+        figure.thumbnail((panel.width - 32, panel.height - 32), Image.Resampling.LANCZOS)
+        panel.alpha_composite(figure, ((panel.width - figure.width) // 2, (panel.height - figure.height) // 2))
+        return Element("figure", None, x, top, lambda _: panel, anim=False)
 
     # ---- output
     def render_chunk(self, index: int, timing: dict[str, Any], frames: int, audio: Path | None, out: Path,

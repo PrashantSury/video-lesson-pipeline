@@ -1,5 +1,10 @@
 name: class4-scholarship-marathi
 language: mr
+audience: "Marathi-medium Class 4 students preparing for the MSCE scholarship exam"
+style:
+  qa:
+    duration_min: 180
+    duration_max: 420
 sources:
   exam: msce-scholarship
   class: class-4

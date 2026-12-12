@@ -31,7 +31,7 @@ Nothing from any textbook or exam is included. The repo ships one **synthetic** 
 ## Setup
 
 New to the project? Start with the [newcomer guide](docs/GETTING_STARTED.md) for a hands-on
-walkthrough from source PDFs to YouTube. See [How the pipeline works](docs/PIPELINE.md) for
+walkthrough from source PDFs to YouTube, including how to [preview and choose a slide theme](docs/GETTING_STARTED.md#4-preview-and-choose-a-slide-theme). See [How the pipeline works](docs/PIPELINE.md) for
 diagrams of how files move through the repo, how slides become video, and how approval works.
 
 You need Python 3.11+, FFmpeg and Git.
@@ -106,6 +106,9 @@ for a one-glance check of every slide.
 
 ## Slide themes
 
+Run `vlp themes` to list the available themes, or `vlp themes --preview themes.png` to compare
+them visually before rendering. Open `themes.png` and use the name printed on your chosen tile.
+
 The default theme is **`chai_hybrid`** (set `theme:` in `config/style.yaml`, a series or a lesson): **ChaiCode Dark** (warm
 near-black, faint amber glow and hex lattice, white Mukta headlines, hairline cards, pale-cream highlight) for title,
 concept/rule (`steps`) and summary (`recap`) slides, and **ChaiCode Warm Light** (cream paper, charcoal text, soft cream
@@ -123,6 +126,7 @@ More looks, all selectable by name (same layouts, cached canvases, Mukta text, v
 | `amber_glow` | black-amber canvas, warm halo and orbit line, glowing amber-gold cards | exam tricks, maths shortcuts |
 | `editorial_cream` | cream paper, terracotta watercolour washes, navy ink, terracotta badges | grammar, reading passages |
 | `classroom` | periwinkle canvas, indigo header banner, white cards, pastel pills | Class 4-5 MSCE / JNVST |
+| `workbook` | light grid paper, blue ink and yellow highlights | illustrated reading comprehension and worked exam examples |
 | `neon_blue` | cyber-navy canvas with light streaks, glowing cyan frames | science, mental ability |
 | `chalkboard` | green board with chalk dust, double chalk frame, chalk-yellow underlines | maths, grammar |
 | `glass_purple` | purple-magenta gradient waves, frosted glass cards, neon-pink accents | Class 8-10, tech topics |

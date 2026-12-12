@@ -18,6 +18,8 @@ flowchart TD
     BoardIndex -->|"Linked by exam.yaml book_sources"| Research
     Web["Web research with source references"] -->|"When needed and enabled"| Research
     Research --> Script["script and lesson authoring"]
+    Research --> Outline["Optional slide plan for the audience"]
+    Outline --> Script
     Script --> Lesson["Episode lesson JSON"]
     Lesson --> Review["review"]
     Key["Recorded official answer key"] --> Review

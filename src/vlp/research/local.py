@@ -61,6 +61,27 @@ def load_index(subject_dir: Path) -> dict[str, Any] | None:
     return read_json(path) if path.is_file() else None
 
 
+def indexed_excerpts(subject_dir: Path, hits: list[dict[str, Any]], query: str) -> dict[str, str]:
+    """Expand recorded hits for script writers while keeping the research note's source IDs."""
+    dirs = {"": subject_dir}
+    dirs.update({"/".join(("boards", *d.parts[-4:])): d for d in book_dirs(subject_dir)})
+    indexes = {label: load_index(directory) or {} for label, directory in dirs.items()}
+    words = set(tokens(query))
+    excerpts = {}
+    for i, hit in enumerate(hits, 1):
+        label, _, filename = hit["path"].rpartition("/")
+        directory = label if label in dirs and label else ""
+        path = filename if directory else hit["path"]
+        for doc in indexes[directory].get("documents", []):
+            if doc["path"] != path:
+                continue
+            for page in doc.get("pages", []):
+                if page.get("page") == hit.get("page"):
+                    excerpts[f"L{i}"] = _snippet(page["text"], words, width=2800)
+                    break
+    return excerpts
+
+
 def book_dirs(subject_dir: Path) -> list[Path]:
     """Shared board-textbook folders (sources/boards/...) the exam of this subject folder links to with
     `book_sources:` in its exam.yaml. [] when there are none or the folder is not inside a sources/<exam>/ tree."""
