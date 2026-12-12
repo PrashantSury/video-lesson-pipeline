@@ -7,7 +7,10 @@ whole file before starting.
 
 1. **No upload without human approval.** Only a person runs `vlp signoff` and `vlp approve`
    (`--by` is their name). Never run either on their behalf, and never edit `state.json` to fake
-   it. Never pass `--allow-public` unless the person asked for a public upload in so many words.
+   it. The CLI asks for the episode ID in an interactive terminal. The human-only
+   `VLP_ALLOW_NONINTERACTIVE_APPROVAL=1` override exists for non-interactive use and agents must
+   never set it. This is a guard rail. Never pass `--allow-public` unless the person asked for a
+   public upload in so many words.
 2. **Never public by default.** Leave `default_privacy` as `unlisted` (or `private`).
 3. **Never invent answers.** When a question comes from a past paper, set `question_ref` and use
    the answer in `sources/.../answer-keys/`. If `vlp review` says the lesson contradicts a key,

@@ -297,6 +297,12 @@ vlp upload --series class4-english --limit 1
    (or `--all`), then `vlp approve --series S EP --by "Your Name"`.
 5. `vlp --dry-run upload --series S` shows exactly what would be sent. Then run `vlp upload --series S --limit 1`.
 
+For `signoff` and `approve`, use an interactive terminal. Check the episode state, open review
+items and video SHA-256 prefix shown by the CLI, then type the episode ID to confirm. A person
+running a non-interactive workflow can explicitly set `VLP_ALLOW_NONINTERACTIVE_APPROVAL=1`.
+Agents must never set it. This CLI guard rail supports human review. The upload still checks the
+recorded approval and file hashes. Dry runs never ask for confirmation or change approval state.
+
 `vlp` keeps its own count of API quota per Pacific-time day (YouTube's reset). One episode costs about
 2,100 units (video, playlist, thumbnail, captions) out of the default 10,000. If the next upload
 would go over, `vlp` stops cleanly before sending anything. Limits can be changed under `quota:` in `channel.yaml`.

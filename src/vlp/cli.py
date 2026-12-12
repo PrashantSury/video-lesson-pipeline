@@ -9,13 +9,39 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vlp import __version__
 from vlp.config import ConfigError, Project
 from vlp.lesson import LessonError
 from vlp.manifest import StateError
-from vlp.util import log, setup_logging
+from vlp.util import log, setup_logging, sha256_file
+
+if TYPE_CHECKING:
+    from vlp.pipeline import Pipeline
+
+
+def _confirm_approval_action(pipe: Pipeline, action: str, episode_id: str) -> None:
+    interactive = sys.stdin.isatty()
+    if not interactive and os.environ.get("VLP_ALLOW_NONINTERACTIVE_APPROVAL") != "1":
+        raise StateError(f"{action} requires an interactive terminal. Run it yourself in a terminal.")
+    with pipe.store.open() as state:
+        episode = state.episode(episode_id)
+        pipe.sync(episode)
+        status = episode.state
+        items = episode.open_review_items()
+    video = pipe.ep_dir(episode_id) / "final.mp4"
+    digest = sha256_file(video)[:12] if video.is_file() else "(no rendered video)"
+    print(f"{action} {episode_id}: state={status}, video SHA-256={digest}, open review items={len(items)}")
+    for item in items:
+        print(f"  {item['id']}: {item['detail']}")
+    if interactive:
+        try:
+            confirmed = input(f"Type '{episode_id}' to confirm {action}: ").strip()
+        except EOFError:
+            confirmed = ""
+        if confirmed != episode_id:
+            raise StateError(f"{action} aborted: confirmation did not match '{episode_id}'")
 
 
 def _load_env(root: Path) -> None:
@@ -399,17 +425,24 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             elif args.cmd == "signoff":
                 if not args.item and not args.all:
                     raise StateError("give --item ID (repeatable) or --all")
-                print(f"{e}: signed off {pipe.signoff(e, args.by, None if args.all else args.item)}")
+                if args.dry_run:
+                    print(f"DRY RUN: would sign off {e}")
+                else:
+                    _confirm_approval_action(pipe, args.cmd, e)
+                    print(f"{e}: signed off {pipe.signoff(e, args.by, None if args.all else args.item)}")
             elif args.cmd == "approve":
                 if args.dry_run:
                     print(f"DRY RUN: would approve {e}")
                 else:
+                    _confirm_approval_action(pipe, args.cmd, e)
                     pipe.approve(e, args.by)
                     print(f"{e}: approved by {args.by}")
             elif args.cmd == "upload":
                 break
         except (LessonError, StateError) as exc:
             print(f"{e}: {exc}", file=sys.stderr)
+            if args.cmd in ("signoff", "approve"):
+                return 2
             rc = 2
     if args.cmd == "upload":
         if args.abandon:
