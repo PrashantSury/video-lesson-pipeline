@@ -291,6 +291,8 @@ BUILDERS = {"masterji": _masterji, "amber_glow": _amber, "editorial_cream": _cre
 @lru_cache(maxsize=32)
 def canvas(name: str, w: int, h: int, variant: str = "") -> Image.Image:
     """The full-frame canvas of a theme (cached per name, size and variant: treat it as read-only, copy it)."""
+    if name == "workbook":
+        return _workbook_canvas(w, h)
     k = w / REF_W
     if name == "classroom":
         arr = _classroom(w, h, k, {"banner": "tall", "": "short"}.get(variant))
@@ -467,7 +469,6 @@ class EditorialCream(LookTheme):
         return (255, 250, 243, 200), self.palette.chip_stroke, self.palette.chip_text
 
 
-@lru_cache(maxsize=4)
 def _workbook_canvas(w: int, h: int) -> Image.Image:
     image = Image.new("RGB", (w, h), "#F8FAFC")
     draw = ImageDraw.Draw(image)
@@ -493,10 +494,6 @@ class Workbook(LookTheme):
                  "green": H("#047857"), "orange": H("#92400E")},
         timer={"fill": H("#FFFFFF"), "outline": H("#1E40AF"), "pie": H("#DBEAFE"), "text": H("#0F172A")},
     )
-
-    def canvas(self, w: int, h: int) -> Image.Image:
-        return _workbook_canvas(w, h).copy()
-
 
 @register_theme
 class Classroom(LookTheme):

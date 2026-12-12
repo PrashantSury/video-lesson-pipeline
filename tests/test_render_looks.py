@@ -1,4 +1,4 @@
-"""The extra selectable themes (masterji + styles A-F), 3-level theme selection and `vlp themes`."""
+"""Selectable themes, display order, selection precedence and the `vlp themes` gallery."""
 
 from __future__ import annotations
 
@@ -25,12 +25,12 @@ from vlp.render.text import FontBook, RenderReport
 from vlp.render.theme import THEMES, UnknownThemeError, check_theme, make_theme, resolve_theme, theme_names
 from vlp.render.thumbnail import render_thumbnail
 
-NEW = ["masterji", "amber_glow", "editorial_cream", "classroom", "neon_blue", "chalkboard", "glass_purple"]
+NEW = ["masterji", "amber_glow", "editorial_cream", "workbook", "classroom", "neon_blue", "chalkboard", "glass_purple"]
 ALL = ["chai_hybrid", "chai_dark", "chai_light", *NEW, "whiteboard", "cards"]
 
 
 # ---------------------------------------------------------------- registry
-def test_all_twelve_themes_are_registered_in_display_order():
+def test_all_themes_are_registered_in_display_order():
     assert theme_names() == ALL
     assert set(THEMES) == set(ALL)
     assert DEFAULT_THEME == "chai_hybrid" == DEFAULT_STYLE["theme"]
@@ -69,7 +69,7 @@ def test_new_themes_have_distinct_canvases_and_brightness():
     for name in NEW:
         bg = compositor(name).build_slide(0, timing()).background
         seen[name] = np.asarray(bg.resize((96, 54)), dtype=float)
-    light = {"editorial_cream", "classroom"}
+    light = {"editorial_cream", "workbook", "classroom"}
     for name, arr in seen.items():
         assert (arr.mean() > 150) == (name in light), (name, arr.mean())
     names = list(seen)
@@ -251,12 +251,12 @@ def test_contact_sheet_tiles_are_real_renders(tmp_path):
         im = np.asarray(sheet.convert("RGB"), dtype=float)
     tile_h, top, left, gap, label = 180, 48 + 110, 48, 28, 64
     means = []
-    for i in range(12):
+    for i in range(len(ALL)):
         r, c = divmod(i, 4)
         x, y = left + c * (320 + gap), top + r * (tile_h + label + gap)
         means.append(im[y + 5:y + tile_h - 5, x + 5:x + 315].mean(axis=(0, 1)))
-    # 12 tiles, 11 different looks: chai_hybrid draws a steps slide exactly like chai_dark
-    assert len({tuple(np.round(m)) for m in means}) == 11
+    # Chai Hybrid draws a steps slide exactly like Chai Dark.
+    assert len({tuple(np.round(m)) for m in means}) == len(ALL) - 1
     assert np.allclose(means[0], means[1]) and not np.allclose(means[0], means[2])
     assert not report.overflow and not report.missing_glyphs
     frame = render_scene("masterji", "mcq")
