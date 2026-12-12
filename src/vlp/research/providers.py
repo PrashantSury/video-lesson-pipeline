@@ -128,6 +128,8 @@ class DuckDuckGoProvider(SearchProvider):
         html = http_get("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query})).decode("utf-8", "replace")
         parser = _DDGParser()
         parser.feed(html)
+        if html.strip() and not parser.results:
+            raise ValueError("no recognizable DuckDuckGo result blocks; markup may have changed or access may be blocked")
         out = []
         for r in parser.results:
             url = r["url"]
