@@ -30,6 +30,10 @@ Nothing from any textbook or exam is included. The repo ships one **synthetic** 
 
 ## Setup
 
+New to the project? Start with the [newcomer guide](docs/GETTING_STARTED.md) for a hands-on
+walkthrough from source PDFs to YouTube. See [How the pipeline works](docs/PIPELINE.md) for
+diagrams of how files move through the repo, how slides become video, and how approval works.
+
 You need Python 3.11+, FFmpeg and Git.
 
 ### Windows (PowerShell)

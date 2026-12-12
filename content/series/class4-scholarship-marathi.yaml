@@ -1,0 +1,12 @@
+name: class4-scholarship-marathi
+language: mr
+sources:
+  exam: msce-scholarship
+  class: class-4
+  paper: paper-1
+  subject: marathi
+episodes:
+  - id: lesson-01
+    topic: हीच अमुची प्रार्थना
+    keywords: [प्रार्थना, मराठी, हीच, अमुची]
+    lesson: content/lessons/class4-scholarship-marathi/lesson-01.json
