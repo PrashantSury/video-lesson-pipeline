@@ -1,0 +1,46 @@
+import itertools
+import json
+import shutil
+
+import pytest
+from PIL import Image
+
+from vlp.cli import main
+from vlp.pipeline import Pipeline
+from vlp.qa import probe
+
+pytestmark = pytest.mark.skipif(
+    not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="ffmpeg and ffprobe are required"
+)
+
+
+def test_sample_renders_offline_and_passes_qa(project):
+    root = ["--root", str(project.root)]
+    series = ["--series", "example"]
+    episode = [*series, "ex01"]
+    (project.root / "config/style.yaml").write_text("video: {preset: ultrafast}\n", encoding="utf-8")
+    assert main([*root, "plan", *series]) == 0
+    assert main([*root, "script", *episode, "--offline"]) == 0
+    assert main([*root, "review", *episode]) == 0
+    assert main([*root, "render", *episode, "--tts", "silent"]) == 0
+
+    out = project.root / "output/example/ex01"
+    video = out / "final.mp4"
+    assert video.is_file()
+    media = probe(video)
+    assert {"video", "audio"} <= {stream["codec_type"] for stream in media["streams"]}
+    assert float(media["format"]["duration"]) > 0
+    assert main([*root, "qa", *episode]) == 0
+    assert json.loads((out / "qa.json").read_text(encoding="utf-8"))["_pass"] is True
+    chapters = json.loads((out / "metadata.json").read_text(encoding="utf-8"))["chapters"]
+    assert all(b[0] - a[0] >= 10 for a, b in itertools.pairwise(chapters))
+    with Image.open(out / "thumbnail.png") as thumbnail:
+        assert thumbnail.size == (1280, 720)
+
+    pipe = Pipeline(project.series("example"))
+    assert pipe.status()[0]["state"] == "qa_passed"
+    pipe.signoff("ex01", "P", None)
+    pipe.approve("ex01", "P")
+    captions = out / "captions.srt"
+    captions.write_text(captions.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert pipe.status()[0]["state"] == "rendered"

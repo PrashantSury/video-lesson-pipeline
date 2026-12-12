@@ -1,21 +1,17 @@
-"""Regression tests for the code-review findings: review rollback, approved upload files, packaging, the offline demo,
+"""Regression tests for the code-review findings: review rollback, approved upload files, packaging,
 upload --dry-run preview, and `vlp doctor` on a CP1252 console."""
 
 from __future__ import annotations
 
 import io
-import itertools
 import json
-import shutil
 import sys
 import tomllib
 
 import pytest
-from PIL import Image
 
 from conftest import REPO, fake_media
 from test_upload import _prepare
-from vlp.config import Project
 from vlp.manifest import StateError
 from vlp.pipeline import Pipeline
 
@@ -176,33 +172,3 @@ def test_doctor_output_is_ascii_for_the_normal_checks(project, monkeypatch):
     monkeypatch.setattr(sys, "stdout", buf)
     doctor.run(project)
     assert buf.getvalue().isascii()
-
-
-# ---------------------------------------------------------------- 4. the documented offline demo passes QA
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_documented_offline_demo_passes_qa_end_to_end(tmp_path, monkeypatch):
-    """README: vlp script / review / render --tts silent / qa on the example series (needs no network)."""
-    root = tmp_path / "demo"
-    (root / "config").mkdir(parents=True)
-    shutil.copy(REPO / "config/channel.example.yaml", root / "config/channel.yaml")
-    shutil.copytree(REPO / "content", root / "content")
-    shutil.copytree(REPO / "examples", root / "examples")
-    monkeypatch.setenv("VLP_USER_DIR", str(tmp_path / "user"))
-    pipe = Pipeline(Project(root).series("example"), tts_provider="silent")
-    pipe.script("ex01")
-    assert not pipe.review("ex01")["errors"]
-    pipe.render("ex01")
-    res = pipe.qa("ex01")
-    failed = {k: v for k, v in res.items() if isinstance(v, dict) and v.get("pass") is False}
-    assert res["_pass"] is True, failed
-    chapters = json.loads((root / "output/example/ex01/metadata.json").read_text(encoding="utf-8"))["chapters"]
-    assert all(b[0] - a[0] >= 10 for a, b in itertools.pairwise(chapters))  # the real 10 s rule, not weakened
-    assert pipe.status()[0]["state"] == "qa_passed"
-    # and the whole generated-episode gate works on a real render: tamper with the captions after approval
-    pipe.signoff("ex01", "P", None)
-    pipe.approve("ex01", "P")
-    cap = root / "output/example/ex01/captions.srt"
-    cap.write_text(cap.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-    assert pipe.status()[0]["state"] == "rendered"
-    with Image.open(root / "output/example/ex01/thumbnail.png") as im:
-        assert im.size == (1280, 720)
