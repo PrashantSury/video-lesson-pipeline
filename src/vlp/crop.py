@@ -175,14 +175,14 @@ def prepare(series: Series, args: Namespace, directive: dict[str, Any] | None = 
             publish(png, side, data, record, args.force)
 
     if args.dry_run:
-        if not args.force and (png.exists() or side.exists()):
+        if not args.force and (png.exists() or side.exists() or png.with_suffix(".verification.json").exists()):
             raise LessonError("PNG or provenance already exists, use --force")
         run()
         return png
     png.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(str(figures.safe_path(png.parent, ".crop.lock")), timeout=30):
         failures = read_json(failure) if failure.is_file() else {}
-        if not args.force and (png.exists() or side.exists()):
+        if not args.force and (png.exists() or side.exists() or png.with_suffix(".verification.json").exists()):
             raise LessonError("PNG or provenance already exists, use --force")
         try:
             run()
@@ -244,16 +244,19 @@ def batch(series: Series, args: Namespace) -> int:
     for d in items:
         ident = d["id"]
         try:
-            state = figures.status(lesson, root, d)
+            from vlp.verification import inspect
+
+            evidence = inspect(lesson, root, d)
+            state = evidence.state
             if not listing and state == "cropped":
                 params = dict(dpi=args.dpi, padding=args.pad, no_trim=args.no_trim, ocr_lang=args.ocr_lang)
-                record = read_json(figures.asset(lesson, d["name"]).with_suffix(".provenance.json"))
+                record = evidence.info
                 if figures.crop_hash(d, params) != record["crop_params_hash"]:
                     state = "stale"
             if state == "stale":
                 counts["stale"] += 1
             if listing:
-                print(f"{ident}: {state} {d['name']} slide={d['slide']}")
+                print(f"{ident}: {state} {d['name']} slide={d['slide']} {evidence.verification}")
                 continue
             selected = args.batch == "all" or state == {"pending-only": "pending", "retry-failed": "failed"}[args.batch]
             if state == "cropped" and not (args.force and selected):

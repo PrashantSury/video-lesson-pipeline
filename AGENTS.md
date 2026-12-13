@@ -146,7 +146,12 @@ Slide kinds (each needs `say`; `chapter: "label"` on 3+ slides makes YouTube cha
 | `text` | `heading, body[]` | `b1..bN` |
 
 Agents may prepare [textbook directives and crops](docs/TEXTBOOK_VISUALS.md) but must never mark
-anything verified. A proposal is not permission to use the asset. Leave verification to a human.
+anything verified. Agents must never run verify or reject against real episodes.
+Only a human may confirm a crop and its reuse terms in an interactive terminal. A rejection requires
+a new crop and fresh verification. Changes to the source, PNG, extraction settings or provenance
+invalidate verification. Figure verification never signs off or approves an episode.
+
+A proposal is not permission to use the asset. Leave verification to a human.
 
 For a visual on a `text`, `steps`, `mcq` or `practice` slide, add `"figure": "diagram.png"` and put the prepared
 PNG in the adjacent `<episode>.assets/` directory. Verify the crop, provenance and reuse terms. Put the

@@ -136,7 +136,17 @@ def build_parser() -> argparse.ArgumentParser:
     listing = actions.add_parser("list", help="show preparation status")
     sheet = actions.add_parser("preview", help="build contact sheet of proposed figures")
     sheet.add_argument("--lines", action="store_true")
-    for action in (listing, sheet):
+    from vlp.verification import RIGHTS
+
+    verify = actions.add_parser("verify", help="human-only crop and rights verification")
+    reject = actions.add_parser("reject", help="human-only rejection of a crop")
+    for decision in (verify, reject):
+        decision.add_argument("--directive", required=True)
+        decision.add_argument("--by", required=decision is verify)
+    verify.add_argument("--rights-basis", choices=RIGHTS, required=True)
+    verify.add_argument("--rights-note", required=True)
+    reject.add_argument("--reason", required=True)
+    for action in (listing, sheet, verify, reject):
         action.add_argument("--series", required=True)
         action.add_argument("episode")
     crop.add_argument("--name")
@@ -330,6 +340,11 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         from vlp import answer_keys, sources
 
         root = project.root / "sources"
+        if args.sources_cmd == "figures" and args.figure_action in ("verify", "reject"):
+            from vlp.verification import decide
+
+            decide(project.series(args.series), args)
+            return 0
         if args.sources_cmd == "figures" and args.figure_action == "preview":
             from vlp.figure_preview import preview
 

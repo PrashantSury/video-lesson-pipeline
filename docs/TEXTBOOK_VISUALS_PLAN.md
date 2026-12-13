@@ -60,3 +60,5 @@ Next milestone is B only after A merges.
 - [x] B1 Use `vlp sources crop --series S EP --all` or `--pending-only` or `--retry-failed`, then `vlp sources figures list --series S EP`. Stale counts describe inputs. Replacements require --force. One synthetic batch test passed including dry run, partial failure and retry. Baseline lint clean, pytest running.
 
 - [x] B2 `vlp sources figures preview --series S EP --lines` adds figures-lines.png alongside figures-contact-sheet.png. Bundled FontBook renders Marathi. Two tests passed, including unchanged originals. Verification labels await B3.
+
+- [x] B3 Baseline 479 passed, 3 skipped (Tesseract, symlink privilege, RAQM). `sources figures verify` and `reject` create human-owned .verification.json with decision, UTC at, by, hashes, and confirmations and rights or rejection reason. List and preview now read live decisions. Four synthetic tests passed, including mocked terminal checks and force invalidation. No episode state changes.

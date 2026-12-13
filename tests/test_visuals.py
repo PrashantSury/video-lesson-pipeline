@@ -1,3 +1,9 @@
+import sys
+
+import pytest
+
+from vlp import figures, verification
+from vlp.lesson import LessonError
 from vlp.util import read_json
 
 
@@ -46,3 +52,72 @@ def test_preview(visual):
     assert not report.missing_glyphs
     assert sheet.read_bytes() != (v.out / "figures-lines.png").read_bytes()
     assert all(p.read_bytes() == data for p, data in original.items())
+
+
+VERIFY = ["verify", "--directive", "part", "--by", "Tester", "--rights-basis", "permission", "--rights-note", "Synthetic only"]
+REJECT = ["reject", "--directive", "part", "--reason", "wrong line"]
+
+
+def terminal(monkeypatch, typed="part"):
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: typed)
+
+
+def test_guard(visual, monkeypatch, capsys):
+    v = visual
+    assert v.run("crop", "--all") == 0
+    target = v.png.with_suffix(".verification.json")
+    for action in (VERIFY, REJECT):
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+        assert v.run(*action) == 2
+        assert v.run(*action, dry=True) == 0
+        terminal(monkeypatch, "wrong")
+        assert v.run(*action) == 2
+        assert not target.exists()
+    assert "sidecar_sha256=" in capsys.readouterr().out
+
+    def changed(prompt):
+        v.png.write_bytes(b"changed")
+        return "part"
+
+    monkeypatch.setattr("builtins.input", changed)
+    assert v.run(*VERIFY) == 2 and not target.exists()
+
+
+@pytest.fixture
+def verified(visual, monkeypatch):
+    terminal(monkeypatch)
+    assert visual.run("crop", "--all") == 0
+    assert visual.run(*VERIFY) == 0
+    return visual
+
+
+def test_lifecycle(verified):
+    v = verified
+
+    def evidence():
+        return verification.inspect(v.lesson, v.root, v.d)
+
+    original = evidence()
+    assert original.verification == "verified" and original.record["by"] == "Tester"
+    assert original.record["rights_note"] == "Synthetic only"
+    assert all(original.record["confirmations"].values())
+    for file in (v.png, v.source, v.png.with_suffix(".provenance.json")):
+        prior = file.read_bytes()
+        file.write_bytes(prior + b" ")
+        assert evidence().verification == "stale verification"
+        file.write_bytes(prior)
+    plan = dict(markdown="[Slide 1] id=read", figures=[v.d])
+    figures.save_plan(v.lesson, v.root, plan)
+    with pytest.raises(LessonError, match="verification"):
+        figures.save_plan(v.lesson, v.root, dict(plan, figures=[dict(v.d, verification=original.record)]))
+    assert evidence() == original
+    assert v.run("crop", "--directive", "part") == 2
+    assert v.run("crop", "--all", "--force") == 0
+    assert evidence().verification == "stale verification"
+    assert v.run(*REJECT) == 0
+    assert evidence().verification == "rejected"
+    assert v.run(*VERIFY) == 2
+    assert v.run("crop", "--all", "--force") == 0
+    assert evidence().verification == "rejected"
+    assert v.run(*VERIFY) == 0 and evidence().verification == "verified"

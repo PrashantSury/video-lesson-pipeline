@@ -12,7 +12,8 @@ from vlp.config import Series
 from vlp.crop import encode
 from vlp.lesson import LessonError
 from vlp.render.text import FontBook, RenderReport, wrap
-from vlp.util import atomic_write_bytes, read_json
+from vlp.util import atomic_write_bytes
+from vlp.verification import inspect
 
 
 def overlay(image: Image.Image, lines: list[dict[str, Any]], book: FontBook) -> None:
@@ -35,27 +36,20 @@ def preview(series: Series, episode: str, *, lines: bool, dry_run: bool) -> Rend
     height = 68
     font = book.get(20, False)
     for d in items:
-        png = figures.asset(lesson, d["name"])
-        state = figures.status(lesson, series.sources_root, d)
-        source = Path(d["source"].replace("\\", "/")).name
-        side = png.with_suffix(".provenance.json")
-        info = {}
-        if side.is_file() and not side.is_symlink():
-            try:
-                data = read_json(side)
-                if isinstance(data, dict):
-                    info = data
-            except ValueError:
-                pass
-        verification = "unverified"
+        evidence = inspect(lesson, series.sources_root, d)
+        png: Path | None = evidence.png
+        state = evidence.state
+        info = evidence.info
+        verification = evidence.verification
+        source = Path(d["source"].replace(chr(92), "/")).name
         labels = [
             f"{d['id']}   /   slide {d['slide']}",
             f"{source}   /   PDF page {d['page']}   /   {d['purpose']}",
             f"{state}   /   {verification}",
         ]
-        for warning in info.get("warnings", []) or []:
+        for warning in info["warnings"] if isinstance(info.get("warnings"), list) else []:
             labels.append(f"Warning: {warning}")
-        if png.is_file():
+        if png is not None and png.is_file():
             try:
                 with Image.open(png) as original:
                     original.verify()
