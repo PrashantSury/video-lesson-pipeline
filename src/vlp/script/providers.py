@@ -59,14 +59,22 @@ slide figure field only for a supplied, verified local asset path. Never turn a 
 URL or vector directive into a figure path."""
 
 PLAN_SPEC = SLIDE_DESIGN + VISUAL_DESIGN + """
-Return a JSON object with one string field, "markdown", containing a human-readable slide plan in the brief's
+Return JSON with optional "figures" array and required "markdown" string containing a human-readable slide plan in the brief's
 language. Include the audience, exam level, learning objective, visual tone and estimated total run time.
-For each slide include [Slide X] | Subject > Topic | Exam level or verified paper year, then:
+For each slide include [Slide X] id=slide-slug | Subject > Topic | Exam level or verified paper year, then:
 - Slide kind and approximate duration including any thinking time.
 - Visual asset directive with source tier, provenance or exact fallback query/reconstruction, placement,
   crop and callout notes. Mark unresolved assets as pending.
 - Exact on-screen Unicode title and body or question and options, followed by the solution or key takeaway.
 - Full narrator script in the target language, including what to notice in the visual.
+Slide ids are unique lowercase slugs (letters, numbers, _ or -, start alphanumeric, max 40).
+Only propose local PDF crops with known source paths relative to sources_root and known 1-based PDF pages.
+Each figures entry has id (unique slug), slide (matching id), role (passage/poem/stanza/evidence/diagram/illustration),
+purpose (reading/explanation/translation/reference/diagram), source, page, name (unique simple .png filename),
+and either anchor_from with optional anchor_to and 1-based occurrence or bbox [x0,y0,x1,y1] in PDF points.
+Optional printed_page (string), notes and figure_layout (left/full). Never emit status, verified or verification.
+Crop only the stanza, paragraph or 3 to 6 lines being explained, never a whole page. Keep equations, tables,
+labels, questions and options native Unicode. Never put unresolved proposals in a lesson figure field.
 Use supporting source IDs, identify original practice, distinguish official keys from unchecked answers,
 and list open questions or evidence gaps. Avoid long quotations. Do not produce lesson JSON."""
 

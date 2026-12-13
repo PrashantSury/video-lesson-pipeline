@@ -4,7 +4,7 @@ Planner directives describe proposed crops. The tool owns PNGs, provenance and f
 Human verification will live separately. Nothing here grants reuse rights or changes episode approval.
 
 - [x] A1 Versioned directives and safe paths
-- [ ] A2 Planner output and reconciliation
+- [x] A2 Planner output and reconciliation
 - [ ] A3 Single crop and optional OCR
 - [ ] A4 Coordinate previews
 - [ ] A5 Provenance, line geometry and operator guide
@@ -19,3 +19,7 @@ Check attribution and reuse permission independently.
 ## A1
 
 Use figures.load(path, series.sources_root) for {version: 1, figures: [...]}. Missing files are empty. Lesson IDs can be checked separately. pytest tests/test_figures.py passed 26, skipped one Windows symlink test. Baseline lint clean, sandbox pytest denied temporary access, unrestricted baseline running.
+
+## A2
+
+vlp script --series example ex01 --provider openai --plan-only adds .figures.json. Structured proposals reference [Slide X] id=slug. Legacy markdown works. Compare directive_hash, source and PNG by ID without deleting old files. 27 passed, one symlink skip.

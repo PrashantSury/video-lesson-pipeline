@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 from typing import Any
 
 from vlp.lesson import FIGURE_NAME, SLIDE_ID, Lesson, LessonError
-from vlp.util import atomic_write_json, is_windows_reserved, read_json
+from vlp.util import atomic_write_json, is_windows_reserved, read_json, sha256_file, sha256_json
 
 CHOICES = {
     "role": ["passage", "poem", "stanza", "evidence", "diagram", "illustration"],
@@ -122,3 +123,44 @@ def save(path: Path, root: Path, figures: Any) -> None:
     data = {"version": 1, "figures": figures}
     validate(data, root)
     atomic_write_json(path, data)
+
+
+def save_plan(lesson: Path, root: Path, result: dict[str, Any]) -> None:
+    data = {"version": 1, **{k: v for k, v in result.items() if k != "markdown"}}
+    data.setdefault("figures", [])
+    directives = validate(data, root)
+    slides = re.findall(r"\[Slide [^\]]+\]\s+id=([\w-]+)", result["markdown"])
+    if directives and (
+        len(slides) != len(set(slides))
+        or any(not SLIDE_ID.fullmatch(x) for x in slides)
+        or len(slides) != result["markdown"].count("[Slide ")
+    ):
+        raise LessonError("each [Slide X] needs a unique id=slug")
+    for d in directives:
+        if d["slide"] not in slides:
+            raise LessonError(f"missing plan slide id={d['slide']}")
+    save(lesson.with_suffix(".figures.json"), root, directives)
+
+
+def status(lesson: Path, root: Path, d: dict[str, Any]) -> str:
+    """Join by directive id and compare immutable evidence, never reset assets on replanning."""
+    failure = lesson.with_suffix(".figures.status.json")
+    if failure.exists() and read_json(failure).get(d["id"], {}).get("directive_hash") == sha256_json(d):
+        return "failed"
+    png = safe_path(lesson.parent, lesson.stem + ".assets/" + d["name"])
+    if not png.is_file():
+        return "pending"
+    side = safe_path(lesson.parent, png.relative_to(lesson.parent).with_suffix(".provenance.json").as_posix())
+    try:
+        record = read_json(side)
+        if (
+            isinstance(record, dict)
+            and record.get("directive_id") == d["id"]
+            and record.get("directive_hash") == sha256_json(d)
+            and record.get("png_sha256") == sha256_file(png)
+            and record.get("source_sha256") == sha256_file(source_path(root, d["source"]))
+        ):
+            return "cropped"
+    except (OSError, ValueError):
+        pass
+    return "stale"

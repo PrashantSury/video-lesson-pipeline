@@ -63,3 +63,6 @@ desktop.ini
 
 # generated briefs
 content/lessons/**/*.brief.md
+content/lessons/**/*.figures*.json
+content/lessons/**/*.slide-plan.md
+content/lessons/**/*.assets/

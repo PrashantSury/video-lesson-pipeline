@@ -273,6 +273,9 @@ class Pipeline:
                 markdown = result.get("markdown")
                 if not isinstance(markdown, str) or not markdown.strip():
                     raise LessonError(f"{name} returned an empty or invalid slide plan")
+                from vlp.figures import save_plan
+
+                save_plan(path, self.series.sources_root, result)
                 atomic_write_text(plan_path, markdown.strip() + "\n")
                 return f"{ep_id}: slide plan written to {plan_path}"
             writer.write(brief, path)
