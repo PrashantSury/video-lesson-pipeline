@@ -50,7 +50,7 @@ def _research(lesson: Lesson, root: Path) -> dict[str, Any] | None:
 
 def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str, project_root: Path) -> ReviewResult:
     res = ReviewResult()
-    res.errors += lesson_mod.validate(lesson, style.get("speech_rules", {}), style["voices"], style)
+    res.errors += lesson_mod.validate(lesson, style.get("speech_rules", {}), style["voices"], style, theme=theme)
     if res.errors:
         return res
     res.items.extend(figure_items(lesson, sources_root))

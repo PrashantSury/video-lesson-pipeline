@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 
 from vlp.figure_marks import Mark
 from vlp.render import shapes
-from vlp.render.figure_layout import CAPTION_HEIGHT, FOOTER_SPACE, Rect
+from vlp.render.figure_layout import CAPTION_HEIGHT, FOOTER_SPACE, Rect, fit_caption
 from vlp.render.text import draw_markup, fit, markup_width
 from vlp.render.theme import Theme
 
@@ -352,8 +352,7 @@ def _text(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
         elements = [_heading(ctx, slide["heading"], y=205)]
         if body:
             def caption(_: int) -> Image.Image:
-                font, lines, _ = fit(ctx.book, body[0], ctx.width - 40, CAPTION_HEIGHT - 16, 44,
-                                     max_lines=1, where="figure caption")
+                font, lines, _ = fit_caption(ctx.book, ctx.width, body[0])
                 image = rgba(ctx.width, CAPTION_HEIGHT)
                 draw_markup(image, font, ctx.width / 2, CAPTION_HEIGHT / 2, lines[0], th.ink, centre=True, **th.mark())
                 return image

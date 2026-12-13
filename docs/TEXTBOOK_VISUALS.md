@@ -230,3 +230,80 @@ that it belongs on this particular slide and that its use is covered. Check
 missing, malformed or stale evidence before proceeding. Changes to a reviewed
 image or its evidence require fresh episode review. Human figure decisions
 never clear episode review items or grant upload approval.
+
+
+## Reading slides and narration cues
+
+The directive suggests a layout. The lesson's own `figure_layout` controls rendering.
+Use the default `left` on text, steps, mcq or practice to keep the existing text column.
+Use `full` on text for a centered reading panel below a heading. It preserves the image
+aspect ratio and never enlarges a small image. A full slide can omit `body` or use one
+caption that fits on one line in the selected theme. Do not combine it with the question
+layout. Split longer explanations onto another slide.
+
+Here is a synthetic English slide. Use line IDs from the actual prepared PNG's provenance.
+
+```json
+{
+  "id": "read",
+  "kind": "text",
+  "heading": "From seed to shoot",
+  "figure": "seed.png",
+  "figure_layout": "full",
+  "body": ["Follow each line as you read."],
+  "figure_mark_mode": "active",
+  "figure_marks": [
+    {"cue": "l1", "line": "line-01", "style": "highlight", "opacity": 0.34},
+    {"cue": "l2", "line": "line-02", "style": "underline"},
+    {"cue": "l3", "line": "line-03", "style": "outline"}
+  ],
+  "say": [
+    "@b1 Watch the seed grow.",
+    "@l1 A seed rests in the soil.",
+    {"cue": "l2", "text": "Rain softens its coat."},
+    "@l3 A green shoot reaches for the sun."
+  ]
+}
+```
+
+Marks work with either layout on all four figure-capable kinds. The default
+`active` mode clears the previous marks when the next marked cue starts.
+Several marks can share a cue. In `accumulate` mode all revealed groups stay
+visible until the slide ends. Use a distinct cue per narration moment. The
+timeline stores one time per name. Names start with an ASCII letter and may
+include letters, digits, underscores and hyphens. Omit the @ in mark definitions
+and object cue fields. Avoid built-in names such as q, ans, why, o1, r1, b1 and p1.
+
+Each mark needs a cue used in narration and exactly one target.
+
+* `line` resolves against the sibling `<name>.provenance.json`. A stale PNG hash
+  or missing line ID stops validation. Re-extract and inspect the line preview
+  after a change. Never edit a hash to silence an error.
+* For an independently measured region, use a mark like
+  `{"cue":"detail","box":[0.12,0.25,0.8,0.4],"style":"outline"}`.
+  Divide left and right pixel positions by the prepared PNG width and top
+  and bottom by its height. Values run from 0 to 1, starting at the top left.
+  Both dimensions must be positive. Include trim and padding in the measurement.
+  PDF coordinates and screen pixels cannot be used directly.
+
+Highlights default to 0.34 opacity and allow values above zero up to 0.6.
+Outlines and underlines default to 0.9 and allow values above zero up to 1.
+The theme supplies the colours. Inspect contrast against actual printed text.
+
+### Edit one reading chunk
+
+```powershell
+vlp sources figures preview --series $s $ep --lines
+vlp chunks list --series $s $ep
+vlp chunks export --series $s $ep --chunk read --out ./output/reading-edit
+# Edit only the slide object in the exported file. Use its actual numbered filename.
+vlp chunks apply --series $s $ep ./output/reading-edit/01_read.json
+vlp qa --series $s $ep
+```
+
+If a slide changed since export, export it again. For an asset change, repeat
+verification as needed and run review before incremental rendering. PNG bytes,
+layout, caption, marks and referenced line geometry affect that slide's cache.
+Citation text alone leaves the visual chunks reusable. Custom replacements retain
+their own clip until restored. Inspect the contact sheet and frames just before
+and after each cue. A changed episode still requires human review and approval.

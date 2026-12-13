@@ -6,6 +6,7 @@ from math import ceil, floor
 from typing import NamedTuple
 
 from vlp.lesson import LessonError
+from vlp.render.text import Font, FontBook, fit
 from vlp.render.theme import Theme
 
 
@@ -57,3 +58,7 @@ def figure_layout(
         raise LessonError("canvas or image too small for figure")
     w, h = _fit(image_size, panel.width - 32, panel.height - 32)
     return Placement(panel, Rect(panel.x + (panel.width - w) // 2, panel.y + (panel.height - h) // 2, w, h))
+
+
+def fit_caption(book: FontBook, width: float, text: str) -> tuple[Font, list[str], float]:
+    return fit(book, text, width - 40, CAPTION_HEIGHT - 16, 44, max_lines=1, where="figure caption")

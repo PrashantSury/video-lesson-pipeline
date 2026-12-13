@@ -95,6 +95,7 @@ def test_caption(project):
         comp.lesson.data["slides"] = [dict(slide, **bad)]
         assert any("figure_layout" in e for e in errors(comp))
     comp.lesson.data["slides"] = [dict(slide, body=["Very wide " * 100])]
+    assert "does not fit" in str(errors(comp))
     comp.build_slide(0, timing())
     assert any(o["where"] == "figure caption" for o in comp.report.overflow)
 
@@ -242,3 +243,83 @@ def test_rounding_cue_between_video_frames(project, monkeypatch, tmp_path):
     built = comp.build_slide(0, ts)
     assert captured[-2] == comp.frame(built, 1).tobytes()
     assert captured[-1] == comp.frame(built, 31 / 30).tobytes() != captured[-2]
+
+
+def test_visual_cache(project):
+    from vlp.pipeline import Pipeline
+    from vlp.util import atomic_write_json, sha256_file
+
+    comp = scene(project, figure_layout="full", figure_marks=[dict(cue="l1", line="line-01")], say=SAY[:1])
+    lesson = comp.lesson
+    slide = lesson.slides[0]
+    slide["id"] = "read"
+    lesson.data["slides"].append(dict(kind="text", id="other", heading="End", body=["Done"], say=["Done."]))
+    png = lesson.figure_path(slide)
+    info = dict(png_sha256=sha256_file(png), lines=[dict(id="line-01", box=[0, 0, 1, 1])])
+    pipe = Pipeline(project.series("example"))
+
+    def plan():
+        atomic_write_json(lesson.path, lesson.data)
+        atomic_write_json(png.with_suffix(".provenance.json"), info)
+        p = pipe._plan("ex01")
+        return (*p["hashes"], p["key"])
+
+    first = plan()
+    info["book_title"] = "Edited citation"
+    assert plan() == first
+    info["lines"][0]["box"][2] = 0.5
+    second = plan()
+    assert first[0] != second[0] and first[1] == second[1] and first[2] != second[2]
+    lesson.data["youtube"]["sources_note"] = "New citation"
+    assert plan()[:2] == second[:2]
+    slide["figure_marks"][0]["style"] = "outline"
+    third = plan()
+    assert second[0] != third[0] and second[1] == third[1]
+    slide["figure_layout"] = "left"
+    assert plan()[0] != third[0]
+
+
+def test_incremental_visual_edits(project):
+    import shutil
+
+    from vlp.chunks import ChunkError
+    from vlp.pipeline import Pipeline
+    from vlp.util import atomic_write_json, read_json
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("requires FFmpeg")
+    comp = scene(project, figure_layout="full", figure_marks=[dict(cue="l1", box=[0, 0, 1, 1])], say=SAY[:1])
+    lesson = comp.lesson
+    lesson.slides[0]["id"] = "read"
+    lesson.data["slides"].append(dict(kind="text", id="other", heading="End", body=["Done"], say=["Done."]))
+    atomic_write_json(lesson.path, lesson.data)
+    pipe = Pipeline(project.series("example"), tts_provider="silent", theme="cards")
+    pipe.style["video"].update(preset="ultrafast", fps=10, width=1280, height=720)
+    pipe.script("ex01", provider="manual")
+    assert not pipe.review("ex01")["errors"]
+    assert pipe.render("ex01", no_stitch=True)["rendered"] == ["read", "other"]
+    png = lesson.figure_path(lesson.slides[0])
+    Image.new("RGB", (1200, 300), "yellow").save(png)
+    assert not pipe.review("ex01")["errors"]
+
+    def changed_only():
+        result = pipe.render("ex01", no_stitch=True)
+        assert result["rendered"] == ["read"] and result["reused"] == ["other"]
+
+    changed_only()
+    for change in ("mark", "caption", "invalid"):
+        (path,) = pipe.chunks_export("ex01", ["read"], None)
+        doc = read_json(path)
+        if change == "mark":
+            doc["slide"]["figure_marks"][0]["box"][2] = 0.7
+        else:
+            doc["slide"]["body"] = ["Short" if change == "caption" else "Too long " * 100]
+        atomic_write_json(path, doc)
+        if change == "invalid":
+            before = lesson.path.read_bytes()
+            with pytest.raises(ChunkError, match="caption"):
+                pipe.chunks_apply("ex01", [path], render=False)
+            assert lesson.path.read_bytes() == before
+        else:
+            pipe.chunks_apply("ex01", [path], render=False)
+            changed_only()

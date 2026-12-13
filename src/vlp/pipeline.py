@@ -9,6 +9,7 @@ from typing import Any
 
 from vlp import __version__, chunks, publish, qa
 from vlp.config import DEFAULT_THEME, ConfigError, Series
+from vlp.figure_marks import resolve_marks
 from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
 from vlp.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
@@ -313,7 +314,7 @@ class Pipeline:
 
     def _validate_script(self, lesson: Lesson) -> None:
         sty = self.style_for(lesson)
-        errors = validate(lesson, sty.get("speech_rules", {}), sty["voices"], sty)
+        errors = validate(lesson, sty.get("speech_rules", {}), sty["voices"], sty, theme=self.theme(lesson))
         if errors:
             raise LessonError("lesson is invalid:\n- " + "\n- ".join(errors))
 
@@ -406,14 +407,23 @@ class Pipeline:
         customs = chunks.load_custom(cdir)
         ctx = chunks.hash_context(lesson.data, style, theme, self._logo(), self.tts_provider)
         hashes = []
+        line_boxes = {}
         for k, info in enumerate(infos):
             if info.id in customs:
                 hashes.append(chunks.custom_hash(customs[info.id]["sha256"], ctx))
             else:
                 slide_ctx = {**ctx, "figure": lesson.figure_digest(info.slide)} if "figure" in info.slide else ctx
+                # The slide already covers mark definitions. Only resolved geometry lives outside it.
+                marks = resolve_marks(lesson, info.slide)
+                if marks and any("line" in mark for mark in info.slide["figure_marks"]):
+                    boxes = [mark.box for mark in marks]
+                    slide_ctx = {**slide_ctx, "figure_boxes": boxes}
+                    line_boxes[info.id] = boxes
                 hashes.append(chunks.chunk_hash(info, slide_ctx, k == 0, k == len(infos) - 1))
         key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__, chunks.LAYOUT_REVISION,
                            {i: c["sha256"] for i, c in customs.items()}])
+        if line_boxes:
+            key = sha256_json([key, line_boxes])
         return {"lesson": lesson, "style": style, "theme": theme, "cdir": cdir, "infos": infos, "customs": customs,
                 "hashes": hashes, "key": key, "manifest": chunks.load_manifest(cdir)}
 
@@ -445,7 +455,7 @@ class Pipeline:
         out = self.ep_dir(ep_id)
         work = out / "work"
         render_key = plan["key"]
-        with self.store.open() as st:
+        with self.store.open(read_only=self.dry_run) as st:
             ep = st.episode(ep_id)
             self._frozen(ep)
             self.sync(ep)
@@ -633,7 +643,7 @@ class Pipeline:
         changed. Nothing is written if any file fails validation or the review finds errors."""
         path = self.series.lesson_path(ep_id)
         lesson = self.lesson(ep_id)
-        with self.store.open() as st:
+        with self.store.open(read_only=self.dry_run) as st:
             self._frozen(st.episode(ep_id))
         slides = list(lesson.slides)
         infos = chunks.derive(slides)

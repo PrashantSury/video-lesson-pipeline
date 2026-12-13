@@ -9,7 +9,7 @@ Human verification lives in a separate record. Nothing here grants reuse rights 
 - [x] A4 Coordinate previews
 - [x] A5 Provenance, line geometry and operator guide
 - [x] B Batch preparation, preview, human verification and review
-- [ ] C After B merges, shared layout, reading slides, cue highlights and chunk hashing
+- [x] C Shared layout, reading slides, cue highlights and chunk hashing
 - [ ] D After C merges, readability, citations, offline regression and documentation
 
 Use synthetic tests throughout. Before production compare a normal page and a legacy-font page
@@ -67,12 +67,16 @@ Final checks with the project virtual environment and Windows temp access
 
 - [x] B5 `vlp review --series S EP` adds one figure item per placement. Fingerprints cover slide, PNG and evidence. Dry-run review uses a read-only snapshot. Synthetic visual inspection caught overlapping line numbers, now in a separate margin with a pixel regression test.
 
-Final pytest passed 489, skipped the same three as baseline. All ten Run B tests passed. Ruff and mypy clean (48 source files). Synthetic decisions only. Before real use compare the page and line preview with the source, check reuse terms, confirm the exact ID in a terminal and review each placement independently. See [operator guide](TEXTBOOK_VISUALS.md). Run C waits for the Run B merge.
+Final pytest passed 489, skipped the same three as baseline. All ten Run B tests passed. Ruff and mypy clean (48 source files). Synthetic decisions only. Before real use compare the page and line preview with the source, check reuse terms, confirm the exact ID in a terminal and review each placement independently. See [operator guide](TEXTBOOK_VISUALS.md). Run B merged into local main at 50e3439.
 
 ## C Reading layouts and cue highlights
 
-- [x] C1 `figure_layout(kind, layout, canvas, theme, image_size)` yields pixel rectangles (x, y, width, height). Three full-frame comparisons against the original left layout passed. Baseline Ruff clean, pytest running. No revision bump.
+- [x] C1 `figure_layout(kind, layout, canvas, theme, image_size)` yields pixel rectangles (x, y, width, height). Three full-frame comparisons against the original left layout passed. Baseline Ruff clean. No revision bump.
 
 - [x] C2 `figure_layout: full` on text uses a heading and optional body caption, measured by fit during layout review. 17 placement/reading tests passed across all themes, then both caption tests passed including the minimum font width boundary. Existing left layout remains the default.
 
 - [x] C3 Baseline 489 passed with three skips. All 37 figure tests passed. `figure_marks` accepts cue, box or line, style and opacity. Active groups switch on cue, accumulate keeps earlier groups. An extra sample at the first eligible frame prevents missed sub-frame cues. Light strokes use darkened theme accents on paper. No automatic guesses for extraction coordinates.
+
+- [x] C4 `vlp chunks list --series S EP` reflects referenced line boxes in addition to existing PNG bytes and slide JSON. Citation edits preserve visual chunk hashes. LAYOUT_REVISION stays at 1. FFmpeg tests reused the unrelated chunk after independent PNG, mark and caption edits. Oversized captions fail before chunk writes.
+
+Final pytest passed 528 and skipped 3 (Tesseract absent, symlink privilege unavailable, Pillow without RAQM). Ruff clean and mypy passed 50 files. The 32.6 second synthetic demo used `vlp render --series reading seed --tts silent` with a demo-only 5 to 90 second duration range. QA passed. Inspected the contact sheet and four decoded frames before and after cues. No missing glyphs, overflow, clipping or header/footer collisions observed. The three placement reviews and one synthetic question remain open. Human checks still needed for real narration, contrast, line alignment and reuse permission. D waits for the C merge.

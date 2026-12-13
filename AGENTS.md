@@ -161,6 +161,20 @@ PNG in the adjacent `<episode>.assets/` directory. Verify the crop, provenance a
 question, options, formulas and explanatory labels in native Unicode fields. A figure edit invalidates the
 rendered slide and requires the episode's review and QA workflow.
 
+Figure fields on a lesson slide
+
+* `figure_layout` defaults to `"left"`. Use `"full"` only for a `text` slide with a heading, a prepared PNG,
+  no question layout and either no body or a single short caption. The caption uses `@b1`.
+* `figure_marks` is a list of objects such as `{"cue":"l1","line":"line-01","style":"highlight"}`.
+  Prefer line IDs from the matching provenance sidecar. Never guess coordinates. For a manually
+  measured region replace `line` with `"box":[0.1,0.2,0.8,0.3]` relative to the final PNG.
+  Each mark uses exactly one of these fields. Use a custom cue in `say`, for example
+  `"@l1 Read this line."` or `{"cue":"l1","text":"Read this line."}`. Keep built-in cues separate.
+* `figure_mark_mode` defaults to `"active"` (latest group only). Use `"accumulate"` to retain earlier
+  groups. Marks sharing a cue appear together. Choose `highlight` (default), `underline` or `outline`.
+  Per-mark `opacity` must be positive and at most 0.6 for highlights or 1 for strokes.
+  Inspect before/after frames. Change rendered slides through the chunk workflow above.
+
 On-screen markup: `{{word}}` uses the accent colour and `[[word]]` is highlighted. Colours are `blue, green, red,
 orange, purple, black`. Symbols like → ★ ✓ ✗ are fine, because missing glyphs are drawn or substituted. Any
 other character no bundled font covers fails review.

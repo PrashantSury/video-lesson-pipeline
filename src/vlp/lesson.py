@@ -257,7 +257,7 @@ def _layout_cues(slide: dict[str, Any]) -> set[str]:
 
 
 def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any],
-             style: dict[str, Any] | None = None) -> list[str]:
+             style: dict[str, Any] | None = None, *, theme: str | None = None) -> list[str]:
     """Deterministic structural checks. Returns error strings (empty = valid).
 
     With `style` given, also checks that every English word spoken by a transliterating voice has a
@@ -295,7 +295,8 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
             if "figure" not in slide or slide["figure_layout"] not in ("left", "full"):
                 errors.append(f"slide {i}: figure_layout requires a figure and must be left or full")
             elif slide["figure_layout"] == "full":
-                if kind != "text" or slide.get("layout") == "question" or not str(slide.get("heading") or "").strip():
+                heading = slide.get("heading")
+                if kind != "text" or slide.get("layout") == "question" or not isinstance(heading, str) or not heading.strip():
                     errors.append(f"slide {i}: full figure_layout requires a text slide with a heading and no question layout")
                 body = slide.get("body", [])
                 body = [body] if isinstance(body, str) else body
@@ -304,6 +305,18 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
                 ):
                     errors.append(f"slide {i}: full figure_layout accepts at most one short caption")
                     continue
+                if body and style:
+                    from vlp.render.figure_layout import fit_caption
+                    from vlp.render.text import FontBook
+                    from vlp.render.theme import make_theme, resolve_theme
+
+                    name = resolve_theme(theme, d.get("theme"), style=style.get("theme"))
+                    book = FontBook(style, name)
+                    video = style["video"]
+                    page = make_theme(name, book, int(video["width"]), int(video["height"])).for_kind("text", slide)
+                    fit_caption(book, page.X1 - page.X0, body[0])
+                    if book.report.overflow:
+                        errors.append(f"slide {i}: figure caption does not fit one line in {name}")
         if slide.get("chapter"):
             chapters += 1
         try:
