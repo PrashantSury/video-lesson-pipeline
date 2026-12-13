@@ -38,11 +38,21 @@ def _fit(size: tuple[int, int], w: int, h: int) -> tuple[int, int]:
     return w, max(1, min(floor(ideal), ceil(ideal), key=lambda n: abs(aspect - w / n) if n else 0))
 
 
-def figure_layout(kind: str, layout: str, canvas: tuple[int, int], theme: Theme, image_size: tuple[int, int]) -> Placement:
-    if layout != "left" or kind not in ("text", "steps", "mcq", "practice"):
-        raise LessonError(f"unsupported figure_layout {layout} on {kind}")
+CAPTION_HEIGHT = 80
+FOOTER_SPACE = 105
+
+
+def figure_layout(
+    kind: str, layout: str, canvas: tuple[int, int], theme: Theme, image_size: tuple[int, int], *, caption: bool = False
+) -> Placement:
     width, height = canvas
-    panel = Rect(theme.X0, 245, round((theme.X1 - theme.X0) * 0.45) - 18, height - 95 - 245)
+    if layout == "left" and kind in ("text", "steps", "mcq", "practice"):
+        panel = Rect(theme.X0, 245, round((theme.X1 - theme.X0) * 0.45) - 18, height - 95 - 245)
+    elif layout == "full" and kind == "text":
+        top = 275
+        panel = Rect(theme.X0, top, theme.X1 - theme.X0, height - FOOTER_SPACE - top - (CAPTION_HEIGHT if caption else 0))
+    else:
+        raise LessonError(f"unsupported figure_layout {layout} on {kind}")
     if min(panel.size) <= 32 or panel.x + panel.width > width or min(image_size) <= 0:
         raise LessonError("canvas or image too small for figure")
     w, h = _fit(image_size, panel.width - 32, panel.height - 32)

@@ -279,6 +279,19 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
         if kind not in KINDS:
             errors.append(f"slide {i}: kind '{kind}' not in {KINDS}")
             continue
+        if "figure_layout" in slide:
+            if "figure" not in slide or slide["figure_layout"] not in ("left", "full"):
+                errors.append(f"slide {i}: figure_layout requires a figure and must be left or full")
+            elif slide["figure_layout"] == "full":
+                if kind != "text" or slide.get("layout") == "question" or not str(slide.get("heading") or "").strip():
+                    errors.append(f"slide {i}: full figure_layout requires a text slide with a heading and no question layout")
+                body = slide.get("body", [])
+                body = [body] if isinstance(body, str) else body
+                if not isinstance(body, list) or len(body) > 1 or any(
+                    not isinstance(line, str) or not line.strip() or len(line.splitlines()) != 1 for line in body
+                ):
+                    errors.append(f"slide {i}: full figure_layout accepts at most one short caption")
+                    continue
         if slide.get("chapter"):
             chapters += 1
         try:

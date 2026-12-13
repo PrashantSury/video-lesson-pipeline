@@ -3,9 +3,11 @@ from copy import copy
 import pytest
 from PIL import Image, ImageDraw
 
-from vlp.lesson import Lesson
+from vlp.lesson import Lesson, validate
 from vlp.render.compositor import Compositor
+from vlp.render.figure_layout import figure_layout
 from vlp.render.layouts import Ctx, build
+from vlp.render.theme import theme_names
 
 
 def scene(project, size=(1200, 300), theme="cards", **fields):
@@ -54,3 +56,59 @@ def test_left_pixels(project, size):
     for el in build(slide, Ctx(th, {})):
         expected.paste(el.image(0), (int(el.x), int(el.y)), el.image(0))
     assert comp.frame(built, 1).tobytes() == expected.tobytes()
+
+
+def errors(comp):
+    return validate(comp.lesson, comp.style["speech_rules"], comp.style["voices"], comp.style)
+
+
+@pytest.mark.parametrize("theme", theme_names())
+def test_full(project, theme):
+    comp = scene(project, theme=theme, figure_layout="full")
+    assert not errors(comp)
+    built = comp.build_slide(0, timing(b1=2))
+    panel, heading, caption = built.elements
+    assert heading.y >= 144 and heading.y + heading.image(0).height <= panel.y
+    assert panel.y + panel.image(0).height <= caption.y
+    assert caption.y + caption.image(0).height <= comp.H - 95
+    assert not comp.report.overflow
+    assert (
+        comp.frame(built, 1).crop((0, int(caption.y), comp.W, comp.H)).tobytes()
+        != comp.frame(built, 2).crop((0, int(caption.y), comp.W, comp.H)).tobytes()
+    )
+    for size in [(1000, 2900), (2900, 600), (50, 41)]:
+        box, png = figure_layout("text", "full", (comp.W, comp.H), built.theme, size)
+        assert box.width == built.theme.X1 - built.theme.X0 and box.height > panel.image(0).height
+        assert png.width <= size[0] and png.height <= size[1]
+        assert abs(png.width - png.height * size[0] / size[1]) <= max(1, size[0] / size[1])
+        assert abs(2 * (png.x - box.x) + png.width - box.width) <= 1 and abs(2 * (png.y - box.y) + png.height - box.height) <= 1
+        assert png.x >= box.x + 16 and png.y >= box.y + 16
+        if size[0] == 50:
+            assert png.size == size
+
+
+def test_caption(project):
+    comp = scene(project, figure_layout="full", body=[])
+    assert not errors(comp) and len(comp.build_slide(0, timing()).elements) == 2
+    slide = comp.lesson.slides[0]
+    for bad in (dict(body=["a", "b"]), dict(kind="mcq"), dict(layout="question"), dict(figure_layout="unknown")):
+        comp.lesson.data["slides"] = [dict(slide, **bad)]
+        assert any("figure_layout" in e for e in errors(comp))
+    comp.lesson.data["slides"] = [dict(slide, body=["Very wide " * 100])]
+    comp.build_slide(0, timing())
+    assert any(o["where"] == "figure caption" for o in comp.report.overflow)
+
+
+def test_caption_measured_boundary(project):
+    comp = scene(project, figure_layout="full")
+    font = comp.book.get(comp.book.min_size)
+    width = comp.theme.X1 - comp.theme.X0 - 40
+    n = int(width / font.length("W"))
+    while font.length("W" * n) > width:
+        n -= 1
+    while font.length("W" * (n + 1)) <= width:
+        n += 1
+    for extra in (0, 1):
+        comp.lesson.slides[0]["body"] = ["W" * (n + extra)]
+        comp.build_slide(0, timing())
+        assert bool(comp.report.overflow) == bool(extra)

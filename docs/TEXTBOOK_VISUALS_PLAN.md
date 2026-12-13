@@ -72,3 +72,5 @@ Final pytest passed 489, skipped the same three as baseline. All ten Run B tests
 ## C Reading layouts and cue highlights
 
 - [x] C1 `figure_layout(kind, layout, canvas, theme, image_size)` yields pixel rectangles (x, y, width, height). Three full-frame comparisons against the original left layout passed. Baseline Ruff clean, pytest running. No revision bump.
+
+- [x] C2 `figure_layout: full` on text uses a heading and optional body caption, measured by fit during layout review. 17 placement/reading tests passed across all themes, then both caption tests passed including the minimum font width boundary. Existing left layout remains the default.

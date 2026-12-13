@@ -136,10 +136,11 @@ class Compositor:
         ctx = self.ctx if theme is self.theme else Ctx(theme, self.labels)
         elements = []
         if "figure" in slide:
-            text_theme = copy(theme)
             element, placement = self._figure(slide, theme)
-            text_theme.X0 = placement.panel.x + placement.panel.width + 36
-            ctx = Ctx(text_theme, self.labels)
+            if slide.get("figure_layout", "left") == "left":
+                text_theme = copy(theme)
+                text_theme.X0 = placement.panel.x + placement.panel.width + 36
+                ctx = Ctx(text_theme, self.labels)
             elements.append(element)
         elements.extend(build(slide, ctx))
         for el in elements:
@@ -158,7 +159,8 @@ class Compositor:
                 figure = source.convert("RGBA")
         except (OSError, Image.DecompressionBombError) as exc:
             raise LessonError(f"cannot read PNG figure {path.name}: {exc}") from exc
-        placement = figure_layout(slide["kind"], slide.get("figure_layout", "left"), (self.W, self.H), theme, figure.size)
+        placement = figure_layout(slide["kind"], slide.get("figure_layout", "left"), (self.W, self.H), theme,
+                                  figure.size, caption=bool(slide.get("body")))
         box, image = placement
         panel = Image.new("RGBA", box.size, "#F8FAFC")
         ImageDraw.Draw(panel).rounded_rectangle((0, 0, panel.width - 1, panel.height - 1), radius=14,

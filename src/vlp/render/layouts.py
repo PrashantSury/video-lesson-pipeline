@@ -15,6 +15,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.render import shapes
+from vlp.render.figure_layout import CAPTION_HEIGHT, FOOTER_SPACE
 from vlp.render.text import draw_markup, fit, markup_width
 from vlp.render.theme import Theme
 
@@ -346,6 +347,18 @@ def _text(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     th = ctx.theme
     body = slide.get("body", [])
     body = [body] if isinstance(body, str) else body
+    if slide.get("figure_layout") == "full":
+        elements = [_heading(ctx, slide["heading"], y=205)]
+        if body:
+            def caption(_: int) -> Image.Image:
+                font, lines, _ = fit(ctx.book, body[0], ctx.width - 40, CAPTION_HEIGHT - 16, 44,
+                                     max_lines=1, where="figure caption")
+                image = rgba(ctx.width, CAPTION_HEIGHT)
+                draw_markup(image, font, ctx.width / 2, CAPTION_HEIGHT / 2, lines[0], th.ink, centre=True, **th.mark())
+                return image
+
+            elements.append(Element("caption", "b1", th.X0, th.H - FOOTER_SPACE - CAPTION_HEIGHT, caption, anim=False))
+        return elements
     if slide.get("layout") == "question":
         els = [_block(ctx, "prompt", None, slide["heading"], 285, 335, size=104, centre=True)]
         for i, line in enumerate(body, 1):
