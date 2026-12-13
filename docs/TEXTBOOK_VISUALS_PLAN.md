@@ -56,3 +56,5 @@ Final checks with the project virtual environment and Windows temp access
 - [ ] Check all available attribution fields and reuse terms independently. Keep generated files private.
 
 Next milestone is B only after A merges.
+
+- [x] B1 Use `vlp sources crop --series S EP --all` or `--pending-only` or `--retry-failed`, then `vlp sources figures list --series S EP`. Stale counts describe inputs. Replacements require --force. One synthetic batch test passed including dry run, partial failure and retry. Baseline lint clean, pytest running.

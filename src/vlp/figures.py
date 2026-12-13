@@ -151,7 +151,7 @@ def status(lesson: Path, root: Path, d: dict[str, Any]) -> str:
     failure = lesson.with_suffix(".figures.status.json")
     if failure.exists() and read_json(failure).get(d["id"], {}).get("directive_hash") == sha256_json(d):
         return "failed"
-    png = safe_path(lesson.parent, lesson.stem + ".assets/" + d["name"])
+    png = asset(lesson, d["name"])
     if not png.is_file():
         return "pending"
     side = safe_path(lesson.parent, png.relative_to(lesson.parent).with_suffix(".provenance.json").as_posix())
@@ -170,3 +170,11 @@ def status(lesson: Path, root: Path, d: dict[str, Any]) -> str:
     except (OSError, ValueError, KeyError):
         pass
     return "stale"
+
+
+def proposals(lesson: Path, root: Path) -> Directives:
+    return Directives(sorted(load(lesson.with_suffix(".figures.json"), root), key=lambda item: item["id"]))
+
+
+def asset(lesson: Path, name: str) -> Path:
+    return safe_path(lesson.parent, lesson.stem + ".assets/" + name)

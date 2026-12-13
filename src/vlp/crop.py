@@ -144,11 +144,11 @@ def request(lesson: Path, root: Path, args: Namespace) -> dict[str, Any]:
     return d
 
 
-def prepare(series: Series, args: Namespace) -> Path:
+def prepare(series: Series, args: Namespace, directive: dict[str, Any] | None = None) -> Path:
     lesson = series.lesson_path(args.episode)
     root = series.sources_root
-    d = request(lesson, root, args)
-    png = figures.safe_path(lesson.parent, lesson.stem + ".assets/" + d["name"])
+    d = directive or request(lesson, root, args)
+    png = figures.asset(lesson, d["name"])
     side = figures.safe_path(png.parent, png.with_suffix(".provenance.json").name)
     failure = figures.safe_path(lesson.parent, lesson.with_suffix(".figures.status.json").name)
     source = figures.source_path(root, d["source"])
@@ -229,3 +229,45 @@ def page_image(series: Series, args: Namespace) -> Path:
         if not args.dry_run:
             atomic_write_bytes(dest, encode(image, args.dpi))
     return dest
+
+
+def batch(series: Series, args: Namespace) -> int:
+    lesson = series.lesson_path(args.episode)
+    root = series.sources_root
+    items = figures.proposals(lesson, root)
+    listing = args.sources_cmd == "figures"
+    if not listing and any(
+        getattr(args, k) is not None for k in ("name", "pdf", "page", "anchor_from", "to", "occurrence", "bbox")
+    ):
+        raise LessonError("batch selection cannot be combined with direct crop fields")
+    counts = {"prepared": 0, "already prepared": 0, "failed": 0, "stale": 0}
+    for d in items:
+        ident = d["id"]
+        try:
+            state = figures.status(lesson, root, d)
+            if not listing and state == "cropped":
+                params = dict(dpi=args.dpi, padding=args.pad, no_trim=args.no_trim, ocr_lang=args.ocr_lang)
+                record = read_json(figures.asset(lesson, d["name"]).with_suffix(".provenance.json"))
+                if figures.crop_hash(d, params) != record["crop_params_hash"]:
+                    state = "stale"
+            if state == "stale":
+                counts["stale"] += 1
+            if listing:
+                print(f"{ident}: {state} {d['name']} slide={d['slide']}")
+                continue
+            selected = args.batch == "all" or state == {"pending-only": "pending", "retry-failed": "failed"}[args.batch]
+            if state == "cropped" and not (args.force and selected):
+                counts["already prepared"] += 1
+                print(f"{ident}: already prepared")
+            elif selected:
+                prepare(series, Namespace(**{**vars(args), "directive": ident}), d)
+                counts["prepared"] += 1
+                print(f"{ident}: {state} -> {'would prepare' if args.dry_run else 'prepared'}")
+            else:
+                print(f"{ident}: {state} (skipped)")
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f"{ident}: failed ({exc})")
+            counts["failed"] += 1
+    if not listing:
+        print(f"total={len(items)} " + ", ".join(f"{key}={value}" for key, value in counts.items()))
+    return int(counts["failed"] > 0)

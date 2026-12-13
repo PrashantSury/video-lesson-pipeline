@@ -132,3 +132,57 @@ def fake_yt() -> FakeYouTube:
 
 def fake_media(path: str, mimetype: str, resumable: bool) -> str:
     return path
+
+
+@pytest.fixture
+def visual(project):
+    from types import SimpleNamespace
+
+    from vlp import figures
+    from vlp.cli import main
+
+    pdf = pytest.importorskip("pymupdf")
+    series = project.series("example")
+    root = series.sources_root
+    lesson = series.lesson_path("ex01")
+    source = root / "demo.pdf"
+    with pdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((20, 40), "Synthetic passage")
+        doc.save(source)
+    d = dict(
+        id="part", slide="read", source="demo.pdf", page=1, name="piece.png", role="poem", purpose="reading", bbox=[0, 0, 144, 72]
+    )
+
+    def save(*items):
+        figures.save(lesson.with_suffix(".figures.json"), root, list(items))
+
+    save(d)
+
+    def run(action, *args, dry=False):
+        command = ["crop"] if action == "crop" else ["figures", action]
+        return main(
+            [
+                "--root",
+                str(project.root),
+                *(["--dry-run"] if dry else []),
+                "sources",
+                *command,
+                "--series",
+                "example",
+                "ex01",
+                *args,
+            ]
+        )
+
+    return SimpleNamespace(
+        run=run,
+        save=save,
+        d=d,
+        series=series,
+        lesson=lesson,
+        root=root,
+        source=source,
+        png=figures.asset(lesson, d["name"]),
+        out=series.episode_dir("ex01"),
+    )

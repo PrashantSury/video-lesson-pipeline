@@ -127,7 +127,15 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--page", type=int, required=command is preview)
         command.add_argument("--dpi", type=int, default=100 if command is preview else 300)
         command.add_argument("--ocr-lang")
-    crop.add_argument("--directive")
+    selection = crop.add_mutually_exclusive_group()
+    selection.add_argument("--directive")
+    for flag in ("all", "pending-only", "retry-failed"):
+        selection.add_argument("--" + flag, dest="batch", action="store_const", const=flag)
+    figures = ss.add_parser("figures", help="manage proposed textbook figures")
+    actions = figures.add_subparsers(dest="figure_action", required=True)
+    listing = actions.add_parser("list", help="show preparation status")
+    listing.add_argument("--series", required=True)
+    listing.add_argument("episode")
     crop.add_argument("--name")
     crop.add_argument("--bbox")
     crop.add_argument("--from", dest="anchor_from")
@@ -319,6 +327,10 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         from vlp import answer_keys, sources
 
         root = project.root / "sources"
+        if args.sources_cmd == "figures" or (args.sources_cmd == "crop" and args.batch):
+            from vlp.crop import batch
+
+            return batch(project.series(args.series), args)
         if args.sources_cmd in ("crop", "page-image"):
             from vlp.crop import page_image, prepare
 
