@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from vlp import figures
 from vlp.config import Series
@@ -16,13 +16,18 @@ from vlp.util import atomic_write_bytes
 from vlp.verification import inspect
 
 
-def overlay(image: Image.Image, lines: list[dict[str, Any]], book: FontBook) -> None:
-    draw = ImageDraw.Draw(image)
+def overlay(image: Image.Image, lines: list[dict[str, Any]], book: FontBook) -> Image.Image:
+    """Keep labels outside the thumbnail so the first glyph is always visible."""
+    margin = 36
+    result = ImageOps.expand(image, border=(margin, 0, 0, 0), fill="#f2f6fa")
+    draw = ImageDraw.Draw(result)
     for n, line in enumerate(lines, 1):
         x, y, r, b = [round(v * s) for v, s in zip(line["box"], image.size * 2, strict=True)]
-        draw.rectangle((x, y, r, b), outline="#cc4400", width=2)
-        draw.rectangle((x, y, x + 26, y + 18), fill="#9b3300")
-        book.get(14).draw(image, (x + 13, y + 9), str(n), "white", "mm")
+        draw.rectangle((margin + x, y, margin + r, b), outline="#cc4400", width=1)
+        center = max(9, min(result.height - 10, (y + b) // 2))
+        draw.rectangle((0, center - 9, margin - 5, center + 9), fill="#9b3300")
+        book.get(14).draw(result, ((margin - 5) / 2, center), str(n), "white", "mm")
+    return result
 
 
 def preview(series: Series, episode: str, *, lines: bool, dry_run: bool) -> RenderReport:
@@ -78,10 +83,10 @@ def preview(series: Series, episode: str, *, lines: bool, dry_run: bool) -> Rend
             draw.rectangle((0, top, 1279, top + size - 2), fill="#f2f6fa")
             if png and png.is_file():
                 with Image.open(png) as original:
-                    original.thumbnail((500, 260))
+                    original.thumbnail((464 if numbered else 500, 260))
                     thumb = original.convert("RGB")
                 if numbered:
-                    overlay(thumb, boxes, book)
+                    thumb = overlay(thumb, boxes, book)
                 canvas.paste(thumb, (270 - thumb.width // 2, top + (size - thumb.height) // 2))
             else:
                 font.draw(canvas, (270, top + size // 2), "No preview", "#486177", "mm")

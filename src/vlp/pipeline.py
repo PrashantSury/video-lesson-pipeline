@@ -16,7 +16,7 @@ from vlp.publish import limit_errors
 from vlp.render.theme import check_theme, resolve_theme
 from vlp.research.local import indexed_excerpts
 from vlp.research.run import agent_request, research_paths, run_research
-from vlp.review import review
+from vlp.review import figure_items, review
 from vlp.script import visuals
 from vlp.script.providers import LESSON_SPEC, PLAN_SPEC, get_provider
 from vlp.speech import apply_voice_cfg
@@ -62,13 +62,19 @@ class Pipeline:
             return  # not in the series file (e.g. recorded as uploaded by hand)
         if not ep.at_least("scripted") or not path.is_file():
             return
-        current = Lesson.load(path).sha256()
+        lesson = Lesson.load(path)
+        current = lesson.sha256()
         if ep.data["hashes"].get("lesson") != current:
             if ep.state == "uploaded":
                 log.warning("%s: lesson changed after upload; uploaded episodes are frozen and won't be re-uploaded", ep.id)
                 return
             ep.rollback("scripted", "lesson file changed")
             ep.data["hashes"]["lesson"] = current
+        elif ep.at_least("reviewed") and ep.state != "uploaded" and any("figure" in s for s in lesson.slides):
+            old = {i["id"]: i["fingerprint"] for i in ep.data["needs_review"] if i["kind"] == "figure"}
+            live = figure_items(lesson, self.series.sources_root)
+            if old != {i["id"]: i["fingerprint"] for i in live}:
+                ep.rollback("scripted", "figure evidence changed, repeat review")
         self._sync_bundle(ep)
 
     def bundle_sha256(self, ep_id: str) -> str | None:
@@ -97,7 +103,7 @@ class Pipeline:
     def episode_ids(self) -> list[str]:
         """Episodes in the series file, then imported or hand-recorded ones that only exist in the state."""
         ids = [e["id"] for e in self.series.data["episodes"]]
-        with self.store.open() as st:
+        with self.store.open(read_only=self.dry_run) as st:
             ids += [e.id for e in st.all() if e.id not in ids]
         return ids
 
@@ -356,14 +362,14 @@ class Pipeline:
         if not result.errors:  # every theme, not only a --theme override
             result.errors.extend(self._layout_errors(lesson, style, theme))
         out = self.ep_dir(ep_id)
-        with self.store.open() as st:
+        with self.store.open(read_only=self.dry_run) as st:
             ep = st.episode(ep_id)
             self._frozen(ep)
             self.sync(ep)
             if not ep.at_least("scripted"):
                 raise StateError(f"{ep_id} is '{ep.state}'; run `vlp script {ep_id}` first")
+            ep.set_review_items(result.items)
             if not self.dry_run:
-                ep.set_review_items(result.items)
                 lines = [f"# Review: {ep_id}", ""]
                 lines += ["## Errors (fix the lesson)", *(f"- {e}" for e in result.errors or ["none"]), ""]
                 lines += ["## Verified against official keys", *(f"- {v}" for v in result.verified or ["none"]), ""]

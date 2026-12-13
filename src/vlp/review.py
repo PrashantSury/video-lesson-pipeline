@@ -5,6 +5,7 @@ needs_review kinds (each blocks approval until a named human signs it off):
   original_question       no official key can exist (model- or person-written question)
   web_fact                a slide cites a web finding (W1, W2, ...)
   web_research_consulted  the lesson used web research but cites none of it explicitly
+  figure                 check this placement and reuse terms even after asset verification
   llm_script              the script was written by a language model
 Hard errors (fix the lesson, no sign-off possible): structure errors, an answer that contradicts the
 official key, missing glyphs, unknown research ids.
@@ -16,12 +17,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from vlp import figures, verification
 from vlp import lesson as lesson_mod
 from vlp.answer_keys import check_slide
 from vlp.lesson import Lesson
 from vlp.qa import lesson_glyph_problems
 from vlp.render.text import FontBook
-from vlp.util import read_json, sha256_json
+from vlp.util import read_json, sha256_file, sha256_json
 
 
 @dataclass
@@ -51,6 +53,7 @@ def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str
     res.errors += lesson_mod.validate(lesson, style.get("speech_rules", {}), style["voices"], style)
     if res.errors:
         return res
+    res.items.extend(figure_items(lesson, sources_root))
     for i, slide in lesson.questions():
         check = check_slide(sources_root, slide)
         sid = f"s{i}"
@@ -92,3 +95,58 @@ def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str
         res.errors.append(f"character {ch!r} (U+{ord(ch):04X}) has no glyph in any bundled font and no drawn "
                           f"fallback; used at {', '.join(where[:3])}")
     return res
+
+
+def _figure_detail(lesson: Lesson, root: Path, slide: dict[str, Any], content: list[Any]) -> str:
+    png = lesson.figure_path(slide)
+    digest = sha256_file(png)
+    content.append(digest)
+    info, side_hash = verification.read_record(png.with_suffix(".provenance.json"))
+    record, record_hash = verification.read_record(png.with_suffix(".verification.json"))
+    content.extend([side_hash, record_hash])
+    if not side_hash:
+        return "no provenance, supply the source and reuse terms" + (" (orphan verification)" if record_hash else "")
+    if not verification.valid_provenance(info):
+        return "malformed provenance, inspect the source and crop again"
+    source = figures.source_path(root, info["source"])
+    source_hash = sha256_file(source) if source.is_file() else None
+    content.append(source_hash)
+    detail = f"{info['source']} PDF page {info['page']}"
+    if info["png_sha256"] != digest or info["source_sha256"] != source_hash:
+        return detail + ", stale provenance (PNG or source changed or missing)"
+    if record_hash and not verification.valid_decision(record):
+        return detail + ", malformed verification"
+    directive = next((d for d in figures.proposals(lesson.path, root) if d["name"] == slide["figure"]), None)
+    if not directive:
+        if info.get("directive_id") or record_hash:
+            return detail + ", stale provenance or verification (directive missing)"
+        return detail + ", unverified direct crop"
+    content.append(directive)
+    evidence = verification.inspect(lesson.path, root, directive)
+    if evidence.state != "cropped":
+        return detail + ", stale provenance (check directive and extraction settings)"
+    if evidence.verification == "verified":
+        detail += f", verified by {record['by']}"
+        if slide.get("id") != directive["slide"]:
+            detail += f" for a different slide ({directive['slide']})"
+        return detail
+    return detail + ", " + evidence.verification
+
+
+def figure_items(lesson: Lesson, root: Path) -> list[dict[str, Any]]:
+    items = []
+    for number, slide in enumerate(lesson.slides, 1):
+        if "figure" not in slide:
+            continue
+        key = f"id-{slide['id']}" if slide.get("id") else f"index-{number}"
+        content = [slide]
+        try:
+            detail = _figure_detail(lesson, root, slide, content)
+        except (ValueError, OSError) as exc:
+            detail = f"malformed or inaccessible figure evidence ({exc})"
+        text = (
+            f"slide {number} ({slide['figure']}): {detail}. "
+            "Confirm the crop matches THIS slide and the reuse terms cover this use."
+        )
+        items.append(_item("figure", f"figure-{key}", text, content))
+    return items

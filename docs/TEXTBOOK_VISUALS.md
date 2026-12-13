@@ -141,3 +141,92 @@ A failed extraction for the same request takes precedence until successful retry
 `<episode>.figures.status.json` holds only last failures keyed by directive ID.
 Changing an output name leaves the old pair in place. Direct crops have no directive
 status. Global `--dry-run` writes nothing. Keep all generated files out of Git.
+
+
+## Batch preparation and inspection
+
+The following examples use the PowerShell variables from the preview section.
+
+```powershell
+vlp --dry-run sources crop --series $s $ep --all
+vlp sources crop --series $s $ep --pending-only
+vlp sources crop --series $s $ep --retry-failed
+vlp sources figures list --series $s $ep
+vlp sources figures preview --series $s $ep --lines
+```
+
+Use one selection per call. The batch processes directives in ID order. `--all` checks
+the entire file and skips matching prepared assets. Repeat any custom `--dpi`, `--pad`,
+`--no-trim` and `--ocr-lang` settings to match a previous extraction. The list command
+reports the state at the recorded settings. A batch also compares requested settings.
+`--pending-only` selects missing crops. `--retry-failed` selects recorded extraction
+failures for the unchanged directive. Correct the underlying problem first.
+
+The summary counts all directives, newly prepared and already prepared assets,
+failures and initially stale entries. A stale entry can also count as prepared
+or failed. A failed operation returns a nonzero exit code after independent crops
+finish. Check each message. To deliberately replace just one entry, use
+`vlp sources crop --series $s $ep --directive intro --force`. Combining `--all` with
+`--force` replaces every selected crop and invalidates existing verifications.
+
+Inspect `output/<series>/<episode>/figures-contact-sheet.png` for the source page,
+intended slide, purpose, current preparation and verification states and warnings.
+`--lines` also writes `figures-lines.png` with numbered boxes on current crops.
+Number 1 corresponds to line-01. Open the original PNG at full size to check fine
+print, cropped accents and neighboring columns. Preview overlays never edit the PNG.
+
+## Human verification
+
+Only a person may record a decision on a real episode. Compare the PNG with
+the original PDF, check the slide context, and independently confirm the right
+to reuse the excerpt. Never infer permission from a citation. Run **one** of
+these commands in an interactive terminal after replacing the placeholders.
+
+```powershell
+vlp sources figures verify --series $s $ep --directive intro --by "Your name" --rights-basis permission --rights-note "Describe the actual permission and its scope"
+```
+
+Choose the applicable basis from `licence`, `permission`, `public-domain` or `other`.
+For an unsuitable crop, record why it needs replacement.
+
+```powershell
+vlp sources figures reject --series $s $ep --directive intro --reason "Describe the problem"
+```
+
+Rejection accepts an optional `--by`. Check the source, page, displayed file and
+hash prefixes. Type the exact directive ID when prompted. There is no terminal
+bypass. A global `--dry-run` previews the proposed decision without recording it.
+A change during confirmation aborts the write. Re-crop rejected assets and inspect
+them again before verifying. A fresh crop alone leaves the rejection in place.
+
+The human-owned `<name>.verification.json` contains `schema_version` 1, `decision`
+(verified or rejected), `by`, UTC `at`, `png_sha256`, `source_sha256`, `crop_params_hash`
+and `sidecar_sha256` over the exact provenance bytes. Verification records
+`rights_basis`, `rights_note` and three boolean `confirmations` named `source_correct`,
+`crop_matches` and `reuse_terms_checked`. Rejection records `reason`.
+Records stay local and separate from the plan and provenance. A change to a
+bound input makes the previous verification stale. Replanning never rewrites
+the decision. Hashes detect changes and do not authenticate the person's identity.
+
+## Generate and review
+
+```powershell
+vlp script --series $s $ep --provider openai --use-plan
+vlp review --series $s $ep
+```
+
+The generation brief's `verified_figures` list includes only current verified
+assets. Each entry supplies `filename`, `slide`, `role`, `purpose`, `line_ids`,
+`figure_layout`, a `source` reference with available publication fields and PDF page,
+and `warnings`. This list omits local PDF paths and reviewer notes. Review the
+plan and research separately before sending them to an external provider.
+The layout recommendation remains advisory. Generation preserves explicit plan IDs
+in order, validates directive targets and checks figure eligibility again before
+saving. It can omit an unavailable image. Handwritten lessons can still use
+their own prepared files without a directive.
+
+Each placement adds a human review item, even for a verified asset. Confirm
+that it belongs on this particular slide and that its use is covered. Check
+missing, malformed or stale evidence before proceeding. Changes to a reviewed
+image or its evidence require fresh episode review. Human figure decisions
+never clear episode review items or grant upload approval.

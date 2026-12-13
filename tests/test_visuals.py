@@ -202,3 +202,108 @@ def test_manual(visual, lesson_data):
     before = v.lesson.read_bytes()
     pipe.script("ex01", provider="manual")
     assert v.lesson.read_bytes() == before
+
+
+def test_figure_review(verified, lesson_data):
+    from vlp.lesson import Lesson
+    from vlp.review import review
+
+    v = verified
+    lesson_data["slides"][1].update(id="read", figure="piece.png")
+    lesson = Lesson(v.lesson, lesson_data)
+
+    def item():
+        result = review(lesson, v.series.style(), v.root, "cards", v.series.project.root)
+        assert not result.errors
+        (entry,) = [i for i in result.items if i["kind"] == "figure"]
+        assert entry["signed_off"] is None and "THIS slide" in entry["detail"]
+        return entry
+
+    first = item()
+    assert "demo.pdf PDF page 1, verified by Tester" in first["detail"]
+    assert item() == first
+    decision = v.png.with_suffix(".verification.json")
+    prior = decision.read_bytes()
+    decision.write_bytes(prior + b" ")
+    assert item()["id"] == first["id"] and item()["fingerprint"] != first["fingerprint"]
+    decision.write_text("{}")
+    assert "malformed verification" in item()["detail"]
+    decision.unlink()
+    assert "unverified" in item()["detail"]
+    side = v.png.with_suffix(".provenance.json")
+    side.write_bytes(side.read_bytes() + b" ")
+    decision.write_bytes(prior)
+    assert "stale verification" in item()["detail"]
+    v.png.write_bytes(v.png.read_bytes() + b" ")
+    assert "stale provenance" in item()["detail"]
+    side.write_text("{")
+    assert "malformed provenance" in item()["detail"]
+    side.unlink()
+    assert "no provenance" in item()["detail"]
+
+
+def test_figure_sync(verified, lesson_data):
+    from vlp.manifest import EpisodeState
+    from vlp.pipeline import Pipeline
+    from vlp.review import figure_items
+    from vlp.util import atomic_write_json
+
+    v = verified
+    pipe = Pipeline(v.series)
+    lesson_data["slides"][1].update(id="read", figure="piece.png")
+    atomic_write_json(v.lesson, lesson_data)
+    lesson = pipe.lesson("ex01")
+    original = lesson.sha256()
+    items = figure_items(lesson, v.root)
+
+    # Exercise rollback on a detached in-memory state only.
+    def previous():
+        return EpisodeState(
+            pipe.store, "ex01", dict(state="approved", approval={}, hashes=dict(lesson=original), needs_review=items)
+        )
+
+    state = previous()
+    assert v.run(*REJECT) == 0
+    pipe.sync(state)
+    assert state.state == "scripted" and "approval" not in state.data
+    state = previous()
+    v.png.write_bytes(v.png.read_bytes() + b"changed")
+    assert lesson.sha256() != original
+    pipe.sync(state)
+    assert state.state == "scripted" and "approval" not in state.data
+
+
+def test_review_snapshot(verified, lesson_data, monkeypatch):
+    from vlp.pipeline import Pipeline
+    from vlp.util import atomic_write_json
+
+    v = verified
+    lesson_data["slides"][1].update(id="read", figure="piece.png")
+    atomic_write_json(v.lesson, lesson_data)
+    pipe = Pipeline(v.series)
+    pipe.script("ex01", provider="manual")
+    monkeypatch.setattr(Pipeline, "_layout_errors", lambda *_: [])
+    snapshot = pipe.store.path.stat().st_mtime_ns
+
+    def figures_only(pipeline):
+        return [i for i in pipeline.review("ex01")["needs_review"] if i["kind"] == "figure"]
+
+    first = figures_only(Pipeline(v.series, dry_run=True))
+    assert len(first) == 1 and pipe.store.path.stat().st_mtime_ns == snapshot
+    assert not (v.out / "review.md").exists()
+    assert figures_only(pipe) == figures_only(pipe) == first
+    assert (v.out / "review.md").read_text(encoding="utf8").count("figure-id-read") == 1
+
+
+def test_number_margin(visual):
+    from PIL import Image
+
+    from vlp.figure_preview import overlay
+    from vlp.render.text import FontBook
+
+    thumb = Image.new("RGB", (200, 60), "white")
+    thumb.putpixel((5, 5), (0, 0, 0))
+    marked = overlay(thumb, [{"box": [0, 0, 1, 1]}], FontBook(visual.series.style(), "cards"))
+    margin = marked.width - thumb.width
+    assert margin > 0 and marked.getpixel((margin + 5, 5)) == (0, 0, 0)
+    assert marked.getpixel((3, 30)) == (155, 51, 0)

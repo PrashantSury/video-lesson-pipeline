@@ -1,14 +1,14 @@
 # Textbook visuals
 
 Planner directives describe proposed crops. The tool owns PNGs, provenance and failure reports.
-Human verification will live separately. Nothing here grants reuse rights or changes episode approval.
+Human verification lives in a separate record. Nothing here grants reuse rights or changes episode approval.
 
 - [x] A1 Versioned directives and safe paths
 - [x] A2 Planner output and reconciliation
 - [x] A3 Single crop and optional OCR
 - [x] A4 Coordinate previews
 - [x] A5 Provenance, line geometry and operator guide
-- [ ] B After A merges, batch preparation, preview, human verification and review
+- [x] B Batch preparation, preview, human verification and review
 - [ ] C After B merges, shared layout, reading slides, cue highlights and chunk hashing
 - [ ] D After C merges, readability, citations, offline regression and documentation
 
@@ -55,12 +55,16 @@ Final checks with the project virtual environment and Windows temp access
 - [ ] Open both PNGs, check legibility, trim and padding, and compare normalized line boxes with visible text.
 - [ ] Check all available attribution fields and reuse terms independently. Keep generated files private.
 
-Next milestone is B only after A merges.
+## B preparation and human verification
 
-- [x] B1 Use `vlp sources crop --series S EP --all` or `--pending-only` or `--retry-failed`, then `vlp sources figures list --series S EP`. Stale counts describe inputs. Replacements require --force. One synthetic batch test passed including dry run, partial failure and retry. Baseline lint clean, pytest running.
+- [x] B1 Use `vlp sources crop --series S EP --all` or `--pending-only` or `--retry-failed`, then `vlp sources figures list --series S EP`. Stale counts describe inputs. Replacements require --force. One synthetic batch test passed including dry run, partial failure and retry. Baseline lint clean.
 
-- [x] B2 `vlp sources figures preview --series S EP --lines` adds figures-lines.png alongside figures-contact-sheet.png. Bundled FontBook renders Marathi. Two tests passed, including unchanged originals. Verification labels await B3.
+- [x] B2 `vlp sources figures preview --series S EP --lines` adds figures-lines.png alongside figures-contact-sheet.png. Bundled FontBook renders Marathi. Two tests passed, including unchanged originals. B3 supplies live verification labels.
 
 - [x] B3 Baseline 479 passed, 3 skipped (Tesseract, symlink privilege, RAQM). `sources figures verify` and `reject` create human-owned .verification.json with decision, UTC at, by, hashes, and confirmations and rights or rejection reason. List and preview now read live decisions. Four synthetic tests passed, including mocked terminal checks and force invalidation. No episode state changes.
 
 - [x] B4 `vlp script --series S EP --provider openai --use-plan` supplies verified_figures with filename, slide, purpose, role, figure_layout, line_ids, source and warnings. Recheck before writing. Preserve plan IDs and manual assets. Six tests passed with an offline fake provider. No live SDK calls.
+
+- [x] B5 `vlp review --series S EP` adds one figure item per placement. Fingerprints cover slide, PNG and evidence. Dry-run review uses a read-only snapshot. Synthetic visual inspection caught overlapping line numbers, now in a separate margin with a pixel regression test.
+
+Final pytest passed 489, skipped the same three as baseline. All ten Run B tests passed. Ruff and mypy clean (48 source files). Synthetic decisions only. Before real use compare the page and line preview with the source, check reuse terms, confirm the exact ID in a terminal and review each placement independently. See [operator guide](TEXTBOOK_VISUALS.md). Run C waits for the Run B merge.

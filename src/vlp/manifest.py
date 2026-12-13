@@ -192,7 +192,12 @@ class StateStore:
         self.data: dict[str, Any] = {}
 
     @contextmanager
-    def open(self) -> Iterator[StateStore]:
+    def open(self, *, read_only: bool = False) -> Iterator[StateStore]:
+        if read_only:
+            # Atomic manifest replacements allow a dry run to read a snapshot without creating a lock file.
+            self.data = read_json(self.path) if self.path.exists() else {"episodes": {}}
+            yield self
+            return
         self.dir.mkdir(parents=True, exist_ok=True)
         with self.lock:
             self.data = read_json(self.path) if self.path.exists() else {"episodes": {}}

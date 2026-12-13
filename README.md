@@ -205,6 +205,24 @@ They follow the format in [AGENTS.md](AGENTS.md#lesson-format), which an AI agen
 directly. Everything under `sources/` except the READMEs and the config YAML (`exam.yaml`, `class.yaml`, `paper.yaml`, `regions.yaml`) is gitignored. Your lessons and `output/`
 are gitignored too.
 
+## Textbook figures
+
+Start with [the figure guide](docs/TEXTBOOK_VISUALS.md) to create a directive file and inspect a page.
+Replace S and EP with your series and episode IDs.
+
+```powershell
+vlp sources page-image --series S EP --pdf "books/demo.pdf" --page 2
+vlp --dry-run sources crop --series S EP --all
+vlp sources crop --series S EP --pending-only
+vlp sources crop --series S EP --retry-failed
+vlp sources figures list --series S EP
+vlp sources figures preview --series S EP --lines
+```
+
+A person reviews the original page and reuse terms before using `sources figures verify` or
+`sources figures reject` in a terminal. Planned generation can use only current verified crops.
+Every placed figure still needs episode review.
+
 ## Voice
 
 Defaults are the approved "voice v2": one conversational Marathi voice (edge-tts Aarohi, **+21% rate,

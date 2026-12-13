@@ -177,7 +177,8 @@ def asset(lesson: Path, name: str) -> Path:
 def plan_ids(markdown: str, *, required: bool = False) -> list[str]:
     slides = re.findall(r"\[Slide [^\]]+\]\s+id=([\w-]+)", markdown)
     if (required or slides) and (
-        len(slides) != len(set(slides))
+        not slides
+        or len(slides) != len(set(slides))
         or any(not SLIDE_ID.fullmatch(x) for x in slides)
         or len(slides) != markdown.count("[Slide ")
     ):

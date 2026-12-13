@@ -151,7 +151,10 @@ Only a human may confirm a crop and its reuse terms in an interactive terminal. 
 a new crop and fresh verification. Changes to the source, PNG, extraction settings or provenance
 invalidate verification. Figure verification never signs off or approves an episode.
 
-A proposal is not permission to use the asset. Leave verification to a human.
+Prepare missing proposals with `vlp sources crop --series S EP --pending-only`. Check
+`vlp sources figures list --series S EP` and `vlp sources figures preview --series S EP --lines`.
+Keep human-owned `.verification.json` files untouched. Preserve the saved plan's slide IDs.
+After generation check the figure items in review.md, including the intended slide and reuse terms.
 
 For a visual on a `text`, `steps`, `mcq` or `practice` slide, add `"figure": "diagram.png"` and put the prepared
 PNG in the adjacent `<episode>.assets/` directory. Verify the crop, provenance and reuse terms. Put the
