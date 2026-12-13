@@ -93,6 +93,8 @@ def parse_say(items: list[Any], default_lang: str) -> list[Speech | Pause]:
     pending: list[str] = []
     for raw in items:
         if isinstance(raw, dict):
+            if "cue" in raw and raw["cue"] is not None and not isinstance(raw["cue"], str):
+                raise LessonError("say cue must be a string")
             cues = pending + ([raw["cue"]] if raw.get("cue") else [])
             pending = []
             if "pause" in raw or "timer" in raw:
@@ -219,6 +221,8 @@ class Lesson:
                     walk(f"{where}[{i}]", v)
             elif isinstance(value, dict):
                 for k, v in value.items():
+                    if k in ("figure_marks", "figure_mark_mode", "figure_layout"):
+                        continue
                     if k not in ("say", "kind", "color", "icon", "question_ref", "research_refs", "origin", "answer"):
                         walk(f"{where}.{k}", v)
 
@@ -230,6 +234,14 @@ class Lesson:
 
 
 def known_cues(slide: dict[str, Any]) -> set[str]:
+    cues = _layout_cues(slide)
+    marks = slide.get("figure_marks")
+    if isinstance(marks, list):
+        cues.update(m["cue"] for m in marks if isinstance(m, dict) and isinstance(m.get("cue"), str))
+    return cues
+
+
+def _layout_cues(slide: dict[str, Any]) -> set[str]:
     """Element names a slide can reveal with @cue (must match render/layouts.py)."""
     kind = slide.get("kind")
     n = {"steps": len(slide.get("rows", [])), "flow": len(slide.get("steps", [])),
@@ -319,6 +331,13 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
                     if word and word in it.text:
                         errors.append(f"slide {i}: '{word}' is in speech_rules.{vlang}.forbid_words")
         used = {c for it in items for c in it.cues}
+        if "figure_marks" in slide or "figure_mark_mode" in slide:
+            from vlp.figure_marks import resolve_marks
+
+            try:
+                resolve_marks(lesson, slide, used)
+            except LessonError as exc:
+                errors.append(f"slide {i}: {exc}")
         unknown = used - known_cues(slide)
         if unknown:
             errors.append(f"slide {i}: unknown cue(s) {sorted(unknown)}; this {kind} slide has "

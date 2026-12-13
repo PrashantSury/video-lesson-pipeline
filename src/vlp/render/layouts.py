@@ -14,8 +14,9 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from vlp.figure_marks import Mark
 from vlp.render import shapes
-from vlp.render.figure_layout import CAPTION_HEIGHT, FOOTER_SPACE
+from vlp.render.figure_layout import CAPTION_HEIGHT, FOOTER_SPACE, Rect
 from vlp.render.text import draw_markup, fit, markup_width
 from vlp.render.theme import Theme
 
@@ -379,3 +380,44 @@ BUILDERS = {"hook": _hook, "steps": _steps, "flow": _flow, "mcq": _question, "pr
 
 def build(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     return BUILDERS[slide["kind"]](slide, ctx)
+
+
+def figure_elements(marks: list[Mark], image: Rect, theme: Theme, mode: str) -> list[Element]:
+    """Use ordinary cue variants, scoped to the fitted image. A missing timing never reveals a mark."""
+    names = {m.cue for m in marks}
+
+    def element(mark: Mark) -> Element:
+        x0, y0, x1, y1 = mark.box
+        x = min(image.width - 1, round(x0 * image.width))
+        y = min(image.height - 1, round(y0 * image.height))
+        w = max(1, round(x1 * image.width) - x)
+        h = max(1, round(y1 * image.height) - y)
+
+        def variant(t: float, cues: dict[str, float]) -> int:
+            if mark.cue not in cues or cues[mark.cue] > t:
+                return 0
+            if mode == "accumulate":
+                return 1
+            latest_time = max(at for name, at in cues.items() if name in names and at <= t)
+            return int(cues[mark.cue] == latest_time)
+
+        def draw(visible: int) -> Image.Image:
+            layer = rgba(w, h)
+            if visible:
+                colour = theme.colour("orange" if mark.style == "highlight" else "blue")
+                # Dark themes can map blue to white. The paper panel is light in every theme.
+                if mark.style != "highlight" and sum(colour[:3]) > 600:
+                    colour = tuple(round(c * 0.68) for c in theme.colour("orange")[:3])
+                fill = (*colour[:3], max(1, round(255 * mark.opacity)))
+                pen = ImageDraw.Draw(layer)
+                stroke = min(h, w, max(2, round(image.height / 155)))
+                if mark.style == "outline":
+                    pen.rectangle((0, 0, w - 1, h - 1), outline=fill, width=stroke)
+                else:
+                    top = h - stroke if mark.style == "underline" else 0
+                    pen.rectangle((0, top, w - 1, h - 1), fill=fill)
+            return layer
+
+        return Element("figure-mark", mark.cue, image.x + x, image.y + y, draw, anim=False, variant=variant)
+
+    return [element(mark) for mark in marks]

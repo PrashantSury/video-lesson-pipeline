@@ -8,6 +8,7 @@ constant-frame-rate H.264 video, muxed with the normalised audio.
 
 from __future__ import annotations
 
+import math
 import subprocess
 from copy import copy
 from dataclasses import dataclass
@@ -16,9 +17,10 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from vlp.figure_marks import resolve_marks
 from vlp.lesson import Lesson, LessonError
 from vlp.render.figure_layout import Placement, figure_layout
-from vlp.render.layouts import Ctx, Element, build
+from vlp.render.layouts import Ctx, Element, build, figure_elements
 from vlp.render.text import FontBook, RenderReport
 from vlp.render.theme import HEADER_SEP, Theme, make_theme
 
@@ -142,6 +144,8 @@ class Compositor:
                 text_theme.X0 = placement.panel.x + placement.panel.width + 36
                 ctx = Ctx(text_theme, self.labels)
             elements.append(element)
+            marks = resolve_marks(self.lesson, slide)
+            elements.extend(figure_elements(marks, placement.image, theme, slide.get("figure_mark_mode", "active")))
         elements.extend(build(slide, ctx))
         for el in elements:
             self.report.context = f"slide {index + 1} ({slide['kind']}) {el.name}"
@@ -180,6 +184,10 @@ class Compositor:
         progress bar, its position: the chunk hash covers that). That is what makes a chunk cacheable."""
         built = self.build_slide(index, timing)
         at = sorted({min(frames - 1, max(0, int(t * self.fps + 0.5 + 1e-6))) for t in [0.0, *self.events(built)]})
+        # Rounding down can sample just before a mark cue. Also sample its first eligible video frame.
+        mark_frames = {math.ceil(built.cues[e.cue] * self.fps) for e in built.elements
+                       if e.name == "figure-mark" and e.cue in built.cues}
+        at = sorted(set(at) | {n for n in mark_frames if 0 <= n < frames})
         work.mkdir(parents=True, exist_ok=True)
         for old in work.glob("*.png"):
             old.unlink()

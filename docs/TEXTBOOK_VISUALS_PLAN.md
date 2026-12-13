@@ -74,3 +74,5 @@ Final pytest passed 489, skipped the same three as baseline. All ten Run B tests
 - [x] C1 `figure_layout(kind, layout, canvas, theme, image_size)` yields pixel rectangles (x, y, width, height). Three full-frame comparisons against the original left layout passed. Baseline Ruff clean, pytest running. No revision bump.
 
 - [x] C2 `figure_layout: full` on text uses a heading and optional body caption, measured by fit during layout review. 17 placement/reading tests passed across all themes, then both caption tests passed including the minimum font width boundary. Existing left layout remains the default.
+
+- [x] C3 Baseline 489 passed with three skips. All 37 figure tests passed. `figure_marks` accepts cue, box or line, style and opacity. Active groups switch on cue, accumulate keeps earlier groups. An extra sample at the first eligible frame prevents missed sub-frame cues. Light strokes use darkened theme accents on paper. No automatic guesses for extraction coordinates.

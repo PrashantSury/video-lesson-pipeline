@@ -112,3 +112,133 @@ def test_caption_measured_boundary(project):
         comp.lesson.slides[0]["body"] = ["W" * (n + extra)]
         comp.build_slide(0, timing())
         assert bool(comp.report.overflow) == bool(extra)
+
+
+MARKS = [
+    dict(cue="l1", box=[0, 0, 0.5, 0.4], opacity=0.4),
+    dict(cue="l1", box=[0.6, 0, 1, 0.4], style="outline"),
+    dict(cue="l2", box=[0, 0.6, 1, 1], style="underline"),
+]
+SAY = ["@l1 First.", {"cue": "l2", "text": "Next."}]
+
+
+@pytest.mark.parametrize("theme", theme_names())
+def test_marks(project, theme):
+    from PIL import ImageChops
+
+    comp = scene(project, (3200, 800), theme, body=[], figure_layout="full", figure_marks=MARKS, say=SAY)
+    assert not errors(comp)
+    built = comp.build_slide(0, timing(l1=1, l2=2))
+    rect = figure_layout("text", "full", (comp.W, comp.H), built.theme, (3200, 800)).image
+    x, y, w, h = rect
+    before = comp.frame(built, 0.99)
+    assert before.tobytes() == comp.frame(comp.build_slide(0, timing()), 3).tobytes()
+    first = comp.frame(built, 1)
+    second = comp.frame(built, 2)
+
+    def diff(frame):
+        return ImageChops.difference(before.convert("RGB"), frame.convert("RGB"))
+
+    assert diff(first).getbbox() == (x, y, x + w, y + round(h * 0.4))
+    assert first.getpixel((x + 5, y + 20)) != before.getpixel((x + 5, y + 20))
+    assert first.getpixel((x + w - 20, y + 20)) == before.getpixel((x + w - 20, y + 20))
+    assert first.getpixel((x + w - 1, y + 20)) != before.getpixel((x + w - 1, y + 20))
+    a, b, c, d = diff(second).getbbox()
+    assert (a, c, d) == (x, x + w, y + h) and b >= y + h - 6
+    assert second.tobytes() == comp.frame(built, 4).tobytes()
+    comp.lesson.slides[0]["figure_mark_mode"] = "accumulate"
+    both = comp.frame(comp.build_slide(0, timing(l1=1, l2=2)), 2)
+    assert diff(both).getbbox() == (x, y, x + w, y + h)
+
+
+def test_line_mark(project):
+    from vlp.util import atomic_write_json, sha256_file
+
+    comp = scene(project, (100, 100), figure_marks=[dict(cue="l1", line="line-01")], say=SAY[:1])
+    slide = comp.lesson.slides[0]
+    path = comp.lesson.figure_path(slide)
+    assert "provenance" in str(errors(comp))
+    info = dict(png_sha256=sha256_file(path), lines=[dict(id="line-01", box=[0.25, 0.5, 0.75, 1])])
+    side = path.with_suffix(".provenance.json")
+    atomic_write_json(side, info)
+    assert not errors(comp)
+    built = comp.build_slide(0, timing(l1=1))
+    rect = figure_layout("text", "left", (comp.W, comp.H), built.theme, (100, 100)).image
+    assert (built.elements[1].x, built.elements[1].y) == (rect.x + 25, rect.y + 50)
+    assert built.elements[1].image(1).size == (50, 50)
+    atomic_write_json(side, dict(info, lines=[]))
+    assert "unknown line" in str(errors(comp))
+    atomic_write_json(side, dict(info, png_sha256="old"))
+    assert "png_sha256" in str(errors(comp))
+
+
+def test_mark_validation(project):
+    comp = scene(project, say=SAY)
+    slide = comp.lesson.slides[0]
+    for invalid in (
+        dict(cue="ans"),
+        dict(cue="o1"),
+        dict(cue="_timers"),
+        dict(cue="bad cue"),
+        dict(cue="missing"),
+        dict(style="other"),
+        dict(opacity=1.2),
+        dict(line="x"),
+        dict(box=[0, 0, 1, 1.1]),
+        dict(box=[1, 0, 0, 1]),
+        dict(box=[False, 0, 1, 1]),
+        dict(box=[0, 0, float("nan"), 1]),
+        dict(box=[0, 0, 1, float("inf")]),
+    ):
+        slide["figure_marks"] = [dict(MARKS[0], **invalid), MARKS[-1]]
+        assert "figure_marks" in str(errors(comp))
+    slide["figure_marks"] = MARKS
+    slide["figure_mark_mode"] = "wrong"
+    assert "figure_mark_mode" in str(errors(comp))
+    del slide["figure"]
+    assert "require a figure" in str(errors(comp))
+
+
+@pytest.mark.parametrize("kind", ["practice", "mcq", "steps"])
+def test_other_kinds(project, kind):
+    comp = scene(
+        project,
+        kind=kind,
+        figure_marks=MARKS,
+        say=[*SAY, "~2t", "@ans Answer."] if kind != "steps" else SAY,
+        options=["One", "Two"],
+        q="Which?",
+        answer=2,
+        rows=[{"t": "One"}],
+    )
+    assert not errors(comp)
+    ts = timing(l1=1, l2=2, ans=5)
+    ts["timers"] = [(3, 5)]
+    marked = comp.build_slide(0, ts)
+    del comp.lesson.slides[0]["figure_marks"]
+    plain = comp.build_slide(0, ts)
+    for t in (1, 3.5, 5.6):
+        area = (comp.W // 2, 0, comp.W, comp.H)
+        assert comp.frame(marked, t).crop(area).tobytes() == comp.frame(plain, t).crop(area).tobytes()
+    if kind != "steps":
+        option = next(e for e in marked.elements if e.name == "o2")
+        assert option.variant_at(4, marked.cues) == 0 and option.variant_at(5, marked.cues) == 2
+
+
+def test_rounding_cue_between_video_frames(project, monkeypatch, tmp_path):
+    from vlp.render import compositor
+
+    comp = scene(project, figure_marks=[MARKS[0]], say=SAY[:1])
+    ts = timing(l1=1.005)
+    captured = []
+
+    def capture(listing, *args):
+        for path in sorted(listing.parent.glob("f*.png")):
+            with Image.open(path) as image:
+                captured.append(image.tobytes())
+
+    monkeypatch.setattr(compositor, "encode_video", capture)
+    comp.render_chunk(0, ts, 60, None, tmp_path / "out.mp4", tmp_path / "work")
+    built = comp.build_slide(0, ts)
+    assert captured[-2] == comp.frame(built, 1).tobytes()
+    assert captured[-1] == comp.frame(built, 31 / 30).tobytes() != captured[-2]
