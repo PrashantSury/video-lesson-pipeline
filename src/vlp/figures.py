@@ -129,13 +129,7 @@ def save_plan(lesson: Path, root: Path, result: dict[str, Any]) -> None:
     data = {"version": 1, **{k: v for k, v in result.items() if k != "markdown"}}
     data.setdefault("figures", [])
     directives = validate(data, root)
-    slides = re.findall(r"\[Slide [^\]]+\]\s+id=([\w-]+)", result["markdown"])
-    if directives and (
-        len(slides) != len(set(slides))
-        or any(not SLIDE_ID.fullmatch(x) for x in slides)
-        or len(slides) != result["markdown"].count("[Slide ")
-    ):
-        raise LessonError("each [Slide X] needs a unique id=slug")
+    slides = plan_ids(result["markdown"], required=bool(directives))
     for d in directives:
         if d["slide"] not in slides:
             raise LessonError(f"missing plan slide id={d['slide']}")
@@ -178,3 +172,14 @@ def proposals(lesson: Path, root: Path) -> Directives:
 
 def asset(lesson: Path, name: str) -> Path:
     return safe_path(lesson.parent, lesson.stem + ".assets/" + name)
+
+
+def plan_ids(markdown: str, *, required: bool = False) -> list[str]:
+    slides = re.findall(r"\[Slide [^\]]+\]\s+id=([\w-]+)", markdown)
+    if (required or slides) and (
+        len(slides) != len(set(slides))
+        or any(not SLIDE_ID.fullmatch(x) for x in slides)
+        or len(slides) != markdown.count("[Slide ")
+    ):
+        raise LessonError("each [Slide X] needs a unique id=slug")
+    return slides

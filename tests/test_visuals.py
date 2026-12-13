@@ -121,3 +121,84 @@ def test_lifecycle(verified):
     assert v.run("crop", "--all", "--force") == 0
     assert evidence().verification == "rejected"
     assert v.run(*VERIFY) == 0 and evidence().verification == "verified"
+
+
+def test_generator(verified, monkeypatch, lesson_data):
+    from copy import deepcopy
+
+    from vlp.pipeline import Pipeline
+    from vlp.script.providers import ScriptProvider
+
+    v = verified
+    ids = ["intro", "read", "flow", "quiz", "try", "end"]
+    for slide, ident in zip(lesson_data["slides"], ids, strict=True):
+        slide["id"] = ident
+    lesson_data["slides"][1]["figure"] = "piece.png"
+    v.lesson.with_suffix(".slide-plan.md").write_text("\n".join(f"[Slide {n}] id={sid}" for n, sid in enumerate(ids, 1)))
+    sent = []
+
+    class Fake(ScriptProvider):
+        name = "openai"
+
+        def generate(self, instructions, brief):
+            sent.append(brief["verified_figures"])
+            return deepcopy(lesson_data)
+
+    monkeypatch.setattr("vlp.pipeline.get_provider", lambda *_: Fake())
+    pipe = Pipeline(v.series)
+
+    def generate():
+        pipe.script("ex01", provider="openai", offline=True, use_plan=True)
+
+    generate()
+    saved = v.lesson.read_bytes()
+    (entry,) = sent[-1]
+    assert entry == dict(
+        filename="piece.png",
+        slide="read",
+        role="poem",
+        purpose="reading",
+        figure_layout="left",
+        source={"page": 1},
+        line_ids=["line-01"],
+        warnings=["crop under 600 px wide"],
+    )
+    lesson_data["slides"][0]["id"] = "different"
+    with pytest.raises(LessonError, match="preserve"):
+        generate()
+    lesson_data["slides"][0]["id"] = "intro"
+    lesson_data["slides"][1]["figure"] = "other.png"
+    with pytest.raises(LessonError, match="unknown"):
+        generate()
+    lesson_data["slides"][1]["figure"] = "piece.png"
+    assert v.run(*REJECT) == 0
+    with pytest.raises(LessonError, match="rejected"):
+        generate()
+    assert sent[-1] == []
+    assert v.run("crop", "--all", "--force") == 0 and v.run(*VERIFY) == 0
+    v.source.write_bytes(b"edit")
+    with pytest.raises(LessonError, match="stale"):
+        generate()
+    assert sent[-1] == [] and v.lesson.read_bytes() == saved
+
+
+def test_manual(visual, lesson_data):
+    from vlp.pipeline import Pipeline
+    from vlp.script.visuals import inventory
+    from vlp.util import atomic_write_json
+
+    v = visual
+    assert v.run("crop", "--all") == 0
+    assert inventory(v.lesson, v.root) == []
+    pipe = Pipeline(v.series)
+    before = v.lesson.read_bytes()
+    with pytest.raises(LessonError, match="unknown slide"):
+        pipe.script("ex01", provider="manual")
+    assert v.lesson.read_bytes() == before
+    v.save()
+    lesson_data["slides"][1]["figure"] = "hand.png"
+    v.png.rename(v.png.parent / "hand.png")
+    atomic_write_json(v.lesson, lesson_data)
+    before = v.lesson.read_bytes()
+    pipe.script("ex01", provider="manual")
+    assert v.lesson.read_bytes() == before

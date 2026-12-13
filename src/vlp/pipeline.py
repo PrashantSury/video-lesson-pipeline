@@ -17,7 +17,8 @@ from vlp.render.theme import check_theme, resolve_theme
 from vlp.research.local import indexed_excerpts
 from vlp.research.run import agent_request, research_paths, run_research
 from vlp.review import review
-from vlp.script.providers import PLAN_SPEC, get_provider
+from vlp.script import visuals
+from vlp.script.providers import LESSON_SPEC, PLAN_SPEC, get_provider
 from vlp.speech import apply_voice_cfg
 from vlp.util import atomic_write_json, atomic_write_text, log, now_iso, read_json, sha256_file, sha256_json
 
@@ -245,13 +246,13 @@ class Pipeline:
         name = provider or self.project.llm()["provider"]
         if name == "manual" and (plan_only or use_plan):
             raise LessonError("automatic slide planning and plan-based scripting require --provider openai or gemini")
+        if self.dry_run:
+            target = plan_path if plan_only else path
+            return f"DRY RUN: would write/validate {target} with provider {name}"
         with self.store.open() as st:
             ep = st.episode(ep_id)
             self._frozen(ep)
             research_ref = ep.data.get("research")
-        if self.dry_run:
-            target = plan_path if plan_only else path
-            return f"DRY RUN: would write/validate {target} with provider {name}"
         slide_plan = plan_path.read_text(encoding="utf-8") if use_plan and plan_path.is_file() else ""
         if use_plan and not slide_plan.strip():
             raise LessonError(f"no slide plan at {plan_path}; run script --plan-only first")
@@ -278,21 +279,37 @@ class Pipeline:
                 save_plan(path, self.series.sources_root, result)
                 atomic_write_text(plan_path, markdown.strip() + "\n")
                 return f"{ep_id}: slide plan written to {plan_path}"
-            writer.write(brief, path)
+            if name == "manual":
+                writer.write(brief, path)
+            else:
+                available = visuals.inventory(path, self.series.sources_root)
+                brief["verified_figures"] = available
+                data = writer.generate(LESSON_SPEC, brief)
+                candidate = Lesson(path, data)
+                visuals.validate_generated(candidate, self.series.sources_root, slide_plan, available)
+                self._validate_script(candidate)
+                writer.save_lesson(data, brief, path)
         lesson = self.lesson(ep_id)
         if (lesson.data.get("meta") or {}).get("status") == "draft":
             return (f"{path} is a draft scaffold. Fill it in (see AGENTS.md, 'Lesson format'), remove "
                     "meta.status, then run `vlp script` again.")
-        sty = self.style_for(lesson)
-        errors = validate(lesson, sty.get("speech_rules", {}), sty["voices"], sty)
-        if errors:
-            raise LessonError("lesson is invalid:\n- " + "\n- ".join(errors))
+        if name == "manual":
+            from vlp.figures import proposals
+
+            proposals(path, self.series.sources_root).validate_against_lesson(lesson)
+            self._validate_script(lesson)
         with self.store.open() as st:
             ep = st.episode(ep_id)
             self.sync(ep)
             if ep.state == "planned":
                 ep.advance("scripted", note=f"provider {name}", lesson=lesson.sha256())
         return f"{ep_id}: scripted ({path})"
+
+    def _validate_script(self, lesson: Lesson) -> None:
+        sty = self.style_for(lesson)
+        errors = validate(lesson, sty.get("speech_rules", {}), sty["voices"], sty)
+        if errors:
+            raise LessonError("lesson is invalid:\n- " + "\n- ".join(errors))
 
     def _brief(self, ep_id: str, research_ref: str | None) -> dict[str, Any]:
         ep = self.series.episode(ep_id)

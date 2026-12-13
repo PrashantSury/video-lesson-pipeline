@@ -62,3 +62,5 @@ Next milestone is B only after A merges.
 - [x] B2 `vlp sources figures preview --series S EP --lines` adds figures-lines.png alongside figures-contact-sheet.png. Bundled FontBook renders Marathi. Two tests passed, including unchanged originals. Verification labels await B3.
 
 - [x] B3 Baseline 479 passed, 3 skipped (Tesseract, symlink privilege, RAQM). `sources figures verify` and `reject` create human-owned .verification.json with decision, UTC at, by, hashes, and confirmations and rights or rejection reason. List and preview now read live decisions. Four synthetic tests passed, including mocked terminal checks and force invalidation. No episode state changes.
+
+- [x] B4 `vlp script --series S EP --provider openai --use-plan` supplies verified_figures with filename, slide, purpose, role, figure_layout, line_ids, source and warnings. Recheck before writing. Preserve plan IDs and manual assets. Six tests passed with an offline fake provider. No live SDK calls.
