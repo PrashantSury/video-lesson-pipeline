@@ -73,7 +73,7 @@ class Pipeline:
             ep.data["hashes"]["lesson"] = current
         elif ep.at_least("reviewed") and ep.state != "uploaded" and any("figure" in s for s in lesson.slides):
             old = {i["id"]: i["fingerprint"] for i in ep.data["needs_review"] if i["kind"] == "figure"}
-            live = figure_items(lesson, self.series.sources_root)
+            live = figure_items(lesson, self.series.sources_root, publish.licence(self.series.data))
             if old != {i["id"]: i["fingerprint"] for i in live}:
                 ep.rollback("scripted", "figure evidence changed, repeat review")
         self._sync_bundle(ep)
@@ -359,7 +359,8 @@ class Pipeline:
     def review(self, ep_id: str) -> dict[str, Any]:
         lesson = self.lesson(ep_id)
         style, theme = self.style_for(lesson), self.theme(lesson)
-        result = review(lesson, style, self.series.sources_root, theme, self.project.root)
+        result = review(lesson, style, self.series.sources_root, theme, self.project.root, series=self.series.data)
+        note = publish.source_note(lesson, self.series.data, self.series.sources_root)
         if not result.errors:  # every theme, not only a --theme override
             result.errors.extend(self._layout_errors(lesson, style, theme))
         out = self.ep_dir(ep_id)
@@ -373,6 +374,8 @@ class Pipeline:
             if not self.dry_run:
                 lines = [f"# Review: {ep_id}", ""]
                 lines += ["## Errors (fix the lesson)", *(f"- {e}" for e in result.errors or ["none"]), ""]
+                if note:
+                    lines += ["## Source note", note, ""]
                 if result.warnings:
                     lines += ["## Advisory warnings", *(f"- {w}" for w in result.warnings), ""]
                 lines += ["## Verified against official keys", *(f"- {v}" for v in result.verified or ["none"]), ""]
@@ -388,7 +391,7 @@ class Pipeline:
                 if not result.errors and ep.state == "scripted":
                     ep.advance("reviewed", note="automated review passed", review=sha256_json(result.items))
             return {"errors": result.errors, "warnings": result.warnings, "verified": result.verified,
-                    "needs_review": ep.data["needs_review"],
+                    "needs_review": ep.data["needs_review"], "sources_note": note,
                     "state": ep.state}
 
     # ---- render (chunked: one cached MP4 per slide, stitched into final.mp4)
@@ -425,6 +428,9 @@ class Pipeline:
                 hashes.append(chunks.chunk_hash(info, slide_ctx, k == 0, k == len(infos) - 1))
         key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__, chunks.LAYOUT_REVISION,
                            {i: c["sha256"] for i, c in customs.items()}])
+        generated = publish.generated_note(lesson, self.series.data, self.series.sources_root)
+        if generated:
+            key = sha256_json([key, generated])
         if line_boxes:
             key = sha256_json([key, line_boxes])
         return {"lesson": lesson, "style": style, "theme": theme, "cdir": cdir, "infos": infos, "customs": customs,
@@ -574,7 +580,7 @@ class Pipeline:
             channel_yt = self.project.channel()["youtube"]
         except ConfigError:
             channel_yt = None
-        meta = publish.metadata(lesson.data, timeline, self.series.data, channel_yt)
+        meta = publish.metadata(lesson, timeline, self.series.data, channel_yt, sources_root=self.series.sources_root)
         meta.update({"thumbnail": thumb.name, "captions": "captions.srt", "audio_mix": stats})
         atomic_write_json(out / "metadata.json", meta)
         atomic_write_json(work / "layout.json", layout)
@@ -818,7 +824,7 @@ class Pipeline:
         privacy = privacy or yt["default_privacy"]
         if privacy == "public" and not (allow_public and yt.get("allow_public")):
             raise StateError("public upload needs allow_public: true in config/channel.yaml AND --allow-public")
-        with self.store.open() as st:
+        with self.store.open(read_only=self.dry_run) as st:
             order = ep_ids or self.episode_ids_locked(st)
             for e in order:
                 self.sync(st.episode(e))
@@ -838,7 +844,7 @@ class Pipeline:
         playlist = self.series.data.get("playlist", {})
         if self.dry_run:
             for e in candidates:
-                meta = read_json(self.ep_dir(e) / "metadata.json")
+                meta = self._prepared_metadata(e)
                 files = self._files(e, meta)
                 up = Uploader(None, channel, lambda: None, Quota(self.project.output_dir / ".quota.json", channel["quota"]))
                 status = states[e] if states[e] == "approved" else \
@@ -850,7 +856,7 @@ class Pipeline:
         for e in candidates:
             with self.store.open() as st:
                 ep = st.episode(e)
-                meta = read_json(self.ep_dir(e) / "metadata.json")
+                meta = self._prepared_metadata(e)
                 files = self._files(e, meta)
                 uploader = Uploader(client, channel, st.save, quota, media) if media else \
                     Uploader(client, channel, st.save, quota)
@@ -863,6 +869,10 @@ class Pipeline:
     def episode_ids_locked(self, st: StateStore) -> list[str]:
         ids = [e["id"] for e in self.series.data["episodes"]]
         return ids + [e.id for e in st.all() if e.id not in ids]
+
+    def _prepared_metadata(self, ep_id: str) -> dict[str, Any]:
+        """Preview and actual delivery consume the exact same QA-fingerprinted bytes."""
+        return read_json(self.ep_dir(ep_id) / "metadata.json")
 
     def _files(self, ep_id: str, meta: dict[str, Any]) -> dict[str, Path]:
         out = self.ep_dir(ep_id)

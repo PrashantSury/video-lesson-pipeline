@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp import figure_quality, figures, verification
+from vlp import figure_quality, figures, publish, verification
 from vlp import lesson as lesson_mod
 from vlp.answer_keys import check_slide
 from vlp.lesson import Lesson
@@ -49,13 +49,14 @@ def _research(lesson: Lesson, root: Path) -> dict[str, Any] | None:
     return read_json(js) if js.is_file() else {"_missing": str(js)}
 
 
-def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str, project_root: Path) -> ReviewResult:
+def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str, project_root: Path, *,
+           series: dict[str, Any] | None = None) -> ReviewResult:
     res = ReviewResult()
     res.errors += lesson_mod.validate(lesson, style.get("speech_rules", {}), style["voices"], style, theme=theme)
     if res.errors:
         return res
     res.warnings.extend(figure_quality.describe(w) for w in figure_quality.advisories(lesson, style, theme))
-    res.items.extend(figure_items(lesson, sources_root))
+    res.items.extend(figure_items(lesson, sources_root, publish.licence(series or {})))
     for i, slide in lesson.questions():
         check = check_slide(sources_root, slide)
         sid = f"s{i}"
@@ -135,7 +136,7 @@ def _figure_detail(lesson: Lesson, root: Path, slide: dict[str, Any], content: l
     return detail + ", " + evidence.verification
 
 
-def figure_items(lesson: Lesson, root: Path) -> list[dict[str, Any]]:
+def figure_items(lesson: Lesson, root: Path, licence: str = "") -> list[dict[str, Any]]:
     items = []
     for number, slide in enumerate(lesson.slides, 1):
         if "figure" not in slide:
@@ -150,5 +151,8 @@ def figure_items(lesson: Lesson, root: Path) -> list[dict[str, Any]]:
             f"slide {number} ({slide['figure']}): {detail}. "
             "Confirm the crop matches THIS slide and the reuse terms cover this use."
         )
+        text += " Attribution is not permission."
+        if licence:
+            text += f" Licence number: {licence}"
         items.append(_item("figure", f"figure-{key}", text, content))
     return items

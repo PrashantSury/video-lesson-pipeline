@@ -469,6 +469,8 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             elif args.cmd == "review":
                 res = pipe.review(e)
                 print(f"{e}: {res['state']}; {len(res['errors'])} error(s), {len(res['needs_review'])} review item(s)")
+                if res.get("sources_note"):
+                    print(res["sources_note"])
                 for warning in res.get("warnings", []):
                     print(f"   WARNING {warning}")
                 for err in res["errors"]:

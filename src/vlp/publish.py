@@ -10,7 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from vlp.util import atomic_write_text, utf8_len
+from vlp import figures
+from vlp.figure_quality import evidence
+from vlp.lesson import Lesson, LessonError
+from vlp.script.visuals import reference
+from vlp.util import atomic_write_text, sha256_file, utf8_len
+from vlp.verification import valid_provenance
 
 TITLE_MAX_CHARS = 100
 DESCRIPTION_MAX_BYTES = 5000
@@ -49,21 +54,103 @@ def limit_errors(title: str, description: str, tags: list[str]) -> list[str]:
     return errors
 
 
-def metadata(lesson: dict[str, Any], timeline: dict[str, Any], series: dict[str, Any],
-             channel_yt: dict[str, Any] | None) -> dict[str, Any]:
+def licence(series: dict[str, Any]) -> str:
+    value = (series.get("rights") or {}).get("licence_no")
+    if value is None:
+        return ""
+    if not isinstance(value,str) or "\\" in value or value.strip().lower().startswith(("/", "file:", "../", "./")) or any(
+        c in value for c in ("\n","\r",":/")
+    ):
+        raise LessonError("rights.licence_no must be a quoted single-line identifier, without local paths")
+    return value
+
+
+def _ranges(pages: set[str]) -> str:
+    numbers = sorted(int(x) for x in pages if x.isascii() and x.isdecimal() and len(x) < 10 and str(int(x)) == x)
+    other = sorted(pages - {str(n) for n in numbers})
+    runs = []
+    while numbers:
+        start = end = numbers.pop(0)
+        while numbers and numbers[0] == end + 1:
+            end = numbers.pop(0)
+        runs.append(str(start) if start == end else f"{start}-{end}")
+    return ", ".join([*runs, *other])
+
+
+def generated_note(lesson: Lesson, series: dict[str, Any], root: Path | None = None) -> str:
+    """Use local hashes for grouping, only whitelisted public fields for display."""
+    if lesson.data["youtube"].get("sources_note"):
+        return ""
+    books: dict[str, dict[str, Any]] = {}
+    for slide in lesson.slides:
+        if "figure" not in slide:
+            continue
+        info = evidence(lesson, slide)
+        if not valid_provenance(info):
+            continue
+        if root is not None:
+            try:
+                if sha256_file(figures.source_path(root, info["source"])) != info["source_sha256"]:
+                    continue
+            except (LessonError, OSError):
+                continue
+        ref = reference(info)
+        book = books.setdefault(info["source_sha256"], {})
+        for key in ("book_title", "publisher", "edition", "source_url"):
+            if ref.get(key):
+                book.setdefault(key, ref[key])
+        entries = book.setdefault("pages", {})
+        entries[ref["page"]] = ref.get("printed_page") or entries.get(ref["page"])
+    rows = []
+    for book in books.values():
+        fields = [book[k] for k in ("book_title", "publisher", "edition") if k in book]
+        pages = book["pages"]
+        printed = {v for v in pages.values() if v}
+        pdf = {str(n) for n, v in pages.items() if not v}
+        if printed:
+            fields.append("page " + _ranges(printed))
+        if pdf:
+            fields.append("PDF page " + _ranges(pdf))
+        if book.get("source_url"):
+            fields.append(book["source_url"])
+        rows.append(", ".join(fields))
+    if not rows:
+        return ""
+    number = licence(series)
+    return "\n".join(["Figure sources:", *rows] + ([number] if number else []))
+
+
+def source_note(lesson: Lesson, series: dict[str, Any], root: Path | None = None) -> str:
+    return lesson.data["youtube"].get("sources_note") or generated_note(lesson, series, root)
+
+
+def metadata(
+    lesson: dict[str, Any] | Lesson,
+    timeline: dict[str, Any],
+    series: dict[str, Any],
+    channel_yt: dict[str, Any] | None,
+    *,
+    sources_root: Path | None = None,
+) -> dict[str, Any]:
+    note = ""
+    if isinstance(lesson, Lesson):
+        note = source_note(lesson, series, sources_root)
+        lesson = lesson.data
     yt = lesson["youtube"]
     chs = chapters(lesson, timeline)
     parts = [yt.get("intro", "").strip()]
     if len(chs) >= 3:
         heading = series.get("labels", {}).get("chapters", "Chapters")
         parts.append(f"{heading}:\n" + "\n".join(f"{ts(a)} {b}" for a, b in chs))
-    if yt.get("sources_note"):
-        parts.append(yt["sources_note"])
+    if yt.get("sources_note") or note:
+        parts.append(yt.get("sources_note") or note)
     if series.get("description_footer"):
         parts.append(series["description_footer"].strip())
     if yt.get("hashtags"):
         parts.append(" ".join(yt["hashtags"]))
     description = "\n\n".join(p for p in parts if p)
+    if note and not yt.get("sources_note") and utf8_len(description)>DESCRIPTION_MAX_BYTES:
+        raise LessonError("Citations exceed 5000 bytes with the description. Shorten the intro or use youtube.sources_note.")
     ch = channel_yt or {}
     return {
         "title": yt["title"], "description": description, "tags": list(yt.get("tags", [])),
