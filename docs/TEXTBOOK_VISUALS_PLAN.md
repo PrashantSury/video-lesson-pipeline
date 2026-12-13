@@ -7,7 +7,7 @@ Human verification will live separately. Nothing here grants reuse rights or cha
 - [x] A2 Planner output and reconciliation
 - [x] A3 Single crop and optional OCR
 - [x] A4 Coordinate previews
-- [ ] A5 Provenance, line geometry and operator guide
+- [x] A5 Provenance, line geometry and operator guide
 - [ ] B After A merges, batch preparation, preview, human verification and review
 - [ ] C After B merges, shared layout, reading slides, cue highlights and chunk hashing
 - [ ] D After C merges, readability, citations, offline regression and documentation
@@ -18,7 +18,7 @@ Check attribution and reuse permission independently.
 
 ## A1
 
-Use figures.load(path, series.sources_root) for {version: 1, figures: [...]}. Missing files are empty. Lesson IDs can be checked separately. pytest tests/test_figures.py passed 26, skipped one Windows symlink test. Baseline lint clean, sandbox pytest denied temporary access, unrestricted baseline running.
+Use figures.load(path, series.sources_root) for {version: 1, figures: [...]}. Missing files are empty. Lesson IDs can be checked separately. pytest tests/test_figures.py passed 26, skipped one Windows symlink test. Baseline lint clean, sandbox pytest denied temporary access, see A3 for the completed rerun.
 
 ## A2
 
@@ -31,3 +31,28 @@ Baseline rerun with Windows temp access passed 444, skipped 1. vlp sources crop 
 ## A4
 
 vlp sources page-image --series example ex01 --pdf demo.pdf --page 2 --find Example prints displayed boxes. Preview paths use a source path digest and page number. Six crop and preview tests passed, real OCR skipped.
+
+## A5
+
+See [the operator guide](TEXTBOOK_VISUALS.md) for the version 1 schema and PowerShell examples.
+Line rectangles use displayed PDF points, the actual raster origin, trim offsets and padding.
+Book fields remain null without matching local evidence. A fresh UTC timestamp changes the sidecar
+even when re-extraction produces identical pixels. Run B should bind verification to the sidecar hash.
+
+Final checks with the project virtual environment and Windows temp access
+
+- Ruff clean. Mypy passed all 45 source files.
+- Focused tests passed 35 with 2 skips. Full pytest passed 479 with 3 skips.
+- Tesseract unavailable, Windows denied symlink creation, and Pillow lacks RAQM.
+  Mocked TSV and separate simulated rotated OCR and linked-parent checks passed.
+- Synthetic PDFs only. No live provider, real textbook or rights assessment.
+
+### Manual validation before use
+
+- [ ] Preview a normal page and a legacy-font page with page-image. Check PDF and printed numbering.
+- [ ] Compare candidate boxes with the grid. Check the first and last lines and adjacent columns.
+- [ ] Compare OCR with the original on the legacy page, including Marathi conjuncts. Use a manual box if needed.
+- [ ] Open both PNGs, check legibility, trim and padding, and compare normalized line boxes with visible text.
+- [ ] Check all available attribution fields and reuse terms independently. Keep generated files private.
+
+Next milestone is B only after A merges.

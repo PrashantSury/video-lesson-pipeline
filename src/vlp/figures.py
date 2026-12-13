@@ -142,6 +142,10 @@ def save_plan(lesson: Path, root: Path, result: dict[str, Any]) -> None:
     save(lesson.with_suffix(".figures.json"), root, directives)
 
 
+def crop_hash(d: dict[str, Any], record: dict[str, Any]) -> str:
+    return sha256_json([d, record["dpi"], record["padding"], record["no_trim"], record["ocr_lang"]])
+
+
 def status(lesson: Path, root: Path, d: dict[str, Any]) -> str:
     """Join by directive id and compare immutable evidence, never reset assets on replanning."""
     failure = lesson.with_suffix(".figures.status.json")
@@ -155,12 +159,14 @@ def status(lesson: Path, root: Path, d: dict[str, Any]) -> str:
         record = read_json(side)
         if (
             isinstance(record, dict)
+            and record.get("schema_version") == 1
+            and record.get("crop_params_hash") == crop_hash(d, record)
             and record.get("directive_id") == d["id"]
             and record.get("directive_hash") == sha256_json(d)
             and record.get("png_sha256") == sha256_file(png)
             and record.get("source_sha256") == sha256_file(source_path(root, d["source"]))
         ):
             return "cropped"
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError):
         pass
     return "stale"

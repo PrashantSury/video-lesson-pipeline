@@ -14,6 +14,7 @@ from PIL import Image, ImageOps
 
 from vlp import figures
 from vlp.config import Series
+from vlp.figure_provenance import complete, line_records
 from vlp.lesson import LessonError
 from vlp.pdf_lines import check_size, damaged, extent, lines_for, select
 from vlp.util import atomic_write_bytes, atomic_write_json, read_json, sha256_bytes, sha256_file, sha256_json
@@ -75,7 +76,7 @@ def extract(page: Any, d: dict[str, Any], args: Namespace) -> tuple[bytes, dict[
         method = "ocr-anchor" if args.ocr_lang else "text-anchor"
     if box.get_area() > 0.6 * page.rect.get_area():
         warnings.append("crop exceeds 60 percent of page")
-    _pix, image = raster(page, box, args.dpi, args.pad)
+    pix, image = raster(page, box, args.dpi, args.pad)
     ink = ImageOps.grayscale(image).point(lambda p: 255 if p < 245 else 0).getbbox()
     if not ink:
         raise LessonError("empty crop, check --bbox")
@@ -85,7 +86,7 @@ def extract(page: Any, d: dict[str, Any], args: Namespace) -> tuple[bytes, dict[
         warnings.append("crop under 600 px wide")
     record = dict(
         method=method,
-        bbox=list(box),
+        bbox=[box.x0, box.y0, box.x1, box.y1],
         dpi=args.dpi,
         padding=args.pad,
         raster_size=list(image.size),
@@ -95,6 +96,7 @@ def extract(page: Any, d: dict[str, Any], args: Namespace) -> tuple[bytes, dict[
         ocr_lang=args.ocr_lang,
         no_trim=args.no_trim,
     )
+    record["lines"] = line_records(selected, pix, trim, record)
     return encode(final, args.dpi), record
 
 
@@ -166,12 +168,15 @@ def prepare(series: Series, args: Namespace) -> Path:
             source_sha256=digest,
             png_sha256=sha256_bytes(data),
         )
+        complete(record, d, root, source)
         for warning in record["warnings"]:
             print(f"warning: {warning}")
         if not args.dry_run:
             publish(png, side, data, record, args.force)
 
     if args.dry_run:
+        if not args.force and (png.exists() or side.exists()):
+            raise LessonError("PNG or provenance already exists, use --force")
         run()
         return png
     png.parent.mkdir(parents=True, exist_ok=True)

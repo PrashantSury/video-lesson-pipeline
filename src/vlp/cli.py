@@ -322,10 +322,8 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         if args.sources_cmd in ("crop", "page-image"):
             from vlp.crop import page_image, prepare
 
-            if args.sources_cmd == "page-image":
-                prepare = page_image
-
-            path = prepare(project.series(args.series), args)
+            action = page_image if args.sources_cmd == "page-image" else prepare
+            path = action(project.series(args.series), args)
             print("DRY RUN: would prepare" if args.dry_run else "Prepared", path)
             return 0
         if args.sources_cmd == "ingest":

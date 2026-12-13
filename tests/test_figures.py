@@ -90,9 +90,18 @@ def test_planner(project, monkeypatch):
     for f in (pdf, png):
         f.parent.mkdir(exist_ok=True, parents=True)
         f.write_bytes(b"test")
+    params = dict(dpi=300, padding=12, no_trim=False, ocr_lang=None)
     atomic_write_json(
         png.with_suffix(".provenance.json"),
-        dict(directive_id="part", directive_hash=sha256_json(D), png_sha256=sha256_file(png), source_sha256=sha256_file(pdf)),
+        dict(
+            **params,
+            schema_version=1,
+            crop_params_hash=figures.crop_hash(D, params),
+            directive_id="part",
+            directive_hash=sha256_json(D),
+            png_sha256=sha256_file(png),
+            source_sha256=sha256_file(pdf),
+        ),
     )
     assert figures.status(lesson, root, plan()[0]) == "cropped"
     result["figures"] = [dict(D, page=2)]
