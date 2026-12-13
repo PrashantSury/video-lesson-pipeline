@@ -1,0 +1,191 @@
+"""Single-page extraction. No changes to lessons or approval state."""
+
+from __future__ import annotations
+
+import io
+from argparse import Namespace
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from filelock import FileLock
+from PIL import Image, ImageOps
+
+from vlp import figures
+from vlp.config import Series
+from vlp.lesson import LessonError
+from vlp.pdf_lines import check_size, damaged, extent, lines_for, select
+from vlp.util import atomic_write_bytes, atomic_write_json, read_json, sha256_bytes, sha256_file, sha256_json
+
+
+@contextmanager
+def open_page(path: Path, number: int, dpi: int) -> Iterator[Any]:
+    try:
+        import pymupdf
+    except ImportError as exc:
+        raise LessonError("Install PDF support with pip install -e .[sources]") from exc
+    if not 1 <= dpi <= 1200:
+        raise LessonError("dpi must be 1..1200")
+    if not path.is_file():
+        raise LessonError(f"source PDF missing: {path.name}")
+    try:
+        with pymupdf.open(path) as doc:
+            if not doc.is_pdf or doc.needs_pass:
+                raise LessonError("expected an unlocked PDF")
+            if not 1 <= number <= len(doc):
+                raise LessonError(f"page must be in 1..{len(doc)}")
+            yield doc[number - 1]
+    except LessonError:
+        raise
+    except (RuntimeError, ValueError, OSError, OverflowError) as exc:
+        raise LessonError(f"cannot process {path.name}: {exc}") from exc
+
+
+def raster(page: Any, box: Any, dpi: int, pad: int = 0) -> tuple[Any, Image.Image]:
+    check_size(box.width * dpi / 72 + 2 + 2 * pad, box.height * dpi / 72 + 2 + 2 * pad)
+    pix = page.get_pixmap(clip=box, dpi=dpi)
+    return pix, Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+
+
+def encode(image: Image.Image, dpi: int) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", dpi=(dpi, dpi))
+    return buffer.getvalue()
+
+
+def extract(page: Any, d: dict[str, Any], args: Namespace) -> tuple[bytes, dict[str, Any]]:
+    import pymupdf
+
+    if not 0 <= args.pad <= 4096:
+        raise LessonError("pad must be 0..4096")
+    lines = lines_for(page, args.ocr_lang)
+    warnings = []
+    if damaged(lines):
+        warnings.append("possible corrupt legacy font, check --ocr-lang mar+eng or --bbox")
+    if d.get("bbox"):
+        box = pymupdf.Rect(d["bbox"])
+        if box.is_empty or not page.rect.contains(box):
+            raise LessonError("bbox must be inside displayed page")
+        method = "bbox"
+        selected = [line for line in lines if box.intersects(line.rect)]
+    else:
+        selected = select(lines, d, page)
+        box = extent(selected) & page.rect
+        method = "ocr-anchor" if args.ocr_lang else "text-anchor"
+    if box.get_area() > 0.6 * page.rect.get_area():
+        warnings.append("crop exceeds 60 percent of page")
+    _pix, image = raster(page, box, args.dpi, args.pad)
+    ink = ImageOps.grayscale(image).point(lambda p: 255 if p < 245 else 0).getbbox()
+    if not ink:
+        raise LessonError("empty crop, check --bbox")
+    trim = (0, 0, *image.size) if args.no_trim else ink
+    final = ImageOps.expand(image.crop(trim), args.pad, fill="white")
+    if final.width < 600:
+        warnings.append("crop under 600 px wide")
+    record = dict(
+        method=method,
+        bbox=list(box),
+        dpi=args.dpi,
+        padding=args.pad,
+        raster_size=list(image.size),
+        final_size=list(final.size),
+        trim_offsets=[trim[0], trim[1], image.width - trim[2], image.height - trim[3]],
+        warnings=warnings,
+        ocr_lang=args.ocr_lang,
+        no_trim=args.no_trim,
+    )
+    return encode(final, args.dpi), record
+
+
+def publish(png: Path, side: Path, data: bytes, record: dict[str, Any], force: bool) -> None:
+    if not force and (png.exists() or side.exists()):
+        raise LessonError("PNG or provenance already exists, use --force")
+    previous = png.read_bytes() if png.exists() else None
+    atomic_write_bytes(png, data)
+    try:
+        atomic_write_json(side, record)
+    except BaseException:
+        if previous is None:
+            png.unlink(missing_ok=True)
+        else:
+            atomic_write_bytes(png, previous)
+        raise
+
+
+def request(lesson: Path, root: Path, args: Namespace) -> dict[str, Any]:
+    d = {
+        k: v
+        for k, v in dict(
+            source=args.pdf,
+            page=args.page,
+            name=args.name,
+            anchor_from=args.anchor_from,
+            anchor_to=args.to,
+            occurrence=args.occurrence,
+        ).items()
+        if v is not None
+    }
+    if args.directive is not None:
+        if d or args.bbox is not None:
+            raise LessonError("--directive cannot be combined with direct crop fields")
+        for item in figures.load(lesson.with_suffix(".figures.json"), root):
+            if item["id"] == args.directive:
+                return item
+        raise LessonError(f"unknown directive {args.directive}")
+    if args.bbox is not None:
+        try:
+            d["bbox"] = [float(v) for v in args.bbox.split(",")]
+        except ValueError as exc:
+            raise LessonError("--bbox requires x0,y0,x1,y1") from exc
+    figures.validate_crop(d, root)
+    return d
+
+
+def prepare(series: Series, args: Namespace) -> Path:
+    lesson = series.lesson_path(args.episode)
+    root = series.sources_root
+    d = request(lesson, root, args)
+    png = figures.safe_path(lesson.parent, lesson.stem + ".assets/" + d["name"])
+    side = figures.safe_path(png.parent, png.with_suffix(".provenance.json").name)
+    failure = figures.safe_path(lesson.parent, lesson.with_suffix(".figures.status.json").name)
+    source = figures.source_path(root, d["source"])
+
+    def run() -> None:
+        digest = sha256_file(source) if source.is_file() else None
+        with open_page(source, d["page"], args.dpi) as page:
+            data, record = extract(page, d, args)
+        if sha256_file(source) != digest:
+            raise LessonError("source changed during extraction")
+        record.update(
+            schema_version=1,
+            directive_id=d.get("id"),
+            directive_hash=sha256_json(d),
+            source=d["source"].replace("\\", "/"),
+            page=d["page"],
+            source_sha256=digest,
+            png_sha256=sha256_bytes(data),
+        )
+        for warning in record["warnings"]:
+            print(f"warning: {warning}")
+        if not args.dry_run:
+            publish(png, side, data, record, args.force)
+
+    if args.dry_run:
+        run()
+        return png
+    png.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(figures.safe_path(png.parent, ".crop.lock")), timeout=30):
+        failures = read_json(failure) if failure.is_file() else {}
+        if not args.force and (png.exists() or side.exists()):
+            raise LessonError("PNG or provenance already exists, use --force")
+        try:
+            run()
+        except (LessonError, OSError) as exc:
+            if args.directive:
+                failures[args.directive] = dict(directive_hash=sha256_json(d), error=str(exc))
+                atomic_write_json(failure, failures)
+            raise
+        if args.directive and failures.pop(args.directive, None) is not None:
+            atomic_write_json(failure, failures)
+    return png

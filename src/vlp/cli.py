@@ -116,6 +116,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     src = sub.add_parser("sources", help="manage the sources/ reference tree")
     ss = src.add_subparsers(dest="sources_cmd", required=True)
+    crop = ss.add_parser("crop", help="prepare one textbook PNG without editing the lesson")
+    crop.add_argument("--series", required=True)
+    crop.add_argument("episode")
+    crop.add_argument("--directive")
+    crop.add_argument("--pdf")
+    crop.add_argument("--page", type=int)
+    crop.add_argument("--name")
+    crop.add_argument("--bbox")
+    crop.add_argument("--from", dest="anchor_from")
+    crop.add_argument("--to")
+    crop.add_argument("--occurrence", type=int)
+    crop.add_argument("--dpi", type=int, default=300)
+    crop.add_argument("--pad", type=int, default=12)
+    crop.add_argument("--no-trim", action="store_true")
+    crop.add_argument("--force", action="store_true")
+    crop.add_argument("--ocr-lang")
     i = ss.add_parser("init", help="create sources/<exam>/<class>/<paper>/<subject>/... folders")
     i.add_argument("--exam", required=True)
     i.add_argument("--class", dest="klass", required=True)
@@ -299,6 +315,12 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         from vlp import answer_keys, sources
 
         root = project.root / "sources"
+        if args.sources_cmd == "crop":
+            from vlp.crop import prepare
+
+            path = prepare(project.series(args.series), args)
+            print("DRY RUN: would prepare" if args.dry_run else "Prepared", path)
+            return 0
         if args.sources_cmd == "ingest":
             from vlp import ingest
 
