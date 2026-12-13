@@ -68,3 +68,7 @@ Final checks with the project virtual environment and Windows temp access
 - [x] B5 `vlp review --series S EP` adds one figure item per placement. Fingerprints cover slide, PNG and evidence. Dry-run review uses a read-only snapshot. Synthetic visual inspection caught overlapping line numbers, now in a separate margin with a pixel regression test.
 
 Final pytest passed 489, skipped the same three as baseline. All ten Run B tests passed. Ruff and mypy clean (48 source files). Synthetic decisions only. Before real use compare the page and line preview with the source, check reuse terms, confirm the exact ID in a terminal and review each placement independently. See [operator guide](TEXTBOOK_VISUALS.md). Run C waits for the Run B merge.
+
+## C Reading layouts and cue highlights
+
+- [x] C1 `figure_layout(kind, layout, canvas, theme, image_size)` yields pixel rectangles (x, y, width, height). Three full-frame comparisons against the original left layout passed. Baseline Ruff clean, pytest running. No revision bump.

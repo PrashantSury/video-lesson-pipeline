@@ -17,6 +17,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.lesson import Lesson, LessonError
+from vlp.render.figure_layout import Placement, figure_layout
 from vlp.render.layouts import Ctx, Element, build
 from vlp.render.text import FontBook, RenderReport
 from vlp.render.theme import HEADER_SEP, Theme, make_theme
@@ -136,10 +137,10 @@ class Compositor:
         elements = []
         if "figure" in slide:
             text_theme = copy(theme)
-            split = theme.X0 + round((theme.X1 - theme.X0) * 0.45)
-            text_theme.X0 = split + 18
+            element, placement = self._figure(slide, theme)
+            text_theme.X0 = placement.panel.x + placement.panel.width + 36
             ctx = Ctx(text_theme, self.labels)
-            elements.append(self._figure(slide, theme.X0, split - theme.X0 - 18))
+            elements.append(element)
         elements.extend(build(slide, ctx))
         for el in elements:
             self.report.context = f"slide {index + 1} ({slide['kind']}) {el.name}"
@@ -150,20 +151,22 @@ class Compositor:
                                        progress=(index + 1, len(self.lesson.slides)))
         return BuiltSlide(background, elements, cues, timing, theme)
 
-    def _figure(self, slide: dict[str, Any], x: int, width: int) -> Element:
+    def _figure(self, slide: dict[str, Any], theme: Theme) -> tuple[Element, Placement]:
         path = self.lesson.figure_path(slide)
-        top, bottom = 245, self.H - 95
-        panel = Image.new("RGBA", (width, bottom - top), "#F8FAFC")
-        ImageDraw.Draw(panel).rounded_rectangle((0, 0, width - 1, panel.height - 1), radius=14,
-                                                outline="#CBD5E1", width=2)
         try:
             with Image.open(path, formats=["PNG"]) as source:
                 figure = source.convert("RGBA")
         except (OSError, Image.DecompressionBombError) as exc:
             raise LessonError(f"cannot read PNG figure {path.name}: {exc}") from exc
-        figure.thumbnail((panel.width - 32, panel.height - 32), Image.Resampling.LANCZOS)
-        panel.alpha_composite(figure, ((panel.width - figure.width) // 2, (panel.height - figure.height) // 2))
-        return Element("figure", None, x, top, lambda _: panel, anim=False)
+        placement = figure_layout(slide["kind"], slide.get("figure_layout", "left"), (self.W, self.H), theme, figure.size)
+        box, image = placement
+        panel = Image.new("RGBA", box.size, "#F8FAFC")
+        ImageDraw.Draw(panel).rounded_rectangle((0, 0, panel.width - 1, panel.height - 1), radius=14,
+                                                outline="#CBD5E1", width=2)
+        if figure.size != image.size:
+            figure = figure.resize(image.size, Image.Resampling.LANCZOS, reducing_gap=2.0)
+        panel.alpha_composite(figure, (image.x - box.x, image.y - box.y))
+        return Element("figure", None, box.x, box.y, lambda _: panel, anim=False), placement
 
     # ---- output
     def render_chunk(self, index: int, timing: dict[str, Any], frames: int, audio: Path | None, out: Path,
