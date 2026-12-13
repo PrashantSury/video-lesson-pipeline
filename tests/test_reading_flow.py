@@ -1,0 +1,187 @@
+"""Offline synthetic reading and diagram regression. No external source files or providers."""
+
+import shutil
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+from vlp import figures
+from vlp.cli import main
+from vlp.config import Project
+from vlp.util import atomic_write_json, read_json
+
+pdf = pytest.importorskip("pymupdf")
+
+POEM = ["थेंब थेंब पाऊस आला", "मातीला सुगंध आला", "हिरवे पान हसले", "नवे रोप दिसले"]
+
+
+def demo(root: Path):
+    series_file = root / "content/series/leaves.yaml"
+    series_file.parent.mkdir(exist_ok=True, parents=True)
+    series_file.write_text(
+        """name: leaves
+language: en
+theme: chai_hybrid
+style:
+  video: {preset: ultrafast}
+  qa: {duration_min: 5, duration_max: 120}
+episodes:
+  - id: garden
+    topic: Reading
+""",
+        encoding="utf8",
+    )
+    series = Project(root).series("leaves")
+    lesson = series.lesson_path("garden")
+    series.sources_root.mkdir(exist_ok=True)
+    with pdf.open() as doc:
+        page = doc.new_page(width=390, height=360)
+        for i, line in enumerate(POEM):
+            spare, _ = page.insert_htmlbox((30, 24 + i * 56, 370, 80 + i * 56), f'<div style="font-size:24pt">{line}</div>')
+            assert spare >= 0
+        page = doc.new_page(width=540, height=300)
+        page.insert_text((18, 50), "A raindrop lands on a leaf.\nThe leaf bends gently.", fontsize=22, lineheight=1.7)
+        page = doc.new_page(width=300, height=340)
+        page.draw_line((150, 75), (150, 240), color=(0.1, 0.4, 0.2), width=8)
+        for sign in (-1, 1):
+            x = 150 + sign * 56
+            page.draw_oval((x - 52, 65, x + 52, 132), color=(0.1, 0.4, 0.2), fill=(0.38, 0.74, 0.36))
+            page.draw_line((x, 98), (150, 128), color=(0.1, 0.4, 0.2), width=4)
+            for length in (30, 85):
+                page.draw_line((150, 240), (150 + sign * length, 312 - length / 3), color=(0.47, 0.28, 0.12), width=6)
+        page.draw_line((30, 235), (270, 235), color=(0.66, 0.45, 0.25), width=3)
+        doc.save(series.sources_root / "sample.pdf")
+
+    def run(command, *args):
+        assert main(["--root", str(root), *command.split(), "--series", "leaves", "garden", *args]) == 0
+
+    def proposal(ident, page, role, purpose, box):
+        return dict(
+            id=ident, slide=ident, name=ident + ".png", page=page, source="sample.pdf", role=role, purpose=purpose, bbox=box
+        )
+
+    figures.save(
+        lesson.with_suffix(".figures.json"),
+        series.sources_root,
+        [
+            proposal("poem", 1, "stanza", "reading", [12, 16, 360, 253]),
+            proposal("passage", 2, "passage", "explanation", [8, 18, 400, 112]),
+            proposal("plant", 3, "diagram", "diagram", [15, 40, 285, 325]),
+        ],
+    )
+    run("sources crop", "--all")
+    run("sources figures preview", "--lines")
+    triangle = Image.new("RGB", (600, 460), "white")
+    ImageDraw.Draw(triangle).polygon([(300, 40), (60, 420), (540, 420)], fill="#dbeafe", outline="#153e75", width=9)
+    triangle.save(lesson.with_suffix(".assets") / "triangle.png")
+    slides = [
+        dict(
+            id="poem",
+            kind="text",
+            heading="पावसाचे गाणे",
+            figure="poem.png",
+            figure_layout="full",
+            figure_marks=[dict(cue=f"l{i}", line=f"line-{i:02}") for i in range(1, 5)],
+            say=["mr: कविता ऐका.", *[f"@l{i} mr: {line}." for i, line in enumerate(POEM, 1)]],
+        ),
+        dict(
+            id="meaning",
+            kind="text",
+            heading="कवितेचा अर्थ",
+            figure="poem.png",
+            body=["पावसाने माती ओली झाली.", "नवे रोप दिसू लागले."],
+            say=["@b1 mr: पावसाने माती ओली झाली.", "@b2 mr: नवे रोप दिसू लागले."],
+        ),
+        dict(
+            id="passage",
+            kind="text",
+            heading="The raindrop",
+            figure="passage.png",
+            body=["थेंब पडल्यावर पान वाकते."],
+            say=["@b1 mr: पानावर पावसाचा थेंब पडतो. पान हळूच वाकते."],
+        ),
+        dict(
+            id="plant",
+            kind="steps",
+            heading="रोपाचे भाग",
+            figure="plant.png",
+            rows=[{"t": "पाने"}, {"t": "खोड"}, {"t": "मुळे"}],
+            figure_marks=[dict(cue="roots", box=[0.1, 0.72, 0.9, 1], style="outline")],
+            say=["@r1 mr: ही पाने आहेत.", "@r2 mr: हे खोड आहे.", "@r3 @roots mr: जमिनीखाली मुळे आहेत."],
+        ),
+        dict(
+            id="shape",
+            kind="mcq",
+            figure="triangle.png",
+            label="Practice",
+            q="How many sides?",
+            options=["Two", "Three", "Four"],
+            answer=2,
+            why="A triangle has three sides.",
+            say=[
+                "@q How many sides does this shape have?",
+                "@o1 Two.",
+                "@o2 Three.",
+                "@o3 Four.",
+                "~4t",
+                "@ans Three.",
+                "@why A triangle has three sides.",
+            ],
+        ),
+    ]
+    atomic_write_json(
+        lesson,
+        dict(
+            id="garden",
+            title="Rain and leaves",
+            language="en",
+            slides=slides,
+            header=dict(primary="Reading lab", footer="Synthetic lesson"),
+            thumb=dict(primary="Rain and leaves"),
+            youtube=dict(title="Rain and leaves", intro="A synthetic reading exercise.", tags=["reading"]),
+        ),
+    )
+    run("script", "--offline")
+    run("review")
+    run("render", "--tts", "silent")
+    run("qa")
+    return series.episode_dir("garden")
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="requires FFmpeg")
+def test_offline_demo(tmp_path):
+    from vlp.pipeline import Pipeline
+
+    out = demo(tmp_path)
+    assert read_json(out / "qa.json")["_pass"]
+    report = (out / "review.md").read_text(encoding="utf8")
+    assert "triangle.png" in report and "no provenance" in report
+    assert "PDF page 1-3" in read_json(out / "metadata.json")["description"]
+    layout = read_json(out / "work/layout.json")
+    assert not layout["missing_glyphs"] and not layout["overflow"]
+    slides = read_json(out / "work/timeline.json")["slides"]
+    assert slides[0]["cues"]["l1"] < slides[0]["cues"]["l4"]
+    assert slides[3]["cues"]["roots"] == slides[3]["cues"]["r3"]
+    assert slides[4]["timers"][0][1] <= slides[4]["cues"]["ans"]
+    assert (out / "contact-sheet.png").is_file() and (out / "figures-lines.png").is_file()
+    pipe = Pipeline(Project(tmp_path).series("leaves"), tts_provider="silent")
+    assert pipe.status()[0]["state"] == "qa_passed"
+    (path,) = pipe.chunks_export("garden", ["plant"], None)
+    update = read_json(path)
+    update["slide"]["figure_marks"][0]["style"] = "highlight"
+    atomic_write_json(path, update)
+    pipe.chunks_apply("garden", [path], render=False)
+    assert [row["id"] for row in pipe.chunks_list("garden") if row["status"] == "dirty"] == ["plant"]
+    assert pipe.status()[0]["state"] == "reviewed"
+
+
+def test_legacy_lesson(project):
+    from vlp.pipeline import Pipeline
+
+    pipe = Pipeline(project.series("example"), tts_provider="silent")
+    pipe.script("ex01", provider="manual")
+    review = pipe.review("ex01")
+    assert not review["errors"] and not review["warnings"]
+    assert not any(i["kind"] == "figure" for i in review["needs_review"])
+    assert review["sources_note"] == (pipe.lesson("ex01").data["youtube"].get("sources_note") or "")

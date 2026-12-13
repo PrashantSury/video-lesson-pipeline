@@ -93,3 +93,5 @@ Skip unmeasurable text. Resolution scales the 36, 28 and 22 px boundaries by hei
 - [x] D1 `vlp review --series S EP` and QA share fitted-image measurements. qa.json `_warnings` are outside the pass calculation. Eight focused tests passed including both measurement methods and all bands. Size alone cannot establish legibility.
 
 - [x] D2 Baseline 528 passed, three environment skips. `vlp review --series S EP` previews the note. Authored youtube.sources_note takes precedence. Generated notes merge ranges by source digest and append series rights.licence_no when supplied. Prepared metadata is shared by preview and delivery. Over-budget generated descriptions require shortening. Three tests passed including detached bundle rollback. No upload performed.
+
+- [x] D3 Offline regression (2 passed). Run pytest -q tests/test_reading_flow.py. Inspected contact sheet and six decoded frames of the 32.6 s silent demo. QA passed without overflow or missing glyphs. Line cues switched, roots aligned, timer cleared question and answer appeared afterwards. Editing a mark dirtied only plant and revoked QA. Live speech and human approvals excluded.
