@@ -80,3 +80,14 @@ Final pytest passed 489, skipped the same three as baseline. All ten Run B tests
 - [x] C4 `vlp chunks list --series S EP` reflects referenced line boxes in addition to existing PNG bytes and slide JSON. Citation edits preserve visual chunk hashes. LAYOUT_REVISION stays at 1. FFmpeg tests reused the unrelated chunk after independent PNG, mark and caption edits. Oversized captions fail before chunk writes.
 
 Final pytest passed 528 and skipped 3 (Tesseract absent, symlink privilege unavailable, Pillow without RAQM). Ruff clean and mypy passed 50 files. The 32.6 second synthetic demo used `vlp render --series reading seed --tts silent` with a demo-only 5 to 90 second duration range. QA passed. Inspected the contact sheet and four decoded frames before and after cues. No missing glyphs, overflow, clipping or header/footer collisions observed. The three placement reviews and one synthetic question remain open. Human checks still needed for real narration, contrast, line alignment and reuse permission. D waits for the C merge.
+
+## D Quality and attribution
+
+Effective text height is the representative body em on the final video frame in pixels.
+Ignore lines with fewer than two letters or digits and a clear oversized heading.
+Multiply the median body font size in points by DPI / 72 (font-size). When unavailable,
+divide median prepared line height by qa.figure_line_pitch_to_em (line-pitch-estimate,
+default 1.5). Multiply this prepared em by fitted PNG height / original PNG height.
+Skip unmeasurable text. Resolution scales the 36, 28 and 22 px boundaries by height / 1080.
+
+- [x] D1 `vlp review --series S EP` and QA share fitted-image measurements. qa.json `_warnings` are outside the pass calculation. Eight focused tests passed including both measurement methods and all bands. Size alone cannot establish legibility.

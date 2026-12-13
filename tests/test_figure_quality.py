@@ -1,0 +1,69 @@
+import pytest
+
+from vlp.config import DEFAULT_STYLE
+from vlp.figure_quality import measure
+
+
+@pytest.mark.parametrize(
+    ("em", "band"),
+    [(36, "good"), (35, "acceptable"), (28, "acceptable"), (27, "warning"), (22, "warning"), (21, "strong warning")],
+)
+def test_bands(em, band):
+    lines = [dict(text="Heading", font_size_pt=120), dict(text="x", font_size_pt=1), dict(text="Body", font_size_pt=em)]
+    for height in (540, 1080, 2160):
+        data = measure(dict(lines=lines, dpi=144), height / 2160, height, DEFAULT_STYLE["qa"])
+        assert data["band"] == band and data["method"] == "font-size"
+        assert data["em_px"] == em * height / 1080
+
+
+def test_estimate():
+    q = DEFAULT_STYLE["qa"]
+    lines = [dict(text="Body", height_px=v) for v in (30, 33, 36)]
+    assert measure(dict(dpi=300), 1, 1080, q) is None
+    assert measure(dict(lines=[dict(text="A", height_px=20)]), 1, 1080, q) is None
+    result = measure(dict(lines=lines), 1, 1080, q)
+    assert result["em_px"] == 22 and result["method"] == "line-pitch-estimate"
+    assert measure(dict(lines=lines), 1, 1080, dict(q, figure_line_pitch_to_em=2))["em_px"] == 16.5
+
+
+def test_advisory(visual, monkeypatch):
+    from PIL import Image
+
+    from vlp import qa
+    from vlp.lesson import Lesson
+    from vlp.review import review
+    from vlp.util import atomic_write_json, read_json
+
+    v = visual
+    assert v.run("crop", "--all") == 0
+    side = v.png.with_suffix(".provenance.json")
+    info = read_json(side)
+    info["lines"][0]["font_size_pt"] = 3
+    atomic_write_json(side, info)
+    lesson = Lesson(
+        v.lesson,
+        dict(
+            id="ex01",
+            title="Test",
+            language="en",
+            youtube={"title": "Test"},
+            slides=[dict(kind="text", id="read", heading="Read", figure="piece.png", say=["Read."])],
+        ),
+    )
+    style = v.series.style()
+    result = review(lesson, style, v.root, "cards", v.series.project.root)
+    assert not result.errors and "strong warning" in result.warnings[0]
+    thumb = v.png.parent / "thumb.png"
+    Image.new("RGB", (1280, 720)).save(thumb)
+    monkeypatch.setattr(
+        qa,
+        "probe",
+        lambda _: dict(
+            format=dict(duration=200), streams=[dict(codec_type="video", width=1920, height=1080), dict(codec_type="audio")]
+        ),
+    )
+    monkeypatch.setattr(qa, "integrated_loudness", lambda _: (-14, -2))
+    style["music"]["enabled"] = False
+    report = qa.gate(v.out, lesson, dict(title="Test", description="", tags=[], chapters=[]), {}, {}, style, thumb, theme="cards")
+    assert report["_pass"] and report["_warnings"][0]["slide"] == "read"
+    assert report["_warnings"][0]["figure"] == "piece.png"

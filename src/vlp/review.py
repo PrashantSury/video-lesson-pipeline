@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp import figures, verification
+from vlp import figure_quality, figures, verification
 from vlp import lesson as lesson_mod
 from vlp.answer_keys import check_slide
 from vlp.lesson import Lesson
@@ -30,6 +30,7 @@ from vlp.util import read_json, sha256_file, sha256_json
 class ReviewResult:
     errors: list[str] = field(default_factory=list)
     items: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     verified: list[str] = field(default_factory=list)
 
 
@@ -53,6 +54,7 @@ def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str
     res.errors += lesson_mod.validate(lesson, style.get("speech_rules", {}), style["voices"], style, theme=theme)
     if res.errors:
         return res
+    res.warnings.extend(figure_quality.describe(w) for w in figure_quality.advisories(lesson, style, theme))
     res.items.extend(figure_items(lesson, sources_root))
     for i, slide in lesson.questions():
         check = check_slide(sources_root, slide)

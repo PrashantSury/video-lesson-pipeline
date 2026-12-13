@@ -469,6 +469,8 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             elif args.cmd == "review":
                 res = pipe.review(e)
                 print(f"{e}: {res['state']}; {len(res['errors'])} error(s), {len(res['needs_review'])} review item(s)")
+                for warning in res.get("warnings", []):
+                    print(f"   WARNING {warning}")
                 for err in res["errors"]:
                     print(f"   ERROR {err}")
                 for item in res["needs_review"]:
@@ -480,6 +482,10 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             elif args.cmd == "qa":
                 res = pipe.qa(e)
                 print(f"{e}: QA {'PASS' if res['_pass'] else 'FAIL'}")
+                from vlp.figure_quality import describe
+
+                for row in res.get("_warnings", []):
+                    print("   WARNING", describe(row))
                 for name, v in res.items():
                     if isinstance(v, dict) and "pass" in v and not v["pass"]:
                         print(f"   FAIL {name}: {v['value']}")

@@ -79,5 +79,9 @@ music:
 loudness:
   integrated: -14
 qa:
+  figure_good_px: 36
+  figure_acceptable_px: 28
+  figure_warning_px: 22
+  figure_line_pitch_to_em: 1.5
   duration_min: 180
   duration_max: 240

@@ -73,6 +73,7 @@ DEFAULT_STYLE: dict[str, Any] = {
     "music": {"enabled": True, "under_speech_db": -28.0, "in_gaps_db": -22.0, "seed": 4},
     "loudness": {"integrated": -14.0, "true_peak": -1.5, "lra": 11.0},
     "qa": {
+        "figure_good_px": 36, "figure_acceptable_px": 28, "figure_warning_px": 22, "figure_line_pitch_to_em": 1.5,
         "duration_min": 180, "duration_max": 240, "loudness_tolerance": 1.0, "true_peak_max": -1.0,
         "music_under_min_db": -30.0, "music_under_max_db": -25.0, "min_chapters": 3,
     },

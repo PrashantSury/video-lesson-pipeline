@@ -373,6 +373,8 @@ class Pipeline:
             if not self.dry_run:
                 lines = [f"# Review: {ep_id}", ""]
                 lines += ["## Errors (fix the lesson)", *(f"- {e}" for e in result.errors or ["none"]), ""]
+                if result.warnings:
+                    lines += ["## Advisory warnings", *(f"- {w}" for w in result.warnings), ""]
                 lines += ["## Verified against official keys", *(f"- {v}" for v in result.verified or ["none"]), ""]
                 todo = [f"- [{'x' if i.get('signed_off') else ' '}] {i['id']} ({i['kind']}): {i['detail']}"
                         for i in ep.data["needs_review"]]
@@ -385,7 +387,8 @@ class Pipeline:
                     ep.rollback("scripted", "automated review found errors")
                 if not result.errors and ep.state == "scripted":
                     ep.advance("reviewed", note="automated review passed", review=sha256_json(result.items))
-            return {"errors": result.errors, "verified": result.verified, "needs_review": ep.data["needs_review"],
+            return {"errors": result.errors, "warnings": result.warnings, "verified": result.verified,
+                    "needs_review": ep.data["needs_review"],
                     "state": ep.state}
 
     # ---- render (chunked: one cached MP4 per slide, stitched into final.mp4)
@@ -733,7 +736,7 @@ class Pipeline:
     # ---- qa
     def qa(self, ep_id: str) -> dict[str, Any]:
         out = self.ep_dir(ep_id)
-        with self.store.open() as st:
+        with self.store.open(read_only=self.dry_run) as st:
             ep = st.episode(ep_id)
             self._frozen(ep)
             self.sync(ep)
@@ -748,7 +751,8 @@ class Pipeline:
             lesson = self.lesson(ep_id)
             layout = read_json(out / "work" / "layout.json")
             thumb = out / meta.get("thumbnail", "thumbnail.png")
-            result = qa.gate(out, lesson, meta, layout, meta.get("audio_mix", {}), self.style_for(lesson), thumb)
+            result = qa.gate(out, lesson, meta, layout, meta.get("audio_mix", {}), self.style_for(lesson), thumb,
+                             theme=self.theme(lesson))
         if self.dry_run:
             return result
         atomic_write_json(out / "qa.json", result)
