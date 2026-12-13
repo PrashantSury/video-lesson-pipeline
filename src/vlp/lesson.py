@@ -24,6 +24,8 @@ from typing import Any
 
 from vlp.util import read_json, sha256_json
 
+FIGURE_NAME = re.compile(r"[a-zA-Z0-9_-]+\.png")
+SLIDE_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 KINDS = ("hook", "steps", "flow", "mcq", "practice", "recap", "text")
 QUESTION_KINDS = ("mcq", "practice")
 OVERRIDE_KEYS = ("rate", "pitch", "volume", "voice")
@@ -184,7 +186,7 @@ class Lesson:
     def figure_path(self, slide: dict[str, Any]) -> Path:
         """Resolve a prepared graphic inside the episode's own asset folder."""
         name = slide["figure"]
-        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+\.png", name):
+        if not isinstance(name, str) or not FIGURE_NAME.fullmatch(name):
             raise LessonError("figure must be a PNG filename, such as cell-diagram.png")
         if slide.get("kind") not in {"text", "steps", "mcq", "practice"}:
             raise LessonError("figure is supported on text, steps, mcq and practice slides")
@@ -269,7 +271,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
         kind = slide.get("kind")
         if slide.get("id") is not None:
             sid = str(slide["id"])
-            if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", sid):
+            if not SLIDE_ID.fullmatch(sid):
                 errors.append(f"slide {i}: id '{sid}' must be lowercase letters, digits, - or _ (max 40 characters)")
             elif sid in seen_ids:
                 errors.append(f"slide {i}: id '{sid}' is used by another slide")
