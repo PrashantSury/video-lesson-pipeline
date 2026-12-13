@@ -67,3 +67,23 @@ def test_advisory(visual, monkeypatch):
     report = qa.gate(v.out, lesson, dict(title="Test", description="", tags=[], chapters=[]), {}, {}, style, thumb, theme="cards")
     assert report["_pass"] and report["_warnings"][0]["slide"] == "read"
     assert report["_warnings"][0]["figure"] == "piece.png"
+
+    info["extracted_text"] = "Soft rain falls across the meadow every day"
+    atomic_write_json(side, info)
+    lesson.slides[0]["say"] = ["@b1 ex:Many stars shine brightly above tall buildings."]
+    lesson.slides[0]["body"] = ["Read."]
+    result = review(lesson, style, v.root, "cards", v.series.project.root)
+    message = "Check that the right lines are shown."
+    assert not result.errors and any(message in w for w in result.warnings)
+    report = qa.gate(
+        v.out,
+        lesson,
+        dict(title="Test", description="", tags=[], chapters=[]),
+        {},
+        {},
+        style,
+        thumb,
+        theme="cards",
+        sources_root=v.root,
+    )
+    assert report["_pass"] and any(w["message"] == message for w in report["_warnings"])

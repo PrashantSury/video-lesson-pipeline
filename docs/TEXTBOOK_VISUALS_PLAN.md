@@ -10,7 +10,7 @@ Human verification lives in a separate record. Nothing here grants reuse rights 
 - [x] A5 Provenance, line geometry and operator guide
 - [x] B Batch preparation, preview, human verification and review
 - [x] C Shared layout, reading slides, cue highlights and chunk hashing
-- [ ] D After C merges, readability, citations, offline regression and documentation
+- [x] D Readability, citations, offline regression and documentation
 
 Use synthetic tests throughout. Before production compare a normal page and a legacy-font page
 against the originals, including printed page, column boundaries, line boxes and OCR accuracy.
@@ -97,3 +97,5 @@ Skip unmeasurable text. Resolution scales the 36, 28 and 22 px boundaries by hei
 - [x] D3 Offline regression (2 passed). Run pytest -q tests/test_reading_flow.py. Inspected contact sheet and six decoded frames of the 32.6 s silent demo. QA passed without overflow or missing glyphs. Line cues switched, roots aligned, timer cleared question and answer appeared afterwards. Editing a mark dirtied only plant and revoked QA. Live speech and human approvals excluded.
 
 - [x] D5 Expanded guide and entry points with PowerShell inspection, thresholds, rights, citation precedence and four synthetic examples. Checked command examples against existing workflow and git diff --check passed. Read current licensing terms directly.
+
+- [x] D4 Review and QA use matched directives and original speech. Reading below 30 percent, explanation below 10 percent and reference with zero overlap prompt a line check only. Skip translations, diagrams, short text, different scripts and unreliable extraction. Script cannot distinguish all languages. Run pytest -q tests/test_narration_match.py tests/test_figure_quality.py (10 passed after final lint cleanup). Full suite 543 passed, 3 skipped as at baseline (Tesseract, Windows symlink privilege, RAQM). Ruff and mypy clean. Real pages, permissions and voice timing still need human checks.

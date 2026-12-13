@@ -758,7 +758,7 @@ class Pipeline:
             layout = read_json(out / "work" / "layout.json")
             thumb = out / meta.get("thumbnail", "thumbnail.png")
             result = qa.gate(out, lesson, meta, layout, meta.get("audio_mix", {}), self.style_for(lesson), thumb,
-                             theme=self.theme(lesson))
+                             theme=self.theme(lesson), sources_root=self.series.sources_root)
         if self.dry_run:
             return result
         atomic_write_json(out / "qa.json", result)

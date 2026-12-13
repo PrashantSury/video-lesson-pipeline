@@ -348,3 +348,9 @@ Run `pytest -q tests/test_reading_flow.py` for the complete temporary project, i
 | English passage | Place the page 2 raindrop passage on the left. Reveal “थेंब पडल्यावर पान वाकते.” with @b1 on the right. | Check the English lines remain complete beside the Marathi explanation. |
 | Science | Crop the plant on page 3. Use steps with native labels पाने, खोड and मुळे. Stack @roots with @r3 and outline the roots using a measured PNG box. | Check the outline stays below the soil line. |
 | Geometry | Supply a triangle PNG beside an MCQ. Ask “How many sides?” and reveal the options before the timer, then @ans and @why. | Check the answer stays hidden during the countdown and manually review the asset without a sidecar. |
+
+## Check the selected lines
+
+For a matching slide, filename and directive digest, review and QA compare unique words in the extracted crop with original parsed speech before voice transliteration. Reading warns below 30% coverage, explanation below 10%, and reference only with no overlap and at least ten words on each side. Translation and diagram are skipped. The check skips missing evidence, fewer than five words, mixed or differing scripts, detected font damage and low-confidence OCR. Script is only a language proxy. Same-script languages and paraphrases can trigger a false alarm.
+
+If you see "Check that the right lines are shown.", compare the page and line preview with the script. The message is advisory and cannot judge correctness.

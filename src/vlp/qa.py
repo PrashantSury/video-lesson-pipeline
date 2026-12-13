@@ -26,7 +26,7 @@ def probe(path: Path) -> dict[str, Any]:
 
 
 def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, Any], mix_stats: dict[str, Any],
-         style: dict[str, Any], thumbnail: Path, *, theme: str | None = None) -> dict[str, Any]:
+         style: dict[str, Any], thumbnail: Path, *, theme: str | None = None, sources_root: Path | None = None) -> dict[str, Any]:
     q = style["qa"]
     res: dict[str, Any] = {}
     ok = True
@@ -82,7 +82,9 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
     chk("no_text_overflow", not layout.get("overflow"), layout.get("overflow"))
     res["_info"] = {"drawn_symbols": layout.get("drawn_symbols"), "fallback_font_chars": layout.get("fallback_font_chars"),
                     "audio_mix": mix_stats}
-    res["_warnings"] = figure_quality.advisories(lesson, style, theme or lesson.data.get("theme") or style["theme"])
+    res["_warnings"] = figure_quality.advisories(
+        lesson, style, theme or lesson.data.get("theme") or style["theme"], sources_root
+    )
     res["_pass"] = ok
     return res
 

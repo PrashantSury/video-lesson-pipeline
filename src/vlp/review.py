@@ -55,7 +55,7 @@ def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str
     res.errors += lesson_mod.validate(lesson, style.get("speech_rules", {}), style["voices"], style, theme=theme)
     if res.errors:
         return res
-    res.warnings.extend(figure_quality.describe(w) for w in figure_quality.advisories(lesson, style, theme))
+    res.warnings.extend(figure_quality.describe(w) for w in figure_quality.advisories(lesson, style, theme, sources_root))
     res.items.extend(figure_items(lesson, sources_root, publish.licence(series or {})))
     for i, slide in lesson.questions():
         check = check_slide(sources_root, slide)
