@@ -134,8 +134,11 @@ def build_parser() -> argparse.ArgumentParser:
     figures = ss.add_parser("figures", help="manage proposed textbook figures")
     actions = figures.add_subparsers(dest="figure_action", required=True)
     listing = actions.add_parser("list", help="show preparation status")
-    listing.add_argument("--series", required=True)
-    listing.add_argument("episode")
+    sheet = actions.add_parser("preview", help="build contact sheet of proposed figures")
+    sheet.add_argument("--lines", action="store_true")
+    for action in (listing, sheet):
+        action.add_argument("--series", required=True)
+        action.add_argument("episode")
     crop.add_argument("--name")
     crop.add_argument("--bbox")
     crop.add_argument("--from", dest="anchor_from")
@@ -327,6 +330,11 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         from vlp import answer_keys, sources
 
         root = project.root / "sources"
+        if args.sources_cmd == "figures" and args.figure_action == "preview":
+            from vlp.figure_preview import preview
+
+            preview(project.series(args.series), args.episode, lines=args.lines, dry_run=args.dry_run)
+            return 0
         if args.sources_cmd == "figures" or (args.sources_cmd == "crop" and args.batch):
             from vlp.crop import batch
 

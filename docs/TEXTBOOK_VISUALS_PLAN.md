@@ -58,3 +58,5 @@ Final checks with the project virtual environment and Windows temp access
 Next milestone is B only after A merges.
 
 - [x] B1 Use `vlp sources crop --series S EP --all` or `--pending-only` or `--retry-failed`, then `vlp sources figures list --series S EP`. Stale counts describe inputs. Replacements require --force. One synthetic batch test passed including dry run, partial failure and retry. Baseline lint clean, pytest running.
+
+- [x] B2 `vlp sources figures preview --series S EP --lines` adds figures-lines.png alongside figures-contact-sheet.png. Bundled FontBook renders Marathi. Two tests passed, including unchanged originals. Verification labels await B3.
