@@ -349,3 +349,7 @@ See `docs/REVIEW_FIXES.md` for how each issue found in the original helper proje
 
 MIT (see `LICENSE`). The bundled fonts (Mukta, Kalam, Noto Sans Devanagari, Noto Sans Symbols) are under
 the SIL Open Font License 1.1 (`src/vlp/assets/fonts/OFL-*.txt`).
+
+### Checking textbook readings
+
+Follow the [worked examples](docs/TEXTBOOK_VISUALS.md#four-synthetic-examples) to check line highlights, review effective text height and preview source credits. Manual PNGs remain supported. The user is responsible for textbook reuse terms. Attribution is not permission.

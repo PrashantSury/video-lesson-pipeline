@@ -90,3 +90,7 @@ The episode remains at `qa_passed` while a person checks and signs off on review
 - A future split of `fetch.py` could separate catalog adapters, download policy and resume bookkeeping.
 - A future split of `boards.py` could separate board configuration and textbook indexing from discovery and downloads.
 - A future split of `pipeline.py` could move render and chunk assembly, import handling and upload coordination into separate modules while keeping episode state transitions in the orchestration layer.
+
+### Figure quality and credits
+
+Review and QA call figure_quality with PNG-matched provenance and the compositor's placement. Advisory messages appear in review.md and qa.json under `_warnings`. Check small text on the target screen even if QA passes. Publishing resolves the source note from referenced assets when the author leaves it empty. The description participates in the metadata fingerprint. Changing credits requires renewed approval and leaves visual chunks reusable. See [Textbook visuals](TEXTBOOK_VISUALS.md).

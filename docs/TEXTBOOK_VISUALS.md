@@ -307,3 +307,44 @@ layout, caption, marks and referenced line geometry affect that slide's cache.
 Citation text alone leaves the visual chunks reusable. Custom replacements retain
 their own clip until restored. Inspect the contact sheet and frames just before
 and after each cue. A changed episode still requires human review and approval.
+
+## Check reading size
+
+Review and QA use the actual image rectangle inside the panel. Effective em height is prepared em × rendered PNG height / prepared PNG height. The font-size method uses representative body font points × DPI / 72. When font sizes are sparse the line-pitch-estimate method uses median measured line height divided by the configured ratio. Isolated characters and unusually large headings are filtered. Missing measurements are skipped. DPI alone cannot establish readability.
+
+At 1080p, em heights of 36 px or more are good, 28 to below 36 acceptable, 22 to below 28 a warning and below 22 a strong warning. Thresholds scale with video height. Override these keys under qa in config/style.yaml.
+
+```yaml
+qa:
+  figure_good_px: 36
+  figure_acceptable_px: 28
+  figure_warning_px: 22
+  figure_line_pitch_to_em: 1.5
+```
+
+Read review.md and inspect the advisory list in PowerShell after QA.
+
+```powershell
+(Get-Content -Raw output/leaves/garden/qa.json | ConvertFrom-Json)._warnings
+```
+
+For a small em estimate, split the passage or switch a text slide to full. Inspect a rendered frame on a phone. Warnings alone never fail QA.
+
+## Credits and reuse
+
+An authored `youtube.sources_note` takes precedence verbatim. Leave it empty for generated credits at metadata preparation. Check metadata.json before release. No generated credit is saved into lesson JSON. Only referenced figures with matching provenance contribute. Credits group by source digest and merge consecutive pages, giving human-supplied printed pages priority and explicitly labelling PDF page numbers otherwise. Missing book details stay absent. Supply an authored note for manual assets without provenance or to fit the 5,000-byte description limit.
+
+If applicable, set `rights.licence_no` in the series YAML as a quoted string containing the exact public identifier supplied by the rights holder. Review shows it and generated credits include it verbatim. Never enter secrets. Changing description credits invalidates approval without changing slide pixels.
+
+Attribution is not permission. Textbook reuse terms are the user's responsibility. For Balbharati, read the [official licensing page](https://services.ebalbharati.in/copyright) directly. Its terms may change.
+
+## Four synthetic examples
+
+Run `pytest -q tests/test_reading_flow.py` for the complete temporary project, including the directives, synthetic PDF, manual PNG, lesson and silent render. The following steps use that fixture's assets and cues.
+
+| Example | Authoring steps | Frame check |
+|---|---|---|
+| Marathi poem | Crop the stanza on page 1. Use a full text slide with `{"cue":"l1","line":"line-01"}` for “@l1 थेंब थेंब पाऊस आला”. Continue through l4. Reuse the PNG on a left slide with the meaning. | Each new line replaces the previous highlight. |
+| English passage | Place the page 2 raindrop passage on the left. Reveal “थेंब पडल्यावर पान वाकते.” with @b1 on the right. | Check the English lines remain complete beside the Marathi explanation. |
+| Science | Crop the plant on page 3. Use steps with native labels पाने, खोड and मुळे. Stack @roots with @r3 and outline the roots using a measured PNG box. | Check the outline stays below the soil line. |
+| Geometry | Supply a triangle PNG beside an MCQ. Ask “How many sides?” and reveal the options before the timer, then @ans and @why. | Check the answer stays hidden during the countdown and manually review the asset without a sidecar. |

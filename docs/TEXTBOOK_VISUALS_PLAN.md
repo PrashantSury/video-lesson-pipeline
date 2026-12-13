@@ -79,7 +79,7 @@ Final pytest passed 489, skipped the same three as baseline. All ten Run B tests
 
 - [x] C4 `vlp chunks list --series S EP` reflects referenced line boxes in addition to existing PNG bytes and slide JSON. Citation edits preserve visual chunk hashes. LAYOUT_REVISION stays at 1. FFmpeg tests reused the unrelated chunk after independent PNG, mark and caption edits. Oversized captions fail before chunk writes.
 
-Final pytest passed 528 and skipped 3 (Tesseract absent, symlink privilege unavailable, Pillow without RAQM). Ruff clean and mypy passed 50 files. The 32.6 second synthetic demo used `vlp render --series reading seed --tts silent` with a demo-only 5 to 90 second duration range. QA passed. Inspected the contact sheet and four decoded frames before and after cues. No missing glyphs, overflow, clipping or header/footer collisions observed. The three placement reviews and one synthetic question remain open. Human checks still needed for real narration, contrast, line alignment and reuse permission. D waits for the C merge.
+Final pytest passed 528 and skipped 3 (Tesseract absent, symlink privilege unavailable, Pillow without RAQM). Ruff clean and mypy passed 50 files. The 32.6 second synthetic demo used `vlp render --series reading seed --tts silent` with a demo-only 5 to 90 second duration range. QA passed. Inspected the contact sheet and four decoded frames before and after cues. No missing glyphs, overflow, clipping or header/footer collisions observed. The three placement reviews and one synthetic question remain open. Human checks still needed for real narration, contrast, line alignment and reuse permission. C merged locally at e9c3713.
 
 ## D Quality and attribution
 
@@ -95,3 +95,5 @@ Skip unmeasurable text. Resolution scales the 36, 28 and 22 px boundaries by hei
 - [x] D2 Baseline 528 passed, three environment skips. `vlp review --series S EP` previews the note. Authored youtube.sources_note takes precedence. Generated notes merge ranges by source digest and append series rights.licence_no when supplied. Prepared metadata is shared by preview and delivery. Over-budget generated descriptions require shortening. Three tests passed including detached bundle rollback. No upload performed.
 
 - [x] D3 Offline regression (2 passed). Run pytest -q tests/test_reading_flow.py. Inspected contact sheet and six decoded frames of the 32.6 s silent demo. QA passed without overflow or missing glyphs. Line cues switched, roots aligned, timer cleared question and answer appeared afterwards. Editing a mark dirtied only plant and revoked QA. Live speech and human approvals excluded.
+
+- [x] D5 Expanded guide and entry points with PowerShell inspection, thresholds, rights, citation precedence and four synthetic examples. Checked command examples against existing workflow and git diff --check passed. Read current licensing terms directly.

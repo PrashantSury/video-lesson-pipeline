@@ -214,3 +214,7 @@ Without it the question counts as original and needs a human to check the answer
 | `src/vlp/` | code; `pipeline.py` orchestrates and `cli.py` is the command line |
 
 If something fails, the message says what to do. The full log is `output/vlp.log`.
+
+## Check reading assets before handoff
+
+Read [Textbook visuals](docs/TEXTBOOK_VISUALS.md). Check review warnings and qa.json _warnings against actual frames. Confirm printed pages, generated citations and any series rights.licence_no with the person. Keep an authored youtube.sources_note intact. Attribution is not permission. Textbook reuse terms are the user's responsibility.
