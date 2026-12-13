@@ -189,3 +189,38 @@ def prepare(series: Series, args: Namespace) -> Path:
         if args.directive and failures.pop(args.directive, None) is not None:
             atomic_write_json(failure, failures)
     return png
+
+
+def page_image(series: Series, args: Namespace) -> Path:
+    from PIL import ImageDraw
+
+    from vlp.pdf_lines import matches
+
+    series.episode(args.episode)
+    source = figures.source_path(series.sources_root, args.pdf)
+    dest = figures.safe_path(
+        series.project.output_dir,
+        f"{series.name}/{args.episode}/page-previews/{sha256_bytes(args.pdf.encode())[:12]}-p{args.page}.png",
+    )
+    with open_page(source, args.page, args.dpi) as page:
+        if args.grid < 1:
+            raise LessonError("grid must be positive")
+        if args.find is not None:
+            lines = lines_for(page, args.ocr_lang)
+            found = matches(lines, args.find)
+            if not found:
+                print("No matches. Check legacy fonts or try --ocr-lang mar+eng.")
+            for i, (start, end) in enumerate(found, 1):
+                print(f"{i}: --bbox " + ",".join(f"{v:.3f}" for v in extent(lines[start : end + 1])))
+        _, image = raster(page, page.rect, args.dpi)
+        draw = ImageDraw.Draw(image, "RGBA")
+        for axis, length in enumerate((page.rect.width, page.rect.height)):
+            for point in range(0, int(length) + 1, args.grid):
+                pos = round(point * args.dpi / 72)
+                path = (0, pos, image.width, pos) if axis else (pos, 0, pos, image.height)
+                draw.line(path, fill=(0, 80, 190, 100))
+                location = (1, pos + 1) if axis else (pos + 1, 1)
+                draw.text(location, str(point), fill="navy", stroke_width=1, stroke_fill="white")
+        if not args.dry_run:
+            atomic_write_bytes(dest, encode(image, args.dpi))
+    return dest

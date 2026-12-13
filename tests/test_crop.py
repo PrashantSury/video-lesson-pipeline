@@ -145,3 +145,18 @@ def test_tsv(book, monkeypatch):
 def test_ocr(book):
     with pdf.open(book.pdf) as doc:
         assert any("Example" in line.text for line in pdf_lines.lines_for(doc[0], "eng"))
+
+
+def test_preview(book, capsys):
+    args = ["--pdf", "demo.pdf", "--page", "2", "--find", "Example"]
+    folder = book.output / "page-previews"
+    before = book.pdf.read_bytes()
+    assert book.run(*args, dry=True, command="page-image") == 0
+    assert not folder.exists()
+    assert capsys.readouterr().out.count("--bbox") == 2
+    assert book.run(*args, "--grid", "0", command="page-image") == 2
+    assert book.run(*args, "--dpi", "72", command="page-image") == 0
+    with Image.open(next(folder.glob("*.png"))) as image:
+        assert image.size == (300, 400)
+        assert image.getpixel((50, 231)) != image.getpixel((51, 231))
+    assert book.pdf.read_bytes() == before
