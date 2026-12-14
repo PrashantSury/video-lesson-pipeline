@@ -15,7 +15,11 @@ export function boardPage(episodes, prefs) {
   const field = prefs.sort;
   const order = prefs.desc ? -1 : 1;
   const value = ep => field === "state" ? stages.indexOf(ep.state) : ep[field] ?? "";
-  rows.sort((a, b) => order * collator.compare(value(a), value(b)));
+  rows.sort((a, b) => {
+    const primary = collator.compare(String(value(a)), String(value(b)));
+    if (primary) return order * primary;
+    return collator.compare(a.series + "/" + a.id, b.series + "/" + b.id);
+  });
   const pages = Math.max(1, Math.ceil(rows.length / prefs.size));
   const page = Math.max(1, Math.min(prefs.page, pages));
   const start = (page - 1) * prefs.size;

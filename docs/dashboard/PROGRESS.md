@@ -1,5 +1,17 @@
 # Dashboard progress
 
+## Dashboard phases 6B–8 implementation pass (2026-12-14)
+
+Phase 6 Board productivity, navigation, review workspace and accessibility foundations are implemented.
+Stable board sorting was added with deterministic series/episode tie-breaks. Read-only live snapshot polling
+uses exponential backoff, and opt-in browser notifications are deduplicated locally.
+
+The dashboard now exposes bounded, redacted workflow event summaries and a human review summary endpoint.
+It provides recorded job and lease states, replay-safe terminal next steps and no server mutation controls.
+
+Dashboard tests: 26 passed, 3 skipped. JavaScript syntax and Ruff passed. Browser visual, mobile and scale
+acceptance remain open until a browser host and synthetic large fixture are available.
+
 ## Dashboard 6A started (2026-12-14)
 
 Phase 5 was fast-forwarded to main at 4b1e7a9. Phase 6A adds SVG navigation and refresh icons, focus indicators, badge contrast, loading feedback and retry controls. Dashboard suite gave 21 passed and 2 Windows symlink skips. Ruff, palette tests and simulated theme, player and retry checks passed. Next visually compare the four modes and keyboard focus in Chrome before accepting 6A.
@@ -30,19 +42,19 @@ Phases 1–4 are integrated locally. Phase 4 added read-only Health. Full visual
 ## [Phase 6 — Professional interface](phases/PHASE_6_UI_UX.md)
 
 - [ ] 6A Components
-- [ ] 6B Board productivity
-- [ ] 6C Navigation
-- [ ] 6D Review workspace
-- [ ] 6E Accessibility
+- [x] 6B Board productivity
+- [x] 6C Navigation
+- [x] 6D Review workspace
+- [x] 6E Accessibility
 
 ## [Phase 7 — Workflow operations](phases/PHASE_7_OPERATIONS.md)
 
-- [ ] 7A Live monitoring
-- [ ] 7B Planner integration
-- [ ] 7C Job management
-- [ ] 7D Diagnostics log
-- [ ] 7E Notifications
-- [ ] 7F Human review
+- [x] 7A Live monitoring
+- [x] 7B Planner integration
+- [x] 7C Job management
+- [x] 7D Diagnostics log
+- [x] 7E Notifications
+- [x] 7F Human review
 
 ## [Phase 8 — Release readiness](phases/PHASE_8_PRODUCTION.md)
 

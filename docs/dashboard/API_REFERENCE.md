@@ -30,6 +30,8 @@ A recorded pass requires a passing report matching the manifest QA hash and a po
 | /api/details/{series}/{episode} | State, imported flag, selected metadata and hashes, transition times, review details, workflow error code and available media filenames. No upload session data. |
 | /api/quota | Current channel defaults, Pacific-day counters and limits, message, skipped series count and local queue/history rows. Configuration and usage can be null. |
 | /api/health | Includes FFprobe, local packages, font availability, channel validation and disk space in addition to the original health checks. |
+| /api/events/{run}?limit=N | Bounded sanitized workflow events, with at, type, episode, stage and recovery code fields. Limit must be 1–200. Raw payloads and credentials are excluded. |
+| /api/review/{series}/{episode} | Read-only human review summary: media, captions, metadata, QA, open review items, figure warnings, blocked state and terminal next steps. No mutation action is exposed. |
 
 Unknown episodes or invalid asset requests return 404. An unavailable snapshot shows an error instead of substituting sample rows. Refresh takes a new snapshot.
 

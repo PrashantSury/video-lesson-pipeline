@@ -15,7 +15,7 @@ from vlp.cli import main
 from vlp.dashboard.app import create_server
 from vlp.dashboard.planner import Plan
 from vlp.dashboard.scheduler import definition
-from vlp.dashboard.snapshot import health_snapshot, preview, production, snapshot
+from vlp.dashboard.snapshot import event_snapshot, health_snapshot, preview, production, snapshot
 from vlp.orchestrator.checkpoints import WorkflowStore
 
 
@@ -198,6 +198,23 @@ def test_production_timezone_and_retry_dedup(project, batch):
     assert report["retry_scheduled"] == 1 and report["elapsed_seconds"] == 60
     assert report["provider_usage"] is None
     assert production(project, run, date(2026, 12, 14), ZoneInfo("UTC"))["retry_scheduled"] == 0
+
+
+def test_event_log_is_bounded_and_redacted(project, batch):
+    db, run, stamp = batch
+    with db._transaction() as conn:
+        conn.execute(
+            "INSERT INTO events(event_id,run_id,type,safe_payload,created_utc) VALUES(?,?,?,?,?)",
+            ("safe-1", run, "failed", json.dumps({
+                "episode": "ex01", "stage": "review", "code": "MISSING_LESSON",
+                "provider": "template", "secret": "DO NOT RETURN",
+            }), stamp),
+        )
+    data = event_snapshot(project, run, 50)
+    matched = [event for event in data["events"] if event["episode"] == "ex01"]
+    assert matched and matched[-1]["code"] == "MISSING_LESSON"
+    assert "secret" not in json.dumps(data)
+    assert event_snapshot(project, "../bad", 50)["events"] == []
 
 
 def test_health_worker(project, batch):

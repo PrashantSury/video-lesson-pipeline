@@ -20,10 +20,19 @@ from zoneinfo import ZoneInfo
 from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
-from vlp.dashboard.artifacts import chunk_details, episode_details, qa_details
+from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import Plan
-from vlp.dashboard.snapshot import IDENT, board_snapshot, health_snapshot, preview, production, quota_snapshot, snapshot
+from vlp.dashboard.snapshot import (
+    IDENT,
+    board_snapshot,
+    event_snapshot,
+    health_snapshot,
+    preview,
+    production,
+    quota_snapshot,
+    snapshot,
+)
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 
 UI_FILES = {
@@ -153,10 +162,15 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                     self.send(200, "application/json", json.dumps(quota_snapshot(project)).encode())
                     return
                 readers = {"qa": qa_details, "chunks": chunk_details, "details": episode_details}
-                if path.startswith(("/api/qa/", "/api/chunks/", "/api/details/")):
+                if path.startswith(("/api/qa/", "/api/chunks/", "/api/details/", "/api/review/")):
                     parts = path.split("/")
                     try:
-                        result = readers[parts[2]](project, parts[3], parts[4]) if len(parts) == 5 else None
+                        if parts[2] == "review" and len(parts) == 5:
+                            result = human_review_summary(project, parts[3], parts[4])
+                        elif len(parts) == 5:
+                            result = readers[parts[2]](project, parts[3], parts[4])
+                        else:
+                            result = None
                     except (TypeError, KeyError, AttributeError, RuntimeError, IndexError):
                         self.send(503, "text/plain", b"Episode data unavailable")
                         return
@@ -167,6 +181,18 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                     return
                 if path == "/api/health":
                     self.send(200, "application/json", json.dumps(health_snapshot(project, now)).encode())
+                    return
+                if path.startswith("/api/events/"):
+                    run_id = path.removeprefix("/api/events/")
+                    try:
+                        limit = int(parse_qs(urlsplit(self.path).query).get("limit", ["50"])[0])
+                    except (TypeError, ValueError):
+                        self.send(400, "text/plain", b"Invalid limit")
+                        return
+                    if not 1 <= limit <= 200:
+                        self.send(400, "text/plain", b"Invalid limit")
+                        return
+                    self.send(200, "application/json", json.dumps(event_snapshot(project, run_id, limit)).encode())
                     return
                 if path == "/api/snapshot":
                     self.send(200, "application/json", json.dumps(board_snapshot(project)).encode())

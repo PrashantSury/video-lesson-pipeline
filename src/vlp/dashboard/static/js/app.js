@@ -19,6 +19,30 @@ function escapeHtml(value) {
 }
 
 let selectedMedia = "";
+let liveTimer = null;
+let liveDelay = 5000;
+let notified = new Set();
+
+async function loadHumanReview(key, panel) {
+  panel.textContent = "Loading human review summary…";
+  try {
+    const response = await fetch("/api/review/" + key);
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    panel.innerHTML = `
+      <span class="pill pill-${data.ready ? "success" : "warning"}">${data.ready ? "Ready for human signoff" : "Blocked for human review"}</span>
+      ${data.blocked.length ? "<ul>" + data.blocked.map(item => "<li>" + escapeHtml(item) + "</li>").join("") + "</ul>" : ""}
+      ${data.metadata.title ? "<p><strong>Title:</strong> " + escapeHtml(data.metadata.title) + "</p>" : ""}
+      <p>Media: ${data.media.length ? data.media.map(escapeHtml).join(", ") : "unavailable"}</p>
+      <p>Captions: ${data.captions ? "present" : "missing or unavailable"} · Rights: ${escapeHtml(data.rights)}</p>
+      ${data.figures.length ? "<p>Figure checks: " + data.figures.map(escapeHtml).join("; ") + "</p>" : ""}
+      <strong>Terminal next steps</strong>
+      <ol>${data.next_steps.map(item => "<li><code>" + escapeHtml(item) + "</code></li>").join("")}</ol>
+      <p>No approval, verification or upload action is available here.</p>`;
+  } catch {
+    panel.textContent = "Human review summary unavailable.";
+  }
+}
 
 function releasePlayer(container) {
   const video = container.querySelector("video");
@@ -120,6 +144,10 @@ function renderApproval(container, data) {
           <button class="btn" disabled>Signoff</button>
           <button class="btn" disabled>Approve (after signoff)</button>
         </section>
+        <section class="stat-card">
+          <strong>Human review summary</strong>
+          <div id="human-review" aria-live="polite"></div>
+        </section>
       </aside>
     </div>`;
   const select = container.querySelector("#media-select");
@@ -156,6 +184,7 @@ function renderApproval(container, data) {
       return;
     }
     loadQA(panel, selectedMedia, ep.drift);
+    loadHumanReview(selectedMedia, container.querySelector("#human-review"));
     const base = "/api/preview/" + selectedMedia + "/";
     const video = document.createElement("video");
     video.controls = true;
@@ -340,6 +369,47 @@ function init() {
     document.querySelector("#view-container").focus();
   };
   document.getElementById("refresh-btn").addEventListener("click", () => switchView(currentView));
+  const notify = document.getElementById("notify-btn");
+  notify.setAttribute("aria-pressed", String(localStorage.getItem("vlp.notifications") === "enabled"));
+  notify.textContent = notify.getAttribute("aria-pressed") === "true" ? "Notify on" : "Notify";
+  notify.onclick = async () => {
+    if (!("Notification" in window)) return;
+    const enabled = localStorage.getItem("vlp.notifications") === "enabled";
+    if (enabled) {
+      localStorage.setItem("vlp.notifications", "disabled");
+    } else {
+      const permission = await Notification.requestPermission();
+      if (permission === "granted") localStorage.setItem("vlp.notifications", "enabled");
+      else localStorage.setItem("vlp.notifications", "disabled");
+    }
+    const on = localStorage.getItem("vlp.notifications") === "enabled";
+    notify.setAttribute("aria-pressed", String(on));
+    notify.textContent = on ? "Notify on" : "Notify";
+  };
+  function poll() {
+    liveTimer = setTimeout(async () => {
+      try {
+        const response = await fetch("/api/snapshot");
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        liveDelay = 5000;
+        if (localStorage.getItem("vlp.notifications") === "enabled" && "Notification" in window &&
+            Notification.permission === "granted") {
+          for (const ep of data.episodes) {
+            if (!ep.open_review) continue;
+            const key = ep.series + "/" + ep.id + ":" + ep.open_review;
+            if (notified.has(key)) continue;
+            notified.add(key);
+            new Notification("Episode needs human review", {body: ep.topic || ep.id});
+          }
+        }
+      } catch {
+        liveDelay = Math.min(liveDelay * 2, 60000);
+      }
+      poll();
+    }, liveDelay);
+  }
+  poll();
   setupNavigation(navigate, () => currentView);
 }
 document.addEventListener("DOMContentLoaded", init);

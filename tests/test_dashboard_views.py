@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from types import SimpleNamespace
 
-from vlp.dashboard.artifacts import chunk_details, episode_details
+from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary
 from vlp.dashboard.snapshot import health_snapshot, quota_snapshot
 from vlp.manifest import StateStore
 from vlp.pipeline import Pipeline
@@ -114,3 +114,15 @@ def test_diagnostics(project, monkeypatch):
     assert checks["FFprobe"] == checks["FFmpeg"] == checks["numpy"] == "Missing"
     assert checks["Disk"] == "Low" and checks["Channel"] == "Check config"
     assert "PRIVATE" not in json.dumps(rows)
+
+
+def test_human_review_summary_is_read_only(project):
+    folder = rendered(project)
+    (folder / "captions.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nTest\n")
+    data = human_review_summary(project, "example", "ex01")
+    assert data is not None
+    assert data["captions"] is True
+    assert data["blocked"]
+    assert data["next_steps"]
+    assert "vlp qa" in " ".join(data["next_steps"])
+    assert not {"signoff", "approve", "upload", "verified"}.intersection(data)

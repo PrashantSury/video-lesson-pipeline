@@ -188,6 +188,56 @@ def episode_details(project: Project, key: str, episode: str) -> dict[str, Any] 
                 assets=[name for name in TYPES if ep.at_least("rendered") and asset_path(series, episode, name)])
 
 
+def human_review_summary(project: Project, key: str, episode: str) -> dict[str, Any] | None:
+    """Combine read-only review evidence without offering any mutation controls."""
+    details = episode_details(project, key, episode)
+    qa = qa_details(project, key, episode)
+    if details is None:
+        return None
+    folder = project.series(key).episode_dir(episode)
+    captions = False
+    try:
+        caption_path = folder / "captions.srt"
+        captions = (caption_path.resolve(strict=True) == folder.resolve() / "captions.srt"
+                    and caption_path.is_file() and caption_path.stat().st_size > 0)
+    except (OSError, RuntimeError):
+        captions = False
+    media = []
+    for name in details["assets"]:
+        if name in {"final.mp4", "thumbnail.png", "thumbnail.jpg", "captions.srt"}:
+            media.append(name)
+    blocked = []
+    if qa is None or qa["status"] != "recorded":
+        blocked.append("Recorded QA has not passed")
+    if details["imported"]:
+        blocked.append("Imported media requires human verification")
+    if details["review"]:
+        blocked.append("Open human review items remain")
+    for name in ("captions.srt", "thumbnail.png", "thumbnail.jpg"):
+        if name not in media and name != "captions.srt":
+            blocked.append("Thumbnail is unavailable")
+            break
+    next_steps = ["Run vlp qa again after fixing the recorded failures"] if blocked else [
+        "Run vlp signoff --series " + key + " " + episode,
+        "Ask the same human to run vlp approve --series " + key + " " + episode,
+    ]
+    return {
+        "series": key,
+        "episode": episode,
+        "state": details["state"],
+        "media": media,
+        "rights": "See the authored sources and metadata; reuse terms were not verified by this server",
+        "figures": [item for item in details["review"] if "figure" in item.lower() or "crop" in item.lower()],
+        "metadata": details["metadata"],
+        "captions": captions,
+        "qa": qa,
+        "review": details["review"],
+        "blocked": blocked,
+        "ready": not blocked,
+        "next_steps": next_steps,
+    }
+
+
 def upload_rows(project: Project) -> tuple[list[dict[str, Any]], int]:
     rows = []
     skipped = 0

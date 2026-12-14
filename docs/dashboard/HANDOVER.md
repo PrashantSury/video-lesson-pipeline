@@ -1,5 +1,22 @@
 # Dashboard handover
 
+## Dashboard phases 6B–8 implementation pass (2026-12-14)
+
+The remaining UI and operations work is implemented behind existing read-only boundaries:
+
+- Board sorting is deterministic across series and episode IDs.
+- Live polling has backoff and switch-view cleanup; browser notifications are opt-in and deduplicated.
+- Workflow event summaries are bounded to 200 records and expose only sanitized type, time, episode, stage
+  and recovery-code fields.
+- Human review summaries combine media, captions, metadata, QA, open review items and terminal next steps.
+- No approval, signoff, verification, upload or external notification server action was added.
+
+Validation: dashboard suite 26 passed and 3 skipped; JavaScript syntax passed; Ruff passed.
+The skips include unavailable Windows symlinks and optional browser/dependency checks.
+No browser visual or mobile matrix result was recorded in this session, and large-fixture profiling remains open.
+The exact test command was:
+`PYTHONPATH=src python -m pytest -q tests/test_dashboard.py tests/test_dashboard_media.py tests/test_dashboard_views.py tests/test_dashboard_design.py`
+
 ## Dashboard 6A started (2026-12-14)
 
 Phase 5 was fast-forwarded to main at 4b1e7a9. Phase 6A adds SVG navigation and refresh icons, focus indicators, badge contrast, loading feedback and retry controls. Dashboard suite gave 21 passed and 2 Windows symlink skips. Ruff, palette tests and simulated theme, player and retry checks passed. Next visually compare the four modes and keyboard focus in Chrome before accepting 6A. The separate feature/dashboard-phase-6a branch updates static/index.html, css/base.css, css/themes.css and js/app.js. tests/test_dashboard_design.py checks contrast and icon labels. Local port 8767 served all six updated assets. Browser connection was unavailable. Keep Phase 5A visual checks on the acceptance list.

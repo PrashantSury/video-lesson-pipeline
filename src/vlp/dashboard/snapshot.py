@@ -4,7 +4,7 @@ import json
 import shutil
 import sqlite3
 from contextlib import closing
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from importlib.util import find_spec
 from zoneinfo import ZoneInfo
 
@@ -241,3 +241,48 @@ def production(project: Project, run_id: str, day: date, zone: ZoneInfo) -> dict
                 elapsed = round(row[1] - row[0], 2)
     return {**{key: len(values) for key, values in totals.items()},
             "elapsed_seconds": elapsed, "provider_usage": None}
+
+
+def event_snapshot(project: Project, run_id: str, limit: int = 50) -> dict:
+    """Return bounded, sanitized workflow events. Never return raw payloads."""
+    if not IDENT.fullmatch(run_id) or not 1 <= limit <= 200:
+        return {"events": [], "message": "Invalid run or limit"}
+    path = project.output_dir / "autopilot.db"
+    if not path.is_file():
+        return {"events": [], "message": "No workflow database"}
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            rows = db.execute(
+                """SELECT type,safe_payload,created_utc FROM events
+                   WHERE run_id=? ORDER BY created_utc DESC LIMIT ?""",
+                (run_id, limit),
+            ).fetchall()
+    except sqlite3.Error:
+        return {"events": [], "message": "Workflow events unavailable"}
+    events = []
+    for kind, raw, stamp in rows:
+        try:
+            payload = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        episode = payload.get("episode")
+        if not isinstance(episode, str) or not IDENT.fullmatch(episode):
+            episode = None
+        code = payload.get("code")
+        if not isinstance(code, str) or len(code) > 80:
+            code = None
+        stage = payload.get("stage")
+        if not isinstance(stage, str) or len(stage) > 40:
+            stage = None
+        events.append({
+            "type": kind if kind in {"batch_started", "batch_summary", "stage_completed", "progress",
+                                      "retry_scheduled", "ready_for_review", "needs_input", "failed",
+                                      "provider_changed", "skipped"} else "progress",
+            "at": datetime.fromtimestamp(stamp, UTC).isoformat().replace("+00:00", "Z"),
+            "episode": episode,
+            "stage": stage,
+            "code": code,
+        })
+    return {"events": list(reversed(events)), "message": ""}
