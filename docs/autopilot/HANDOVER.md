@@ -1,10 +1,16 @@
 # Development handover
 
-Updated 2026-12-14 · feature/phase-2-hybrid-providers from main f149f94
+Updated 2026-12-14 · feature/phase-3-langgraph from main f72379e
 
 ## Current milestone
 
-All Phase 2 tasks implemented on feature/phase-2-hybrid-providers. See [provider setup](PROVIDERS.md). Manual remains the default. No user configuration was changed. The next implementation task when authorized is P3-01 in phases/PHASE_3_LANGGRAPH.md. Start from a revision containing Phase 2.
+P3-01 implemented in src/vlp/orchestrator/checkpoints.py. WorkflowStore accepts a database path, reserves an ordered batch atomically, returns thread IDs through jobs(), and supports expiring worker leases. Only synthetic temporary databases were used. LangGraph, worker controls and the autopilot CLI are still pending.
+
+Ran python -m pytest -p no:cacheprovider --tb=short with tests/test_workflow_store.py, tests/test_state.py and tests/test_provider_contract.py using a fresh short --basetemp under output. All 47 passed. Ruff check src tests and mypy src/vlp passed. Next implement P3-02 in phases/PHASE_3_LANGGRAPH.md. Reconcile each job against Pipeline and the manifest before deciding what can run. Keep stage side effects outside SQLite transactions. Require a current lease generation for future job updates.
+
+## Phase 2 merge
+
+All six jobs in [CI run 49205641362](https://github.com/PrashantSury/video-lesson-pipeline/actions/runs/49205641362) passed after the Windows test correction. Fast-forwarded main and pushed f72379e to origin/main. See [provider setup](PROVIDERS.md). Manual remains the default. No user configuration was changed.
 
 Local regression with python -m pytest -p no:cacheprovider --tb=short -ra and a fresh short --basetemp passed 707 tests with 3 skips (Tesseract, symlink privilege and Pillow RAQM). It started before final hardening and the extra Marathi and transport cases. The focused run below covers those changes. At 1e1de23 Linux and macOS CI passed, while both Windows jobs failed inside the fake CLI. Replaced the fixture's path spelling comparison with samefile to handle equivalent Windows profile aliases. All eight local Codex and timeout tests passed after this change. Check the latest GitHub Actions run on the branch before merging.
 
