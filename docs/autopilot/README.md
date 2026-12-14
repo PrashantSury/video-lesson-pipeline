@@ -1,6 +1,6 @@
 # Autopilot development guide
 
-Phase 1 adds [offline template generation](TEMPLATES.md). Phases 2 through 6 remain proposals.
+Phase 1 adds [offline template generation](TEMPLATES.md). Phase 2 has started with the [adapter contract](contracts/PROVIDER_INTERFACE.md). Codex, Ollama and hybrid CLI options are still pending.
 
 ## Start a session
 

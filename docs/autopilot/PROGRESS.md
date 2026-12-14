@@ -1,6 +1,6 @@
 # Progress
 
-Phase 1 complete on feature/phase-1-template-engine. Phase 2 pending. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
+Phase 1 merged into main at f149f94. Phase 2 in progress on feature/phase-2-hybrid-providers. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
 
 ## [Phase 1 · Template lesson generation](phases/PHASE_1_TEMPLATE_ENGINE.md)
 
@@ -13,7 +13,7 @@ Phase 1 complete on feature/phase-1-template-engine. Phase 2 pending. Each check
 
 ## [Phase 2 · Hybrid providers](phases/PHASE_2_HYBRID_PROVIDERS.md)
 
-- [ ] P2-01 Define adapter interface
+- [x] P2-01 Define adapter interface
 - [ ] P2-02 Implement Codex CLI adapter
 - [ ] P2-03 Implement Ollama adapter
 - [ ] P2-04 Route tasks

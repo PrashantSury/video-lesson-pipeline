@@ -1,10 +1,16 @@
 # Development handover
 
-Updated 2026-12-14 · feature/phase-1-template-engine from main 984338c
+Updated 2026-12-14 · feature/phase-2-hybrid-providers from main f149f94
 
 ## Current milestone
 
-Phase 1 complete on feature/phase-1-template-engine. P1-03 through P1-06 landed in 52d421a. See [operator instructions](TEMPLATES.md) and [checklist](PROGRESS.md). The next development task when authorized is P2-01 in phases/PHASE_2_HYBRID_PROVIDERS.md. Base that work on a revision containing Phase 1.
+P2-01 complete. The interface lives in src/vlp/script/contract.py. Next implement P2-02 in phases/PHASE_2_HYBRID_PROVIDERS.md using a fake executable. Read SECURITY.md before enabling any external processing. No transport, routing or CLI changes yet.
+
+Ran python -m pytest -p no:cacheprovider tests/test_provider_contract.py with 28 passing. Adding tests/test_template_input.py, tests/test_template_lesson.py, tests/test_template_plan.py and tests/test_template_speech.py gave 74 passing in total. Ruff check src tests and mypy src/vlp passed. No live requests or model downloads.
+
+## Phase 1 merge
+
+GitHub Actions push run 49187401562 succeeded for f149f94. Fast-forwarded main and pushed to origin/main. P1-03 through P1-06 landed in 52d421a. See [operator instructions](TEMPLATES.md) and [checklist](PROGRESS.md).
 
 Regression command from the active virtual environment was `python -m pytest -p no:cacheprovider --tb=short --basetemp output/t8508049 -ra`. For any rerun choose a new disposable base directory. Result was 605 passed, 3 skipped in 732.88 seconds. Skips were Tesseract unavailable, missing Windows symlink privilege and Pillow without RAQM. This run started before final recap, chapter grouping and test refinements. The focused rerun below covers those edits.
 
