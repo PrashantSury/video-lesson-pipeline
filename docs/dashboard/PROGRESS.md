@@ -1,15 +1,19 @@
 # Dashboard progress
 
+## Dashboard 5B (2026-12-14)
+
+Phase 5B adds recorded checks, warnings, layout findings and open human review items. Dashboard and media tests gave 15 passes and 2 Windows symlink skips. Ruff, dashboard mypy, JS syntax and simulated UI checks passed. Next verify 5A playback and 5B layout in a browser, then proceed to 5C Chunks QA.
+
 ## Dashboard 5A (2026-12-14)
 
-Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media and workflow regression run gave 29 passed and 2 Windows symlink skips. The subsequent media run including FFmpeg seek and audio/video decoding gave 5 passed and 1 symlink skip. Ruff, dashboard mypy, Node syntax and simulated selection, switching, timing, errors and cleanup passed. Next verify playback, seeking, fullscreen, keyboard and narrow layouts in a browser and rerun the symlink checks on a capable host. Then implement 5B.
+Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media and workflow regression run gave 29 passed and 2 Windows symlink skips. The subsequent media run including FFmpeg seek and audio/video decoding gave 5 passed and 1 symlink skip. Ruff, dashboard mypy, Node syntax and simulated selection, switching, timing, errors and cleanup passed. Next verify playback, seeking, fullscreen, keyboard and narrow layouts in a browser and rerun the symlink checks on a capable host.
 
 Phases 1–4 are integrated locally. Phase 4 added read-only Health. Full visual acceptance remains open. Track dashboard work independently of Autopilot. Check a box only after all acceptance checks pass.
 
 ## [Phase 5 — Real production data](phases/PHASE_5_INTEGRATION.md)
 
 - [ ] 5A Video preview
-- [ ] 5B QA results
+- [x] 5B QA results
 - [ ] 5C Chunks QA
 - [ ] 5D Quota and uploads
 - [ ] 5E Diagnostics

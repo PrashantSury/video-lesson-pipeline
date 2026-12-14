@@ -151,6 +151,50 @@ function clockTime(seconds) {
   return minutes + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
 }
 
+async function loadQA(panel, key, drift) {
+  panel.textContent = "Loading recorded checks…";
+  try {
+    const response = await fetch("/api/qa/" + key);
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (!panel.isConnected) return;
+    const labels = {
+      missing: "QA report missing",
+      invalid: "QA report unreadable or inconsistent",
+      stale: "Previous report · run QA again",
+      failed: "Recorded QA failed",
+      recorded: "Recorded QA passed",
+    };
+    const status = drift ? "stale" : data.status;
+    const tone = status === "recorded" ? "success" : status === "failed" ? "danger" : "warning";
+    const failed = data.checks.filter(check => !check.passed).length;
+    const group = (title, entries) => entries.length ? `
+      <details open><summary>${title} (${entries.length})</summary>
+        <ul>${entries.map(entry => `<li>${escapeHtml(entry)}</li>`).join("")}</ul>
+      </details>` : "";
+    const layout = typeof data.layout === "string" ? escapeHtml(data.layout) :
+      Object.entries(data.layout).map(([name, value]) =>
+        `${escapeHtml(name.replaceAll("_", " "))}: ${escapeHtml(value === null ? "unknown" : value || "none")}`
+      ).join("<br>");
+    panel.innerHTML = `
+      <span class="pill pill-${tone}">${labels[status]}</span>
+      ${group("Human review", data.review)}
+      ${group("Warnings", data.warnings)}
+      ${data.checks.length ? `<details ${failed ? "open" : ""}>
+        <summary>Recorded checks · ${data.checks.length - failed}/${data.checks.length} passed</summary>
+        ${data.checks.map(check => `<div class="check-row">
+          <div>${escapeHtml(check.name.replaceAll("_", " "))}
+            <small>${escapeHtml(check.value)}</small></div>
+          <span class="pill pill-${check.passed ? "success" : "danger"}">${check.passed ? "PASS" : "FAIL"}</span>
+        </div>`).join("")}
+      </details>` : ""}
+      <details><summary>Layout</summary>${layout}</details>
+      <p>Saved results only. Refresh reads the files again without running QA.</p>`;
+  } catch {
+    if (panel.isConnected) panel.textContent = "QA unavailable. Refresh to retry.";
+  }
+}
+
 function renderApproval(container, data) {
   const episodes = data.episodes.filter(ep => ep.preview);
   if (data.demo || !episodes.length) {
@@ -175,7 +219,7 @@ function renderApproval(container, data) {
         <section class="stat-card">
           <strong>QA checklist</strong>
           <p id="media-state"></p>
-          <p>Check the episode’s qa.json and review.md for individual results before signing off.</p>
+          <div id="qa-results" aria-live="polite"></div>
         </section>
         <section class="stat-card">
           <strong>Signoff &amp; approval</strong>
@@ -199,6 +243,8 @@ function renderApproval(container, data) {
     releasePlayer(container);
     selectedMedia = select.value;
     const ep = episodes.find(item => mediaKey(item) === selectedMedia);
+    const panel = document.createElement("div");
+    container.querySelector("#qa-results").replaceChildren(panel);
     const message = container.querySelector("#media-message");
     const link = container.querySelector(".media-tools a");
     const time = container.querySelector("#media-time");
@@ -211,6 +257,7 @@ function renderApproval(container, data) {
       message.textContent = "Choose an available episode.";
       return;
     }
+    loadQA(panel, selectedMedia, ep.drift);
     const base = "/api/preview/" + selectedMedia + "/";
     const video = document.createElement("video");
     video.controls = true;

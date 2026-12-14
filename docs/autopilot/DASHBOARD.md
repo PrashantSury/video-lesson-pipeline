@@ -2,7 +2,7 @@
 
 ## Dashboard development (2026-12-14)
 
-See [the dashboard guides](../dashboard/README.md) and [tracking](../dashboard/PROGRESS.md). Phase 4 added local health checks. Dashboard and workflow regression tests gave 25 passed and one symlink skip. Browser review remains partial. Use **Preview** on the Board to play a rendered episode. [Player instructions](../dashboard/README.md).
+See [the dashboard guides](../dashboard/README.md) and [tracking](../dashboard/PROGRESS.md). Phase 4 added local health checks. Dashboard and workflow regression tests gave 25 passed and one symlink skip. Browser review remains partial. Use **Preview** on the Board to play a rendered episode and inspect recorded QA, layout and outstanding review items. [Player instructions](../dashboard/README.md).
 
 ## Dashboard Phase 3 (2026-12-14)
 

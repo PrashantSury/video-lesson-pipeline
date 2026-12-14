@@ -12,18 +12,22 @@ import pytest
 
 from vlp.dashboard.app import create_server
 from vlp.manifest import StateStore
+from vlp.util import sha256_json
 
 URL = "/api/preview/example/ex01/final.mp4"
 
 
 @pytest.fixture
-def media(project):
+def media(project, request):
     series = project.series("example")
     store = StateStore(series.out_dir)
     with store.open():
         ep = store.episode("ex01")
         for state in ("scripted", "reviewed", "rendered"):
             ep.advance(state)
+        if hasattr(request, "param"):
+            ep.advance("qa_passed", qa=sha256_json(request.param))
+        ep.data["needs_review"] = [{"id": "one", "detail": "Check answer"}, {"id": "two", "signed_off": True}]
         store.episode("ex02")
     folder = series.episode_dir("ex01")
     folder.mkdir()
@@ -129,3 +133,41 @@ def test_decode_and_seek_over_http(media):
                             capture_output=True, check=True, timeout=20)
     for stream in (b"0,", b"1,"):
         assert any(line.startswith(stream) for line in result.stdout.splitlines())
+
+QA_URL = "/api/qa/example/ex01"
+REPORT = {"duration": {"pass": True, "value": 61}, "_pass": True, "_warnings": [{"slide": "a", "message": "Check crop"}]}
+
+
+@pytest.mark.parametrize("media", [REPORT], indirect=True)
+def test_recorded_qa(media):
+    video, fetch, _ = media
+    report = video.parent / "qa.json"
+    report.write_text(json.dumps(REPORT))
+    result = json.loads(fetch(QA_URL)[2])
+    assert result["status"] == "recorded"
+    assert result["warnings"] == ["Slide a: Check crop"]
+    assert result["review"] == ["Check answer"]
+    assert result["checks"] == [{"name": "duration", "passed": True, "value": "61"}]
+    report.write_text(json.dumps({**REPORT, "_warnings": []}))
+    assert json.loads(fetch(QA_URL)[2])["status"] == "stale"
+
+
+def test_qa_missing_invalid_failed_and_stale(media):
+    video, fetch, _ = media
+    assert fetch("/api/qa/example/ex02")[0] == 404
+    assert fetch("/api/qa/example/../qa.json")[0] == 404
+    assert json.loads(fetch(QA_URL)[2])["status"] == "missing"
+    work = video.parent / "work"
+    work.mkdir()
+    (work / "layout.json").write_text(json.dumps({"overflow": ["title"], "missing_glyphs": []}))
+    report = video.parent / "qa.json"
+    for bad in ("{", "[]", '{"_pass": true}', '{"_pass":true,"audio":{"pass":false}}'):
+        report.write_text(bad)
+        assert json.loads(fetch(QA_URL)[2])["status"] == "invalid"
+    report.write_text(json.dumps(REPORT))
+    assert json.loads(fetch(QA_URL)[2])["status"] == "stale"
+    report.write_text(json.dumps({**REPORT, "_pass": False, "no_text_overflow": {"pass": False, "value": ["title"]}}))
+    result = json.loads(fetch(QA_URL)[2])
+    assert result["status"] == "failed"
+    assert result["checks"][0]["name"] == "no_text_overflow"
+    assert result["layout"] == {"missing_glyphs": "", "overflow": '["title"]'}

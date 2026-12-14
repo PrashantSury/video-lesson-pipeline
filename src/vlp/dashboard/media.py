@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 from vlp.config import ConfigError, Project, Series
-from vlp.manifest import StateStore
+from vlp.manifest import EpisodeState, StateStore
 
 IDENT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}")
 TYPES = {"final.mp4": "video/mp4", "thumbnail.png": "image/png", "thumbnail.jpg": "image/jpeg"}
@@ -32,7 +32,7 @@ def media_info(series: Series, episode: str, state: str) -> tuple[bool, str | No
     return True, next((name for name in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, episode, name)), None)
 
 
-def registered_asset(project: Project, key: str, episode: str, asset: str) -> Path | None:
+def registered_episode(project: Project, key: str, episode: str, asset: str) -> tuple[Path, EpisodeState] | None:
     if not IDENT.fullmatch(key) or not IDENT.fullmatch(episode) or asset not in TYPES:
         return None
     config = project.root / "content" / "series" / f"{key}.yaml"
@@ -46,8 +46,9 @@ def registered_asset(project: Project, key: str, episode: str, asset: str) -> Pa
     if store.path.resolve(strict=True) != series.out_dir.resolve() / "state.json":
         return None
     with store.open(read_only=True):
-        if any(ep.id == episode and ep.state in PLAYABLE for ep in store.all()):
-            return path
+        for ep in store.all():
+            if ep.id == episode and ep.state in PLAYABLE:
+                return path, ep
     return None
 
 
@@ -74,10 +75,10 @@ def serve_media(handler: BaseHTTPRequestHandler, project: Project, path: str) ->
         if not match:
             raise ValueError
         key, episode, asset = match.groups()
-        file = registered_asset(project, key, episode, asset)
-        if not file:
+        entry = registered_episode(project, key, episode, asset)
+        if not entry:
             raise ValueError
-        stream = file.open("rb")
+        stream = entry[0].open("rb")
     except (ConfigError, ValueError, OSError, RuntimeError, KeyError, TypeError):
         handler.send_error(404, "Preview unavailable")
         return

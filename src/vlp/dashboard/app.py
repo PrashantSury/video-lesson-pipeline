@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
+from vlp.dashboard.artifacts import qa_details
 from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import Plan
 from vlp.dashboard.snapshot import IDENT, board_snapshot, health_snapshot, preview, production, snapshot
@@ -144,6 +145,14 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 return
             now = time.time()
             try:
+                if path.startswith("/api/qa/"):
+                    parts = path.split("/")
+                    result = qa_details(project, parts[3], parts[4]) if len(parts) == 5 else None
+                    if result is None:
+                        self.send(404, "text/plain", b"Episode unavailable")
+                    else:
+                        self.send(200, "application/json", json.dumps(result).encode())
+                    return
                 if path == "/api/health":
                     self.send(200, "application/json", json.dumps(health_snapshot(project, now)).encode())
                     return

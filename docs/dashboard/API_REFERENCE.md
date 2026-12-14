@@ -16,4 +16,10 @@ Use URLs relative to the displayed loopback origin. HTML and JSON are uncached. 
 
 Snapshot rows add preview (boolean) and poster (nullable thumbnail filename). GET or HEAD /api/preview/{series}/{episode}/{asset} accepts final.mp4, thumbnail.png or thumbnail.jpg. Use the series stem, never a filesystem path. Full GET returns 200. Single byte ranges return 206 with Content-Range and exact Content-Length. Invalid or unsatisfiable ranges return 416 with bytes */size. HEAD returns full metadata without a body. Missing or ineligible media returns 404. Invalid Host returns 403.
 
-Future QA, quota, jobs and event endpoints require documented schemas and tests before use. No dashboard approval or upload endpoint exists.
+## 5B recorded QA
+
+GET /api/qa/{series}/{episode} returns status, checks (name, passed, value), warnings, review and layout for a registered playable episode. Unknown or unavailable episodes return 404. Report statuses include missing, invalid, failed, stale and recorded. Records over 2 MB are rejected and individual display values are limited to 500 characters.
+
+A recorded pass requires a passing report matching the manifest QA hash and a post-render QA state. Newer video or layout timestamps flag old results. Lesson drift also marks results stale in the UI. This is a snapshot. It does not recompute video or bundle hashes, rerun checks or authorize publication.
+
+Future quota, jobs and event endpoints require documented schemas and tests before use. No dashboard approval or upload endpoint exists.

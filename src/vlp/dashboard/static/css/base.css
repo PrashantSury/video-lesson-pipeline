@@ -96,3 +96,10 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 @keyframes pulse { 50% { opacity: .45; transform: scale(.85); } }
 #series-filter { max-width: min(230px, 75vw); }
 .topbar { min-height: 56px; height: auto; flex-wrap: wrap; gap: 8px; padding-block: 10px; }
+
+#qa-results { overflow-wrap: anywhere; }
+#qa-results details { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
+#qa-results summary { cursor: pointer; font-weight: 600; }
+#qa-results li { margin: 6px 0 6px 16px; }
+#qa-results small { display: block; color: var(--text-muted); margin-top: 4px; }
+#qa-results .pill { flex-shrink: 0; }

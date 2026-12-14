@@ -13,7 +13,7 @@ The Board shows recorded episodes. Select a series and refresh to read current s
 
 - No Preview button means no eligible manifest entry with a readable, nonempty final.mp4. Check the series output and refresh. Never edit state.json.
 - A missing poster is optional. For playback errors check browser codec support, the selected episode and the current server version. Restart the dashboard after backend updates.
-- The Approval card reports recorded state and outstanding review count. Read qa.json and review.md before any human decision. Individual check results are planned in 5B.
+- Expand **Recorded checks** in Approval to see measurements and failures. Human review items and warnings appear separately. Layout reports missing glyphs and overflow when available. A stale or unavailable report requires investigation before any decision. Refresh only reads saved files. Use the CLI for fresh QA and read review.md before acting.
 
 ## Developer workflow
 

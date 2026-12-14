@@ -1,8 +1,12 @@
 # Dashboard handover
 
+## Dashboard 5B (2026-12-14)
+
+Phase 5B adds recorded checks, warnings, layout findings and open human review items. Dashboard and media tests gave 15 passes and 2 Windows symlink skips. Ruff, dashboard mypy, JS syntax and simulated UI checks passed. Next verify 5A playback and 5B layout in a browser, then proceed to 5C Chunks QA. The feature branch starts with d79aeff for Phases 1–5A. See dashboard/artifacts.py, media.py, app.py, static/js/app.js, static/css/base.css and tests/test_dashboard_media.py. Two local HTTP responses each returned 13 recorded checks. QA reads saved reports without rehashing video or upload metadata. Restart old servers before using the new endpoint.
+
 ## Dashboard 5A (2026-12-14)
 
-Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media and workflow regression run gave 29 passed and 2 Windows symlink skips. The subsequent media run including FFmpeg seek and audio/video decoding gave 5 passed and 1 symlink skip. Ruff, dashboard mypy, Node syntax and simulated selection, switching, timing, errors and cleanup passed. Next verify playback, seeking, fullscreen, keyboard and narrow layouts in a browser and rerun the symlink checks on a capable host. Then implement 5B. Updated dashboard/media.py, app.py, snapshot.py, static/js/app.js, static/css/base.css and tests/test_dashboard_media.py. Use the restarted server on port 8765. The previous Phase 4 process lacks media endpoints. The snapshot reported two playable episodes. QA shows recorded state and review counts only. No approvals were changed.
+Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media and workflow regression run gave 29 passed and 2 Windows symlink skips. The subsequent media run including FFmpeg seek and audio/video decoding gave 5 passed and 1 symlink skip. Ruff, dashboard mypy, Node syntax and simulated selection, switching, timing, errors and cleanup passed. Next verify playback, seeking, fullscreen, keyboard and narrow layouts in a browser and rerun the symlink checks on a capable host. Updated dashboard/media.py, app.py, snapshot.py, static/js/app.js, static/css/base.css and tests/test_dashboard_media.py. Use the restarted server on port 8765. The previous Phase 4 process lacks media endpoints. The snapshot reported two playable episodes. QA shows recorded state and review counts only. No approvals were changed.
 
 ## 2026-12-14 baseline
 
