@@ -1,14 +1,14 @@
 # Development handover
 
-Updated 2026-12-14 · baseline main at 80c3b5e · Phase 0
+Updated 2026-12-14 · feature/phase-1-template-engine from main 984338c
 
-## Delivered
+## Current milestone
 
-Documentation and agent instructions only. New files live under docs/autopilot/. The root AGENTS.md points here. No runtime changes, new dependencies, configured accounts or generated episodes. Changes are in the working tree. Include untracked documents when transferring the work.
+P1-01 complete. See src/vlp/script/template.py, tests/fixtures/template_questions.json and tests/test_template_input.py. The parser accepts structured records only. No CLI wiring yet. Python -m pytest tests/test_template_input.py passed 20 tests with a Windows pytest cache warning. Ruff check src tests and mypy src/vlp passed. Next implement P1-02 with the existing answer key loader.
 
-## Resume here
+## Phase 0 history
 
-Phase 0 is the authorized scope. Once implementation is requested, begin [P1-01](phases/PHASE_1_TEMPLATE_ENGINE.md). Read [progress](PROGRESS.md), then inspect Pipeline._brief, ScriptProvider, answer_keys.py and the example lesson. Design a synthetic structured input fixture first. Confirm how paper references map to options before writing a generator. No implementation task has started.
+Documentation and agent instructions pushed to origin/main at 984338c.
 
 ## Baseline evidence
 

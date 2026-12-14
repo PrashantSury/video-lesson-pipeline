@@ -1,0 +1,10 @@
+[
+  {
+    "id": "shape",
+    "key": "demo/class-4/paper-1/maths/2025-A",
+    "q": 1,
+    "language": "en",
+    "prompt": "Which shape has three sides?",
+    "options": ["Square", "Triangle", "Circle"]
+  }
+]

@@ -12,6 +12,8 @@ A synthetic question with paper key, q, ordered options and language → validat
 
 Add or extend `tests/test_template_input.py` and run `python -m pytest -q tests/test_template_input.py`.
 
+The [synthetic input](../../../tests/fixtures/template_questions.json) is a JSON array consumed by `vlp.script.template.parse_questions`. Supply a unique slide id, paper key, positive integer q, prompt, language (en or mr) and at least two distinct strings in printed option order. Each key and q pair must be unique. An optional one-based proposed_answer is advisory only. Do not supply answer. This fixture has no real paper or official key.
+
 ## P1-02 Resolve official answers
 
 Record + answer_keys lookup → one-based answer and question_ref. Test conflicting proposed answer, missing key and out-of-range key. Park unresolved records for review without guessing.
