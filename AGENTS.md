@@ -25,6 +25,14 @@ whole file before starting.
 6. **Spoken numbers are words** in languages with `speech_rules.<lang>.forbid_digits` (Marathi by
    default). Digits are fine on screen.
 
+## Autopilot development
+
+For autopilot work, follow the [development guide](docs/autopilot/README.md).
+Reconcile the task checklist and handover with the working tree before editing.
+After each meaningful task, update progress and handover with test evidence,
+remaining gaps and the next action. Proposed commands are future specifications.
+All human-only gates above and below still apply.
+
 ## Cold start
 
 ```bash

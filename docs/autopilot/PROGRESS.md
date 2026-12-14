@@ -1,0 +1,60 @@
+# Progress
+
+Phase 0 documentation complete. Implementation pending. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
+
+## [Phase 1 · Template lesson generation](phases/PHASE_1_TEMPLATE_ENGINE.md)
+
+- [ ] P1-01 Define structured input
+- [ ] P1-02 Resolve official answers
+- [ ] P1-03 Plan slides
+- [ ] P1-04 Compose lessons
+- [ ] P1-05 Build speech cues
+- [ ] P1-06 Connect CLI and review
+
+## [Phase 2 · Hybrid providers](phases/PHASE_2_HYBRID_PROVIDERS.md)
+
+- [ ] P2-01 Define adapter interface
+- [ ] P2-02 Implement Codex CLI adapter
+- [ ] P2-03 Implement Ollama adapter
+- [ ] P2-04 Route tasks
+- [ ] P2-05 Bound fallback
+- [ ] P2-06 Check health
+- [ ] P2-07 Enforce timeouts
+- [ ] P2-08 Protect facts
+- [ ] P2-09 Expose configuration
+- [ ] P2-10 Exercise failure matrix
+- [ ] P2-11 Integrate with VLP
+- [ ] P2-12 Publish operator instructions
+
+## [Phase 3 · LangGraph orchestration](phases/PHASE_3_LANGGRAPH.md)
+
+- [ ] P3-01 Persist runs
+- [ ] P3-02 Wrap pipeline stages
+- [ ] P3-03 Implement batch controls
+- [ ] P3-04 Recover after restart
+- [ ] P3-05 Stop at review
+
+## [Phase 4 · Bounded recovery](phases/PHASE_4_RECOVERY.md)
+
+- [ ] P4-01 Classify failures
+- [ ] P4-02 Schedule retries
+- [ ] P4-03 Repair content
+- [ ] P4-04 Repair chunks
+- [ ] P4-05 Park unresolved work
+
+## [Phase 5 · Telegram monitoring](phases/PHASE_5_TELEGRAM.md)
+
+- [ ] P5-01 Record events
+- [ ] P5-02 Deliver alerts
+- [ ] P5-03 Authorize commands
+- [ ] P5-04 Connect controls
+- [ ] P5-05 Document onboarding
+
+## [Phase 6 · Dashboard and scheduling](phases/PHASE_6_DASHBOARD.md)
+
+- [ ] P6-01 Build dashboard
+- [ ] P6-02 Display previews
+- [ ] P6-03 Connect controls
+- [ ] P6-04 Schedule startup
+- [ ] P6-05 Report production
+- [ ] P6-06 Rehearse handover
