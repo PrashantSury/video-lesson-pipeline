@@ -1,5 +1,21 @@
 # Progress
 
+## Dashboard 5A (2026-12-14)
+
+Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media and workflow regression run gave 29 passed and 2 Windows symlink skips. The subsequent media run including FFmpeg seek and audio/video decoding gave 5 passed and 1 symlink skip. Ruff, dashboard mypy, Node syntax and simulated selection, switching, timing, errors and cleanup passed. Next verify playback, seeking, fullscreen, keyboard and narrow layouts in a browser and rerun the symlink checks on a capable host. Then implement 5B.
+
+## Dashboard development (2026-12-14)
+
+See [the dashboard guides](../dashboard/README.md) and [tracking](../dashboard/PROGRESS.md). Phase 4 added local health checks. Dashboard and workflow regression tests gave 25 passed and one symlink skip. Browser review remains partial.
+
+## Dashboard Phase 3 (2026-12-14)
+
+Phase 3 adds sample Approval and Quota views. Dashboard tests passed (7 passed, 1 skipped), along with Ruff and simulated navigation checks.
+
+## Pipeline Board and Chunks QA (2026-12-14)
+
+Phase 2 adds a read-only board snapshot and a sample slide inspector. Dashboard tests gave 7 passes and 1 skip. Ruff passed.
+
 Phases 3 through 5 are on feature/phase-3-langgraph at 9a9083e. Phase 6 is implemented on a separate continuation branch.
 Windows Task Scheduler registration and missed-run behavior remain to be verified before accepting P6-04. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
 

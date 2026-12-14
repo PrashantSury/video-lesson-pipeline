@@ -1,17 +1,85 @@
 """Read the local workflow without initializing or modifying the database."""
 
 import json
-import re
+import shutil
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, time, timedelta
+from importlib.util import find_spec
 from zoneinfo import ZoneInfo
 
-from vlp.config import Project
+from vlp.config import ConfigError, Project
+from vlp.dashboard.media import IDENT as IDENT
+from vlp.dashboard.media import media_info
+from vlp.lesson import Lesson
+from vlp.manifest import StateStore
 from vlp.notifications.events import PROVIDERS, STAGES, STATUSES, safe, safe_code
 
-IDENT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}")
 ASSETS = {"thumbnail.png", "thumbnail.jpg", "contact-sheet.png", "review"}
+
+
+def health_snapshot(project: Project, now: float) -> list[dict[str, str]]:
+    """Local discovery only. Never invoke providers or open credential files."""
+    path = project.output_dir / "autopilot.db"
+    database = "Not created"
+    worker, detail = "Unknown", "No workflow database"
+    if path.is_file():
+        try:
+            with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                active, stale = db.execute(
+                    """SELECT COUNT(CASE WHEN l.expires_utc > ? THEN 1 END),
+                              COUNT(CASE WHEN j.status='running' AND COALESCE(l.expires_utc, 0) <= ? THEN 1 END)
+                       FROM jobs j LEFT JOIN leases l USING(thread_id)""", (now, now)
+                ).fetchone()
+            database = "Readable"
+            worker = "Stale" if stale else "Active" if active else "Idle"
+            detail = f"{active} active leases, {stale} running jobs without a valid lease"
+        except (sqlite3.Error, OSError):
+            database, detail = "Unavailable", "Cannot read workflow leases"
+    return [
+        dict(name="FFmpeg", status="Found" if shutil.which("ffmpeg") else "Missing", note="Executable lookup on PATH"),
+        dict(name="edge-tts", status="Installed" if find_spec("edge_tts") else "Missing",
+             note="Local Python package only. Speech service untested."),
+        dict(name="OAuth", status="Not checked", note="Local previews do not require YouTube authentication."),
+        dict(name="Database", status=database, note="autopilot.db read-only lookup"),
+        dict(name="Worker", status=worker, note=detail),
+    ]
+
+
+def board_snapshot(project: Project) -> dict:
+    """Report recorded states without running sync or touching approvals."""
+    rows = []
+    skipped = 0
+    for path in sorted((project.root / "content/series").glob("*.yaml")):
+        if path.is_symlink() or not IDENT.fullmatch(path.stem):
+            continue
+        try:
+            series = project.series(path.stem)
+            if not IDENT.fullmatch(series.name) or not series.out_dir.resolve().is_relative_to(project.output_dir.resolve()):
+                raise ValueError
+            topics = {item["id"]: item.get("topic") for item in series.data["episodes"]}
+            with StateStore(series.out_dir).open(read_only=True) as store:
+                episodes = store.all()
+        except (OSError, ConfigError, ValueError, KeyError, TypeError):
+            skipped += 1
+            continue
+        for ep in episodes:
+            saved = ep.data["hashes"].get("lesson")
+            language = series.language
+            drift = None
+            if ep.id in topics and not ep.imported:
+                try:
+                    lesson = Lesson.load(series.lesson_path(ep.id))
+                    language = lesson.language
+                    if saved:
+                        drift = lesson.sha256() != saved
+                except (ValueError, OSError, KeyError, TypeError):
+                    pass  # Unavailable inputs cannot establish a hash match.
+            playable, poster = media_info(series, ep.id, ep.state)
+            rows.append(dict(preview=playable, poster=poster, series=path.stem, id=ep.id, topic=topics.get(ep.id) or ep.id,
+                             language=language, state=ep.state, open_review=len(ep.open_review_items()),
+                             hash=saved, drift=drift))
+    return {"episodes": rows, "skipped_series": skipped}
 
 
 def snapshot(project: Project, run_id: str, now: float) -> dict:

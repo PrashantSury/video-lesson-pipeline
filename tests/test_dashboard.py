@@ -1,3 +1,4 @@
+import contextlib
 import http.client
 import json
 import re
@@ -14,7 +15,7 @@ from vlp.cli import main
 from vlp.dashboard.app import create_server
 from vlp.dashboard.planner import Plan
 from vlp.dashboard.scheduler import definition
-from vlp.dashboard.snapshot import preview, production, snapshot
+from vlp.dashboard.snapshot import health_snapshot, preview, production, snapshot
 from vlp.orchestrator.checkpoints import WorkflowStore
 
 
@@ -197,3 +198,59 @@ def test_production_timezone_and_retry_dedup(project, batch):
     assert report["retry_scheduled"] == 1 and report["elapsed_seconds"] == 60
     assert report["provider_usage"] is None
     assert production(project, run, date(2026, 12, 14), ZoneInfo("UTC"))["retry_scheduled"] == 0
+
+
+def test_health_worker(project, batch):
+    store, run, now = batch
+    assert health_snapshot(project, now)[-1]["status"] == "Idle"
+    store.claim(store.jobs(run)[0]["thread_id"], "test", ttl=10)
+    assert health_snapshot(project, now)[-1]["status"] == "Active"
+    assert health_snapshot(project, now + 11)[-1]["status"] != "Active"
+    assert "DO NOT RETURN" not in json.dumps(health_snapshot(project, now))
+
+
+def test_dashboard_board(project):
+    from vlp.manifest import StateStore
+
+    store = StateStore(project.series("example").out_dir)
+    with store.open():
+        ep = store.episode("ex01")
+        ep.advance("scripted", lesson="old")
+        ep.data["needs_review"] = [{"id": "a"}, {"id": "b", "signed_off": True}]
+    before = store.path.read_bytes()
+    with create_server(project, "", 0, ZoneInfo("UTC")) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with contextlib.closing(http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as conn:
+                def get(path):
+                    conn.request("GET", path)
+                    response = conn.getresponse()
+                    return response, response.read()
+
+                redirect, _ = get("/ui")
+                assert redirect.status == 303 and redirect.getheader("Location") == "/ui/"
+                page, html = get("/ui/")
+                assert page.status == 200 and b"Pipeline Board" in html
+                assert "connect-src 'self'" in page.getheader("Content-Security-Policy")
+                response, checks = get("/api/health")
+                assert response.status == 200
+                health = {item["name"]: item["status"] for item in json.loads(checks)}
+                assert set(health) == {"FFmpeg", "edge-tts", "OAuth", "Database", "Worker"}
+                assert health["OAuth"] == "Not checked" and health["Database"] == "Not created"
+                assert not (project.output_dir / "autopilot.db").exists()
+                response, data = get("/api/snapshot")
+                assert response.status == 200
+                row = next(r for r in json.loads(data)["episodes"] if r["series"] == "example" and r["id"] == "ex01")
+                assert row["state"] == "scripted" and row["open_review"] == 1
+                assert row["drift"] is True and row["hash"] == "old"
+                assert store.path.read_bytes() == before
+                assert get("/ui/index.html")[1] == html
+                assert "script-src 'self'" in page.getheader("Content-Security-Policy")
+                assert "script-src" not in get("/plan")[0].getheader("Content-Security-Policy")
+                for name in ("css/base.css", "css/themes.css", "js/app.js", "js/theme.js"):
+                    asset, body = get("/ui/" + name)
+                    assert asset.status == 200 and body
+                    assert asset.headers.get_content_type() == ("text/css" if name.endswith(".css") else "text/javascript")
+                assert get("/ui/../app.py")[0].status == 404
+        finally:
+            server.shutdown()

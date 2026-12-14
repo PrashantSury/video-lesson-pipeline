@@ -136,7 +136,7 @@ input,button{{font:inherit;padding:8px;border:1px solid #bdd0db;border-radius:7p
 button{{cursor:pointer;background:#eaf3fa;color:#153850}}button:disabled{{opacity:.4;cursor:default}}
 .primary{{color:white;background:#087568;border-color:#087568}}a{{color:#0868a1;margin-right:12px}}
 table{{width:100%;border-collapse:collapse}}td,th{{padding:12px;text-align:left;border-bottom:1px solid #e2ebf1}}
-h2{{margin-top:0;font-size:19px}}</style><nav>{nav}</nav><h1>Lesson planner</h1>
+h2{{margin-top:0;font-size:19px}}</style><nav><a href="/ui/">Pipeline Board</a>{nav}</nav><h1>Lesson planner</h1>
 <article><h2>{self.key} · {len(self.ready)} available of {len(rows)}</h2>
 <form method=post action="/plan">{hidden}Next <input aria-label="Batch size" type=number name=limit min=1 max=100
 value="{max(1,min(5,len(self.ready)))}"> available lessons

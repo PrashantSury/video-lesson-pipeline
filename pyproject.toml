@@ -51,6 +51,7 @@ vlp = "vlp.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"vlp.dashboard" = ["static/index.html", "static/css/*.css", "static/js/*.js"]
 vlp = ["assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/translit/*.json"]
 
 [tool.pytest.ini_options]

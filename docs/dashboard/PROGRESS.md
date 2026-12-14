@@ -1,0 +1,41 @@
+# Dashboard progress
+
+## Dashboard 5A (2026-12-14)
+
+Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media and workflow regression run gave 29 passed and 2 Windows symlink skips. The subsequent media run including FFmpeg seek and audio/video decoding gave 5 passed and 1 symlink skip. Ruff, dashboard mypy, Node syntax and simulated selection, switching, timing, errors and cleanup passed. Next verify playback, seeking, fullscreen, keyboard and narrow layouts in a browser and rerun the symlink checks on a capable host. Then implement 5B.
+
+Phases 1–4 are integrated locally. Phase 4 added read-only Health. Full visual acceptance remains open. Track dashboard work independently of Autopilot. Check a box only after all acceptance checks pass.
+
+## [Phase 5 — Real production data](phases/PHASE_5_INTEGRATION.md)
+
+- [ ] 5A Video preview
+- [ ] 5B QA results
+- [ ] 5C Chunks QA
+- [ ] 5D Quota and uploads
+- [ ] 5E Diagnostics
+- [ ] 5F Episode details
+
+## [Phase 6 — Professional interface](phases/PHASE_6_UI_UX.md)
+
+- [ ] 6A Components
+- [ ] 6B Board productivity
+- [ ] 6C Navigation
+- [ ] 6D Review workspace
+- [ ] 6E Accessibility
+
+## [Phase 7 — Workflow operations](phases/PHASE_7_OPERATIONS.md)
+
+- [ ] 7A Live monitoring
+- [ ] 7B Planner integration
+- [ ] 7C Job management
+- [ ] 7D Diagnostics log
+- [ ] 7E Notifications
+- [ ] 7F Human review
+
+## [Phase 8 — Release readiness](phases/PHASE_8_PRODUCTION.md)
+
+- [ ] 8A Boundary regression
+- [ ] 8B Scale
+- [ ] 8C Regression matrix
+- [ ] 8D End-to-end rehearsal
+- [ ] 8E Release documentation

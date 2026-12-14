@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VLP Dashboard</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/themes.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">VLP</div>
+        <div class="logo-sub">Pipeline</div>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="#board" class="nav-item active" data-view="board"><span class="icon">▦</span> Board</a>
+        <a href="#chunks" class="nav-item" data-view="chunks"><span class="icon">▣</span> Chunks QA</a>
+        <a href="#approval" class="nav-item" data-view="approval"><span class="icon">✓</span> Approval</a>
+        <a href="#quota" class="nav-item" data-view="quota"><span class="icon">▶</span> Quota</a>
+        <a href="#health" class="nav-item" data-view="health"><span class="icon">♥</span> Health</a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="env-status"><a href="/plan">Lesson planner</a></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="view-title">Pipeline Board</h1>
+          <span class="demo-label" role="status">Loading...</span>
+        </div>
+        <div class="topbar-right">
+          <select aria-label="Series" id="series-filter" class="select"><option value="">All series</option></select>
+          <select aria-label="Theme" id="theme-select" class="select">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="high-contrast">High Contrast</option>
+          </select>
+          <button class="btn" id="refresh-btn">Refresh</button>
+        </div>
+      </header>
+      <div id="view-container" class="view-container"></div>
+    </main>
+  </div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

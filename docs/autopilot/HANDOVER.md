@@ -1,5 +1,21 @@
 # Development handover
 
+## Dashboard 5A (2026-12-14)
+
+Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media and workflow regression run gave 29 passed and 2 Windows symlink skips. The subsequent media run including FFmpeg seek and audio/video decoding gave 5 passed and 1 symlink skip. Ruff, dashboard mypy, Node syntax and simulated selection, switching, timing, errors and cleanup passed. Next verify playback, seeking, fullscreen, keyboard and narrow layouts in a browser and rerun the symlink checks on a capable host. Then implement 5B. Updated dashboard/media.py, app.py, snapshot.py, static/js/app.js, static/css/base.css and tests/test_dashboard_media.py. Use the restarted server on port 8765. The previous Phase 4 process lacks media endpoints. The snapshot reported two playable episodes. QA shows recorded state and review counts only. No approvals were changed.
+
+## Dashboard development (2026-12-14)
+
+See [the dashboard guides](../dashboard/README.md) and [tracking](../dashboard/PROGRESS.md). Phase 4 added local health checks. Dashboard and workflow regression tests gave 25 passed and one symlink skip. Browser review remains partial.
+
+## Dashboard Phase 3 (2026-12-14)
+
+Merged the Phase 3 views into dashboard/static/js/app.js and css/base.css while retaining the Phase 2 snapshot and inspector. The QA results and quota are examples. Video playback and live quota remain pending. Human controls stay disabled. Dashboard pytest gave 7 passed and 1 skipped (symlinks). Ruff and Node syntax checks passed. Simulated DOM checks passed for navigation, late responses, disabled buttons, checklist, quota gauge, queue and refresh.
+
+## Pipeline Board and Chunks QA (2026-12-14)
+
+The Phase 2 archive is merged into dashboard/static with the existing theme and planner fixes retained. dashboard/app.py and snapshot.py serve read-only recorded episode states. tests/test_dashboard.py gave 7 passed and 1 skipped (symlinks unavailable). Ruff passed. Chunks QA uses sample tiles. Theme changes stay in the preview. Browser layout checks remain pending.
+
 ## Lesson planner · 2026-12-14
 
 Open the [planner](DASHBOARD.md) with `vlp autopilot dashboard`. See dashboard/planner.py,

@@ -1,4 +1,4 @@
-"""A loopback-only dashboard for one batch. No upload or approval controls."""
+"""A loopback-only dashboard for planning and batch monitoring. No upload or approval controls."""
 
 import contextlib
 import hmac
@@ -7,10 +7,11 @@ import secrets
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from datetime import UTC, datetime
 from html import escape
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs, quote, unquote, urlsplit
@@ -19,9 +20,18 @@ from zoneinfo import ZoneInfo
 from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
+from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import Plan
-from vlp.dashboard.snapshot import IDENT, preview, production, snapshot
+from vlp.dashboard.snapshot import IDENT, board_snapshot, health_snapshot, preview, production, snapshot
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
+
+UI_FILES = {
+    "/ui/index.html": "text/html",
+    "/ui/css/base.css": "text/css",
+    "/ui/css/themes.css": "text/css",
+    "/ui/js/app.js": "text/javascript",
+    "/ui/js/theme.js": "text/javascript",
+}
 
 
 def page(data: dict, metrics: dict, token: str) -> bytes:
@@ -77,7 +87,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
         raise ConfigError("expected a valid run ID and port")
     token = secrets.token_urlsafe(32)
     child: subprocess.Popen | None = None
-    # HTTPServer serializes requests; worker execution happens in a separate process.
+    controls = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self) -> None:
@@ -87,7 +97,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
         def log_message(self, *_args: object) -> None:
             pass
 
-        def send(self, status: int, kind: str, data: bytes, redirect: str = "") -> None:
+        def send(self, status: int, kind: str, data: bytes, redirect: str = "", *, ui: bool = False) -> None:
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
@@ -95,6 +105,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header(
                 "Content-Security-Policy",
+                "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                "media-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+                if ui else
                 "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
             )
             if redirect:
@@ -105,11 +118,25 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
         def valid_host(self) -> bool:
             return self.headers.get_all("Host") == [f"127.0.0.1:{cast(HTTPServer, self.server).server_port}"]
 
+        def do_HEAD(self) -> None:
+            if not self.valid_host():
+                self.send_error(403)
+            else:
+                self.media(urlsplit(self.path).path)
+
+        def media(self, path: str) -> None:
+            # Browsers cancel transfers on seeks and navigation.
+            with contextlib.suppress(ConnectionError, TimeoutError):
+                serve_media(self, project, path)
+
         def do_GET(self) -> None:
             if not self.valid_host():
                 self.send(403, "text/plain", b"Local host required")
                 return
             path = urlsplit(self.path).path
+            if path.startswith("/api/preview/"):
+                self.media(path)
+                return
             query = parse_qs(urlsplit(self.path).query)
             run_id = query.get("run", [default_run])[0]
             if run_id and not IDENT.fullmatch(run_id):
@@ -117,7 +144,21 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 return
             now = time.time()
             try:
-                if path == "/plan" or (path == "/" and not run_id):
+                if path == "/api/health":
+                    self.send(200, "application/json", json.dumps(health_snapshot(project, now)).encode())
+                    return
+                if path == "/api/snapshot":
+                    self.send(200, "application/json", json.dumps(board_snapshot(project)).encode())
+                    return
+                if path == "/ui":
+                    self.send(303, "text/plain", b"", redirect="/ui/")
+                    return
+                if path == "/ui/":
+                    path = "/ui/index.html"
+                if path in UI_FILES:
+                    asset = Path(__file__).with_name("static") / path.removeprefix("/ui/")
+                    self.send(200, UI_FILES[path] + "; charset=utf-8", asset.read_bytes(), ui=True)
+                elif path == "/plan" or (path == "/" and not run_id):
                     self.send(200, "text/html; charset=utf-8", Plan(project, query.get("series", [""])[0]).html(token))
                 elif path in {"/", "/status.json"}:
                     data = snapshot(project, run_id, now)
@@ -137,6 +178,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 self.send(503, "text/plain", b"Workflow data unavailable")
 
         def do_POST(self) -> None:
+            with controls:
+                self.control()
+
+        def control(self) -> None:
             nonlocal child
             origin = f"http://127.0.0.1:{cast(HTTPServer, self.server).server_port}"
             if not self.valid_host() or self.headers.get_all("Origin") != [origin]:
@@ -198,7 +243,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 return
             self.send(303, "text/plain", b"", redirect="/?run=" + run_id)
 
-    return HTTPServer(("127.0.0.1", port), Handler)
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
 def serve(project: Project, run_id: str, port: int, timezone: str) -> int:
