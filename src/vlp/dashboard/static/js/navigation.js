@@ -1,0 +1,80 @@
+const views = ["board", "chunks", "approval", "quota", "health"];
+const ident = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+export const mediaKey = ep => [ep.series, ep.id].map(encodeURIComponent).join("/");
+
+export function saved(key, fallback = "") {
+  try { return localStorage.getItem("vlp.ui." + key) ?? fallback; }
+  catch { return fallback; }
+}
+
+export function save(key, value) {
+  try { localStorage.setItem("vlp.ui." + key, String(value)); }
+  catch { /* Settings are optional on restricted browsers. */ }
+}
+
+export function parseRoute(hash) {
+  const [view, series, episode, ...extra] = hash.replace(/^#/, "").split("/");
+  if (views.includes(view) && series === undefined) return { view, key: "" };
+  if (["approval", "chunks"].includes(view) && series && episode && !extra.length &&
+      ident.test(series) && ident.test(episode)) return { view, key: series + "/" + episode };
+  return { view: "board", key: "" };
+}
+
+export function setRoute(view, key, replace = false) {
+  const hash = "#" + view + (key ? "/" + key : "");
+  if (location.hash !== hash) history[replace ? "replaceState" : "pushState"](null, "", hash);
+  save("route", hash);
+  const trail = document.querySelector("#episode-trail");
+  trail.textContent = key ? " / " + key.split("/").join(" / ") : "";
+}
+
+export function setupNavigation(open, current) {
+  const sidebar = document.querySelector(".sidebar");
+  const toggle = document.querySelector("#nav-toggle");
+  function collapse(value) {
+    sidebar.hidden = value;
+    toggle.setAttribute("aria-expanded", String(!value));
+    toggle.setAttribute("aria-label", value ? "Show navigation" : "Hide navigation");
+    toggle.title = value ? "Show navigation" : "Hide navigation";
+  }
+  collapse(saved("collapsed") === "true");
+  toggle.onclick = () => {
+    collapse(!sidebar.hidden);
+    save("collapsed", sidebar.hidden);
+  };
+  document.querySelectorAll("a[data-view], #home-link").forEach(a => {
+    a.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      open(a.dataset.view || "board");
+    });
+  });
+  function restore() {
+    const {view, key} = parseRoute(location.hash || saved("route", "#board"));
+    open(view, key, true);
+  }
+  window.addEventListener("popstate", restore);
+  document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
+        document.querySelector("dialog[open]") || event.target.closest?.("input,select,textarea,video,[contenteditable=true]")) return;
+    const key = event.key;
+    if (key === "Escape" && document.querySelector("#columns[open]")) {
+      const columns = document.querySelector("#columns");
+      columns.open = false;
+      columns.querySelector("summary").focus();
+    } else if (key === "/" && current() === "board") {
+      document.querySelector("#search")?.focus();
+    } else if (key === "?") {
+      document.querySelector("#shortcuts").showModal();
+    } else if (key === "[" || key === "]") {
+      document.querySelector(key === "[" ? "#prev-episode" : "#next-episode")?.click();
+    } else if (key.toLowerCase() === "w" && current() === "approval") {
+      document.querySelector("#wide")?.click();
+    } else if (/^[1-5]$/.test(key)) {
+      open(views[Number(key) - 1]);
+    } else return;
+    event.preventDefault();
+  });
+  document.querySelector("#keys").onclick = () => document.querySelector("#shortcuts").showModal();
+  restore();
+}

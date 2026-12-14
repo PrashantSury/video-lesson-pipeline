@@ -1,4 +1,7 @@
-import { showChunks, showDetails, showQuota } from "./views.js";
+import { renderBoard } from "./board.js";
+import { mediaKey, setRoute, setupNavigation } from "./navigation.js";
+import { setupReview, timeline } from "./review.js";
+import { showChunks, showQuota } from "./views.js";
 import { initTheme } from "./theme.js";
 
 const titles = {
@@ -9,87 +12,13 @@ const titles = {
   health: "Health & Doctor",
 };
 
-const STAGES = ["planned", "scripted", "reviewed", "rendered", "qa_passed", "approved", "uploaded"];
-
-function stagePill(state, stage) {
-  if (!state) return "—";
-  const reached = STAGES.indexOf(state) >= STAGES.indexOf(stage);
-  if (reached) return `<span class="pill pill-success">✓</span>`;
-  return "—";
-}
-
 function escapeHtml(value) {
   const span = document.createElement("span");
   span.textContent = String(value);
   return span.innerHTML;
 }
 
-function renderBoard(container, data) {
-  const episodes = data?.episodes || [];
-  const stats = {
-    total: episodes.length,
-    progress: episodes.filter(e => !["qa_passed","approved","uploaded"].includes(e.state)).length,
-    ready: episodes.filter(e => e.state === "qa_passed").length,
-    approved: episodes.filter(e => e.state === "approved").length,
-    uploaded: episodes.filter(e => e.state === "uploaded").length,
-  };
-
-  container.innerHTML = `
-    <div class="board-view">
-      <div class="stats-strip">
-        <div class="stat-card"><div class="stat-label">Total</div><div class="stat-value">${stats.total}</div></div>
-        <div class="stat-card"><div class="stat-label">In Progress</div><div class="stat-value">${stats.progress}</div></div>
-        <div class="stat-card"><div class="stat-label">Ready</div><div class="stat-value">${stats.ready}</div></div>
-        <div class="stat-card"><div class="stat-label">Approved</div><div class="stat-value">${stats.approved}</div></div>
-        <div class="stat-card"><div class="stat-label">Uploaded</div><div class="stat-value">${stats.uploaded}</div></div>
-      </div>
-      <div class="table-wrapper">
-        <table class="dense-table">
-          <thead>
-            <tr>
-              <th>Episode</th><th>Title</th>
-              <th class="col-stage">Planned</th><th class="col-stage">Scripted</th>
-              <th class="col-stage">Reviewed</th><th class="col-stage">Rendered</th>
-              <th class="col-stage">QA</th><th class="col-stage">Approved</th>
-              <th class="col-stage">Uploaded</th><th>Hash</th><th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="episode-tbody"></tbody>
-        </table>
-      </div>
-    </div>`;
-
-  const tbody = document.getElementById("episode-tbody");
-  if (!episodes.length) {
-    tbody.innerHTML = `<tr><td colspan="11" class="placeholder">No episodes found. Run <code>vlp plan</code> first.</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = episodes.map(ep => `
-    <tr>
-      <td class="mono">${escapeHtml(ep.id)}<br><small>${escapeHtml(ep.series || "")}</small></td>
-      <td>${escapeHtml(ep.topic || ep.id)} <span class="lang-badge">${escapeHtml(ep.language || "en")}</span></td>
-      <td>${stagePill(ep.state, "planned")}</td>
-      <td>${stagePill(ep.state, "scripted")}</td>
-      <td>${stagePill(ep.state, "reviewed")}${ep.open_review ? ` <span class="pill pill-warning">${Number(ep.open_review)}</span>` : ""}</td>
-      <td>${stagePill(ep.state, "rendered")}</td>
-      <td>${stagePill(ep.state, "qa_passed")}</td>
-      <td>${stagePill(ep.state, "approved")}</td>
-      <td>${stagePill(ep.state, "uploaded")}</td>
-      <td class="mono">${ep.hash ? escapeHtml(String(ep.hash).slice(0,8)) + "…" : "—"}${ep.drift ? ' <span class="drift">drift</span>' : ""}</td>
-      <td><button class="btn details" title="Inspect episode history and files">Details</button> ${ep.preview ? '<button class="btn preview" title="Review video and QA results">Preview</button>' : "—"}</td>
-    </tr>`).join("");
-  episodes.forEach((ep, i) => {
-    tbody.rows[i].querySelector(".details").onclick = () => showDetails(ep, mediaKey(ep));
-    tbody.rows[i].querySelector(".preview")?.addEventListener("click", () => {
-      selectedMedia = mediaKey(ep);
-      switchView("approval");
-    });
-  });
-}
-
 let selectedMedia = "";
-const mediaKey = ep => [ep.series, ep.id].map(encodeURIComponent).join("/");
 
 function releasePlayer(container) {
   const video = container.querySelector("video");
@@ -158,6 +87,13 @@ function renderApproval(container, data) {
     return;
   }
   container.innerHTML = `
+    <div class="review-bar">
+      <button class="btn" id="prev-episode" title="Previous episode [">Previous</button>
+      <button class="btn" id="next-episode" title="Next episode ]">Next</button>
+      <label>Speed <select class="select" id="speed"></select></label>
+      <label class="size-control">Inspector <input id="inspector-size" type="range" min="25" max="52" step="1"></label>
+      <button class="btn" id="wide">Wide view</button>
+    </div>
     <div class="approval-view">
       <section class="review-media">
         <label for="media-select">Rendered episode</label>
@@ -169,6 +105,8 @@ function renderApproval(container, data) {
           <a target="_blank" rel="noopener noreferrer">Open video in new tab</a>
         </div>
         <p role="status" id="media-message"></p>
+        <h3>Slide timeline</h3>
+        <div id="timeline" role="group" aria-label="Seek to slide"></div>
       </section>
       <aside>
         <section class="stat-card">
@@ -194,9 +132,14 @@ function renderApproval(container, data) {
   } else if (selectedMedia) {
     select.value = selectedMedia;
   }
-  function showEpisode() {
+  const speed = container.querySelector("#speed");
+  const syncTools = setupReview(container, select, speed);
+  function showEpisode(initial = false) {
+    syncTools();
+    container.querySelector("#timeline").replaceChildren();
     releasePlayer(container);
     selectedMedia = select.value;
+    setRoute("approval", selectedMedia, initial);
     const ep = episodes.find(item => mediaKey(item) === selectedMedia);
     const panel = document.createElement("div");
     container.querySelector("#qa-results").replaceChildren(panel);
@@ -216,6 +159,15 @@ function renderApproval(container, data) {
     const base = "/api/preview/" + selectedMedia + "/";
     const video = document.createElement("video");
     video.controls = true;
+    video.defaultPlaybackRate = Number(speed.value);
+    video.playbackRate = video.defaultPlaybackRate;
+    video.addEventListener("ratechange", () => {
+      if (!video.isConnected) return;
+      if (![...speed.options].some(o => Number(o.value) === video.playbackRate)) {
+        speed.add(new Option(video.playbackRate + "×", video.playbackRate));
+      }
+      speed.value = String(video.playbackRate);
+    });
     video.playsInline = true;
     video.preload = "metadata";
     video.setAttribute("aria-label", ep.topic);
@@ -236,9 +188,10 @@ function renderApproval(container, data) {
     container.querySelector(".output-preview").append(video);
     link.href = base + "final.mp4";
     video.src = link.href;
+    timeline(container, selectedMedia, video, clockTime);
   }
-  select.addEventListener("change", showEpisode);
-  showEpisode();
+  select.addEventListener("change", () => showEpisode());
+  showEpisode(true);
 }
 
 function renderHealth(container, checks) {
@@ -298,11 +251,21 @@ function viewMessage(container, message, error = false) {
 
 let currentView;
 let revision = 0;
+function navigate(view, key, replace = false) {
+  if (key !== undefined) selectedMedia = key;
+  const target = ["approval", "chunks"].includes(view) ? selectedMedia : "";
+  setRoute(view, target, replace);
+  document.querySelector(".episode-drawer[open]")?.close();
+  switchView(view);
+  if (!replace) document.querySelector("#view-title").focus();
+}
+
 async function switchView(view) {
   currentView = view;
   const request = ++revision;
   const status = document.querySelector(".demo-label");
   const filter = document.getElementById("series-filter");
+  filter.onchange = null;
   filter.hidden = view !== "board";
   status.classList.remove("live-indicator");
   status.textContent = "";
@@ -334,18 +297,20 @@ async function switchView(view) {
       return;
     }
     if (view === "chunks") {
-      showChunks(container, data.episodes.filter(ep => ep.preview), selectedMedia, mediaKey, key => selectedMedia = key);
+      const playable = data.episodes.filter(ep => ep.preview);
+      if (selectedMedia && !playable.some(ep => mediaKey(ep) === selectedMedia)) {
+        container.textContent = "Episode unavailable. Choose another from the Board.";
+        return;
+      }
+      let initial = true;
+      showChunks(container, playable, selectedMedia, mediaKey, key => {
+        selectedMedia = key;
+        setRoute("chunks", key, initial);
+        initial = false;
+      });
       return;
     }
-    const previous = filter.value;
-    const keys = new Set(data.episodes.map(ep => ep.series).filter(Boolean));
-    filter.replaceChildren(new Option("All series", ""));
-    for (const key of keys) filter.add(new Option(key, key));
-    if (keys.has(previous)) filter.value = previous;
-    filter.onchange = () => renderBoard(container, {
-      episodes: data.episodes.filter(ep => !filter.value || ep.series === filter.value)
-    });
-    filter.onchange();
+    renderBoard(container, data.episodes, navigate);
   } else if (view === "health" || view === "quota") {
     viewMessage(container, "Loading " + titles[view] + "…");
     status.textContent = "Checking...";
@@ -370,10 +335,11 @@ async function switchView(view) {
 
 function init() {
   initTheme();
-  document.querySelectorAll(".nav-item").forEach(a => {
-    a.addEventListener("click", e => { e.preventDefault(); switchView(a.dataset.view); });
-  });
+  document.querySelector(".skip-link").onclick = event => {
+    event.preventDefault();
+    document.querySelector("#view-container").focus();
+  };
   document.getElementById("refresh-btn").addEventListener("click", () => switchView(currentView));
-  switchView("board");
+  setupNavigation(navigate, () => currentView);
 }
 document.addEventListener("DOMContentLoaded", init);

@@ -247,7 +247,8 @@ def test_dashboard_board(project):
                 assert get("/ui/index.html")[1] == html
                 assert "script-src 'self'" in page.getheader("Content-Security-Policy")
                 assert "script-src" not in get("/plan")[0].getheader("Content-Security-Policy")
-                for name in ("css/base.css", "css/themes.css", "js/app.js", "js/theme.js"):
+                for name in ("css/base.css", "css/themes.css", "js/app.js", "js/theme.js",
+                             "js/board.js", "js/navigation.js", "js/review.js", "js/views.js"):
                     asset, body = get("/ui/" + name)
                     assert asset.status == 200 and body
                     assert asset.headers.get_content_type() == ("text/css" if name.endswith(".css") else "text/javascript")

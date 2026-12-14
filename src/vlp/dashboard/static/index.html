@@ -8,8 +8,18 @@
   <link rel="stylesheet" href="css/themes.css">
 </head>
 <body>
+  <a class="skip-link" href="#view-container">Skip to workspace</a>
+  <dialog id="shortcuts" aria-labelledby="keys-title">
+    <form method="dialog"><button class="btn">Close</button></form>
+    <h2 id="keys-title">Keyboard shortcuts</h2>
+    <p><kbd>1</kbd>–<kbd>5</kbd> Board, Chunks QA, Approval, Quota, Health</p>
+    <p><kbd>/</kbd> Search the Board</p>
+    <p><kbd>[</kbd> / <kbd>]</kbd> Previous / next episode in Approval</p>
+    <p><kbd>W</kbd> Toggle wide review</p>
+    <p><kbd>?</kbd> Show shortcuts · <kbd>Esc</kbd> Close dialog</p>
+  </dialog>
   <div class="app">
-    <aside class="sidebar">
+    <aside id="navigation" class="sidebar">
       <div class="sidebar-header">
         <div class="logo">VLP</div>
         <div class="logo-sub">Video Lesson Pipeline</div>
@@ -29,7 +39,12 @@
     <main class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <h1 id="view-title">Pipeline Board</h1>
+          <button class="btn" id="nav-toggle" aria-controls="navigation" aria-expanded="true" aria-label="Hide navigation">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M9 4v16"/></svg>
+          </button>
+          <div class="location"><nav aria-label="Breadcrumb"><a id="home-link" href="#board">Production</a><span id="episode-trail"></span></nav>
+            <h1 id="view-title" tabindex="-1">Pipeline Board</h1>
+          </div>
           <span class="demo-label" role="status">Loading...</span>
         </div>
         <div class="topbar-right">
@@ -40,10 +55,11 @@
             <option value="dark">Dark</option>
             <option value="high-contrast">High Contrast</option>
           </select>
+          <button class="btn" id="keys" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
           <button class="btn" id="refresh-btn" title="Reload the current view"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0 0 5 M20 4v6h-6"/></svg> Refresh</button>
         </div>
       </header>
-      <div id="view-container" class="view-container"></div>
+      <div id="view-container" tabindex="-1" class="view-container"></div>
     </main>
   </div>
   <script type="module" src="js/app.js"></script>
