@@ -4,7 +4,9 @@ Updated 2026-12-14 · feature/phase-1-template-engine from main 984338c
 
 ## Current milestone
 
-P1-03 through P1-06 implemented on top of 12cbef1. See [operator instructions](TEMPLATES.md) and [checklist](PROGRESS.md). Full regression pending. Next record phase exit evidence.
+Phase 1 complete on feature/phase-1-template-engine. P1-03 through P1-06 landed in 52d421a. See [operator instructions](TEMPLATES.md) and [checklist](PROGRESS.md). The next development task when authorized is P2-01 in phases/PHASE_2_HYBRID_PROVIDERS.md. Base that work on a revision containing Phase 1.
+
+Regression command from the active virtual environment was `python -m pytest -p no:cacheprovider --tb=short --basetemp output/t8508049 -ra`. For any rerun choose a new disposable base directory. Result was 605 passed, 3 skipped in 732.88 seconds. Skips were Tesseract unavailable, missing Windows symlink privilege and Pillow without RAQM. This run started before final recap, chapter grouping and test refinements. The focused rerun below covers those edits.
 
 The final focused run passed 65 tests. Use python -m pytest -p no:cacheprovider with the six tests/test_template_*.py files and a fresh short --basetemp under output. Ruff check src tests and mypy src/vlp passed. Confirmed all 39 task IDs and 76 local documentation links.
 

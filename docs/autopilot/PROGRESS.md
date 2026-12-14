@@ -1,6 +1,6 @@
 # Progress
 
-Phase 1 tasks implemented. Phase exit regression in progress. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
+Phase 1 complete on feature/phase-1-template-engine. Phase 2 pending. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
 
 ## [Phase 1 · Template lesson generation](phases/PHASE_1_TEMPLATE_ENGINE.md)
 
