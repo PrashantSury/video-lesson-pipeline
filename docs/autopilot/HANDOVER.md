@@ -4,6 +4,8 @@ Updated 2026-12-14 · feature/phase-2-hybrid-providers from main f149f94
 
 ## Current milestone
 
+P2-02, P2-03 and P2-07 added codex.py, ollama.py, _ollama_http.py and transport.py under src/vlp/script. Fake CLI, HTTP stub and cleanup tests passed (13). Local Codex account probe passed without generation. Next integrate routing and health checks.
+
 P2-01 complete. The interface lives in src/vlp/script/contract.py. Next implement P2-02 in phases/PHASE_2_HYBRID_PROVIDERS.md using a fake executable. Read SECURITY.md before enabling any external processing. No transport, routing or CLI changes yet.
 
 Ran python -m pytest -p no:cacheprovider tests/test_provider_contract.py with 28 passing. Adding tests/test_template_input.py, tests/test_template_lesson.py, tests/test_template_plan.py and tests/test_template_speech.py gave 74 passing in total. Ruff check src tests and mypy src/vlp passed. No live requests or model downloads.

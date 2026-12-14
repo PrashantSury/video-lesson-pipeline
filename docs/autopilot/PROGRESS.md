@@ -14,12 +14,12 @@ Phase 1 merged into main at f149f94. Phase 2 in progress on feature/phase-2-hybr
 ## [Phase 2 · Hybrid providers](phases/PHASE_2_HYBRID_PROVIDERS.md)
 
 - [x] P2-01 Define adapter interface
-- [ ] P2-02 Implement Codex CLI adapter
-- [ ] P2-03 Implement Ollama adapter
+- [x] P2-02 Implement Codex CLI adapter
+- [x] P2-03 Implement Ollama adapter
 - [ ] P2-04 Route tasks
 - [ ] P2-05 Bound fallback
 - [ ] P2-06 Check health
-- [ ] P2-07 Enforce timeouts
+- [x] P2-07 Enforce timeouts
 - [ ] P2-08 Protect facts
 - [ ] P2-09 Expose configuration
 - [ ] P2-10 Exercise failure matrix
