@@ -1,8 +1,12 @@
 # Progress
 
+## Dashboard 5C through 5F (2026-12-14)
+
+Integrated real chunk inspection, quota, local diagnostics and episode details. Dashboard tests gave 19 passed and 2 symlink skips. The full run gave 827 passed, 5 skips and one Windows path failure. The failing scaffold test passed in a short temporary directory. Ruff, mypy and wheel checks passed. Next start 6A. Browser playback and fullscreen acceptance for 5A remain open.
+
 ## Dashboard 5B (2026-12-14)
 
-Phase 5B adds recorded checks, warnings, layout findings and open human review items. Dashboard and media tests gave 15 passes and 2 Windows symlink skips. Ruff, dashboard mypy, JS syntax and simulated UI checks passed. Next verify 5A playback and 5B layout in a browser, then proceed to 5C Chunks QA.
+Phase 5B adds recorded checks, warnings, layout findings and open human review items. Dashboard and media tests gave 15 passes and 2 Windows symlink skips. Ruff, dashboard mypy, JS syntax and simulated UI checks passed.
 
 ## Dashboard 5A (2026-12-14)
 

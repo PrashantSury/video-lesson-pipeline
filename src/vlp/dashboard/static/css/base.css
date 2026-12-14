@@ -103,3 +103,22 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 #qa-results li { margin: 6px 0 6px 16px; }
 #qa-results small { display: block; color: var(--text-muted); margin-top: 4px; }
 #qa-results .pill { flex-shrink: 0; }
+
+.episode-drawer { margin: 0 0 0 auto; height: 100%; max-height: 100%; width: min(440px, 95vw); box-sizing: border-box;
+  padding: 24px; background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.episode-drawer::backdrop { background: rgb(0 0 0 / 42%); }
+.episode-drawer a, .view-container a { color: var(--text); text-underline-offset: 3px; }
+.episode-drawer a { display: block; margin-block: 8px; }
+.episode-drawer h3 { font-size: 15px; border-top: 1px solid var(--border); padding-top: 16px; }
+.episode-drawer p { font-size: 14px; }
+.chunks-view > section, .chunks-view .inspector { min-width: 0; overflow-wrap: anywhere; }
+.chunks-view .inspector { position: sticky; top: 0; align-self: start; max-height: 80vh; overflow-y: auto; }
+.chunks-view video, .slide canvas { width: 100%; aspect-ratio: 16/9; }
+#contact-grid { margin-bottom: 18px; }
+#contact-grid .slide { aspect-ratio: auto; text-align: left; padding: 9px; }
+.slide span { display: block; margin-top: 6px; }
+.view-container > .select { max-width: 100%; }
+.quota-view .stat-card { margin-block: 12px; }
+@media (max-width: 960px) {
+  .chunks-view .inspector { grid-row: 1; position: static; max-height: none; }
+}

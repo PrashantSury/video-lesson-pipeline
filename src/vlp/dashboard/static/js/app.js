@@ -1,3 +1,4 @@
+import { showChunks, showDetails, showQuota } from "./views.js";
 import { initTheme } from "./theme.js";
 
 const titles = {
@@ -50,7 +51,7 @@ function renderBoard(container, data) {
               <th class="col-stage">Planned</th><th class="col-stage">Scripted</th>
               <th class="col-stage">Reviewed</th><th class="col-stage">Rendered</th>
               <th class="col-stage">QA</th><th class="col-stage">Approved</th>
-              <th class="col-stage">Uploaded</th><th>Hash</th><th>Video</th>
+              <th class="col-stage">Uploaded</th><th>Hash</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="episode-tbody"></tbody>
@@ -76,61 +77,15 @@ function renderBoard(container, data) {
       <td>${stagePill(ep.state, "approved")}</td>
       <td>${stagePill(ep.state, "uploaded")}</td>
       <td class="mono">${ep.hash ? escapeHtml(String(ep.hash).slice(0,8)) + "…" : "—"}${ep.drift ? ' <span class="drift">drift</span>' : ""}</td>
-      <td>${ep.preview ? '<button class="btn preview">Preview</button>' : "—"}</td>
+      <td><button class="btn details">Details</button> ${ep.preview ? '<button class="btn preview">Preview</button>' : "—"}</td>
     </tr>`).join("");
   episodes.forEach((ep, i) => {
+    tbody.rows[i].querySelector(".details").onclick = () => showDetails(ep, mediaKey(ep));
     tbody.rows[i].querySelector(".preview")?.addEventListener("click", () => {
       selectedMedia = mediaKey(ep);
       switchView("approval");
     });
   });
-}
-
-const samples = [
-  { title: "Equal parts", narration: "Divide a whole into four equal parts.", flag: "None" },
-  { title: "One quarter", narration: "Shade one of the four parts.", flag: "Check highlight" },
-  { title: "Two quarters", narration: "Two quarters make one half.", flag: "Check timing" },
-];
-
-function renderChunks(container) {
-  container.innerHTML = `
-    <div class="chunks-view">
-      <section><h3>Contact Sheet</h3>
-        <div id="contact-grid">${samples.map((slide, i) => `
-          <button class="stat-card slide" aria-pressed="false">
-            Slide ${i+1}<strong>${slide.title}</strong>
-          </button>`).join("")}</div>
-      </section>
-      <aside class="inspector">
-        <h3>Slide Inspector</h3>
-        <h4 id="slide-title"></h4>
-        <p id="narration"></p><p id="flags"></p>
-        <label for="override">Theme override (preview only)</label>
-        <select class="select" id="override">
-          <option>chai_hybrid</option><option>masterji</option>
-          <option>chalkboard</option><option>whiteboard</option>
-        </select>
-      </aside>
-    </div>`;
-  const buttons = container.querySelectorAll(".slide");
-  const override = container.querySelector("#override");
-  let selected = 0;
-  function inspect(i) {
-    selected = i;
-    buttons.forEach((button, j) => button.setAttribute("aria-pressed", String(i === j)));
-    const slide = samples[i];
-    container.querySelector("#slide-title").textContent = slide.title;
-    container.querySelector("#narration").textContent = slide.narration;
-    container.querySelector("#flags").textContent = "Flags: " + slide.flag;
-    override.value = slide.theme || "chai_hybrid";
-  }
-  buttons.forEach((button, i) => button.addEventListener("click", () => inspect(i)));
-  override.addEventListener("change", () => {
-    samples[selected].theme = override.value;
-    buttons[selected].dataset.preview = override.value;
-  });
-  samples.forEach((slide, i) => buttons[i].dataset.preview = slide.theme || "chai_hybrid");
-  inspect(0);
 }
 
 let selectedMedia = "";
@@ -197,8 +152,8 @@ async function loadQA(panel, key, drift) {
 
 function renderApproval(container, data) {
   const episodes = data.episodes.filter(ep => ep.preview);
-  if (data.demo || !episodes.length) {
-    container.textContent = data.demo ? "Preview service unavailable. Refresh to retry." :
+  if (!episodes.length) {
+    container.textContent =
       "No rendered videos available. Check the episode output and refresh.";
     return;
   }
@@ -286,38 +241,10 @@ function renderApproval(container, data) {
   showEpisode();
 }
 
-function renderQuota(container) {
-  const limit = 6;
-  const used = 2;
-  container.innerHTML = `
-    <section class="quota-view">
-      <h3>Sample daily upload quota</h3>
-      <div class="stats-strip">
-        <div class="stat-card"><div class="stat-label">Daily limit</div><div class="stat-value">${limit}</div></div>
-        <div class="stat-card"><div class="stat-label">Used today</div><div class="stat-value">${used}</div></div>
-        <div class="stat-card"><div class="stat-label">Remaining</div><div class="stat-value">${limit - used}</div></div>
-      </div>
-      <progress aria-label="Sample uploads used" max="${limit}" value="${used}">${used} / ${limit}</progress>
-      <h3>Sample upload queue</h3>
-      <div class="table-wrapper">
-        <table class="dense-table">
-          <thead>
-            <tr><th>Episode</th><th>Title</th><th>Status</th><th>made_for_kids</th><th>Scheduled</th></tr>
-          </thead>
-          <tbody>
-            <tr><td class="mono">ex01</td><td>Fractions Basics</td><td><span class="pill pill-info">Queued</span></td><td>Yes</td><td>—</td></tr>
-            <tr><td class="mono">ex03</td><td>Pythagoras Theorem</td><td><span class="pill pill-success">Uploaded</span></td><td>Yes</td><td>Today</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>These examples do not reflect your channel usage or schedule uploads.</p>
-    </section>`;
-}
-
 function renderHealth(container, checks) {
   function tone(status) {
-    if (["Found", "Installed", "Readable", "Active"].includes(status)) return "success";
-    if (["Missing", "Unavailable", "Stale"].includes(status)) return "danger";
+    if (["Found", "Installed", "Readable", "Active", "Valid", "Available"].includes(status)) return "success";
+    if (["Missing", "Unavailable", "Stale", "Low", "Check config"].includes(status)) return "danger";
     return "info";
   }
   container.innerHTML = `
@@ -350,14 +277,7 @@ async function loadSnapshot() {
     if (!Array.isArray(data?.episodes)) throw new Error("Invalid snapshot");
     return data;
   } catch {
-    // Phase 2 fallback demo data when backend is not wired
-    return {
-      demo: true, episodes: [
-        { id: "ex01", topic: "Fractions Basics", language: "en", state: "reviewed", open_review: 2, hash: "a1b2c3d4", drift: true },
-        { id: "ex02", topic: "Quadratic Equations", language: "mr", state: "scripted", open_review: 0, hash: null },
-        { id: "ex03", topic: "Pythagoras Theorem", language: "en", state: "qa_passed", open_review: 0, hash: "e5f6g7h8" },
-      ]
-    };
+    return null;
   }
 }
 
@@ -377,17 +297,26 @@ async function switchView(view) {
   const container = document.getElementById("view-container");
 
   releasePlayer(container);
-  if (view === "board" || view === "approval") {
+  if (["board", "approval", "chunks"].includes(view)) {
     status.textContent = "Loading...";
     container.replaceChildren();
     const data = await loadSnapshot();
     if (request !== revision) return;
-    status.textContent = data.demo ? "API unavailable - sample data" :
+    if (!data) {
+      status.textContent = "Unavailable";
+      container.textContent = "Cannot read the local snapshot. Check the server and refresh.";
+      return;
+    }
+    status.textContent =
       data.skipped_series ? `Local data - ${data.skipped_series} series unavailable` : "Local snapshot";
-    if (!data.demo) status.classList.add("live-indicator");
+    status.classList.add("live-indicator");
     if (view === "approval") {
-      if (data.demo) status.textContent = "Unavailable";
+
       renderApproval(container, data);
+      return;
+    }
+    if (view === "chunks") {
+      showChunks(container, data.episodes.filter(ep => ep.preview), selectedMedia, mediaKey, key => selectedMedia = key);
       return;
     }
     const previous = filter.value;
@@ -399,21 +328,16 @@ async function switchView(view) {
       episodes: data.episodes.filter(ep => !filter.value || ep.series === filter.value)
     });
     filter.onchange();
-  } else if (view === "chunks") {
-    status.textContent = "Sample slides";
-    renderChunks(container);
-  } else if (view === "quota") {
-    status.textContent = "Sample data";
-    renderQuota(container);
-  } else if (view === "health") {
+  } else if (view === "health" || view === "quota") {
     container.replaceChildren();
     status.textContent = "Checking...";
     try {
-      const response = await fetch("/api/health");
+      const response = await fetch("/api/" + view);
       if (!response.ok) throw new Error();
       const checks = await response.json();
       if (request !== revision) return;
-      renderHealth(container, checks);
+      if (view === "health") renderHealth(container, checks);
+      else showQuota(container, checks);
       status.textContent = "Checked " + new Date().toLocaleTimeString();
       status.classList.add("live-indicator");
     } catch {

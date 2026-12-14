@@ -1,8 +1,12 @@
 # Dashboard progress
 
+## Dashboard 5C through 5F (2026-12-14)
+
+Integrated real chunk inspection, quota, local diagnostics and episode details. Dashboard tests gave 19 passed and 2 symlink skips. The full run gave 827 passed, 5 skips and one Windows path failure. The failing scaffold test passed in a short temporary directory. Ruff, mypy and wheel checks passed. Next start 6A. Browser playback and fullscreen acceptance for 5A remain open.
+
 ## Dashboard 5B (2026-12-14)
 
-Phase 5B adds recorded checks, warnings, layout findings and open human review items. Dashboard and media tests gave 15 passes and 2 Windows symlink skips. Ruff, dashboard mypy, JS syntax and simulated UI checks passed. Next verify 5A playback and 5B layout in a browser, then proceed to 5C Chunks QA.
+Phase 5B adds recorded checks, warnings, layout findings and open human review items. Dashboard and media tests gave 15 passes and 2 Windows symlink skips. Ruff, dashboard mypy, JS syntax and simulated UI checks passed.
 
 ## Dashboard 5A (2026-12-14)
 
@@ -14,10 +18,10 @@ Phases 1–4 are integrated locally. Phase 4 added read-only Health. Full visual
 
 - [ ] 5A Video preview
 - [x] 5B QA results
-- [ ] 5C Chunks QA
-- [ ] 5D Quota and uploads
-- [ ] 5E Diagnostics
-- [ ] 5F Episode details
+- [x] 5C Chunks QA
+- [x] 5D Quota and uploads
+- [x] 5E Diagnostics
+- [x] 5F Episode details
 
 ## [Phase 6 — Professional interface](phases/PHASE_6_UI_UX.md)
 

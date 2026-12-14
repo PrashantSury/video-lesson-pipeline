@@ -7,7 +7,13 @@ Start with [project rules](../../AGENTS.md), [master plan](MASTER_PLAN.md), [pro
 From the repository root with the project virtual environment installed, run
 `.venv/Scripts/vlp.exe autopilot dashboard --port 8765`. Open http://127.0.0.1:8765/ui/ in a browser. Use the printed port if different. The server reads static assets on each request. Refresh after CSS or JavaScript changes and restart after Python changes. Stop with Ctrl+C.
 
-The Board shows recorded episodes. Select a series and refresh to read current state. The dot marks a successful local snapshot, with no background polling. Health checks local dependencies and database leases on demand. Use [the planner](../autopilot/DASHBOARD.md) for queue changes. Chunks and Quota currently use labelled examples. Choose **Preview** on a rendered Board row or select **Approval** and choose a series and episode. Playback starts manually. Use the native controls for seeking and fullscreen. Open the video in a new tab for an independent player. Changing episodes or views releases the embedded video.
+The Board shows recorded episodes. Select a series and refresh to read current state. The dot marks a successful local snapshot, with no background polling. Health checks local dependencies and database leases on demand. Use [the planner](../autopilot/DASHBOARD.md) for queue changes. For the latest episode history, recorded hashes, artifacts and open reviews, choose **Details**. Each episode is identified by both series and episode ID.
+
+**Chunks QA** uses the rendered contact sheet and timeline. Select a slide to seek the video. The first chunk includes opening silence. The full sheet also includes answer reveals. Card themes affect only this view. Cached, dirty and custom status compares files against current CLI settings. Missing clips and unavailable comparisons are labelled separately. If the timeline and stitch manifest disagree, seeking and thumbnails are disabled. Imported videos may have no generated slides.
+
+**Quota** reads local usage for the current Pacific day. It separates channel defaults from recorded upload privacy and includes QA-passed episodes, partial uploads and history. Missing configuration or unreadable counters are reported. Only upload operations recorded locally are counted. No API request is made to YouTube.
+
+**Health** reads local package and binary availability, configuration, fonts, disk space and worker leases. A low disk warning below 1 GiB is advisory. Use `vlp doctor` for fuller diagnostics. Choose **Preview** on a rendered Board row or select **Approval** and choose a series and episode. Playback starts manually. Use the native controls for seeking and fullscreen. Open the video in a new tab for an independent player. Changing episodes or views releases the embedded video.
 
 ## Troubleshooting
 

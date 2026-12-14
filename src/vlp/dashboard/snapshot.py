@@ -8,14 +8,77 @@ from datetime import date, datetime, time, timedelta
 from importlib.util import find_spec
 from zoneinfo import ZoneInfo
 
-from vlp.config import ConfigError, Project
+from vlp.config import ConfigError, Project, font_path
+from vlp.dashboard.artifacts import upload_rows
 from vlp.dashboard.media import IDENT as IDENT
 from vlp.dashboard.media import media_info
 from vlp.lesson import Lesson
 from vlp.manifest import StateStore
 from vlp.notifications.events import PROVIDERS, STAGES, STATUSES, safe, safe_code
+from vlp.upload import Quota
 
 ASSETS = {"thumbnail.png", "thumbnail.jpg", "contact-sheet.png", "review"}
+
+
+CONFIG_ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, OverflowError)
+
+
+def quota_snapshot(project: Project) -> dict:
+    """Read the same Pacific-day counters and channel defaults as the uploader."""
+    rows, skipped = upload_rows(project)
+    result: dict = dict(rows=rows, skipped=skipped, channel=None, usage=None, message="")
+    try:
+        channel = Project(project.root).channel()
+        yt = channel["youtube"]
+        result["channel"] = dict(privacy=yt["default_privacy"], kids=yt["made_for_kids"])
+    except CONFIG_ERRORS:
+        result["message"] = "Channel settings missing or invalid. Check config/channel.yaml."
+        return result
+    try:
+        path = project.output_dir / ".quota.json"
+        if path.resolve() != project.root.resolve() / "output" / ".quota.json":
+            raise ValueError
+        quota = Quota(path, channel["quota"])
+        units, inserts = quota.used["units"], quota.used["inserts"]
+        if any(type(n) is not int or n < 0 for n in (units, inserts, quota.daily_units, quota.daily_inserts)):
+            raise ValueError
+        result["usage"] = dict(day=quota.day, units=units, inserts=inserts,
+                               unit_limit=quota.daily_units, insert_limit=quota.daily_inserts)
+        if not path.exists():
+            result["message"] = "No local usage ledger yet."
+    except CONFIG_ERRORS:
+        result["message"] = "Check quota limits and the local usage ledger."
+    return result
+
+
+def diagnostics(project: Project) -> list[dict[str, str]]:
+    fresh = Project(project.root)
+    checks = []
+    try:
+        fresh.channel()
+        channel = "Valid"
+    except CONFIG_ERRORS:
+        channel = "Check config"
+    checks.append(dict(name="Channel", status=channel, note="Validate config/channel.yaml with vlp doctor."))
+    try:
+        fonts = fresh.style()["fonts"]
+        names = {v for k, group in fonts.items() for v in (group if k == "fallbacks" else group.values())}
+        missing = sum(not font_path(name).is_file() for name in names)
+        checks.append(dict(name="Fonts", status="Missing" if missing else "Found",
+                           note=f"{missing} of {len(names)} missing. Check style.yaml or reinstall bundled fonts."))
+    except CONFIG_ERRORS:
+        checks.append(dict(name="Fonts", status="Unavailable", note="Check config/style.yaml font definitions."))
+    try:
+        free = shutil.disk_usage(project.root).free / 2**30
+        checks.append(dict(name="Disk", status="Low" if free < 1 else "Available",
+                           note=f"{free:.2f} GiB free. Below 1 GiB, free space before rendering."))
+    except OSError:
+        checks.append(dict(name="Disk", status="Unavailable", note="Check access to the project drive."))
+    for name in ("numpy", "yaml", "filelock", "PIL", "googleapiclient", "pymupdf"):
+        optional = name in ("googleapiclient", "pymupdf")
+        state = "Installed" if find_spec(name) else "Optional" if optional else "Missing"
+        checks.append(dict(name=name, status=state, note="Optional package." if optional else "Check project environment."))
+    return checks
 
 
 def health_snapshot(project: Project, now: float) -> list[dict[str, str]]:
@@ -37,11 +100,13 @@ def health_snapshot(project: Project, now: float) -> list[dict[str, str]]:
         except (sqlite3.Error, OSError):
             database, detail = "Unavailable", "Cannot read workflow leases"
     return [
+        dict(name="FFprobe", status="Found" if shutil.which("ffprobe") else "Missing", note="Install FFmpeg and check PATH."),
         dict(name="FFmpeg", status="Found" if shutil.which("ffmpeg") else "Missing", note="Executable lookup on PATH"),
         dict(name="edge-tts", status="Installed" if find_spec("edge_tts") else "Missing",
              note="Local Python package only. Speech service untested."),
         dict(name="OAuth", status="Not checked", note="Local previews do not require YouTube authentication."),
         dict(name="Database", status=database, note="autopilot.db read-only lookup"),
+        *diagnostics(project),
         dict(name="Worker", status=worker, note=detail),
     ]
 

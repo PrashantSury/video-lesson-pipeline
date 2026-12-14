@@ -235,7 +235,7 @@ def test_dashboard_board(project):
                 response, checks = get("/api/health")
                 assert response.status == 200
                 health = {item["name"]: item["status"] for item in json.loads(checks)}
-                assert set(health) == {"FFmpeg", "edge-tts", "OAuth", "Database", "Worker"}
+                assert set(health) >= {"FFprobe", "Fonts", "Disk", "Channel", "FFmpeg", "edge-tts", "OAuth", "Database", "Worker"}
                 assert health["OAuth"] == "Not checked" and health["Database"] == "Not created"
                 assert not (project.output_dir / "autopilot.db").exists()
                 response, data = get("/api/snapshot")

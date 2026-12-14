@@ -62,6 +62,11 @@ def test_media_headers_and_snapshot(media):
     assert fetch()[2] == video.read_bytes()
     assert fetch(URL.replace("final.mp4", "thumbnail.jpg"))[2] == b"poster"
     assert fetch(Host="example.org")[0] == 403
+    assert fetch("/ui/js/views.js")[0] == 200
+    assert json.loads(fetch("/api/details/example/ex01")[2])["state"] == "rendered"
+    assert json.loads(fetch("/api/chunks/example/ex01")[2])["slides"] == []
+    assert "rows" in json.loads(fetch("/api/quota")[2])
+    assert fetch("/api/details/example/%2e%2e")[0] == 404
     assert "media-src 'self'" in fetch("/ui/")[1]["Content-Security-Policy"]
 
     def rows():

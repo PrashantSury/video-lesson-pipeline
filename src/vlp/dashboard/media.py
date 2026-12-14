@@ -9,7 +9,7 @@ from vlp.config import ConfigError, Project, Series
 from vlp.manifest import EpisodeState, StateStore
 
 IDENT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}")
-TYPES = {"final.mp4": "video/mp4", "thumbnail.png": "image/png", "thumbnail.jpg": "image/jpeg"}
+TYPES = {"final.mp4": "video/mp4", "thumbnail.png": "image/png", "thumbnail.jpg": "image/jpeg", "contact-sheet.png": "image/png"}
 PLAYABLE = {"rendered", "qa_passed", "approved", "uploaded"}
 
 

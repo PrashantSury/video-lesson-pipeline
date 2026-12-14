@@ -4,13 +4,9 @@
 
 See [the dashboard guides](../dashboard/README.md) and [tracking](../dashboard/PROGRESS.md). Phase 4 added local health checks. Dashboard and workflow regression tests gave 25 passed and one symlink skip. Browser review remains partial. Use **Preview** on the Board to play a rendered episode and inspect recorded QA, layout and outstanding review items. [Player instructions](../dashboard/README.md).
 
-## Dashboard Phase 3 (2026-12-14)
+## Local production views
 
-At `/ui/`, the original Phase 3 placeholder has been replaced by the Phase 5A player. Signoff and approval remain human-only terminal actions. Quota displays a sample upload gauge and queue with audience settings. These views do not access YouTube or modify episode state.
-
-## Pipeline Board and Chunks QA (2026-12-14)
-
-Run `vlp autopilot dashboard` and choose **Pipeline Board** or open `http://127.0.0.1:8765/ui/` using the displayed port. Refresh reads `/api/snapshot` from local series manifests. Drift compares saved and current lesson hashes where available. Imported media is not rehashed. An unavailable API triggers labelled sample data. Chunks QA uses three sample slides and preview-only theme changes. Use **Lesson planner** for production work.
+Use **Details** for episode history and artifacts. **Chunks QA** reads recorded slides and supports seeking when the stitch data matches. **Quota** shows local Pacific-day upload usage and history. **Health** checks the local environment. Refresh loads current records. Unavailable sources show an error or empty state. Human signoff and approval remain terminal-only. See [dashboard operations](../dashboard/README.md).
 
 ## Plan lessons and start a batch
 

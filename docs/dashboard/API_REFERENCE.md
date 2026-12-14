@@ -14,7 +14,7 @@ Use URLs relative to the displayed loopback origin. HTML and JSON are uncached. 
 
 ## 5A media contract
 
-Snapshot rows add preview (boolean) and poster (nullable thumbnail filename). GET or HEAD /api/preview/{series}/{episode}/{asset} accepts final.mp4, thumbnail.png or thumbnail.jpg. Use the series stem, never a filesystem path. Full GET returns 200. Single byte ranges return 206 with Content-Range and exact Content-Length. Invalid or unsatisfiable ranges return 416 with bytes */size. HEAD returns full metadata without a body. Missing or ineligible media returns 404. Invalid Host returns 403.
+Snapshot rows add preview (boolean) and poster (nullable thumbnail filename). GET or HEAD /api/preview/{series}/{episode}/{asset} accepts final.mp4, thumbnail.png, thumbnail.jpg or contact-sheet.png. Use the series stem, never a filesystem path. Full GET returns 200. Single byte ranges return 206 with Content-Range and exact Content-Length. Invalid or unsatisfiable ranges return 416 with bytes */size. HEAD returns full metadata without a body. Missing or ineligible media returns 404. Invalid Host returns 403.
 
 ## 5B recorded QA
 
@@ -22,4 +22,15 @@ GET /api/qa/{series}/{episode} returns status, checks (name, passed, value), war
 
 A recorded pass requires a passing report matching the manifest QA hash and a post-render QA state. Newer video or layout timestamps flag old results. Lesson drift also marks results stale in the UI. This is a snapshot. It does not recompute video or bundle hashes, rerun checks or authorize publication.
 
-Future quota, jobs and event endpoints require documented schemas and tests before use. No dashboard approval or upload endpoint exists.
+## 5C–5F local views
+
+| GET route | Response and limits |
+|---|---|
+| /api/chunks/{series}/{episode} | slides, sheet availability and message. Each slide carries an ID, title, kind, duration, status, custom flag, narration, layout flags, start and sheet cell. A null start disables seeking. |
+| /api/details/{series}/{episode} | State, imported flag, selected metadata and hashes, transition times, review details, workflow error code and available media filenames. No upload session data. |
+| /api/quota | Current channel defaults, Pacific-day counters and limits, message, skipped series count and local queue/history rows. Configuration and usage can be null. |
+| /api/health | Includes FFprobe, local packages, font availability, channel validation and disk space in addition to the original health checks. |
+
+Unknown episodes or invalid asset requests return 404. An unavailable snapshot shows an error instead of substituting sample rows. Refresh takes a new snapshot.
+
+Future jobs and event endpoints require documented schemas and tests before use. No dashboard approval or upload endpoint exists.

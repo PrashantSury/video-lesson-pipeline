@@ -16,4 +16,4 @@ A browser view owns its requests, timers and media. Discard late responses after
 
 ## Extension points
 
-Introduce artifacts, quota, health and jobs modules when separate adapters are justified. Keep JSON contracts small. Split JS by view as it grows and register each new asset in app.py and pyproject.toml. Prefer a single reader per artifact format. Derive data using existing pipeline functions without triggering generation. Keep settings browser-local unless explicitly authorized.
+artifacts.py joins episode records and rendered artifacts. snapshot.py also reports usage and diagnostics. views.js handles the details drawer, chunk inspector and quota view. Keep JSON contracts small. Split JS by view as it grows and register each new asset in app.py and pyproject.toml. Prefer a single reader per artifact format. Derive data using existing pipeline functions without triggering generation. Keep settings browser-local unless explicitly authorized.

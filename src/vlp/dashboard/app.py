@@ -20,16 +20,17 @@ from zoneinfo import ZoneInfo
 from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
-from vlp.dashboard.artifacts import qa_details
+from vlp.dashboard.artifacts import chunk_details, episode_details, qa_details
 from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import Plan
-from vlp.dashboard.snapshot import IDENT, board_snapshot, health_snapshot, preview, production, snapshot
+from vlp.dashboard.snapshot import IDENT, board_snapshot, health_snapshot, preview, production, quota_snapshot, snapshot
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 
 UI_FILES = {
     "/ui/index.html": "text/html",
     "/ui/css/base.css": "text/css",
     "/ui/css/themes.css": "text/css",
+    "/ui/js/views.js": "text/javascript",
     "/ui/js/app.js": "text/javascript",
     "/ui/js/theme.js": "text/javascript",
 }
@@ -145,9 +146,17 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 return
             now = time.time()
             try:
-                if path.startswith("/api/qa/"):
+                if path == "/api/quota":
+                    self.send(200, "application/json", json.dumps(quota_snapshot(project)).encode())
+                    return
+                readers = {"qa": qa_details, "chunks": chunk_details, "details": episode_details}
+                if path.startswith(("/api/qa/", "/api/chunks/", "/api/details/")):
                     parts = path.split("/")
-                    result = qa_details(project, parts[3], parts[4]) if len(parts) == 5 else None
+                    try:
+                        result = readers[parts[2]](project, parts[3], parts[4]) if len(parts) == 5 else None
+                    except (TypeError, KeyError, AttributeError, RuntimeError, IndexError):
+                        self.send(503, "text/plain", b"Episode data unavailable")
+                        return
                     if result is None:
                         self.send(404, "text/plain", b"Episode unavailable")
                     else:
@@ -187,10 +196,19 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 self.send(503, "text/plain", b"Workflow data unavailable")
 
         def do_POST(self) -> None:
+            # Drain bounded bodies before early denials so Windows can deliver the HTTP status.
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 <= length <= 4096:
+                    raise ValueError
+                body = self.rfile.read(length)
+            except (ValueError, TimeoutError):
+                self.send(403, "text/plain", b"Invalid control request")
+                return
             with controls:
-                self.control()
+                self.control(body)
 
-        def control(self) -> None:
+        def control(self, body: bytes) -> None:
             nonlocal child
             origin = f"http://127.0.0.1:{cast(HTTPServer, self.server).server_port}"
             if not self.valid_host() or self.headers.get_all("Origin") != [origin]:
@@ -202,10 +220,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 self.send(404, "text/plain", b"Unknown control")
                 return
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 4096 or self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                if not body or self.headers.get_content_type() != "application/x-www-form-urlencoded":
                     raise ValueError
-                fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=8)
+                fields = parse_qs(body.decode(), max_num_fields=8)
                 if not hmac.compare_digest(fields.get("token", [""])[0].encode(), token.encode()):
                     raise ValueError
             except ValueError:
