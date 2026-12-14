@@ -59,6 +59,11 @@ See [failure codes](contracts/ERROR_CODES.md) for parked jobs. `KEY_MISSING` mea
 
 See [private setup and commands](TELEGRAM.md) before enabling `vlp autopilot telegram --run RUN`. The worker records local events even with monitoring disabled.
 
-## Proposed for Phase 6
+## Local dashboard and optional Windows schedule
 
-`vlp autopilot dashboard` is a specification only.
+```powershell
+vlp autopilot dashboard --run RUN --timezone Asia/Kolkata
+vlp autopilot schedule-export --run RUN --at 09:15 --out .\vlp-silent-resume.xml
+```
+
+See [dashboard and scheduling](DASHBOARD.md) for preview limits, local controls and manual installation and removal. The export command does not register a Windows task.

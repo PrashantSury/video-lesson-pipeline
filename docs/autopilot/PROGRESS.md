@@ -1,6 +1,7 @@
 # Progress
 
-Phases 3 through 5 implemented on feature/phase-3-langgraph in the same working tree. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
+Phases 3 through 5 are on feature/phase-3-langgraph at 9a9083e. Phase 6 is implemented on a separate continuation branch.
+Windows Task Scheduler registration and missed-run behavior remain to be verified before accepting P6-04. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
 
 ## [Phase 1 · Template lesson generation](phases/PHASE_1_TEMPLATE_ENGINE.md)
 
@@ -52,9 +53,9 @@ Phases 3 through 5 implemented on feature/phase-3-langgraph in the same working 
 
 ## [Phase 6 · Dashboard and scheduling](phases/PHASE_6_DASHBOARD.md)
 
-- [ ] P6-01 Build dashboard
-- [ ] P6-02 Display previews
-- [ ] P6-03 Connect controls
+- [x] P6-01 Build dashboard
+- [x] P6-02 Display previews
+- [x] P6-03 Connect controls
 - [ ] P6-04 Schedule startup
-- [ ] P6-05 Report production
-- [ ] P6-06 Rehearse handover
+- [x] P6-05 Report production
+- [x] P6-06 Rehearse handover

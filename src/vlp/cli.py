@@ -118,6 +118,17 @@ def build_parser() -> argparse.ArgumentParser:
                        help="silent preview by default. edge authorizes sending narration to Edge TTS")
     for action in ("pause", "resume", "status"):
         controls.add_parser(action).add_argument("--run", required=True)
+    dashboard = controls.add_parser("dashboard", help="view a batch on this machine")
+    dashboard.add_argument("--run", required=True)
+    dashboard.add_argument("--port", type=int, default=8765)
+    dashboard.add_argument("--timezone", default="UTC")
+    schedule = controls.add_parser("schedule-export", help="export a Windows task without installing it")
+    schedule.add_argument("--run", required=True)
+    schedule.add_argument("--at", required=True, metavar="HH:MM")
+    schedule.add_argument("--out", required=True, type=Path)
+    controls.add_parser("scheduled-resume", help="resume interrupted silent work without overriding pause").add_argument(
+        "--run", required=True
+    )
     monitor = controls.add_parser("telegram", help="opt-in private monitor for one existing batch")
     monitor.add_argument("--run", required=True)
     monitor.add_argument("--interval-minutes",type=int,default=30)

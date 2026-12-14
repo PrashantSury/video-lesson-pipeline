@@ -1,8 +1,23 @@
 # Development handover
 
-Updated 2026-12-14 · feature/phase-3-langgraph from main f72379e
+Updated 2026-12-14 · Phase 6 continuation from feature/phase-3-langgraph at 9a9083e
 
 ## Current milestone
+
+Implemented loopback dashboard, bounded previews, pause/resume, timezone-aware daily counts and Windows task definition export. The schedule reuses the worker lock, skips explicitly paused batches, and only resumes silent work. Unknown or unavailable provider usage is not estimated. The dashboard does not offer approval or publication. See [operator instructions](DASHBOARD.md).
+
+On Linux Python 3.12 and FFmpeg 7.1, ran:
+
+```text
+python -m pytest tests/test_dashboard.py tests/test_workflow_store.py tests/test_workflow_nodes.py tests/test_workflow_gate.py tests/test_telegram.py tests/test_notification_events.py tests/test_recovery_retry.py tests/test_recovery_park.py --tb=short -ra
+ruff check src tests
+mypy src/vlp
+git diff --check
+```
+
+66 focused tests passed. Tests cover an interrupted synthetic batch, a parked episode, successful restart, actual contact sheet and review summary, local HTTP requests, exact origin checks, duplicate worker protection, day boundaries, and scheduling XML. No live Telegram, provider generation, human approval or uploads were exercised. A real Windows Task Scheduler install, missed-trigger run, disable and removal remain pending; test those with a disposable silent batch. No schedule was installed.
+
+## Phase 5 milestone
 
 2026-12-14, P5-02 through P5-05 on 5fbf30e with pending Phase 3 and 4 changes. See src/vlp/notifications/{events,telegram}.py, orchestrator/{worker,checkpoints}.py, cli.py, .env.example and [the private monitor guide](TELEGRAM.md). Updated CLI, configuration, schema and event references. The monitor is a separate opt-in process bound to a run. Episode labels are positional aliases. Remote resume only restarts paused work and retains human review requirements. No live Telegram calls or messages were made.
 

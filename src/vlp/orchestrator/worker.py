@@ -133,6 +133,25 @@ def report(db: WorkflowStore, run_id: str) -> None:
 def dispatch(project: Project, args: argparse.Namespace) -> int:
     if args.dry_run:
         raise ConfigError("use autopilot status to inspect a run")
+    if args.action == "dashboard":
+        from zoneinfo import ZoneInfoNotFoundError
+
+        from vlp.dashboard.app import serve
+
+        try:
+            return serve(project, args.run, args.port, args.timezone)
+        except (OSError, ZoneInfoNotFoundError) as exc:
+            raise ConfigError("cannot start dashboard; check port and timezone") from exc
+    if args.action == "schedule-export":
+        from vlp.dashboard.scheduler import definition
+
+        try:
+            xml = definition(project.root, args.run, args.at)
+            with args.out.open("xb") as stream:
+                stream.write(xml)
+        except (OSError, ValueError) as exc:
+            raise ConfigError(f"cannot export schedule: {exc}") from exc
+        return 0
     db = WorkflowStore(project.output_dir / "autopilot.db")
     run_id: str = getattr(args, "run", "")
     try:
@@ -143,7 +162,7 @@ def dispatch(project: Project, args: argparse.Namespace) -> int:
             return 0
         if args.action == "pause":
             db.control(run_id, pause=True)
-        elif args.action in ("run", "resume"):
+        elif args.action in ("run", "resume", "scheduled-resume"):
             from langgraph.checkpoint.sqlite import SqliteSaver
 
             with (
@@ -159,7 +178,10 @@ def dispatch(project: Project, args: argparse.Namespace) -> int:
                 else:
                     run = db.run(run_id)
                     pipe = Pipeline(project.series(run["series"]), tts_provider=run["tts"] or "silent")
-                    if not db.control(run_id, pause=False,remote=getattr(args,"remote",False)):
+                    if args.action == "scheduled-resume":
+                        if run["pause_requested"] or run["tts"] not in (None, "silent"):
+                            return 0
+                    elif not db.control(run_id, pause=False, remote=getattr(args, "remote", False)):
                         return 0
                 print("Run", run_id, flush=True)
                 work(db, run_id, pipe, saver)

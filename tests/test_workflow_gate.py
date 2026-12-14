@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,7 @@ import yaml
 
 from vlp import answer_keys
 from vlp.cli import main
+from vlp.dashboard.snapshot import preview, snapshot
 from vlp.orchestrator.checkpoints import WorkflowStore
 from vlp.pipeline import Pipeline
 from vlp.render.compositor import Compositor
@@ -71,3 +73,10 @@ def test_batch_gate(project, monkeypatch):
     assert read_json(series.lesson_path("b"))["slides"][1]["answer"] == 2
     assert main([*args, "resume", "--run", run]) == 0
     assert db.jobs(run)[1]["sequence"] == jobs[1]["sequence"]
+
+    board = snapshot(project, run, time.time())
+    assert [row["status"] for row in board["jobs"]] == ["needs_input", "ready_for_review"]
+    kind, image = preview(project, run, "b", "contact-sheet.png", time.time())
+    assert kind == "image/png" and len(image) > 8
+    kind, summary = preview(project, run, "b", "review", time.time())
+    assert kind == "application/json" and json.loads(summary)["review_items"] > 0
