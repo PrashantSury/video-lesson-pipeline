@@ -1,6 +1,6 @@
 # Progress
 
-Phase 2 merged into main at f72379e. Phase 3 in progress on feature/phase-3-langgraph. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
+Phases 3 through 5 implemented on feature/phase-3-langgraph in the same working tree. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
 
 ## [Phase 1 · Template lesson generation](phases/PHASE_1_TEMPLATE_ENGINE.md)
 
@@ -29,26 +29,26 @@ Phase 2 merged into main at f72379e. Phase 3 in progress on feature/phase-3-lang
 ## [Phase 3 · LangGraph orchestration](phases/PHASE_3_LANGGRAPH.md)
 
 - [x] P3-01 Persist runs
-- [ ] P3-02 Wrap pipeline stages
-- [ ] P3-03 Implement batch controls
-- [ ] P3-04 Recover after restart
-- [ ] P3-05 Stop at review
+- [x] P3-02 Wrap pipeline stages
+- [x] P3-03 Implement batch controls
+- [x] P3-04 Recover after restart
+- [x] P3-05 Stop at review
 
 ## [Phase 4 · Bounded recovery](phases/PHASE_4_RECOVERY.md)
 
-- [ ] P4-01 Classify failures
-- [ ] P4-02 Schedule retries
-- [ ] P4-03 Repair content
-- [ ] P4-04 Repair chunks
-- [ ] P4-05 Park unresolved work
+- [x] P4-01 Classify failures
+- [x] P4-02 Schedule retries
+- [x] P4-03 Repair content
+- [x] P4-04 Repair chunks
+- [x] P4-05 Park unresolved work
 
 ## [Phase 5 · Telegram monitoring](phases/PHASE_5_TELEGRAM.md)
 
-- [ ] P5-01 Record events
-- [ ] P5-02 Deliver alerts
-- [ ] P5-03 Authorize commands
-- [ ] P5-04 Connect controls
-- [ ] P5-05 Document onboarding
+- [x] P5-01 Record events
+- [x] P5-02 Deliver alerts
+- [x] P5-03 Authorize commands
+- [x] P5-04 Connect controls
+- [x] P5-05 Document onboarding
 
 ## [Phase 6 · Dashboard and scheduling](phases/PHASE_6_DASHBOARD.md)
 

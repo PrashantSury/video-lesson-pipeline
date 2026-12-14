@@ -1,0 +1,73 @@
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from vlp import answer_keys
+from vlp.cli import main
+from vlp.orchestrator.checkpoints import WorkflowStore
+from vlp.pipeline import Pipeline
+from vlp.render.compositor import Compositor
+from vlp.util import read_json
+
+
+def test_batch_gate(project, monkeypatch):
+    pytest.importorskip("langgraph.checkpoint.sqlite")
+    config = project.root / "content/series/example.yaml"
+    data = yaml.safe_load(config.read_text("utf-8"))
+    data["language"] = "en"
+    data["style"]["qa"]["duration_min"] = 1
+    data["style"]["video"] = {"preset": "ultrafast", "fps": 8}
+    data["episodes"] = [dict(id=name, topic="Shapes") for name in ("a", "b")]
+    config.write_text(yaml.safe_dump(data), encoding="utf-8")
+    series = project.series("example")
+    rows = read_json(Path(__file__).parent / "fixtures/template_questions.json")
+    rows[0]["why"] = "A triangle has three sides."
+    folder = series.subject_dir / "templates"
+    folder.mkdir(parents=True, exist_ok=True)
+    key = answer_keys.key_path(series.sources_root, rows[0]["key"])
+    key.parent.mkdir(parents=True, exist_ok=True)
+    key.write_text('{"answers":{"1":2}}', encoding="utf-8")
+    (folder / "b.json").write_text(json.dumps(rows))
+    rows[0]["key"] = rows[0]["key"][:-1] + "X"
+    (folder / "a.json").write_text(json.dumps(rows))
+    for action in ("upload", "approve", "signoff", "research"):
+        monkeypatch.setattr(Pipeline, action, lambda *a, **k: pytest.fail("forbidden action"))
+    args = ["--root", str(project.root), "autopilot"]
+    # Lose the worker acknowledgement after each successful pipeline write.
+    record = WorkflowStore.record
+    render_chunk = Compositor.render_chunk
+    effects = []
+
+    def interrupt_render(*args, **kwargs):
+        render_chunk(*args, **kwargs)
+        if "interrupted" not in effects:
+            effects.append("interrupted")
+            raise KeyboardInterrupt
+
+    def lose_checkpoint(db, lease, stage, digest, status, *rest):
+        if status == "queued":
+            effects.append(stage)
+            raise KeyboardInterrupt
+        return record(db, lease, stage, digest, status, *rest)
+
+    monkeypatch.setattr(Compositor, "render_chunk", interrupt_render)
+    monkeypatch.setattr(WorkflowStore, "record", lose_checkpoint)
+    assert main([*args, "run", "--series", "example"]) == 130
+    db = WorkflowStore(project.output_dir / "autopilot.db")
+    with db._transaction(write=False) as conn:
+        run = conn.execute("SELECT run_id FROM runs").fetchone()[0]
+    for stage in ("script", "review", "render", "render", "qa"):
+        job = db.jobs(run)[1]
+        assert (job["stage"], job["status"]) == (stage, "running")
+        assert main([*args, "resume", "--run", run]) == (0 if stage == "qa" else 130)
+    assert effects == ["script", "review", "interrupted", "render", "qa"]
+    jobs = db.jobs(run)
+    assert [j["status"] for j in jobs] == ["needs_input", "ready_for_review"]
+    assert jobs[0]["error_code"] == "KEY_MISSING"
+    packet = read_json(series.episode_dir("b") / "autopilot-review.json")
+    assert packet["needs_review"] and packet["dry_run"]["privacy"] == "unlisted"
+    assert read_json(series.lesson_path("b"))["slides"][1]["answer"] == 2
+    assert main([*args, "resume", "--run", run]) == 0
+    assert db.jobs(run)[1]["sequence"] == jobs[1]["sequence"]

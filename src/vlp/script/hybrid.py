@@ -7,10 +7,10 @@ from typing import Any
 
 from vlp.lesson import Lesson, LessonError, Pause
 from vlp.script.codex import Codex
-from vlp.script.contract import Patch, Phrase, ProviderFailure, Request, check_current, enrich
+from vlp.script.contract import FailureCode, Patch, Phrase, ProviderFailure, Request, check_current, enrich
 from vlp.script.ollama import Ollama
 from vlp.script.providers import PLAN_SPEC, ScriptProvider, TemplateProvider
-from vlp.script.template import Question, resolve_answer
+from vlp.script.template import KeyReviewRequired, Question, resolve_answer
 from vlp.util import sha256_json
 
 TASKS = ("creative_explanation", "marathi_narration")
@@ -83,7 +83,8 @@ class Router:
         return report
 
     def patch(self, request: Request) -> tuple[Patch, str]:
-        last = "POLICY_DENIED"
+        last: FailureCode = "POLICY_DENIED"
+        delay = None
         for name in self.routes[request.task]:
             if name not in self.allowed:
                 continue
@@ -91,9 +92,11 @@ class Router:
                 return enrich(self.clients[name], request), name
             except ProviderFailure as exc:
                 last = exc.code
+                delay = exc.retry_after
                 if last not in RETRYABLE:
                     break
-        raise LessonError(f"needs_review: {request.slide_id} {request.task}: {last}")
+        failure = ProviderFailure(last, retry_after=delay)
+        raise LessonError(f"needs_review: {request.slide_id} {request.task}: {last}") from failure
 
     def apply(self, base: dict[str, Any]) -> dict[str, Any]:
         data = deepcopy(base)
@@ -148,7 +151,8 @@ class DirectProvider(ScriptProvider):
 
     def generate(self, instructions: str, brief: dict[str, Any]) -> dict[str, Any]:
         if self.name not in self.router.allowed:
-            raise LessonError(f"{self.name}: POLICY_DENIED, external processing is disabled")
+            message = f"{self.name}: POLICY_DENIED, external processing is disabled"
+            raise LessonError(message) from ProviderFailure("POLICY_DENIED")
         task = "plan" if instructions == PLAN_SPEC else "lesson"
         # Exclude internal path fields and arbitrary episode configuration.
         context = {k: brief[k] for k in ("language", "theme", "audience", "duration_seconds", "header", "labels",
@@ -159,7 +163,8 @@ class DirectProvider(ScriptProvider):
         try:
             result = client.generate({"task": task, "instructions": instructions, "brief": context})
         except ProviderFailure as exc:
-            raise LessonError(f"needs_review: {self.name}: {exc.code}") from None
+            failure = ProviderFailure(exc.code, retry_after=exc.retry_after)
+            raise LessonError(f"needs_review: {self.name}: {exc.code}") from failure
         if not isinstance(result, dict):
             raise LessonError("invalid provider result")
         if task == "plan":
@@ -199,5 +204,6 @@ def check_keys(lesson: Lesson, root: Path) -> None:
             raise LessonError(f"invalid question reference on slide {i}")
         question = Question(slide.get("id", ""), ref["key"], ref["q"], slide.get("q", ""),
                             tuple(slide["options"]), lesson.language)
-        if resolve_answer(root, question).answer != slide["answer"]:
-            raise LessonError(f"needs_review: slide {i} requires an unambiguous official key match")
+        result = resolve_answer(root, question)
+        if result.answer != slide["answer"]:
+            raise KeyReviewRequired(f"needs_review: slide {i} requires an unambiguous official key match", result)

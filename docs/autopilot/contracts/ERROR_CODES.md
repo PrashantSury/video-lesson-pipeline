@@ -1,6 +1,8 @@
 # Error handling
 
-Proposed fields include code, stage, safe summary, attempt, optional retry_after and diagnostic reference. A park action sets needs_input and lets the queue continue.
+The [classifier](../../../src/vlp/orchestrator/recovery.py) returns a stable code and action. A park action sets needs_input and lets the queue continue. The worker records the stage and code without storing exception messages. Unknown failures log the stage and traceback line numbers locally.
+
+Cancellation pauses the job. A stale patch returns to reconciliation and a repeated stale failure on the same input parks the job. Existing hybrid routing still enforces its own provider policy. The foreground worker uses local templates and the [documented repair limits](../CLI_REFERENCE.md).
 
 | Code | Action |
 |---|---|
@@ -17,4 +19,4 @@ Proposed fields include code, stage, safe summary, attempt, optional retry_after
 | POLICY_DENIED | Park. No fallback across trust boundaries. |
 | UNKNOWN | Fail episode, retain local diagnostic and continue batch. |
 
-Proposed default budget of three total attempts per stage and input digest, including fallbacks. Wait 30 then 60 seconds for transient retries, respecting longer provider delays. Persist counters across restarts. Never cycle through fallback routes or repeat an identical failed correction.
+The worker allows three attempts for automatic transient recovery per episode thread, stage and input digest. Wait 30 then 60 seconds, respecting longer provider delays. Counters and deadlines persist across restarts. RETRY_LIMIT parks exhausted work. Hybrid fallback remains a separate manual authoring path.

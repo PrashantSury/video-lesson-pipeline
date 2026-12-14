@@ -97,6 +97,15 @@ class ScriptProvider:
         meta["generated_by"] = self.name
         if brief.get("research_file"):
             meta["research"] = brief["research_file"]
+        if brief.get("create_only"):
+            from tempfile import TemporaryDirectory
+
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=out.parent) as folder:
+                candidate = Path(folder) / "lesson.json"
+                atomic_write_json(candidate, data)
+                out.hardlink_to(candidate)
+            return out
         if out.exists():
             from shutil import copyfile
 

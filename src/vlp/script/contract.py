@@ -16,8 +16,9 @@ FailureCode = Literal["AUTH_REQUIRED", "MODEL_MISSING", "QUOTA", "TIMEOUT", "TRA
 class ProviderFailure(Exception):
     """Safe to log. Never include the raw provider response or input."""
 
-    def __init__(self, code: FailureCode):
+    def __init__(self, code: FailureCode, *, retry_after: float | None = None):
         self.code = code
+        self.retry_after = retry_after
         super().__init__(code)
 
 

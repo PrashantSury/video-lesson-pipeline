@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -247,7 +248,7 @@ class Pipeline:
 
     # ---- script
     def script(self, ep_id: str, provider: str | None = None, *, offline: bool = False,
-               audience: str | None = None, plan_only: bool = False, use_plan: bool = False) -> str:
+               audience: str | None = None, plan_only: bool = False, use_plan: bool = False, create_only: bool = False) -> str:
         path = self.series.lesson_path(ep_id)
         plan_path = path.with_suffix(".slide-plan.md")
         name = provider or self.project.llm()["provider"]
@@ -291,13 +292,17 @@ class Pipeline:
             if slide_plan:
                 brief["slide_plan"] = slide_plan
             watched = [path, plan_path, path.with_suffix(".figures.json")]
-            if name == "hybrid":
+            if name == "hybrid" or create_only:
                 watched.append(brief["template_path"])
 
             def snapshot() -> list[str | None]:
-                return [sha256_file(p) if p.is_file() else None for p in watched] if model else []
+                return [sha256_file(p) if p.is_file() else None for p in watched] if model or create_only else []
 
             initial = snapshot()
+            if create_only:
+                from vlp.orchestrator.repairs import inputs, speech_patch
+
+                source_digest = inputs(self, ep_id)
             if plan_only:
                 result = writer.generate(PLAN_SPEC, brief)
                 markdown = result.get("markdown")
@@ -326,7 +331,12 @@ class Pipeline:
                         data["youtube"]["sources_note"] = note
                 candidate = Lesson(path, data)
                 visuals.validate_generated(candidate, self.series.sources_root, slide_plan, available)
-                self._validate_script(candidate)
+                try:
+                    self._validate_script(candidate)
+                except LessonError as exc:
+                    if not create_only or name != "template" or not speech_patch(candidate, exc):
+                        raise
+                    self._validate_script(candidate)
                 if model:
                     from vlp.script.hybrid import HybridProvider, check_keys
 
@@ -338,7 +348,16 @@ class Pipeline:
                     check_keys(candidate, self.series.sources_root)
                     if initial != snapshot():
                         raise LessonError("STALE_INPUT: files changed during generation")
+                if create_only:
+                    if path.exists() or initial != snapshot() or inputs(self, ep_id) != source_digest:
+                        raise LessonError("STALE_INPUT: template or lesson changed")
+                    brief["create_only"] = True
                 writer.save_lesson(data, brief, path)
+                if create_only:
+                    digest = sha256_file(path)
+                    if read_json(path) != data or inputs(self, ep_id) != source_digest:
+                        raise LessonError("STALE_INPUT: generated lesson changed")
+                    atomic_write_json(self.ep_dir(ep_id) / "generated-input.json", {"inputs":source_digest,"lesson":digest})
         lesson = self.lesson(ep_id)
         if (lesson.data.get("meta") or {}).get("status") == "draft":
             return (f"{path} is a draft scaffold. Fill it in (see AGENTS.md, 'Lesson format'), remove "
@@ -690,7 +709,7 @@ class Pipeline:
         return paths
 
     def chunks_apply(self, ep_id: str, files: list[Path], *, select: str | None = None, render: bool = True,
-                     stitch: bool = True, force: bool = False) -> dict[str, Any]:
+                     stitch: bool = True, force: bool = False, guard: Callable[[], None] | None = None) -> dict[str, Any]:
         """Check edited chunk file(s), write them into the lesson JSON atomically, review, then render only what
         changed. Nothing is written if any file fails validation or the review finds errors."""
         path = self.series.lesson_path(ep_id)
@@ -735,7 +754,16 @@ class Pipeline:
             return {"changed": [], "note": "no difference from the lesson; nothing written"}
         if self.dry_run:
             return {"dry_run": f"would update chunk(s) {changed} in {path}"}
-        atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+        with self.store.open() as st:
+            current = st.episode(ep_id)
+            self._frozen(current)
+            if guard:
+                if current.at_least("approved") or current.imported or current.data.get("upload"):
+                    raise StateError("protected episode")
+                guard()
+            if read_json(path) != lesson.data:
+                raise chunks.ChunkError("lesson changed during apply, export it again")
+            atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
         out: dict[str, Any] = {"changed": changed, "lesson": str(path)}
         res = self.review(ep_id)  # the lesson changed: back to scripted, then the automated review again
         out["state"] = res["state"]

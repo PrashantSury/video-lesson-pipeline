@@ -25,7 +25,7 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - run: ffmpeg -version
       - run: ffprobe -version
-      - run: python -m pip install -e ".[dev,youtube,sources]"
+      - run: python -m pip install -e ".[dev,youtube,sources,orchestration]"
       - run: ruff check src tests
       - run: mypy src/vlp
       - run: pytest -q

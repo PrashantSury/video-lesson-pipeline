@@ -109,6 +109,20 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("doctor", help="check Python, FFmpeg, text shaping, fonts, config and OAuth files")
+    auto = sub.add_parser("autopilot", help="run a finite batch through QA")
+    controls = auto.add_subparsers(dest="action", required=True)
+    start = controls.add_parser("run")
+    start.add_argument("--series", required=True)
+    start.add_argument("--limit", type=int, default=10)
+    start.add_argument("--tts", choices=["silent", "edge"], default="silent",
+                       help="silent preview by default. edge authorizes sending narration to Edge TTS")
+    for action in ("pause", "resume", "status"):
+        controls.add_parser(action).add_argument("--run", required=True)
+    monitor = controls.add_parser("telegram", help="opt-in private monitor for one existing batch")
+    monitor.add_argument("--run", required=True)
+    monitor.add_argument("--interval-minutes",type=int,default=30)
+    monitor.add_argument("--test",action="store_true",help="send a single private test message and exit")
+
     providers = sub.add_parser("providers", help="check configured model adapters without generating content")
     providers.add_argument("action", choices=["status"])
     th = sub.add_parser("themes", help="list the slide themes; --preview renders a contact sheet of all of them")
@@ -327,6 +341,10 @@ def _board_subject_dir(root: Path, ref: str) -> Path | None:
 
 def dispatch(args: argparse.Namespace, project: Project) -> int:
     from vlp.pipeline import Pipeline, dump
+
+    if args.cmd == "autopilot":
+        from vlp.orchestrator.worker import dispatch as autopilot
+        return autopilot(project, args)
 
     if args.cmd == "providers":
         from vlp.script.hybrid import Router

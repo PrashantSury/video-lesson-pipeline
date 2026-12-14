@@ -77,6 +77,17 @@ class AnswerResolution:
         return {"key": self.question.key, "q": self.question.q}
 
 
+class KeyReviewRequired(LessonError):
+    def __init__(self, message: str, result: AnswerResolution):
+        super().__init__(message)
+        missing = result.needs_review in ("Missing official answer key", "Question missing from official key")
+        self.code = "KEY_MISSING" if missing else "KEY_CONFLICT"
+
+
+class FigurePending(LessonError):
+    """Only a human can verify this illustration."""
+
+
 def resolve_answer(sources_root: Path, question: Question) -> AnswerResolution:
     """Only a single unambiguous official option can populate a single-answer slide."""
     try:
@@ -206,7 +217,7 @@ def compose(brief: dict[str, Any], records: list[Record], root: Path) -> dict[st
         if isinstance(record, Question):
             result = resolve_answer(root, record)
             if result.answer is None:
-                raise LessonError(f"needs_review: {record.id} ({record.key} Q{record.q}): {result.needs_review}")
+                raise KeyReviewRequired(f"needs_review: {record.id} ({record.key} Q{record.q}): {result.needs_review}", result)
             chapter = ("प्रश्न " if mr else "Question ") + str(record.q)
             slide.update(kind="mcq", tag=practice, chapter=chapter, q=record.prompt, options=list(record.options),
                          answer=result.answer, question_ref=result.question_ref, why=record.why)
@@ -218,7 +229,7 @@ def compose(brief: dict[str, Any], records: list[Record], root: Path) -> dict[st
                 item = next((f for f in brief["verified_figures"]
                              if f["filename"] == record.figure and f["slide"] == record.id), None)
                 if not item:
-                    raise LessonError(f"{record.id}: figure {record.figure} requires human verification for this slide")
+                    raise FigurePending(f"{record.id}: figure {record.figure} requires human verification for this slide")
                 slide.update(figure=record.figure, figure_layout=item["figure_layout"])
             point = (f"{record.heading} — {record.body[0]}" if record.kind == "vocabulary"
                      else record.body[0])

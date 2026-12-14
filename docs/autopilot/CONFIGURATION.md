@@ -20,6 +20,10 @@ ollama:
 
 Ordered lists give preference and fallback. Either task may use either provider alone. An empty list retains template wording. Filter disallowed providers before sending data. With external processing disabled the example uses only local Ollama. If no eligible provider remains for a required task, park it. Explicit external opt-in and source permission are needed for Codex or remote Ollama. Keep paid fallback independently disabled.
 
+## Phase 5 private alerts
+
+The [Telegram monitor](TELEGRAM.md) uses environment variables and a separate CLI command. The proposed YAML below is not read by the monitor.
+
 ## Proposed local autopilot.yaml
 
 ```yaml

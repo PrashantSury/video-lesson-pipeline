@@ -98,7 +98,15 @@ def test_upgrade_preserves_queued_jobs(path):
     thread = store.jobs(run)[0]["thread_id"]
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("DROP TABLE leases")
-        db.execute("DELETE FROM migrations WHERE version=2")
+        db.execute("DROP TABLE notices")
+        db.execute("DROP TABLE attempts")
+        db.execute("DROP TABLE events")
+        db.execute("DROP TABLE controls")
+        db.execute("ALTER TABLE runs DROP COLUMN resume_requested")
+        db.execute("ALTER TABLE runs DROP COLUMN summary_utc")
+        db.execute("ALTER TABLE jobs DROP COLUMN updated_utc")
+        db.execute("ALTER TABLE runs DROP COLUMN tts")
+        db.execute("DELETE FROM migrations WHERE version>=2")
     upgraded = WorkflowStore(path)
     assert upgraded.jobs(run)[0]["thread_id"] == thread
     upgraded.release(upgraded.claim(thread, "worker", ttl=30))
@@ -107,6 +115,6 @@ def test_upgrade_preserves_queued_jobs(path):
 def test_refuse_newer_schema(path):
     WorkflowStore(path)
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("INSERT INTO migrations VALUES (3, 1)")
+        db.execute("INSERT INTO migrations VALUES (6, 1)")
     with pytest.raises(WorkflowError, match="unsupported"):
         WorkflowStore(path)

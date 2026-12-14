@@ -4,6 +4,50 @@ Updated 2026-12-14 · feature/phase-3-langgraph from main f72379e
 
 ## Current milestone
 
+2026-12-14, P5-02 through P5-05 on 5fbf30e with pending Phase 3 and 4 changes. See src/vlp/notifications/{events,telegram}.py, orchestrator/{worker,checkpoints}.py, cli.py, .env.example and [the private monitor guide](TELEGRAM.md). Updated CLI, configuration, schema and event references. The monitor is a separate opt-in process bound to a run. Episode labels are positional aliases. Remote resume only restarts paused work and retains human review requirements. No live Telegram calls or messages were made.
+
+Focused test evidence using .venv/Scripts/python -m pytest -q -p no:cacheprovider --tb=short --basetemp=output/w55a -o addopts= tests/test_notification_events.py tests/test_telegram.py tests/test_workflow_store.py tests/test_recovery_park.py tests/test_workflow_gate.py reached 50 passed. The first w52a run exposed two credential classification failures. Fixed ConfigError handling and verified 47 passing in w53a before adding setup, query redaction and 150-alert backlog checks. Ruff check src tests, mypy src/vlp (67 files), git diff --check, CLI help and documentation checks passed (26 files, 102 local links and 39 ordered task IDs).
+
+## Earlier Phase 5 milestone
+
+2026-12-14, P5-01, working tree on 5fbf30e. Added notifications/events.py and workflow schema v5 in orchestrator/checkpoints.py. Ran .venv/Scripts/python -m pytest -q -p no:cacheprovider --tb=short --basetemp=output/w51a -o addopts= tests/test_notification_events.py tests/test_workflow_store.py tests/test_recovery_park.py. All 15 passed including rollback, redaction, replay and deduplication. Next exercise private delivery with fake transports only.
+
+## Phase 4 history
+
+2026-12-14, P4-03 to P4-05 on 5fbf30e with pending Phase 3 changes. See src/vlp/orchestrator/repairs.py, graph.py, checkpoints.py, worker.py and src/vlp/pipeline.py. Updated the CLI reference, database schema and error contract. Automatic edits are limited to standalone Marathi digits in new template speech and one generated hook title reflow. The worker rechecks the lesson and source fingerprints before chunk replacement. It skips figures, custom clips, dirty caches, protected episodes and external speech for hook repair. Identical failures produce one local console notice per thread, stage, digest and code.
+
+Focused runs used .venv/Scripts/python -m pytest -q -p no:cacheprovider --tb=short -o addopts= with the following fresh --basetemp values and selections.
+
+- output/w43a tests/test_recovery_content.py tests/test_workflow_gate.py tests/test_chunks.py passed 27 including stale exports and approval invalidation. Injected a hook overflow QA diagnostic and compared actual chunk MP4 hashes. Only the hook changed. Inspected the repaired contact sheet, answer reveal, script and a later recap frame. Final QA passed without warnings, overflow or missing glyphs.
+- output/w45a tests/test_recovery_park.py tests/test_recovery_retry.py tests/test_recovery_codes.py tests/test_workflow_store.py passed 51 including unsupported QA, repeated stale input, timed retries and notice deduplication.
+- output/w4gg tests/test_recovery_content.py tests/test_recovery_park.py tests/test_recovery_retry.py tests/test_workflow_gate.py tests/test_workflow_nodes.py passed 22 after adding an actual layout overflow, source change after export and cached-chunk checks.
+
+Ruff check src tests, mypy src/vlp (64 files) and git diff --check passed. Checked 25 Markdown files, 96 local links, balanced fences and 39 ordered task IDs. No live provider, external speech, notification, human verification or publication checks. Retry delays use synthetic signals. A physical process kill and cross-platform CI remain untested.
+
+Windows full regression passed with 773 passed and 3 skipped using .venv/Scripts/python -m pytest -q -p no:cacheprovider --tb=short --basetemp=output/w4fg -o addopts= --disable-warnings. The w4gg focused run covers the final cached-chunk and validation digest changes and one additional real overflow test added after full collection. Next is P5-01 in [Telegram monitoring](phases/PHASE_5_TELEGRAM.md). Start with a local redacted outbox and replay tests using synthetic events. No live delivery was authorized.
+
+## Earlier Phase 4 milestones
+
+2026-12-14, P4-02 on 5fbf30e. Updated checkpoints.py, worker.py, graph.py, script/contract.py and hybrid.py. Ran .venv/Scripts/python -m pytest -q -p no:cacheprovider --tb=short --basetemp=output/w42a -o addopts= tests/test_recovery_retry.py tests/test_workflow_store.py tests/test_workflow_gate.py tests/test_workflow_nodes.py. All 23 passed including controlled-clock pause, restart and budget checks. No live quota calls. Next exercise scoped generation and chunk repairs.
+
+2026-12-14, working tree on 5fbf30e with uncommitted Phase 3 changes. P4-01 complete. See src/vlp/orchestrator/recovery.py and graph.py, src/vlp/script/template.py and hybrid.py, tests/test_recovery_codes.py and test_workflow_gate.py. Updated the error contract and CLI reference. Typed failures distinguish official key issues, pending figures and provider decisions. The worker parks unsupported corrections and transient errors. Unknown errors fail only that episode.
+
+Ran .venv/Scripts/python -m pytest -q -p no:cacheprovider --tb=short --basetemp=output/w41b -o addopts= tests/test_recovery_codes.py tests/test_workflow_gate.py tests/test_workflow_nodes.py tests/test_workflow_store.py tests/test_template_keys.py tests/test_hybrid_integrity.py tests/test_hybrid_integration.py tests/test_hybrid_routes.py. All 81 passed including the synthetic two-episode rehearsal. Ruff check src tests, mypy src/vlp (63 files) and git diff --check passed. No live calls or full Phase 4 regression run.
+
+Next is P4-02 in [bounded recovery](phases/PHASE_4_RECOVERY.md). Test persisted retry eligibility, restart, known quota resets, attempt limits and cancellation with a controlled clock. Keep uncertain external effects parked.
+
+## Phase 3 history
+
+2026-12-14, working tree on 5fbf30e. P3-02 through P3-05 implemented. The existing unfinished worker changes were present at session start. See src/vlp/orchestrator/{graph,worker,checkpoints}.py, cli.py, pipeline.py, script/providers.py, pyproject.toml and .github/workflows/ci.yml. Operator steps and storage details are in [CLI reference](CLI_REFERENCE.md) and [database schema](DATABASE_SCHEMA.md).
+
+Ran .venv/Scripts/python -m pytest -q -p no:cacheprovider --tb=short --basetemp=output/w31g -o addopts= tests/test_workflow_gate.py tests/test_workflow_nodes.py tests/test_workflow_store.py. All 17 passed. Windows required running pytest outside the sandbox after WinError 5. Fixed an incomplete synthetic import fixture and worker run ID typing. Ruff check src tests and mypy src/vlp passed (62 files).
+
+Synthetic A waited for its key. B retained option two through lost worker acknowledgements after script, review, render and QA, plus interruption after a chunk. QA completed once. Inspected the silent rehearsal script, contact sheet and reveal, with no QA warnings, overflow or missing glyphs. No live models, external speech, publication or human actions. Interruptions were injected in process. An abrupt OS kill and power loss remain untested. New worker lessons use offline templates. Resume does not reopen completed review packets.
+
+Full regression on Windows Python 3.13 passed with 727 passed and 3 skipped using .venv/Scripts/python -m pytest -q -p no:cacheprovider --tb=short --basetemp=output/w31f -o addopts= --disable-warnings. The focused w31g run includes the expanded interruption test added after full collection. CI matrix pending. Checked 25 autopilot Markdown files, 90 local links, balanced fences, 39 ordered task IDs and git diff --check. Next task is P4-01 in [bounded recovery](phases/PHASE_4_RECOVERY.md). Start with synthetic cases for each error code.
+
+## P3-01 history
+
 P3-01 implemented in src/vlp/orchestrator/checkpoints.py. WorkflowStore accepts a database path, reserves an ordered batch atomically, returns thread IDs through jobs(), and supports expiring worker leases. Only synthetic temporary databases were used. LangGraph, worker controls and the autopilot CLI are still pending.
 
 Ran python -m pytest -p no:cacheprovider --tb=short with tests/test_workflow_store.py, tests/test_state.py and tests/test_provider_contract.py using a fresh short --basetemp under output. All 47 passed. Ruff check src tests and mypy src/vlp passed. Next implement P3-02 in phases/PHASE_3_LANGGRAPH.md. Reconcile each job against Pipeline and the manifest before deciding what can run. Keep stage side effects outside SQLite transactions. Require a current lease generation for future job updates.
