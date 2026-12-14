@@ -77,7 +77,7 @@ function renderBoard(container, data) {
       <td>${stagePill(ep.state, "approved")}</td>
       <td>${stagePill(ep.state, "uploaded")}</td>
       <td class="mono">${ep.hash ? escapeHtml(String(ep.hash).slice(0,8)) + "…" : "—"}${ep.drift ? ' <span class="drift">drift</span>' : ""}</td>
-      <td><button class="btn details">Details</button> ${ep.preview ? '<button class="btn preview">Preview</button>' : "—"}</td>
+      <td><button class="btn details" title="Inspect episode history and files">Details</button> ${ep.preview ? '<button class="btn preview" title="Review video and QA results">Preview</button>' : "—"}</td>
     </tr>`).join("");
   episodes.forEach((ep, i) => {
     tbody.rows[i].querySelector(".details").onclick = () => showDetails(ep, mediaKey(ep));
@@ -281,6 +281,21 @@ async function loadSnapshot() {
   }
 }
 
+function viewMessage(container, message, error = false) {
+  const box = document.createElement("div");
+  box.className = "stat-card view-message";
+  box.setAttribute("role", error ? "alert" : "status");
+  box.textContent = message;
+  if (error) {
+    const retry = document.createElement("button");
+    retry.className = "btn";
+    retry.textContent = "Retry";
+    retry.onclick = () => switchView(currentView);
+    box.append(retry);
+  }
+  container.replaceChildren(box);
+}
+
 let currentView;
 let revision = 0;
 async function switchView(view) {
@@ -291,27 +306,30 @@ async function switchView(view) {
   filter.hidden = view !== "board";
   status.classList.remove("live-indicator");
   status.textContent = "";
-  document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
-  document.querySelector(`[data-view="${view}"]`)?.classList.add("active");
+  document.querySelectorAll(".nav-item").forEach(el => {
+    const active = el.dataset.view === view;
+    el.classList.toggle("active", active);
+    if (active) el.setAttribute("aria-current", "page");
+    else el.removeAttribute("aria-current");
+  });
   document.getElementById("view-title").textContent = titles[view] || view;
   const container = document.getElementById("view-container");
 
   releasePlayer(container);
   if (["board", "approval", "chunks"].includes(view)) {
     status.textContent = "Loading...";
-    container.replaceChildren();
+    viewMessage(container, "Loading " + titles[view] + "…");
     const data = await loadSnapshot();
     if (request !== revision) return;
     if (!data) {
       status.textContent = "Unavailable";
-      container.textContent = "Cannot read the local snapshot. Check the server and refresh.";
+      viewMessage(container, "Cannot read the local snapshot. Check the dashboard server.", true);
       return;
     }
     status.textContent =
       data.skipped_series ? `Local data - ${data.skipped_series} series unavailable` : "Local snapshot";
     status.classList.add("live-indicator");
     if (view === "approval") {
-
       renderApproval(container, data);
       return;
     }
@@ -329,7 +347,7 @@ async function switchView(view) {
     });
     filter.onchange();
   } else if (view === "health" || view === "quota") {
-    container.replaceChildren();
+    viewMessage(container, "Loading " + titles[view] + "…");
     status.textContent = "Checking...";
     try {
       const response = await fetch("/api/" + view);
@@ -343,7 +361,7 @@ async function switchView(view) {
     } catch {
       if (request !== revision) return;
       status.textContent = "Unavailable";
-      container.textContent = "Local checks failed. Refresh or run vlp doctor.";
+      viewMessage(container, "Could not load " + titles[view] + ". Check the dashboard server.", true);
     }
   } else {
     container.innerHTML = `<p class="placeholder">${titles[view]} — coming in a later phase</p>`;

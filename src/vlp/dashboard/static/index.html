@@ -12,14 +12,14 @@
     <aside class="sidebar">
       <div class="sidebar-header">
         <div class="logo">VLP</div>
-        <div class="logo-sub">Pipeline</div>
+        <div class="logo-sub">Video Lesson Pipeline</div>
       </div>
-      <nav class="sidebar-nav">
-        <a href="#board" class="nav-item active" data-view="board"><span class="icon">▦</span> Board</a>
-        <a href="#chunks" class="nav-item" data-view="chunks"><span class="icon">▣</span> Chunks QA</a>
-        <a href="#approval" class="nav-item" data-view="approval"><span class="icon">✓</span> Approval</a>
-        <a href="#quota" class="nav-item" data-view="quota"><span class="icon">▶</span> Quota</a>
-        <a href="#health" class="nav-item" data-view="health"><span class="icon">♥</span> Health</a>
+      <nav class="sidebar-nav" aria-label="Dashboard">
+        <a href="#board" class="nav-item active" data-view="board"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h7v7H3z M14 4h7v4h-7z M3 15h7v5H3z M14 12h7v8h-7z"/></svg> Board</a>
+        <a href="#chunks" class="nav-item" data-view="chunks"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h18v16H3z M8 4v16 M16 4v16 M3 9h5 M3 15h5 M16 9h5 M16 15h5"/></svg> Chunks QA</a>
+        <a href="#approval" class="nav-item" data-view="approval"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6"/></svg> Approval</a>
+        <a href="#quota" class="nav-item" data-view="quota"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 18a10 10 0 1 1 18 0 M12 15l5-6 M7 18h10"/></svg> Quota</a>
+        <a href="#health" class="nav-item" data-view="health"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg> Health</a>
       </nav>
       <div class="sidebar-footer">
         <div class="env-status"><a href="/plan">Lesson planner</a></div>
@@ -40,7 +40,7 @@
             <option value="dark">Dark</option>
             <option value="high-contrast">High Contrast</option>
           </select>
-          <button class="btn" id="refresh-btn">Refresh</button>
+          <button class="btn" id="refresh-btn" title="Reload the current view"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0 0 5 M20 4v6h-6"/></svg> Refresh</button>
         </div>
       </header>
       <div id="view-container" class="view-container"></div>
