@@ -6,7 +6,11 @@
 
 [Manifest](../../src/vlp/manifest.py) owns the locked series store and content hashes. [Review](../../src/vlp/review.py) flags non-human providers. Preserve review obligations for generated content. Existing chunks own incremental rendering and restitching.
 
-## Proposed flow
+## Current authoring paths
+
+The [hybrid router](../../src/vlp/script/hybrid.py) accepts a validated template lesson. Each task receives only the text it needs and the slide digest. It returns a checked patch. The pipeline revalidates the enriched copy and its current answer keys before saving. Direct Codex and Ollama authoring send a broader brief and consume full plan or lesson JSON. Both paths use the same adapters and the existing human review gate.
+
+## Proposed worker flow
 
 ```mermaid
 flowchart TD

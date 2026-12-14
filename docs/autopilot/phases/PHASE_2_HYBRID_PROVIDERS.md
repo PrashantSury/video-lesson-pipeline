@@ -2,6 +2,8 @@
 
 Allow either Codex CLI or Ollama for both creative explanations and Marathi narration. No hardware purchase or live credentials are prerequisites for mocked tests.
 
+The [operator guide](../PROVIDERS.md) covers modes, permissions, setup and recovery.
+
 Start after Phase 1. Each task builds on the preceding task. Suggested implementation files relative to `src/vlp/` include script/providers.py, script/codex.py, script/ollama.py, script/hybrid.py, config.py, cli.py. Use existing modules when appropriate.
 
 Each section specifies the required behavior and acceptance checks. Test names are proposed. Record actual paths in the [handover](../HANDOVER.md) and follow the [test policy](../TESTING.md).

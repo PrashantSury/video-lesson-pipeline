@@ -10,7 +10,7 @@ from vlp.util import sha256_json
 Task = Literal["marathi_narration", "creative_explanation"]
 FailureCode = Literal["AUTH_REQUIRED", "MODEL_MISSING", "QUOTA", "TIMEOUT", "TRANSIENT",
                       "INVALID_OUTPUT", "STALE_INPUT", "POLICY_DENIED", "UNKNOWN", "BINARY_MISSING",
-                      "UNSUPPORTED", "CANCELLED", "UNREACHABLE"]
+                      "UNSUPPORTED", "CANCELLED", "UNREACHABLE", "NOT_CONFIGURED"]
 
 
 class ProviderFailure(Exception):

@@ -4,9 +4,17 @@ Updated 2026-12-14 · feature/phase-2-hybrid-providers from main f149f94
 
 ## Current milestone
 
-P2-02, P2-03 and P2-07 added codex.py, ollama.py, _ollama_http.py and transport.py under src/vlp/script. Fake CLI, HTTP stub and cleanup tests passed (13). Local Codex account probe passed without generation. Next integrate routing and health checks.
+All Phase 2 tasks implemented. See [provider setup](PROVIDERS.md). Repository regression pending. Manual remains the default. No user configuration was changed.
 
-P2-01 complete. The interface lives in src/vlp/script/contract.py. Next implement P2-02 in phases/PHASE_2_HYBRID_PROVIDERS.md using a fake executable. Read SECURITY.md before enabling any external processing. No transport, routing or CLI changes yet.
+Focused run passed 167 tests across Phases 1 and 2. Use python -m pytest -p no:cacheprovider with tests/test_codex.py, tests/test_ollama.py and all test_provider_*, test_hybrid_* and test_template_* modules under tests. On Windows provide a new disposable short --basetemp under output. Ruff check src tests and mypy src/vlp passed. Checked 91 local documentation links and 39 unique task IDs.
+
+P2-08, P2-09, P2-11 and P2-12 cover the integrity checks, CLI, integration tests and guide. Local probes confirmed Codex CLI 0.177.4 account readiness and four installed Ollama tags without generating. No model was selected in VLP. No live model generation, external source transmission, downloads, voice evaluation or quota measurements were performed.
+
+P2-04, P2-05, P2-06 and P2-10 implemented in script/hybrid.py. Tests for routing, fallback, health and failure matrix passed (32). External processing defaults off.
+
+P2-02, P2-03 and P2-07 added codex.py, ollama.py, _ollama_http.py and transport.py under src/vlp/script at 6cf7868. The subsequent transport update uses temporary handles to enforce timeouts even when a Windows worker stops reading a large request.
+
+P2-01 landed at b9f8044. The interface lives in src/vlp/script/contract.py. Read SECURITY.md before enabling any external processing.
 
 Ran python -m pytest -p no:cacheprovider tests/test_provider_contract.py with 28 passing. Adding tests/test_template_input.py, tests/test_template_lesson.py, tests/test_template_plan.py and tests/test_template_speech.py gave 74 passing in total. Ruff check src tests and mypy src/vlp passed. No live requests or model downloads.
 

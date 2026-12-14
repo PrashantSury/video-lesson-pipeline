@@ -6,7 +6,9 @@ Proposed fields include code, stage, safe summary, attempt, optional retry_after
 |---|---|
 | KEY_MISSING / KEY_CONFLICT | Park for official source review. Never generate an answer. |
 | DRAFT / FIGURE_PENDING | Park for author or human verification. |
-| AUTH_REQUIRED / MODEL_MISSING | Try permitted alternative once or park with setup guidance. |
+| AUTH_REQUIRED / NOT_CONFIGURED / MODEL_MISSING | Try permitted alternative once or park with setup guidance. |
+| BINARY_MISSING / UNSUPPORTED / UNREACHABLE | Check the native CLI, required isolation options or server. Hybrid may try another eligible provider. |
+| CANCELLED | Discard the result and stop without fallback. |
 | QUOTA | Use permitted fallback or wait for known reset. Park if unknown. |
 | TIMEOUT / TRANSIENT | Retry only safe operations with bounded backoff. |
 | INVALID_OUTPUT / SPEECH / OVERFLOW | Validate a scoped repair or park. |

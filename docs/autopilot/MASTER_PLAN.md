@@ -1,6 +1,6 @@
 # Master plan
 
-Run unattended from structured sources through QA. Notify the owner when work stalls or is ready for review. Keep the existing manual workflow available. All phases below are proposed.
+Run unattended from structured sources through QA. Notify the owner when work stalls or is ready for review. Keep the existing manual workflow available. See [progress](PROGRESS.md) for task status and [handover](HANDOVER.md) for the latest validation results.
 
 | Phase | Scope | Exit condition |
 |---|---|---|

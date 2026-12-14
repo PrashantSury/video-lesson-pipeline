@@ -30,6 +30,7 @@ Nothing from any textbook or exam is included. The repo ships one **synthetic** 
 
 For structured question papers, vocabulary and reading lessons, follow the
 [offline template guide](docs/autopilot/TEMPLATES.md). This script provider needs no API key.
+Use [Codex CLI or Ollama](docs/autopilot/PROVIDERS.md) for optional explanations, Marathi narration or full lesson authoring.
 
 ## Setup
 

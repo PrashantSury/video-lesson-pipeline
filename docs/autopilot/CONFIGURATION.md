@@ -1,6 +1,6 @@
 # Configuration
 
-The default is manual. Select `provider: template` in config/llm.yaml for [offline scripts](TEMPLATES.md). The following proposed keys are design examples only. Do not install them before their phase.
+The default is manual. Select `provider: template` in config/llm.yaml for [offline scripts](TEMPLATES.md). For model setup, see the [provider guide](PROVIDERS.md) and [example config](../../config/llm.example.yaml).
 
 ## Phase 2 additions to local llm.yaml
 

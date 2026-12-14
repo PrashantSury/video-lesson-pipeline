@@ -16,16 +16,20 @@ vlp script --series S EP --provider template --plan-only
 vlp script --series S EP --provider template --use-plan
 ```
 
+See [model setup and permissions](PROVIDERS.md) before using a new provider.
+
+```powershell
+vlp script --series S EP --provider hybrid
+vlp script --series S EP --provider codex
+vlp script --series S EP --provider ollama
+vlp providers status
+```
+
 ## Proposed commands by phase
 
 Replace S, EP and RUN with actual identifiers. These commands are specifications only.
 
 ```powershell
-# Phase 2
-vlp script --series S EP --provider hybrid
-vlp script --series S EP --provider codex
-vlp script --series S EP --provider ollama
-vlp providers status
 # Phase 3
 vlp autopilot run --series S --limit 10
 vlp autopilot status --run RUN

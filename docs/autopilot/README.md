@@ -1,6 +1,6 @@
 # Autopilot development guide
 
-Phase 1 adds [offline template generation](TEMPLATES.md). Phase 2 has started with the [adapter contract](contracts/PROVIDER_INTERFACE.md). Codex, Ollama and hybrid CLI options are still pending.
+Use [offline templates](TEMPLATES.md) for deterministic lessons and the [provider guide](PROVIDERS.md) for Codex, Ollama and hybrid mode. Read the [adapter contract](contracts/PROVIDER_INTERFACE.md) before changing provider behavior.
 
 ## Start a session
 

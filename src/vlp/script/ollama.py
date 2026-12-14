@@ -37,7 +37,7 @@ class Ollama:
         if not self.external and (not self.local or self.model.lower().endswith((":cloud", "-cloud"))):
             raise ProviderFailure("POLICY_DENIED")
         if not self.model:
-            raise ProviderFailure("MODEL_MISSING")
+            raise ProviderFailure("NOT_CONFIGURED")
         timeout = self.timeout if body else min(self.timeout, 10)
         data = json.dumps([self.endpoint, body, timeout, LIMIT]).encode()
         code, raw, _ = run([sys.executable, "-I", str(Path(__file__).with_name("_ollama_http.py"))],

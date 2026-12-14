@@ -1,6 +1,21 @@
 # Optional. Copy to config/llm.yaml. Default `manual`: you (or your AI agent) write the lesson JSON.
-provider: manual                     # manual | template | openai | gemini
+provider: manual                     # manual | template | hybrid | codex | ollama | openai | gemini
 openai_model: gpt-5-mini             # any JSON-capable chat model; needs OPENAI_API_KEY in .env
 gemini_model: gemini-2.5-flash       # needs GEMINI_API_KEY in .env
 max_attempts: 3
 timeout: 120
+
+# See docs/autopilot/PROVIDERS.md. No model calls are made by manual mode.
+hybrid:
+  slide_planning: template
+  creative_explanation: [ollama, codex]
+  marathi_narration: [ollama, codex]
+  allow_external_processing: false
+  allow_paid_api: false
+codex:
+  model: ""                          # use the CLI default, or pin a supported model
+  timeout_s: 120
+ollama:
+  endpoint: http://127.0.0.1:11434
+  model: ""                          # set to an installed local model tag
+  timeout_s: 120

@@ -41,13 +41,15 @@ class Codex:
         if code or any(name.encode() not in names for name in _DISABLED):
             raise ProviderFailure("UNSUPPORTED")
         code, out, err = run([*exe, "login", "status"], b"", timeout)
-        if code or b"logged in using chatgpt" not in (out + err).lower():
+        if code or b"logged in using chatgpt" not in {line.strip().lower() for line in (out + b"\n" + err).splitlines()}:
             raise ProviderFailure("AUTH_REQUIRED")
         self._ready = True
 
     def generate(self, payload: dict[str, object], cancel: Event | None = None) -> object:
         if not self.external:
             raise ProviderFailure("POLICY_DENIED")
+        if cancel and cancel.is_set():
+            raise ProviderFailure("CANCELLED")
         if not self._ready:
             self.health()
         with tempfile.TemporaryDirectory() as folder:

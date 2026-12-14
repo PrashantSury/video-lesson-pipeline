@@ -25,7 +25,7 @@ elif "login" in args:
 else:
     assert args[-1] == "-" and "--ephemeral" in args and "--ignore-user-config" in args
     assert args[args.index("--sandbox")+1] == "read-only" and "shell_tool" in args
-    assert Path.cwd() == Path(args[args.index("--cd")+1])
+    assert Path.cwd() == Path(args[args.index("--cd")+1]).resolve()
     assert b"example question" in sys.stdin.buffer.read()
     Path(args[args.index("--output-last-message")+1]).write_text('{{"why":"ok"}}')
 """, encoding="utf-8")
@@ -39,6 +39,7 @@ def test_account_and_isolation(binary):
 
 @pytest.mark.parametrize(("original", "replacement", "error"), [
     ("Logged in using ChatGPT", "API key", "AUTH_REQUIRED"),
+    ("Logged in using ChatGPT", "Not logged in using ChatGPT", "AUTH_REQUIRED"),
     ("--ephemeral", "missing", "UNSUPPORTED"),
     ('{"why":"ok"}', "broken", "INVALID_OUTPUT"),
 ])

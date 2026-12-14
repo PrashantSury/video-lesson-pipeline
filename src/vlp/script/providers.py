@@ -235,8 +235,12 @@ def get_provider(name: str, cfg: dict[str, Any]) -> ScriptProvider:
         return ManualProvider()
     if name == "template":
         return TemplateProvider()
+    if name in ("hybrid", "codex", "ollama"):
+        from vlp.script.hybrid import DirectProvider, HybridProvider
+
+        return HybridProvider(cfg) if name == "hybrid" else DirectProvider(name, cfg)
     if name == "openai":
         return OpenAIProvider(cfg)
     if name == "gemini":
         return GeminiProvider(cfg)
-    raise ValueError(f"unknown script provider '{name}' (manual, template, openai, gemini)")
+    raise ValueError(f"unknown script provider '{name}' (manual, template, hybrid, codex, ollama, openai, gemini)")

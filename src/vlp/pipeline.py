@@ -251,8 +251,16 @@ class Pipeline:
         path = self.series.lesson_path(ep_id)
         plan_path = path.with_suffix(".slide-plan.md")
         name = provider or self.project.llm()["provider"]
+        structured = name in ("template", "hybrid")
+        model = name in ("hybrid", "codex", "ollama")
+        if plan_only and use_plan:
+            raise LessonError("choose either --plan-only or --use-plan")
         if name == "manual" and (plan_only or use_plan):
-            raise LessonError("automatic slide planning and plan-based scripting require --provider openai or gemini or template")
+            raise LessonError("automatic slide planning and plan-based scripting require --provider openai or gemini "
+                              "or template, hybrid, codex or ollama")
+        writer = get_provider(name, self.project.llm())
+        if name in ("ollama", "codex") and name not in writer.router.allowed:
+            raise LessonError(f"{name}: POLICY_DENIED, external processing is disabled")
         if self.dry_run:
             target = plan_path if plan_only else path
             return f"DRY RUN: would write/validate {target} with provider {name}"
@@ -263,13 +271,13 @@ class Pipeline:
         slide_plan = plan_path.read_text(encoding="utf-8") if use_plan and plan_path.is_file() else ""
         if use_plan and not slide_plan.strip():
             raise LessonError(f"no slide plan at {plan_path}; run script --plan-only first")
-        if name != "template" and not research_ref and (not path.is_file() or name != "manual"):
-            md = self.research(ep_id, offline=offline)
+        if not structured and not research_ref and (not path.is_file() or name != "manual"):
+            md = self.research(ep_id, offline=offline or model)
             research_ref = str(md.relative_to(self.project.root)).replace("\\", "/") \
                 if md.is_relative_to(self.project.root) else str(md)
         if plan_only or not path.is_file() or name != "manual":
             brief = self._brief(ep_id, research_ref)
-            if name == "template":
+            if structured:
                 from vlp.figures import proposals, safe_path
 
                 brief["template_path"] = safe_path(self.series.subject_dir, f"templates/{ep_id}.json")
@@ -282,7 +290,14 @@ class Pipeline:
                 brief.pop("audience")
             if slide_plan:
                 brief["slide_plan"] = slide_plan
-            writer = get_provider(name, self.project.llm())
+            watched = [path, plan_path, path.with_suffix(".figures.json")]
+            if name == "hybrid":
+                watched.append(brief["template_path"])
+
+            def snapshot() -> list[str | None]:
+                return [sha256_file(p) if p.is_file() else None for p in watched] if model else []
+
+            initial = snapshot()
             if plan_only:
                 result = writer.generate(PLAN_SPEC, brief)
                 markdown = result.get("markdown")
@@ -290,6 +305,12 @@ class Pipeline:
                     raise LessonError(f"{name} returned an empty or invalid slide plan")
                 from vlp.figures import save_plan
 
+                if model and not structured:
+                    from vlp.figures import plan_ids
+
+                    plan_ids(markdown, required=True)
+                if initial != snapshot():
+                    raise LessonError("STALE_INPUT: files changed during planning")
                 save_plan(path, self.series.sources_root, result)
                 atomic_write_text(plan_path, markdown.strip() + "\n")
                 return f"{ep_id}: slide plan written to {plan_path}"
@@ -299,13 +320,24 @@ class Pipeline:
                 available = visuals.inventory(path, self.series.sources_root)
                 brief["verified_figures"] = available
                 data = writer.generate(LESSON_SPEC, brief)
-                if name == "template" and path.is_file():
+                if (structured or model) and path.is_file():
                     note = self.lesson(ep_id).data.get("youtube", {}).get("sources_note")
                     if note:
                         data["youtube"]["sources_note"] = note
                 candidate = Lesson(path, data)
                 visuals.validate_generated(candidate, self.series.sources_root, slide_plan, available)
                 self._validate_script(candidate)
+                if model:
+                    from vlp.script.hybrid import HybridProvider, check_keys
+
+                    if isinstance(writer, HybridProvider):
+                        data = writer.router.apply(data)
+                        candidate = Lesson(path, data)
+                        visuals.validate_generated(candidate, self.series.sources_root, slide_plan, available)
+                        self._validate_script(candidate)
+                    check_keys(candidate, self.series.sources_root)
+                    if initial != snapshot():
+                        raise LessonError("STALE_INPUT: files changed during generation")
                 writer.save_lesson(data, brief, path)
         lesson = self.lesson(ep_id)
         if (lesson.data.get("meta") or {}).get("status") == "draft":

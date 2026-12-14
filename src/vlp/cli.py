@@ -109,6 +109,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("doctor", help="check Python, FFmpeg, text shaping, fonts, config and OAuth files")
+    providers = sub.add_parser("providers", help="check configured model adapters without generating content")
+    providers.add_argument("action", choices=["status"])
     th = sub.add_parser("themes", help="list the slide themes; --preview renders a contact sheet of all of them")
     th.add_argument("--preview", type=Path, metavar="OUT.png", help="write a labelled grid of every theme to this PNG")
     th.add_argument("--scene", default="hook", choices=["hook", "steps", "flow", "mcq", "practice", "recap", "text"],
@@ -220,8 +222,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--agent", action="store_true", help="write a request for an AI agent's own web tool instead")
     r.add_argument("--import", dest="import_md", type=Path, help="import an agent-written research note (.md)")
     s = series_cmd("script", "write (or validate) lesson JSON")
-    s.add_argument("--provider", choices=["manual", "template", "openai", "gemini"])
-    s.add_argument("--offline", action="store_true", help="skip web research; template always works locally")
+    s.add_argument("--provider", choices=["manual", "template", "hybrid", "codex", "ollama", "openai", "gemini"])
+    s.add_argument("--offline", action="store_true", help="skip web research only; configured model calls still run")
     s.add_argument("--audience", help="who the video is for and what they know")
     design = s.add_mutually_exclusive_group()
     design.add_argument("--plan-only", action="store_true", help="write a source-based slide plan for review")
@@ -326,6 +328,12 @@ def _board_subject_dir(root: Path, ref: str) -> Path | None:
 def dispatch(args: argparse.Namespace, project: Project) -> int:
     from vlp.pipeline import Pipeline, dump
 
+    if args.cmd == "providers":
+        from vlp.script.hybrid import Router
+
+        for provider, state in Router(project.llm()).status().items():
+            print(f"{provider}: {state}")
+        return 0
     if args.cmd == "doctor":
         from vlp import doctor
 

@@ -16,15 +16,15 @@ Phase 1 merged into main at f149f94. Phase 2 in progress on feature/phase-2-hybr
 - [x] P2-01 Define adapter interface
 - [x] P2-02 Implement Codex CLI adapter
 - [x] P2-03 Implement Ollama adapter
-- [ ] P2-04 Route tasks
-- [ ] P2-05 Bound fallback
-- [ ] P2-06 Check health
+- [x] P2-04 Route tasks
+- [x] P2-05 Bound fallback
+- [x] P2-06 Check health
 - [x] P2-07 Enforce timeouts
-- [ ] P2-08 Protect facts
-- [ ] P2-09 Expose configuration
-- [ ] P2-10 Exercise failure matrix
-- [ ] P2-11 Integrate with VLP
-- [ ] P2-12 Publish operator instructions
+- [x] P2-08 Protect facts
+- [x] P2-09 Expose configuration
+- [x] P2-10 Exercise failure matrix
+- [x] P2-11 Integrate with VLP
+- [x] P2-12 Publish operator instructions
 
 ## [Phase 3 · LangGraph orchestration](phases/PHASE_3_LANGGRAPH.md)
 
