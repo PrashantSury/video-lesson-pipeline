@@ -1,6 +1,6 @@
 # Progress
 
-Phase 1 merged into main at f149f94. Phase 2 in progress on feature/phase-2-hybrid-providers. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
+Phase 1 merged into main at f149f94. All twelve Phase 2 tasks are implemented on feature/phase-2-hybrid-providers. Phase 3 pending. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
 
 ## [Phase 1 · Template lesson generation](phases/PHASE_1_TEMPLATE_ENGINE.md)
 

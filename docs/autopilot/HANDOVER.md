@@ -4,7 +4,9 @@ Updated 2026-12-14 · feature/phase-2-hybrid-providers from main f149f94
 
 ## Current milestone
 
-All Phase 2 tasks implemented. See [provider setup](PROVIDERS.md). Repository regression pending. Manual remains the default. No user configuration was changed.
+All Phase 2 tasks implemented on feature/phase-2-hybrid-providers. See [provider setup](PROVIDERS.md). Manual remains the default. No user configuration was changed. The next implementation task when authorized is P3-01 in phases/PHASE_3_LANGGRAPH.md. Start from a revision containing Phase 2.
+
+Local regression with python -m pytest -p no:cacheprovider --tb=short -ra and a fresh short --basetemp passed 707 tests with 3 skips (Tesseract, symlink privilege and Pillow RAQM). It started before final hardening and the extra Marathi and transport cases. The focused run below covers those changes. At 1e1de23 Linux and macOS CI passed, while both Windows jobs failed inside the fake CLI. Replaced the fixture's path spelling comparison with samefile to handle equivalent Windows profile aliases. All eight local Codex and timeout tests passed after this change. Check the latest GitHub Actions run on the branch before merging.
 
 Focused run passed 167 tests across Phases 1 and 2. Use python -m pytest -p no:cacheprovider with tests/test_codex.py, tests/test_ollama.py and all test_provider_*, test_hybrid_* and test_template_* modules under tests. On Windows provide a new disposable short --basetemp under output. Ruff check src tests and mypy src/vlp passed. Checked 91 local documentation links and 39 unique task IDs.
 

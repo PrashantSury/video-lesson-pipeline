@@ -25,7 +25,8 @@ elif "login" in args:
 else:
     assert args[-1] == "-" and "--ephemeral" in args and "--ignore-user-config" in args
     assert args[args.index("--sandbox")+1] == "read-only" and "shell_tool" in args
-    assert Path.cwd() == Path(args[args.index("--cd")+1]).resolve()
+    # Windows TEMP may use the 8.3 alias for the runner's profile.
+    assert Path.cwd().samefile(args[args.index("--cd")+1])
     assert b"example question" in sys.stdin.buffer.read()
     Path(args[args.index("--output-last-message")+1]).write_text('{{"why":"ok"}}')
 """, encoding="utf-8")
