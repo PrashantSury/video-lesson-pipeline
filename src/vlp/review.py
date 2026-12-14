@@ -7,6 +7,7 @@ needs_review kinds (each blocks approval until a named human signs it off):
   web_research_consulted  the lesson used web research but cites none of it explicitly
   figure                 check this placement and reuse terms even after asset verification
   llm_script              the script was written by a language model
+  template_script         check supplied records, printed option order and narration
 Hard errors (fix the lesson, no sign-off possible): structure errors, an answer that contradicts the
 official key, missing glyphs, unknown research ids.
 """
@@ -90,7 +91,11 @@ def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str
         res.items.append(_item("web_research_consulted", "research", "web research was consulted for this lesson; "
                                "check nothing unverified slipped in", sorted(web_ids)))
     by = (lesson.data.get("meta") or {}).get("generated_by", "manual")
-    if by not in ("manual", "human"):
+    if by == "template":
+        res.items.append(_item("template_script", "template-script",
+                               "check supplied text, printed option order and narration against the sources",
+                               lesson.sha256()))
+    elif by not in ("manual", "human"):
         res.items.append(_item("llm_script", "llm-script", f"script written by {by}; check every fact and answer",
                                lesson.sha256()))
     book = FontBook(style, theme)

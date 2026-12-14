@@ -1,6 +1,6 @@
 # Autopilot development guide
 
-Phase 0 specifies future work. Only the existing VLP commands are available today.
+Phase 1 adds [offline template generation](TEMPLATES.md). Phases 2 through 6 remain proposals.
 
 ## Start a session
 

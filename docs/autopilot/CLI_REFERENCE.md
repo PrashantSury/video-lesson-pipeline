@@ -8,15 +8,19 @@ vlp status --help
 vlp chunks --help
 ```
 
-Existing script providers are manual, openai and gemini. Manual mode creates a draft or validates a completed file. Automatic planning requires an existing model provider. Re-running model generation can replace the current lesson.
+Manual remains the default. Use the [template provider](TEMPLATES.md) for offline planning and writing from structured input. OpenAI and Gemini still require their own credentials. Regeneration can replace a prior lesson.
+
+```powershell
+vlp script --series S EP --provider template --offline
+vlp script --series S EP --provider template --plan-only
+vlp script --series S EP --provider template --use-plan
+```
 
 ## Proposed commands by phase
 
 Replace S, EP and RUN with actual identifiers. These commands are specifications only.
 
 ```powershell
-# Phase 1
-vlp script --series S EP --provider template --offline
 # Phase 2
 vlp script --series S EP --provider hybrid
 vlp script --series S EP --provider codex

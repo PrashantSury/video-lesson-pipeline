@@ -209,11 +209,34 @@ def _parse(raw: str, by: str) -> dict[str, Any]:
     return data
 
 
+class TemplateProvider(ScriptProvider):
+    name = "template"
+
+    def generate(self, instructions: str, brief: dict[str, Any]) -> dict[str, Any]:
+        from vlp.lesson import LessonError
+        from vlp.script.template import Question, compose, parse_records, plan_order, slide_plan
+        from vlp.util import read_json
+
+        path = brief["template_path"]
+        try:
+            records = parse_records(read_json(path))
+            topics = {sid: r.prompt if isinstance(r, Question) else r.heading for sid, r in records.items()}
+            plan = slide_plan(topics)
+            if instructions == PLAN_SPEC:
+                return {"markdown": plan, "figures": brief["template_figures"]}
+            ordered = plan_order(records, brief.get("slide_plan", plan))
+            return compose(brief, ordered, brief["sources_root"])
+        except (OSError, ValueError) as exc:
+            raise LessonError(f"template input {path}: {exc}") from exc
+
+
 def get_provider(name: str, cfg: dict[str, Any]) -> ScriptProvider:
     if name == "manual":
         return ManualProvider()
+    if name == "template":
+        return TemplateProvider()
     if name == "openai":
         return OpenAIProvider(cfg)
     if name == "gemini":
         return GeminiProvider(cfg)
-    raise ValueError(f"unknown script provider '{name}' (manual, openai, gemini)")
+    raise ValueError(f"unknown script provider '{name}' (manual, template, openai, gemini)")

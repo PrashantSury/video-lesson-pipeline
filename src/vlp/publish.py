@@ -33,10 +33,15 @@ def tag_len(tags: list[str]) -> int:
 
 def chapters(lesson: dict[str, Any], timeline: dict[str, Any]) -> list[tuple[float, str]]:
     out: list[tuple[float, str]] = []
-    for i, (slide, t) in enumerate(zip(lesson["slides"], timeline["slides"], strict=True)):
+    template = (lesson.get("meta") or {}).get("generated_by") == "template"
+    for slide, t in zip(lesson["slides"], timeline["slides"], strict=True):
         if slide.get("chapter"):
+            # Short template slides can share a chapter. Keep authored markers untouched.
+            if template and out and t["start"] - out[-1][0] < 10:
+                continue
             out.append((0.0 if not out else t["start"], slide["chapter"]))
-        _ = i
+    if template and len(out) < 3:
+        return []
     return out
 
 

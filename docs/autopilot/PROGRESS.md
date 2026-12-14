@@ -1,15 +1,15 @@
 # Progress
 
-Phase 0 documentation complete. Phase 1 in progress. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
+Phase 1 tasks implemented. Phase exit regression in progress. Each checkbox records acceptance of one task. Use HANDOVER.md for partial work and evidence.
 
 ## [Phase 1 · Template lesson generation](phases/PHASE_1_TEMPLATE_ENGINE.md)
 
 - [x] P1-01 Define structured input
 - [x] P1-02 Resolve official answers
-- [ ] P1-03 Plan slides
-- [ ] P1-04 Compose lessons
-- [ ] P1-05 Build speech cues
-- [ ] P1-06 Connect CLI and review
+- [x] P1-03 Plan slides
+- [x] P1-04 Compose lessons
+- [x] P1-05 Build speech cues
+- [x] P1-06 Connect CLI and review
 
 ## [Phase 2 · Hybrid providers](phases/PHASE_2_HYBRID_PROVIDERS.md)
 

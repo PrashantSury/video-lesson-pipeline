@@ -1,6 +1,6 @@
 # Configuration
 
-Today config/llm.example.yaml documents existing providers. The default is manual. The following proposed keys are design examples only. Do not install them before their phase.
+The default is manual. Select `provider: template` in config/llm.yaml for [offline scripts](TEMPLATES.md). The following proposed keys are design examples only. Do not install them before their phase.
 
 ## Phase 2 additions to local llm.yaml
 

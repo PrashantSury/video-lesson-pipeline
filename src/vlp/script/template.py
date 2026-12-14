@@ -3,9 +3,10 @@
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, TypeVar
 
-from vlp import answer_keys
-from vlp.lesson import SLIDE_ID
+from vlp import answer_keys, figures
+from vlp.lesson import FIGURE_NAME, SLIDE_ID, LessonError
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,7 @@ class Question:
     options: tuple[str, ...]
     language: str
     proposed_answer: int | None = None
+    why: str = ""
 
 
 def _text(value: object, field: str) -> str:
@@ -56,8 +58,9 @@ def parse_questions(records: object) -> list[Question]:
         proposed = row.get("proposed_answer")
         if proposed is not None and (type(proposed) is not int or not 1 <= proposed <= len(options)):
             raise ValueError(f"{sid}: proposed_answer must be a one-based option number")
+        why = _text(row["why"], f"{sid} why") if "why" in row else ""
         questions.append(Question(sid, key, q, _text(row.get("prompt"), f"{sid} prompt"),
-                                  options, language, proposed))
+                                  options, language, proposed, why))
         ids.add(sid)
         refs.add((key, q))
     return questions
@@ -91,3 +94,165 @@ def resolve_answer(sources_root: Path, question: Question) -> AnswerResolution:
     if len(set(values)) != 1:
         return AnswerResolution(question, None, "Multiple accepted answers require human review")
     return AnswerResolution(question, values[0], None)
+
+
+def slide_plan(topics: dict[str, str]) -> str:
+    """Use the standard plan markers. The ID, not the displayed number, controls order."""
+    if not topics or {"hook", "recap"} & topics.keys():
+        raise LessonError("provide at least one topic and reserve IDs hook and recap")
+    entries = {"hook": "Introduction", **topics, "recap": "Recap"}
+    lines = ["# Template slide plan"]
+    for n, (sid, text) in enumerate(entries.items(), 1):
+        summary = " ".join(text.split()).replace("[Slide ", "(Slide ")
+        lines.append(f"[Slide {n}] id={sid} — {summary}")
+    return "\n\n".join(lines)
+
+
+T = TypeVar("T")
+
+
+def plan_order(records: dict[str, T], markdown: str) -> list[T]:
+    ids = figures.plan_ids(markdown, required=True)
+    if re.findall(r"\[Slide [^\]]+\]\s+id=(\S+)", markdown) != ids:
+        raise LessonError("template plan IDs must be complete slide slugs")
+    if ids[0] != "hook" or ids[-1] != "recap" or set(ids[1:-1]) != records.keys():
+        raise LessonError("plan must contain hook, every template record exactly once, then recap")
+    return [records[sid] for sid in ids[1:-1]]
+
+
+@dataclass(frozen=True)
+class Passage:
+    id: str
+    language: str
+    heading: str
+    body: tuple[str, ...]
+    figure: str | None
+    kind: str
+
+
+Record = Question | Passage
+
+
+def _passage(row: dict[str, Any]) -> Passage:
+    sid = _text(row.get("id"), "id")
+    if not SLIDE_ID.fullmatch(sid) or row.get("language") not in ("en", "mr"):
+        raise ValueError(f"{sid}: expected a slide ID and language en or mr")
+    fields = {"kind", "id", "language", "figure"}
+    body: tuple[str, ...]
+    if row["kind"] == "vocabulary":
+        fields.update(("word", "meaning"))
+        heading = _text(row.get("word"), f"{sid} word")
+        body = (_text(row.get("meaning"), f"{sid} meaning"),)
+    else:
+        fields.update(("heading", "body"))
+        heading = _text(row.get("heading"), f"{sid} heading")
+        if not isinstance(row.get("body"), list) or not row["body"]:
+            raise ValueError(f"{sid}: reading body must be a nonempty array")
+        body = tuple(_text(line, f"{sid} body") for line in row["body"])
+    if row.keys() - fields:
+        raise ValueError(f"{sid}: unexpected fields {sorted(row.keys() - fields)}")
+    name = row.get("figure")
+    if name is not None and (not isinstance(name, str) or not FIGURE_NAME.fullmatch(name)):
+        raise ValueError(f"{sid}: expected a PNG asset name")
+    return Passage(sid, row["language"], heading, body, name, row["kind"])
+
+
+def parse_records(rows: object) -> dict[str, Record]:
+    """Keep paper-reference validation across the whole batch, including mixed lessons."""
+    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("expected a nonempty JSON array of template records")
+    questions = [{k: v for k, v in row.items() if k != "kind"}
+                 for row in rows if row.get("kind", "mcq") == "mcq"]
+    parsed = iter(parse_questions(questions) if questions else [])
+    records: dict[str, Record] = {}
+    for row in rows:
+        kind = row.get("kind", "mcq")
+        record: Record
+        if kind == "mcq":
+            record = next(parsed)
+        elif kind in ("reading", "vocabulary"):
+            record = _passage(row)
+        else:
+            raise ValueError(f"unsupported template kind {kind}")
+        if record.id in records:
+            raise ValueError(f"duplicate slide id {record.id}")
+        records[record.id] = record
+    return records
+
+
+def compose(brief: dict[str, Any], records: list[Record], root: Path) -> dict[str, Any]:
+    if not records:
+        raise LessonError("template lesson requires at least one record")
+    ep = brief["episode"]
+    title = _text(ep.get("topic"), "episode topic")
+    if len(title) > 100:
+        raise LessonError("shorten the episode topic for the YouTube title (100 characters)")
+    lang = brief["language"]
+    if lang not in ("en", "mr"):
+        raise LessonError("template lessons require series language en or mr")
+    mr = lang == "mr"
+    intro = "ओळख" if mr else "Introduction"
+    recap = "उजळणी" if mr else "Recap"
+    practice = "सराव" if mr else "Practice"
+    labels = {"answer": "उत्तर" if mr else "Answer", "option": "पर्याय" if mr else "Option",
+              **brief.get("labels", {})}
+    slides: list[dict[str, Any]] = [
+        {"kind": "hook", "id": "hook", "title": title, "subtitle": practice, "badge": "", "chapter": intro,
+         "say": [_phrase("title", ("आजचा विषय आहे " if mr else "Today we’ll explore ") + title + ".", lang, "hook")]}
+    ]
+    points = []
+    for record in records:
+        slide: dict[str, Any] = {"id": record.id}
+        if isinstance(record, Question):
+            result = resolve_answer(root, record)
+            if result.answer is None:
+                raise LessonError(f"needs_review: {record.id} ({record.key} Q{record.q}): {result.needs_review}")
+            chapter = ("प्रश्न " if mr else "Question ") + str(record.q)
+            slide.update(kind="mcq", tag=practice, chapter=chapter, q=record.prompt, options=list(record.options),
+                         answer=result.answer, question_ref=result.question_ref, why=record.why)
+            answer = record.options[result.answer - 1]
+            points.append(record.why if record.why and len(record.why) <= 75 else answer)
+        else:
+            slide.update(kind="text", chapter=record.heading, heading=record.heading, body=list(record.body))
+            if record.figure:
+                item = next((f for f in brief["verified_figures"]
+                             if f["filename"] == record.figure and f["slide"] == record.id), None)
+                if not item:
+                    raise LessonError(f"{record.id}: figure {record.figure} requires human verification for this slide")
+                slide.update(figure=record.figure, figure_layout=item["figure_layout"])
+            point = (f"{record.heading} — {record.body[0]}" if record.kind == "vocabulary"
+                     else record.body[0])
+            points.append(point if len(point) <= 75 else record.heading)
+        slide["say"] = narration(slide, record.language)
+        slides.append(slide)
+    slides[1]["chapter"] = practice
+    recap_say = [_phrase(None, "चला, पुन्हा आठवूया." if mr else "Let’s review what we learned.", lang)]
+    recap_say.extend(_phrase(f"p{i}", point, record.language)
+                     for i, (point, record) in enumerate(zip(points[:3], records[:3], strict=True), 1))
+    slides.append({"kind": "recap", "id": "recap", "heading": recap, "chapter": recap,
+                   "points": points[:3], "say": recap_say})
+    return {"id": ep["id"], "slug": ep.get("slug", ep["id"]), "title": title, "language": lang,
+            "theme": brief["theme"], "header": brief.get("header", {}), "labels": labels, "slides": slides,
+            "thumb": {"primary": title, "secondary": practice, "badge": ""},
+            "youtube": {"title": title, "intro": title, "tags": [practice], "hashtags": []}}
+
+
+def _phrase(cue: str | None, text: str, language: str, style: str = "n") -> dict[str, Any]:
+    # Structured phrases keep source punctuation and leading @ or ~ literal.
+    return {"cue": cue, "text": text, "lang": language, "style": style}
+
+
+def narration(slide: dict[str, Any], language: str) -> list[dict[str, Any]]:
+    if slide["kind"] == "text":
+        return [_phrase(None, slide["heading"], language),
+                *(_phrase(f"b{i}", line, language) for i, line in enumerate(slide["body"], 1))]
+    options = slide["options"]
+    answer = options[slide["answer"] - 1]
+    lead = "योग्य उत्तर आहे " if language == "mr" else "The correct answer is "
+    say = [_phrase("q", slide["q"], language, "q")]
+    say.extend(_phrase(f"o{i}", option, language) for i, option in enumerate(options, 1))
+    say.append({"timer": 5})
+    say.append(_phrase("ans", lead + answer, language, "ans"))
+    if slide.get("why"):
+        say.append(_phrase("why", slide["why"], language, "ex"))
+    return say

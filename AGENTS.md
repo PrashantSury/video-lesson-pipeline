@@ -27,6 +27,8 @@ whole file before starting.
 
 ## Autopilot development
 
+For structured offline lessons, use the [template guide](docs/autopilot/TEMPLATES.md).
+Keep input records in the subject's ignored templates folder. Preserve printed option order.
 For autopilot work, follow the [development guide](docs/autopilot/README.md).
 Reconcile the task checklist and handover with the working tree before editing.
 After each meaningful task, update progress and handover with test evidence,
@@ -137,7 +139,7 @@ feature.
 | `id`, `title`, `language` | episode id, display title, default narration language (`mr`, `en`, ...) |
 | `header` | `{primary, secondary, footer}` shown on every slide |
 | `labels` | on-screen words: `answer`, `option`, `kinds{hook,...}` (defaults are English) |
-| `meta` | `generated_by` (`human`, `agent`, `openai`, `gemini`), `research` (path to research .md) |
+| `meta` | `generated_by` (`human`, `agent`, `template`, `openai`, `gemini`), `research` (path to research .md) |
 | `slides` | list of slides (below); each may have an `id` (lowercase letters, digits, `-`, `_`; unique) that names its chunk |
 | `thumb` | `{primary, secondary, badge}` |
 | `youtube` | `{title (≤100 chars), intro, tags, hashtags, sources_note}`; description ≤ 5000 **bytes** |

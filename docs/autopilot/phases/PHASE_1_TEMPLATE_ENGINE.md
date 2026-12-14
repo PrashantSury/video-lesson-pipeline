@@ -2,6 +2,8 @@
 
 Build a complete offline lesson from structured input. Start with one keyed MCQ before expanding coverage.
 
+For the implemented input format, CLI workflow, review rules and failure handling see [Offline template lessons](../TEMPLATES.md).
+
 Start after Phase 0. Each task builds on the preceding task. Suggested implementation files relative to `src/vlp/` include script/template.py, pipeline.py, answer_keys.py, cli.py, script/providers.py. Use existing modules when appropriate.
 
 Each section specifies the required behavior and acceptance checks. Test names are proposed. Record actual paths in the [handover](../HANDOVER.md) and follow the [test policy](../TESTING.md).

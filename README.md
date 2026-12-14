@@ -28,6 +28,9 @@ fix one slide:      chunks export → edit → chunks apply (re-renders just tha
 Nothing from any textbook or exam is included. The repo ships one **synthetic** sample lesson
 (`content/lessons/example/ex01.json`) and a made-up demo answer key (`examples/demo-sources/`).
 
+For structured question papers, vocabulary and reading lessons, follow the
+[offline template guide](docs/autopilot/TEMPLATES.md). This script provider needs no API key.
+
 ## Setup
 
 New to the project? Start with the [newcomer guide](docs/GETTING_STARTED.md) for a hands-on

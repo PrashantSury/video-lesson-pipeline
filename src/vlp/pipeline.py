@@ -252,7 +252,7 @@ class Pipeline:
         plan_path = path.with_suffix(".slide-plan.md")
         name = provider or self.project.llm()["provider"]
         if name == "manual" and (plan_only or use_plan):
-            raise LessonError("automatic slide planning and plan-based scripting require --provider openai or gemini")
+            raise LessonError("automatic slide planning and plan-based scripting require --provider openai or gemini or template")
         if self.dry_run:
             target = plan_path if plan_only else path
             return f"DRY RUN: would write/validate {target} with provider {name}"
@@ -263,12 +263,19 @@ class Pipeline:
         slide_plan = plan_path.read_text(encoding="utf-8") if use_plan and plan_path.is_file() else ""
         if use_plan and not slide_plan.strip():
             raise LessonError(f"no slide plan at {plan_path}; run script --plan-only first")
-        if not research_ref and (not path.is_file() or name != "manual"):
+        if name != "template" and not research_ref and (not path.is_file() or name != "manual"):
             md = self.research(ep_id, offline=offline)
             research_ref = str(md.relative_to(self.project.root)).replace("\\", "/") \
                 if md.is_relative_to(self.project.root) else str(md)
         if plan_only or not path.is_file() or name != "manual":
             brief = self._brief(ep_id, research_ref)
+            if name == "template":
+                from vlp.figures import proposals, safe_path
+
+                brief["template_path"] = safe_path(self.series.subject_dir, f"templates/{ep_id}.json")
+                brief["sources_root"] = self.series.sources_root
+                if plan_only:
+                    brief["template_figures"] = proposals(path, self.series.sources_root)
             if audience:
                 brief["audience"] = audience
             elif use_plan:
@@ -292,6 +299,10 @@ class Pipeline:
                 available = visuals.inventory(path, self.series.sources_root)
                 brief["verified_figures"] = available
                 data = writer.generate(LESSON_SPEC, brief)
+                if name == "template" and path.is_file():
+                    note = self.lesson(ep_id).data.get("youtube", {}).get("sources_note")
+                    if note:
+                        data["youtube"]["sources_note"] = note
                 candidate = Lesson(path, data)
                 visuals.validate_generated(candidate, self.series.sources_root, slide_plan, available)
                 self._validate_script(candidate)
