@@ -2,7 +2,9 @@
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
+from vlp import answer_keys
 from vlp.lesson import SLIDE_ID
 
 
@@ -59,3 +61,33 @@ def parse_questions(records: object) -> list[Question]:
         ids.add(sid)
         refs.add((key, q))
     return questions
+
+
+@dataclass(frozen=True)
+class AnswerResolution:
+    question: Question
+    answer: int | None
+    needs_review: str | None
+
+    @property
+    def question_ref(self) -> dict[str, str | int]:
+        return {"key": self.question.key, "q": self.question.q}
+
+
+def resolve_answer(sources_root: Path, question: Question) -> AnswerResolution:
+    """Only a single unambiguous official option can populate a single-answer slide."""
+    try:
+        key = answer_keys.load_key(sources_root, question.key)
+    except (answer_keys.AnswerKeyError, ValueError, AttributeError):
+        return AnswerResolution(question, None, "Invalid answer key format")
+    if key is None:
+        return AnswerResolution(question, None, "Missing official answer key")
+    raw = key["answers"].get(str(question.q))
+    if raw is None:
+        return AnswerResolution(question, None, "Question missing from official key")
+    values = raw if isinstance(raw, list) else [raw]
+    if not values or any(type(v) is not int or not 1 <= v <= len(question.options) for v in values):
+        return AnswerResolution(question, None, "Invalid official option number")
+    if len(set(values)) != 1:
+        return AnswerResolution(question, None, "Multiple accepted answers require human review")
+    return AnswerResolution(question, values[0], None)

@@ -5,7 +5,7 @@ Phase 0 documentation complete. Phase 1 in progress. Each checkbox records accep
 ## [Phase 1 · Template lesson generation](phases/PHASE_1_TEMPLATE_ENGINE.md)
 
 - [x] P1-01 Define structured input
-- [ ] P1-02 Resolve official answers
+- [x] P1-02 Resolve official answers
 - [ ] P1-03 Plan slides
 - [ ] P1-04 Compose lessons
 - [ ] P1-05 Build speech cues

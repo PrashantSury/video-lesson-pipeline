@@ -4,6 +4,14 @@ Updated 2026-12-14 · feature/phase-1-template-engine from main 984338c
 
 ## Current milestone
 
+P1-02 complete on top of 46b524e. Next start [P1-03 slide planning](phases/PHASE_1_TEMPLATE_ENGINE.md). Preserve input order and IDs. Block composition for any AnswerResolution with needs_review. No CLI or worker integration yet.
+
+The resolver in src/vlp/script/template.py uses answer_keys.load_key. A single valid official option overrides any proposed answer. Multiple accepted options need review because the current slide has one reveal. Missing or invalid data also returns no answer. Tests use synthetic keys only.
+
+Ran python -m pytest tests/test_template_input.py tests/test_template_keys.py -p no:cacheprovider with a fresh short --basetemp under output. All 34 passed. Ruff check src tests and mypy src/vlp passed. Full regression and rendering remain for phase exit.
+
+## Earlier milestones
+
 P1-01 complete. See src/vlp/script/template.py, tests/fixtures/template_questions.json and tests/test_template_input.py. The parser accepts structured records only. No CLI wiring yet. Python -m pytest tests/test_template_input.py passed 20 tests with a Windows pytest cache warning. Ruff check src tests and mypy src/vlp passed. Next implement P1-02 with the existing answer key loader.
 
 ## Phase 0 history
