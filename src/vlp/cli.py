@@ -119,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     for action in ("pause", "resume", "status"):
         controls.add_parser(action).add_argument("--run", required=True)
     dashboard = controls.add_parser("dashboard", help="view a batch on this machine")
-    dashboard.add_argument("--run", required=True)
+    dashboard.add_argument("--run", default="", help="open a batch instead of the lesson planner")
     dashboard.add_argument("--port", type=int, default=8765)
     dashboard.add_argument("--timezone", default="UTC")
     schedule = controls.add_parser("schedule-export", help="export a Windows task without installing it")

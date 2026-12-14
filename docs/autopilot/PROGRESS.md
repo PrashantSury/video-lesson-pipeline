@@ -59,3 +59,10 @@ Windows Task Scheduler registration and missed-run behavior remain to be verifie
 - [ ] P6-04 Schedule startup
 - [x] P6-05 Report production
 - [x] P6-06 Rehearse handover
+
+## Lesson planning extension
+
+- [x] Local per-series topic registration, saved production order and next available silent batch.
+  Windows dashboard, store, gate and node tests passed (23 passed, 1 skipped). Ruff and mypy passed.
+- [x] Real HTTP start on isolated synthetic ex01 reached ready_for_review after six chunks and QA, zero retries.
+  Browser layout inspection and cross-series scheduling remain separate.

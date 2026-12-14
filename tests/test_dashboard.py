@@ -12,6 +12,7 @@ from filelock import FileLock
 
 from vlp.cli import main
 from vlp.dashboard.app import create_server
+from vlp.dashboard.planner import Plan
 from vlp.dashboard.scheduler import definition
 from vlp.dashboard.snapshot import preview, production, snapshot
 from vlp.orchestrator.checkpoints import WorkflowStore
@@ -23,6 +24,60 @@ def batch(project):
     store = WorkflowStore(project.output_dir / "autopilot.db", clock=lambda: stamp)
     run = store.start("content/series/example.yaml", ["ex01"], config={"tts": "silent", "secret": "DO NOT RETURN"})
     return store, run, stamp
+
+
+def test_planner_preserves_series_and_skips_reserved_jobs(project, batch):
+    db, run, _ = batch
+    plan = Plan(project, "example")
+    assert plan.ready == ["ex02", "ex03"]
+    assert plan.rows["ex01"][1] == run
+    original = plan.source
+    plan.change(dict(rev=plan.rev, action="add", episode="next", topic="मराठी <test>"))
+    plan = Plan(project, "example")
+    assert plan.source.startswith(original)
+    assert b"&lt;test&gt;" in plan.html("test")
+    assert plan.rows["next"][0] == "Needs input"
+    for bad in ("../bad", "EX01", "next"):
+        with pytest.raises(ValueError):
+            plan.change(dict(rev=plan.rev, action="add", episode=bad, topic="Bad"))
+    plan.change(dict(rev=plan.rev, action="up", episode="ex03"))
+    changed = Plan(project, "example")
+    with pytest.raises(ValueError):
+        changed.change(dict(rev=plan.rev, action="start", limit="1"))
+    new_run = changed.change(dict(rev=changed.rev, action="start", limit="1"))
+    assert [job["episode"] for job in db.jobs(new_run)] == ["ex03"]
+    assert db.run(new_run)["tts"] == "silent"
+    assert Plan(project, "example").ready == ["ex02"]
+    with pytest.raises(ValueError):
+        Plan(project, "../example")
+
+
+def test_planner_http_start(project, monkeypatch):
+    launches = []
+    monkeypatch.setattr("vlp.dashboard.app.subprocess.Popen", lambda argv, **kw: launches.append(argv))
+    with create_server(project, "", 0, ZoneInfo("UTC")) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_port
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", "/")
+            html = conn.getresponse().read()
+            assert b"Lesson planner" in html
+            fields = dict(re.findall(r'name="(token|rev|series)" value="([^"]+)"', html.decode()))
+            body = urlencode(dict(fields, action="start", limit=1))
+            headers = {"Content-Type": "application/x-www-form-urlencoded"}
+            conn.request("POST", "/plan", body, headers)
+            assert conn.getresponse().status == 403
+            headers["Origin"] = f"http://127.0.0.1:{port}"
+            conn.request("POST", "/plan", body, headers)
+            response = conn.getresponse()
+            assert response.status == 303
+            assert response.getheader("Location") == "/?run=" + launches[0][-1]
+            conn.request("GET", response.getheader("Location"))
+            assert launches[0][-1].encode() in conn.getresponse().read()
+            conn.close()
+        finally:
+            server.shutdown()
 
 
 def test_snapshot_is_read_only_and_detects_stale_worker(project, batch):

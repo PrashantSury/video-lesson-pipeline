@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
+from vlp.dashboard.planner import Plan
 from vlp.dashboard.snapshot import IDENT, preview, production, snapshot
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 
@@ -34,7 +35,7 @@ def page(data: dict, metrics: dict, token: str) -> bytes:
         if IDENT.fullmatch(episode):
             base = "/preview/" + quote(episode)
             links = " · ".join(
-                f'<a href="{base}/{name}">{label}</a>'
+                f'<a href="{base}/{name}?run={tag(data.get("run_id"))}">{label}</a>'
                 for name, label in (("thumbnail.png", "PNG"), ("thumbnail.jpg", "JPG"),
                                     ("contact-sheet.png", "Slides"), ("review", "Review"))
             )
@@ -44,7 +45,8 @@ def page(data: dict, metrics: dict, token: str) -> bytes:
     buttons = ""
     if data.get("run_id"):
         buttons = "".join(
-            f'<form method="post" action="/{action}"><input type="hidden" name="token" value="{token}">'
+            f'<form method="post" action="/{action}?run={tag(data.get("run_id"))}">'
+            f'<input type="hidden" name="token" value="{token}">'
             f'<button>{action.capitalize()} batch</button></form>' for action in ("pause", "resume")
         )
     stamp = datetime.fromtimestamp(data["last_update"], UTC).isoformat() if data.get("last_update") else None
@@ -52,12 +54,13 @@ def page(data: dict, metrics: dict, token: str) -> bytes:
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Video lesson queue</title>
 <style>body{{font:1rem system-ui;max-width:65rem;margin:2rem auto;padding:0 1rem}} td,th{{padding:.5rem;text-align:left}}
 section{{overflow:auto}} form{{display:inline-block;margin-right:.5rem}} button{{padding:.45rem}}</style>
-<h1>Video lesson queue</h1><p>{tag(data.get("run_id"))} · {tag(data["state"])}</p>
+<a href="/plan">Lesson planner</a><h1>Video lesson queue</h1><p>{tag(data.get("run_id"))} · {tag(data["state"])}</p>
 <p>Last update: {tag(stamp)}. Template and silent audio are local.
 External providers not checked.</p>
 <p>Today: {metrics["ready_for_review"]} ready, {metrics["needs_input"]} need input, {metrics["failed"]} failed,
 {metrics["retry_scheduled"]} retried. Batch event span: {tag(metrics["elapsed_seconds"])} seconds. Provider usage unavailable.</p>
-{buttons} <a href="/">Refresh</a><section><table><thead><tr><th>Episode</th><th>Stage</th><th>Status</th>
+{buttons} <a href="/?run={tag(data.get("run_id"))}">Refresh</a>
+<section><table><thead><tr><th>Episode</th><th>Stage</th><th>Status</th>
 <th>Attempt</th><th>Provider</th><th>Reason</th><th>Previews</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>
 <p>Human sign-off, approval and publishing are not available here.</p></html>""".encode()
 
@@ -69,7 +72,8 @@ def command(root: Path, action: str, run_id: str) -> list[str]:
 
 
 def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> HTTPServer:
-    if not IDENT.fullmatch(run_id) or not 0 <= port <= 65535:
+    default_run = run_id
+    if (run_id and not IDENT.fullmatch(run_id)) or not 0 <= port <= 65535:
         raise ConfigError("expected a valid run ID and port")
     token = secrets.token_urlsafe(32)
     child: subprocess.Popen | None = None
@@ -83,7 +87,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
         def log_message(self, *_args: object) -> None:
             pass
 
-        def send(self, status: int, kind: str, data: bytes, redirect: bool = False) -> None:
+        def send(self, status: int, kind: str, data: bytes, redirect: str = "") -> None:
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
@@ -94,7 +98,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
             )
             if redirect:
-                self.send_header("Location", "/")
+                self.send_header("Location", redirect)
             self.end_headers()
             self.wfile.write(data)
 
@@ -106,9 +110,16 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 self.send(403, "text/plain", b"Local host required")
                 return
             path = urlsplit(self.path).path
+            query = parse_qs(urlsplit(self.path).query)
+            run_id = query.get("run", [default_run])[0]
+            if run_id and not IDENT.fullmatch(run_id):
+                self.send(400, "text/plain", b"Invalid batch")
+                return
             now = time.time()
             try:
-                if path in {"/", "/status.json"}:
+                if path == "/plan" or (path == "/" and not run_id):
+                    self.send(200, "text/html; charset=utf-8", Plan(project, query.get("series", [""])[0]).html(token))
+                elif path in {"/", "/status.json"}:
                     data = snapshot(project, run_id, now)
                     metrics = production(project, run_id, datetime.now(zone).date(), zone)
                     if path == "/status.json":
@@ -131,24 +142,37 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
             if not self.valid_host() or self.headers.get_all("Origin") != [origin]:
                 self.send(403, "text/plain", b"Local origin required")
                 return
-            if self.path not in {"/pause", "/resume"}:
+            path = urlsplit(self.path).path
+            run_id = parse_qs(urlsplit(self.path).query).get("run", [default_run])[0]
+            if path not in {"/pause", "/resume", "/plan"} or (path != "/plan" and not IDENT.fullmatch(run_id)):
                 self.send(404, "text/plain", b"Unknown control")
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 512 or self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                if not 0 < length <= 4096 or self.headers.get_content_type() != "application/x-www-form-urlencoded":
                     raise ValueError
-                fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=2)
+                fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=8)
                 if not hmac.compare_digest(fields.get("token", [""])[0].encode(), token.encode()):
                     raise ValueError
             except ValueError:
                 self.send(403, "text/plain", b"Invalid control request")
                 return
             try:
+                if path == "/plan":
+                    if child is not None and child.poll() is None:
+                        self.send(409, "text/plain", b"Worker active. Wait for it to finish.")
+                        return
+                    project.output_dir.mkdir(parents=True, exist_ok=True)
+                    with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
+                        plan = Plan(project, fields.get("series", [""])[0])
+                        run_id = plan.change({k: v[0] for k, v in fields.items()})
+                    if not run_id:
+                        self.send(303, "text/plain", b"", redirect="/plan?series=" + plan.key)
+                        return
                 if not snapshot(project, run_id, time.time()).get("run_id"):
                     self.send(404, "text/plain", b"Unknown batch")
                     return
-                if self.path == "/pause":
+                if path == "/pause":
                     WorkflowStore(project.output_dir / "autopilot.db").control(run_id, pause=True)
                 else:
                     if child is not None and child.poll() is None:
@@ -163,10 +187,16 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                     # The child rechecks and holds this lock for the entire run.
                     child = subprocess.Popen(command(project.root, "resume", run_id), cwd=project.root,
                                              stdin=subprocess.DEVNULL)
+            except Timeout:
+                self.send(409, "text/plain", b"Another batch is running.")
+                return
+            except (ValueError, KeyError):
+                self.send(409, "text/plain", b"Refresh the planner. Check for duplicate IDs, missing inputs or invalid fields.")
+                return
             except (OSError, sqlite3.Error, WorkflowError):
                 self.send(503, "text/plain", b"Workflow unavailable")
                 return
-            self.send(303, "text/plain", b"", redirect=True)
+            self.send(303, "text/plain", b"", redirect="/?run=" + run_id)
 
     return HTTPServer(("127.0.0.1", port), Handler)
 

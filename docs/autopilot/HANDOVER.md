@@ -1,5 +1,20 @@
 # Development handover
 
+## Lesson planner · 2026-12-14
+
+Open the [planner](DASHBOARD.md) with `vlp autopilot dashboard`. See dashboard/planner.py,
+dashboard/app.py, cli.py and tests/test_dashboard.py. New episodes append to YAML. Priority lives in ignored
+output. Planner batches reserve available IDs in SQLite and launch the existing resume worker in silent mode.
+The CLI limit semantics and human gates are unchanged. Both local series showed one QA-passed episode each.
+No live series edits or batch starts were made during development.
+
+Windows checks with pytest on test_dashboard, test_workflow_store, test_workflow_gate and test_workflow_nodes
+gave 23 passed and 1 skipped. Ruff passed on src and tests. Mypy passed on 72 source files.
+HTTP unit tests substitute the child process. A separate loopback POST launched the actual silent worker
+in an isolated synthetic example project. It rendered six chunks, passed QA and reached ready_for_review
+with zero retries. The temporary server thread reported an exception during harness teardown after success.
+Next inspect browser layout. Windows schedule installation remains open.
+
 Updated 2026-12-14 · Phase 6 continuation from feature/phase-3-langgraph at 9a9083e
 
 ## Current milestone
