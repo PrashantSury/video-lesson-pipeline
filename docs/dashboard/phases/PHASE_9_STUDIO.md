@@ -1,10 +1,12 @@
 # Phase 9 - VLP Studio
 
-Status: **Part 1 audit and prototype complete; implementation not started.**
+Status: **Part 1 audit and prototype complete; Part 2 implementation complete through 9D. Validation and push remain; 9E publishing is out of scope.**
 Baseline branch: `feature/vlp-studio-phase9`
 Baseline SHA: `4f61f3ba09c65e48806b0438973f6c7704f54c6b`
 
 This document is the owner-approval gate for Parts 2 and 3. No production code, dashboard tests, state files, source files or dashboard security rules are changed by Part 1.
+
+Part 2 proceeded using the Part 1 recommended defaults. Publishing remains out of scope; no approval, signoff, figure verification or upload action was added.
 
 ## 1. Baseline and verification
 
@@ -414,22 +416,32 @@ Likely 9A-9F additions:
 ### 9A - PDF source management
 
 Entry: Part 1 approved.
-Exit: upload/list/process/retry routes and UI pass synthetic PDF/security tests.
+Exit: complete; focused source/dashboard, UI, lint and type checks passed.
+
+The Planner now uploads streamed PDFs with per-file progress, stores dashboard-owned job records, lists staged and filed sources, and invokes existing ingest/index logic in a child process. Uploads require the loopback Host/Origin and token, use bounded lengths and PDF validation, reject unsafe names and symlinked paths, prevent name conflicts/overwrites, and capture the series source mapping so configuration changes fail closed. Optional OCR remains local and opt-in. Processing shares the existing project lock and child slot; GET listing creates no database and does not extract text.
+
+Validation: the focused dashboard/source run passed **29 tests with 3 environment-dependent skips** (Windows symlink support unavailable twice; optional LangGraph checkpoint package unavailable once). Ruff, dashboard mypy, JavaScript syntax, DOM harness, and `git diff --check` passed. New source tests cover invalid/duplicate/conflicting PDFs, auth and bounds, concurrent duplicate uploads, truncated bodies, processing/indexing, and retry records.
 
 ### 9B - Modes, topics and status
 
 Entry: 9A complete.
-Exit: bulk/single/topic/status tests pass and existing snapshot remains backward-compatible.
+Exit: complete; bulk/single/topic/status tests pass and existing snapshot remains backward-compatible.
+
+The Planner supports Bulk and Single modes, multiline topics, editable case-insensitively unique episode-ID previews, and a bounded multilingual topic request. Server-side validation enforces one topic in Single mode, at most 32 topics per request, ID uniqueness across configured and persisted episodes, and safe YAML insertion. A pure status mapper combines persisted state, lesson availability, source readiness, active jobs, review items, lesson drift, and errors into `display_status`, `source_readiness`, and `next_action`. Existing state fields and snapshot fields remain intact; derived fields are additive. Existing lessons remain actionable even when source PDFs are missing.
+
+Validation: the focused dashboard/source/design run passed **33 tests with 3 environment-dependent skips** (Windows symlink support unavailable twice; optional LangGraph checkpoint package unavailable once). Ruff, dashboard mypy, JS syntax, DOM harness, and `git diff --check` passed.
 
 ### 9C - Lesson generation
 
 Entry: 9B complete.
-Exit: asynchronous generation, provider/lock/retry behavior and restart persistence pass.
+Exit: complete. Generation is asynchronous and durable, restricted to local offline providers, protects existing outputs and records per-episode outcomes, retries and failures.
 
 ### 9D - Render, review, QA and progress
 
 Entry: 9C complete.
-Exit: provider provenance is recorded, preview-only eligibility is enforced, and refresh polling is stable.
+Exit: implementation complete. Resolved TTS provenance is recorded in render keys, manifests, metadata bundles and episode state. Silent previews and missing provenance fail closed for approval/upload eligibility. Workflow results are refreshable from persisted records; polling is 30 seconds, pauses while hidden and backs off to five minutes.
+
+Validation: full Ruff and mypy (79 source files) passed; JavaScript syntax and DOM harness passed. The full pytest run had one previously documented unrelated failure in `tests/test_visuals.py::test_generator` (`source.type: pdf` versus the fixture's old expectation); all remaining tests passed or were environment-skipped. Focused dashboard, generation, source, view, upload, review and smoke-render suites passed.
 
 ### 9E - Guarded publishing
 

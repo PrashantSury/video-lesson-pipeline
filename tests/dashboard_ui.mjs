@@ -8,7 +8,8 @@ import { parseRoute } from "../src/vlp/dashboard/static/js/navigation.js";
 const episodes = Array.from({length: 1200}, (_, i) => ({
   series: i % 2 ? "math" : "language", id: "ex" + Math.floor(i / 2),
   topic: i % 4 === 1 ? "Addition" : "Reading", language: "mr",
-  preview: true, state: i % 3 ? "qa_passed" : "rendered", open_review: i % 3
+  preview: true, state: i % 3 ? "qa_passed" : "rendered", open_review: i % 3,
+  display_status: i === 0 ? "Needs review" : undefined
 }));
 const prefs = {series:"math", query:"ADDIT", stage:"rendered", page:99, size:25, sort:"topic"};
 const page = boardPage(episodes, prefs);
@@ -73,9 +74,15 @@ window.HTMLMediaElement.prototype.pause = () => paused++;
 window.HTMLMediaElement.prototype.load = () => {};
 const paths = [];
 const plannerChanges = [];
+const generationChanges = [];
+let generationJobs = [];
+let failJobsRequest = false;
 let plannerData = {
   series:"example", series_options:["example"], revision:"r1", available_count:1, total_count:1,
+  suggested_prefix:"ex", suggested_ids:Array.from({length:32}, (_,i)=>`ex${String(i+2).padStart(2,"0")}`),
+  reserved_ids:["ex01"], source_readiness:"ready",
   rows:[{position:1,episode:"ex01",topic:"<img src=x onerror=alert(1)>",status:"Available",
+    display_status:"Ready to render",source_readiness:"ready",next_action:"Render the lesson",
     run_id:null,can_move_up:false,can_move_down:false}],
   recent_runs:[]
 };
@@ -89,16 +96,48 @@ globalThis.fetch = async (url, options = {}) => {
   }))};
   else if (url === "/api/quota") data = {rows:[]};
   else if (url === "/api/health") data = [];
+  else if (url.startsWith("/api/sources?")) data = {
+    series:"example", rights_licence_no:"Sample rights", sources:[{
+      id:"a".repeat(32), name:"paper.pdf", kind:"previous-papers", size:128, pages:2,
+      status:"ready", indexed:true, path:"demo-exam/class-5/paper-1/reasoning/previous-papers/paper.pdf"
+    }]
+  };
+  else if (url.startsWith("/api/jobs?")) {
+    if (failJobsRequest) throw Error("synthetic polling failure");
+    data = {jobs:generationJobs};
+  }
+  else if (url === "/api/generation" && options.method === "POST") {
+    const form = new URLSearchParams(options.body);
+    generationChanges.push(form);
+    generationJobs = [{
+      id:"generation-123", provider:form.get("provider"), action:form.get("action"),
+      status:"completed", progress:100,
+      results:JSON.parse(form.get("episodes")).map(episode => ({
+        episode, status:"draft", path:`content/lessons/example/${episode}.json`
+      }))
+    }];
+    data = {id:"generation-123",status:"queued"};
+  }
   else if (url.startsWith("/api/planner?")) data = plannerData;
   else if (url === "/api/planner" && options.method === "POST") {
     const form = new URLSearchParams(options.body);
     plannerChanges.push(form);
-    if (form.get("action") === "add") {
+    if (form.get("action") === "add_many") {
+      const ids = JSON.parse(form.get("ids"));
+      const topics = form.get("topics").split("\n");
       plannerData = {...plannerData, revision:"r2", available_count:2, total_count:2,
-        rows:[...plannerData.rows, {position:2,episode:"new",topic:"<script>alert(1)</script>",
-          status:"Needs input",run_id:null,can_move_up:true,can_move_down:false}]};
+        rows:[...plannerData.rows, {position:2,episode:ids[0],topic:topics[0],
+          status:"Needs input",display_status:"Needs lesson",source_readiness:"ready",
+          next_action:"Create or add a lesson",run_id:null,can_move_up:true,can_move_down:false}]};
       data = {plan:plannerData};
-    } else data = {run_id:"run-123"};
+    } else {
+      data = {run_id:"run-123"};
+      generationJobs = [{
+        id:"run-123", type:"workflow", stage:"render", action:"pipeline", status:"running",
+        progress:0, preview_only:true,
+        results:[{episode:"ex01",stage:"render",status:"running"}]
+      }];
+    }
   }
   else throw Error(url);
   return {ok:true,json:async()=>data,text:async()=>JSON.stringify(data)};
@@ -107,6 +146,7 @@ await import("../src/vlp/dashboard/static/js/app.js");
 document.dispatchEvent(new Event("DOMContentLoaded"));console.log("Initialised");
 await tick();
 assert.equal($$("tbody tr").length,25);
+assert($$(".pill").some(pill => pill.textContent === "Needs review"));
 change("#series-filter","math");
 change("#stage","rendered");
 change("#search","addition","input");
@@ -169,19 +209,59 @@ assert($(".health-view"));
 key("6");
 await tick();
 assert($(".planner-view"));
+assert($("#planner-source-files"));
+assert($(".planner-source-row").textContent.includes("paper.pdf"));
+assert($(".source-rights").textContent.includes("Sample rights"));
 assert.equal($$(".planner-table img, .planner-table script").length,0);
 assert($(".planner-table").textContent.includes("<img src=x onerror=alert(1)>"));
-$("#planner-episode").value = "new";
-$("#planner-topic").value = "<script>alert(1)</script>";
+$("#planner-mode").value = "single";
+$("#planner-mode").dispatchEvent(new Event("change",{bubbles:true}));
+$("#planner-topics").value = "<script>alert(1)</script>";
+$("#planner-topics").dispatchEvent(new Event("input",{bubbles:true}));
+assert.equal($(".planner-preview-row input").value,"ex02");
 $("#planner-add").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
 await tick();
 assert.equal(plannerChanges[0].get("token"),"test-token");
 assert.equal(plannerChanges[0].get("rev"),"r1");
+assert.equal(plannerChanges[0].get("action"),"add_many");
+assert.equal(plannerChanges[0].get("mode"),"single");
+assert.equal(plannerChanges[0].get("topics"),"<script>alert(1)</script>");
 assert.equal($$(".planner-table script").length,0);
+const generationEpisode = $('.planner-table input[data-episode="ex02"]');
+generationEpisode.checked = true;
+generationEpisode.dispatchEvent(new Event("change",{bubbles:true}));
+assert.equal($("#planner-generation button").disabled,false);
+$("#planner-generation").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert.equal(generationChanges[0].get("token"),"test-token");
+assert.deepEqual(JSON.parse(generationChanges[0].get("episodes")),["ex02"]);
+assert.equal(generationChanges[0].get("provider"),"manual");
+assert.equal(generationChanges[0].get("action"),"script");
+assert($(".planner-generation-job").textContent.includes("content/lessons/example/ex02.json"));
 $("#planner-start").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
 await tick();
 assert(plannerChanges.some(change => change.get("action") === "start"));
 assert.match($(".planner-message").textContent,/run-123 started/);
+assert($(".planner-generation-job").textContent.includes("Silent preview only"));
+assert.equal($(".planner-generation-job a").getAttribute("href"),"/?run=run-123");
+assert(scheduled.some(item => item.delay === 30000));
+assert(!scheduled.some(item => item.delay === 2500));
+const pollCount = scheduled.length;
+Object.defineProperty(document, "hidden", {configurable:true,value:true});
+document.dispatchEvent(new Event("visibilitychange"));
+assert.equal(scheduled.length,pollCount);
+Object.defineProperty(document, "hidden", {configurable:true,value:false});
+document.dispatchEvent(new Event("visibilitychange"));
+await tick();
+assert.equal(scheduled.at(-1).delay,30000);
+failJobsRequest = true;
+document.dispatchEvent(new Event("visibilitychange"));
+await tick();
+assert.equal(scheduled.at(-1).delay,60000);
+failJobsRequest = false;
+document.dispatchEvent(new Event("visibilitychange"));
+await tick();
+assert.equal(scheduled.at(-1).delay,30000);
 assert(paths.every(url => url.startsWith("/api/")));
 console.log("Board, navigation, media lifecycle, timeline, Planner safety/actions and shortcuts passed");
 const timersBeforeNotify = scheduled.length;

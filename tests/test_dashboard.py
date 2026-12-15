@@ -15,7 +15,8 @@ from vlp.cli import main
 from vlp.dashboard.app import create_server
 from vlp.dashboard.planner import Plan
 from vlp.dashboard.scheduler import definition
-from vlp.dashboard.snapshot import event_snapshot, health_snapshot, preview, production, snapshot
+from vlp.dashboard.snapshot import event_snapshot, health_snapshot, preview, production, snapshot, workflow_jobs
+from vlp.dashboard.status import derive_status
 from vlp.orchestrator.checkpoints import WorkflowStore
 
 
@@ -51,6 +52,82 @@ def test_planner_preserves_series_and_skips_reserved_jobs(project, batch):
     assert Plan(project, "example").ready == ["ex02"]
     with pytest.raises(ValueError):
         Plan(project, "../example")
+
+
+def test_planner_bulk_and_single_topics_mint_editable_unique_ids(project):
+    plan = Plan(project, "example")
+    assert plan.suggested_prefix == "ex"
+    ids = ["ex04", "ex05"]
+    plan.change({
+        "rev": plan.rev, "action": "add_many", "mode": "bulk", "prefix": "ex",
+        "topics": "Addition\nवाचन", "ids": json.dumps(ids),
+    })
+    updated = Plan(project, "example")
+    assert [row["episode"] for row in updated.snapshot()["rows"]][-2:] == ids
+    assert [updated.topics[episode] for episode in ids] == ["Addition", "वाचन"]
+    assert updated.snapshot()["suggested_ids"][0] == "ex06"
+    with pytest.raises(ValueError, match="Single mode"):
+        updated.change({
+            "rev": updated.rev, "action": "add_many", "mode": "single", "prefix": "ex",
+            "topics": "One\nTwo", "ids": json.dumps(["ex06", "ex07"]),
+        })
+    with pytest.raises(ValueError, match="unique and unused"):
+        updated.change({
+            "rev": updated.rev, "action": "add_many", "mode": "single", "prefix": "ex",
+            "topics": "Duplicate", "ids": json.dumps(["EX01"]),
+        })
+
+
+def test_episode_status_mapping_is_pure_and_preserves_lesson_availability():
+    assert derive_status(
+        None, has_lesson=False, source_readiness="missing", source_required=True,
+    )["display_status"] == "Needs sources"
+    assert derive_status(
+        None, has_lesson=True, source_readiness="missing",
+    )["display_status"] == "Ready to render"
+    assert derive_status(
+        "rendered", has_lesson=True, source_readiness="ready",
+    )["next_action"] == "Run QA"
+    assert derive_status(
+        "qa_passed", has_lesson=True, source_readiness="ready",
+    )["display_status"] == "Needs approval"
+    assert derive_status(
+        "approved", has_lesson=True, source_readiness="ready", drift=True,
+    )["display_status"] == "Failed or action required"
+    assert derive_status(
+        "rendered", has_lesson=True, source_readiness="ready", preview_only=True,
+    )["display_status"] == "Preview only"
+    assert derive_status(
+        "qa_passed", has_lesson=True, source_readiness="ready", error=True,
+    )["display_status"] == "Failed or action required"
+
+
+def test_workflow_progress_reads_persisted_state_without_creating_database(project):
+    database = project.output_dir / "autopilot.db"
+    assert workflow_jobs(project, series_path="content/series/example.yaml") == []
+    assert not database.exists()
+    store = WorkflowStore(database)
+    run_id = store.start("content/series/example.yaml", ["ex01", "ex02"], config={"tts": "silent"})
+    queued = workflow_jobs(project, series_path="content/series/example.yaml")
+    assert queued[0]["id"] == run_id and queued[0]["progress"] == 0 and queued[0]["preview_only"]
+    with store._transaction() as db:
+        db.execute(
+            "UPDATE jobs SET stage='render',status='ready_for_review',updated_utc=1 WHERE run_id=? AND episode='ex01'",
+            (run_id,),
+        )
+        db.execute(
+            "UPDATE jobs SET stage='render',status='running',updated_utc=2 WHERE run_id=? AND episode='ex02'",
+            (run_id,),
+        )
+    active = workflow_jobs(project, run_id=run_id)
+    assert active[0]["status"] == "running" and active[0]["progress"] == 50
+    with store._transaction() as db:
+        db.execute(
+            "UPDATE jobs SET status='failed',error_code='QA_FAILED',updated_utc=3 WHERE run_id=? AND episode='ex02'",
+            (run_id,),
+        )
+    finished = workflow_jobs(project, run_id=run_id)
+    assert finished[0]["status"] == "partial" and finished[0]["last_error"] == "QA_FAILED"
 
 
 def test_planner_http_start(project, monkeypatch):
@@ -120,6 +197,20 @@ def test_planner_http_start(project, monkeypatch):
             response = conn.getresponse()
             assert response.status == 303
             assert response.getheader("Location") == "/ui/?series=example#planner"
+            conn.request("GET", "/api/planner?series=example")
+            latest = json.loads(conn.getresponse().read())
+            topics = "\n".join(["अ" * 200] * 4)
+            bulk = urlencode(dict(
+                token=token, series="example", rev=latest["revision"], action="add_many",
+                mode="bulk", prefix="ex", topics=topics,
+                ids=json.dumps(["ex04", "ex05", "ex06", "ex07"]),
+            ))
+            assert len(bulk) > 4096
+            conn.request("POST", "/api/planner", bulk, headers)
+            response = conn.getresponse()
+            assert response.status == 200
+            rows = json.loads(response.read())["plan"]["rows"]
+            assert [row["episode"] for row in rows][-4:] == ["ex04", "ex05", "ex06", "ex07"]
             conn.close()
         finally:
             server.shutdown()
@@ -331,6 +422,8 @@ def test_dashboard_board(project):
                 row = next(r for r in json.loads(data)["episodes"] if r["series"] == "example" and r["id"] == "ex01")
                 assert row["state"] == "scripted" and row["open_review"] == 1
                 assert row["drift"] is True and row["hash"] == "old"
+                assert row["display_status"] == "Needs review" and row["source_readiness"] == "missing"
+                assert row["next_action"]
                 assert store.path.read_bytes() == before
                 assert get("/ui/index.html")[1] == html
                 assert "script-src 'self'" in page.getheader("Content-Security-Policy")

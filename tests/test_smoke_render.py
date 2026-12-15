@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from vlp.cli import main
+from vlp.manifest import StateError
 from vlp.pipeline import Pipeline
 from vlp.qa import probe
 
@@ -25,6 +26,10 @@ def test_sample_renders_offline_and_passes_qa(project):
     assert main([*root, "render", *episode, "--tts", "silent"]) == 0
 
     out = project.root / "output/example/ex01"
+    metadata = json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+    manifest = json.loads((out / "chunks/manifest.json").read_text(encoding="utf-8"))
+    assert metadata["tts_provider"] == manifest["tts_provider"] == "silent"
+    assert metadata["preview_only"] is manifest["preview_only"] is True
     video = out / "final.mp4"
     assert video.is_file()
     media = probe(video)
@@ -39,8 +44,8 @@ def test_sample_renders_offline_and_passes_qa(project):
 
     pipe = Pipeline(project.series("example"))
     assert pipe.status()[0]["state"] == "qa_passed"
-    pipe.signoff("ex01", "P", None)
-    pipe.approve("ex01", "P")
+    with pytest.raises(StateError, match="silent preview"):
+        pipe.approve("ex01", "P")
     captions = out / "captions.srt"
     captions.write_text(captions.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     assert pipe.status()[0]["state"] == "rendered"

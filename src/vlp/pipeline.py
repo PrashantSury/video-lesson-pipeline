@@ -91,6 +91,65 @@ class Pipeline:
                             **{k: [files[k].name, sha256_file(files[k])] if k in files else None
                                for k in ("thumbnail", "captions")}})
 
+    @staticmethod
+    def _tts_provenance(style: dict[str, Any], override: str | None) -> dict[str, Any]:
+        voices = style.get("voices", {})
+        voice_configs = list(voices.values()) if isinstance(voices, dict) else []
+        if override:
+            providers = {override}
+        else:
+            if not voice_configs or any(
+                not isinstance(voice, dict) or not isinstance(voice.get("provider"), str)
+                for voice in voice_configs
+            ):
+                raise StateError("render voice provider provenance is unavailable")
+            providers = {voice["provider"] for voice in voice_configs}
+        allowed = {"edge", "google", "elevenlabs", "silent"}
+        if not providers or not providers.issubset(allowed):
+            raise StateError("render voice provider provenance is unavailable")
+        ordered = sorted(providers)
+        return {
+            "tts_provider": ordered[0] if len(ordered) == 1 else "mixed",
+            "tts_providers": ordered,
+            "preview_only": "silent" in providers,
+        }
+
+    def _recorded_tts_provenance(self, ep_id: str) -> dict[str, Any] | None:
+        out = self.ep_dir(ep_id)
+        try:
+            manifest = chunks.load_manifest(out / "chunks")
+        except (AttributeError, OSError, TypeError, ValueError):
+            return None
+        if not isinstance(manifest, dict):
+            return None
+        provenance = {
+            key: manifest.get(key) for key in ("tts_provider", "tts_providers", "preview_only")
+        }
+        try:
+            metadata = read_json(out / "metadata.json")
+            video_hash = sha256_file(out / "final.mp4")
+        except (OSError, ValueError):
+            return None
+        providers = provenance["tts_providers"]
+        stitched = manifest.get("stitched")
+        allowed = {"edge", "google", "elevenlabs", "silent"}
+        if (
+            not isinstance(providers, list) or not providers
+            or any(not isinstance(provider, str) or provider not in allowed for provider in providers)
+            or providers != sorted(set(providers))
+            or provenance["tts_provider"] != (providers[0] if len(providers) == 1 else "mixed")
+            or provenance["preview_only"] != ("silent" in providers)
+            or not isinstance(metadata, dict) or not isinstance(stitched, dict)
+            or metadata.get("tts_provider") != provenance["tts_provider"]
+            or metadata.get("tts_providers") != providers
+            or metadata.get("preview_only") != provenance["preview_only"]
+            or manifest.get("episode") != ep_id
+            or stitched.get("video_sha256") != video_hash
+            or any(stitched.get(key) != value for key, value in provenance.items())
+        ):
+            return None
+        return provenance
+
     def _sync_bundle(self, ep: EpisodeState) -> None:
         """QA and approval cover metadata.json, the thumbnail and the captions too: if any changed (or QA predates
         this check) the episode drops back to `rendered` and must pass QA and be approved again."""
@@ -292,7 +351,7 @@ class Pipeline:
             if slide_plan:
                 brief["slide_plan"] = slide_plan
             watched = [path, plan_path, path.with_suffix(".figures.json")]
-            if name == "hybrid" or create_only:
+            if name == "hybrid" or (create_only and "template_path" in brief):
                 watched.append(brief["template_path"])
 
             def snapshot() -> list[str | None]:
@@ -320,6 +379,8 @@ class Pipeline:
                 atomic_write_text(plan_path, markdown.strip() + "\n")
                 return f"{ep_id}: slide plan written to {plan_path}"
             if name == "manual":
+                if create_only:
+                    brief["create_only"] = True
                 writer.write(brief, path)
             else:
                 available = visuals.inventory(path, self.series.sources_root)
@@ -473,7 +534,9 @@ class Pipeline:
         cdir = self.ep_dir(ep_id) / "chunks"
         infos = chunks.derive(lesson.slides)
         customs = chunks.load_custom(cdir)
+        provenance = self._tts_provenance(style, self.tts_provider)
         ctx = chunks.hash_context(lesson.data, style, theme, self._logo(), self.tts_provider)
+        ctx["tts_provenance"] = provenance
         hashes = []
         line_boxes = {}
         for k, info in enumerate(infos):
@@ -488,7 +551,7 @@ class Pipeline:
                     slide_ctx = {**slide_ctx, "figure_boxes": boxes}
                     line_boxes[info.id] = boxes
                 hashes.append(chunks.chunk_hash(info, slide_ctx, k == 0, k == len(infos) - 1))
-        key = sha256_json([lesson.sha256(), style, theme, self.tts_provider, __version__, chunks.LAYOUT_REVISION,
+        key = sha256_json([lesson.sha256(), style, theme, provenance, __version__, chunks.LAYOUT_REVISION,
                            {i: c["sha256"] for i, c in customs.items()}])
         generated = publish.generated_note(lesson, self.series.data, self.series.sources_root)
         if generated:
@@ -522,6 +585,7 @@ class Pipeline:
         plan = self._plan(ep_id)
         lesson, style, theme, cdir = plan["lesson"], plan["style"], plan["theme"], plan["cdir"]
         infos, customs, hashes, manifest = plan["infos"], plan["customs"], plan["hashes"], plan["manifest"]
+        provenance = self._tts_provenance(style, self.tts_provider)
         picked = {chunks.resolve(s, infos).index for s in chunk or []}
         out = self.ep_dir(ep_id)
         work = out / "work"
@@ -603,7 +667,7 @@ class Pipeline:
                             "enc": enc, "layout": report.to_json(), "rendered_at": now_iso()})
         manifest.update({"episode": ep_id, "fps": fps, "width": int(style["video"]["width"]),
                          "height": int(style["video"]["height"]), "total": round(timeline["total"], 4),
-                         "chunks": records, "version_vlp": __version__})
+                         "chunks": records, "version_vlp": __version__, **provenance})
         gone = chunks.prune(cdir, {r["file"] for r in records})
         result: dict[str, Any] = {"chunks": len(infos), "rendered": rendered, "reused": reused, "skipped_dirty": skipped,
                                   "removed": gone, "stitched": False}
@@ -643,19 +707,24 @@ class Pipeline:
         except ConfigError:
             channel_yt = None
         meta = publish.metadata(lesson, timeline, self.series.data, channel_yt, sources_root=self.series.sources_root)
-        meta.update({"thumbnail": thumb.name, "captions": "captions.srt", "audio_mix": stats})
+        meta.update({
+            "thumbnail": thumb.name, "captions": "captions.srt", "audio_mix": stats, **provenance,
+        })
         atomic_write_json(out / "metadata.json", meta)
         atomic_write_json(work / "layout.json", layout)
         atomic_write_text(out / "script.md", publish.script_md(lesson.data, timeline,
                                                                  [lesson.items(s) for s in lesson.slides]))
         vsha = sha256_file(video_path)
-        manifest["stitched"] = {"at": now_iso(), "render_key": render_key, "video_sha256": vsha, "stream_copy": copy,
-                                "chunk_hashes": [r["hash"] for r in records]}
+        manifest["stitched"] = {
+            "at": now_iso(), "render_key": render_key, "video_sha256": vsha, "stream_copy": copy,
+            "chunk_hashes": [r["hash"] for r in records], **provenance,
+        }
         chunks.save_manifest(cdir, manifest)
         with self.store.open() as st:
             ep = st.episode(ep_id)
             if ep.at_least("rendered"):  # any new final.mp4 needs fresh QA and a fresh approval
                 ep.rollback("reviewed", "re-stitched")
+            ep.data["render_provenance"] = provenance
             ep.advance("rendered", note=f"{timeline['total']:.1f}s", render=render_key, video=vsha)
         result.update(video=str(video_path), duration=round(timeline["total"], 1), stitched=True, stream_copy=copy,
                       seconds=round(time.monotonic() - t_start, 1), layout=layout, audio_mix=stats)
@@ -865,6 +934,11 @@ class Pipeline:
                 _vsha, content = self._hashes_imported(ep) or ("", "")
                 ep.approve(by, sha256_file(video), content, self.bundle_sha256(ep_id))
             else:
+                provenance = self._recorded_tts_provenance(ep_id)
+                if provenance is None:
+                    raise StateError(f"{ep_id}: render voice provenance is unavailable; re-render before approval")
+                if provenance["preview_only"]:
+                    raise StateError(f"{ep_id}: silent preview is preview-only and cannot be approved")
                 ep.approve(by, sha256_file(video), self.lesson(ep_id).sha256(), self.bundle_sha256(ep_id))
 
     def status(self) -> list[dict[str, Any]]:
@@ -905,6 +979,7 @@ class Pipeline:
             candidates = [e for e in order if st.episode(e).state in ok_states]
             skipped = [e for e in (ep_ids or []) if st.episode(e).state not in ok_states]
             states = {e: st.episode(e).state for e in candidates}
+            imported = {e: st.episode(e).imported for e in candidates}
         for e in skipped:
             log.warning("%s is not approved; skipped (run `vlp approve %s --by NAME`)", e, e)
         if limit is not None:
@@ -920,6 +995,9 @@ class Pipeline:
                 up = Uploader(None, channel, lambda: None, Quota(self.project.output_dir / ".quota.json", channel["quota"]))
                 status = states[e] if states[e] == "approved" else \
                     f"{states[e]} (NOT YET APPROVED - run `vlp approve {e} --by NAME` before a real upload)"
+                provenance = None if imported[e] else self._recorded_tts_provenance(e)
+                if not imported[e] and (provenance is None or provenance["preview_only"]):
+                    status += " (PREVIEW ONLY OR VOICE PROVENANCE UNAVAILABLE - not uploadable)"
                 print(dry_run_report(meta, up.body(meta, privacy, "vlp-<hash>"), files, playlist.get("title"), status))
             return done
         client = client or build_client(channel)
@@ -928,6 +1006,12 @@ class Pipeline:
             with self.store.open() as st:
                 ep = st.episode(e)
                 meta = self._prepared_metadata(e)
+                if not ep.imported:
+                    provenance = self._recorded_tts_provenance(e)
+                    if provenance is None or provenance["preview_only"]:
+                        raise StateError(
+                            f"{e}: render is preview-only or voice provenance is unavailable; re-render before upload"
+                        )
                 files = self._files(e, meta)
                 uploader = Uploader(client, channel, st.save, quota, media) if media else \
                     Uploader(client, channel, st.save, quota)

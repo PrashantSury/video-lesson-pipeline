@@ -6,12 +6,16 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, date, datetime, time, timedelta
 from importlib.util import find_spec
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from vlp.config import ConfigError, Project, font_path
 from vlp.dashboard.artifacts import upload_rows
+from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.media import IDENT as IDENT
 from vlp.dashboard.media import media_info
+from vlp.dashboard.source_jobs import SourceError, SourceStore, list_sources
+from vlp.dashboard.status import derive_status, validated_render_provenance
 from vlp.lesson import Lesson
 from vlp.manifest import StateStore
 from vlp.notifications.events import PROVIDERS, STAGES, STATUSES, safe, safe_code
@@ -111,6 +115,72 @@ def health_snapshot(project: Project, now: float) -> list[dict[str, str]]:
     ]
 
 
+def workflow_jobs(
+    project: Project, *, series_path: str | None = None, run_id: str | None = None, limit: int = 200,
+) -> list[dict[str, Any]]:
+    """Read bounded workflow progress without initializing or mutating its database."""
+    db_path = project.output_dir / "autopilot.db"
+    if not db_path.is_file():
+        return []
+    if not 1 <= limit <= 500 or (series_path is None) == (run_id is None):
+        raise ValueError("invalid workflow job query")
+    uri = db_path.resolve().as_uri() + "?mode=ro"
+    where, value = ("r.series=?", series_path) if series_path is not None else ("r.run_id=?", run_id)
+    with closing(sqlite3.connect(uri, uri=True, timeout=1)) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute(
+            f"""SELECT r.run_id,r.series,r.created_utc,r.tts,j.episode,j.stage,j.status,j.attempt,
+                       j.error_code,j.updated_utc
+                FROM jobs j JOIN runs r USING(run_id)
+                WHERE {where}
+                ORDER BY COALESCE(j.updated_utc,r.created_utc) DESC
+                LIMIT ?""",
+            (value, limit),
+        ).fetchall()
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    run_meta: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        run = row["run_id"]
+        grouped.setdefault(run, []).append({
+            "episode": row["episode"], "stage": row["stage"], "status": row["status"],
+            "attempt": row["attempt"], "error_code": safe_code(row["error_code"]),
+            "updated_utc": row["updated_utc"],
+        })
+        run_meta[run] = {
+            "series": row["series"], "created_utc": row["created_utc"], "tts": row["tts"],
+        }
+    jobs = []
+    terminal = {"ready_for_review", "failed", "needs_input", "skipped"}
+    for run, episodes in grouped.items():
+        resolved = sum(item["status"] in terminal for item in episodes)
+        failed = sum(item["status"] in {"failed", "needs_input"} for item in episodes)
+        active_statuses = {item["status"] for item in episodes}
+        status = (
+            "failed" if resolved == len(episodes) and failed == len(episodes) else
+            "partial" if resolved == len(episodes) and failed else
+            "completed" if resolved == len(episodes) else
+            "running" if "running" in active_statuses else
+            "paused" if "paused" in active_statuses else "queued"
+        )
+        meta = run_meta[run]
+        tts = meta["tts"]
+        updated = episodes[0]["updated_utc"] or meta["created_utc"]
+        try:
+            updated_utc = datetime.fromtimestamp(float(updated), UTC).isoformat().replace("+00:00", "Z")
+        except (OverflowError, OSError, TypeError, ValueError):
+            updated_utc = ""
+        jobs.append({
+            "id": run, "type": "workflow", "series": meta["series"], "provider": tts or "unknown",
+            "action": "pipeline", "stage": episodes[0]["stage"], "status": status,
+            "progress": int(resolved * 100 / len(episodes)), "episodes": [item["episode"] for item in episodes],
+            "results": episodes, "last_error": next(
+                (item["error_code"] for item in episodes if item["error_code"]), None
+            ),
+            "preview_only": tts == "silent", "updated_utc": updated_utc,
+        })
+    return jobs
+
+
 def board_snapshot(project: Project) -> dict:
     """Report recorded states without running sync or touching approvals."""
     rows = []
@@ -125,6 +195,39 @@ def board_snapshot(project: Project) -> dict:
             topics = {item["id"]: item.get("topic") for item in series.data["episodes"]}
             with StateStore(series.out_dir).open(read_only=True) as store:
                 episodes = store.all()
+            try:
+                source_rows = list_sources(
+                    project, path.stem,
+                    SourceStore(project.output_dir / "dashboard-sources.sqlite", create=False),
+                )
+            except SourceError as exc:
+                if exc.code != "SOURCE_MAPPING_REQUIRED":
+                    raise
+                source_rows = []
+                source_readiness = "not_configured"
+            else:
+                source_readiness = (
+                    "ready" if any(row["indexed"] for row in source_rows)
+                    else "processing" if any(row["status"] == "processing" for row in source_rows)
+                    else "failed" if any(row["status"] == "failed" for row in source_rows)
+                    else "missing"
+                )
+            job_statuses: dict[str, str] = {}
+            generation_latest: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+            for generation in GenerationStore(
+                project.output_dir / "dashboard-generation.sqlite", create=False
+            ).list(path.stem, limit=50):
+                for result in generation["results"]:
+                    generation_latest.setdefault(result["episode"], (generation, result))
+            db_path = project.output_dir / "autopilot.db"
+            if db_path.is_file():
+                with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                    job_rows = db.execute(
+                        """SELECT episode,status FROM jobs JOIN runs USING(run_id)
+                           WHERE series=? ORDER BY created_utc""",
+                        (series.path.relative_to(project.root).as_posix(),),
+                    ).fetchall()
+                job_statuses = {episode: status for episode, status in job_rows}
         except (OSError, ConfigError, ValueError, KeyError, TypeError):
             skipped += 1
             continue
@@ -132,18 +235,59 @@ def board_snapshot(project: Project) -> dict:
             saved = ep.data["hashes"].get("lesson")
             language = series.language
             drift = None
+            lesson_exists = False
+            template_exists = False
+            draft = False
+            lesson_error = False
+            if ep.id in topics:
+                lesson_path = series.lesson_path(ep.id)
+                lesson_exists = lesson_path.is_file()
+                template_exists = (series.subject_dir / "templates" / f"{ep.id}.json").is_file()
             if ep.id in topics and not ep.imported:
                 try:
                     lesson = Lesson.load(series.lesson_path(ep.id))
                     language = lesson.language
+                    meta = lesson.data.get("meta", {})
+                    draft = isinstance(meta, dict) and meta.get("status") == "draft"
                     if saved:
                         drift = lesson.sha256() != saved
                 except (ValueError, OSError, KeyError, TypeError):
-                    pass  # Unavailable inputs cannot establish a hash match.
+                    lesson_error = True
             playable, poster = media_info(series, ep.id, ep.state)
+            job_status = job_statuses.get(ep.id)
+            generation, generation_result = generation_latest.get(ep.id, ({}, {}))
+            provenance = validated_render_provenance(ep.data.get("render_provenance"))
+            preview_only = bool(provenance and provenance["preview_only"])
+            provenance_error = (
+                not ep.imported and ep.state in {"qa_passed", "approved"} and provenance is None
+            )
+            generation_active = generation.get("status") in {"queued", "running"} and (
+                generation_result.get("status") in {"queued", "running"}
+            )
+            derived = derive_status(
+                ep.state,
+                has_lesson=lesson_exists,
+                source_readiness=source_readiness,
+                source_required=bool(series.data.get("sources")) and not template_exists,
+                active_job=(
+                    "generation" if generation_active else
+                    "workflow" if job_status and job_status not in {
+                        "failed", "ready_for_review", "skipped"
+                    } else None
+                ),
+                open_review=bool(ep.open_review_items()),
+                drift=drift,
+                draft=draft,
+                plan_ready=generation_result.get("status") == "plan_ready",
+                preview_only=preview_only,
+                error=(
+                    lesson_error or job_status == "failed" or generation_result.get("status") == "failed"
+                    or provenance_error
+                ),
+            )
             rows.append(dict(preview=playable, poster=poster, series=path.stem, id=ep.id, topic=topics.get(ep.id) or ep.id,
                              language=language, state=ep.state, open_review=len(ep.open_review_items()),
-                             hash=saved, drift=drift))
+                             hash=saved, drift=drift, job_id=generation.get("id"), **derived))
     return {"episodes": rows, "skipped_series": skipped}
 
 

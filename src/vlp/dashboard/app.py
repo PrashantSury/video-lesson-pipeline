@@ -1,14 +1,19 @@
-"""A loopback-only dashboard for planning and batch monitoring. No upload or approval controls."""
+"""A loopback-only dashboard for planning and batch monitoring. No approval or publishing controls."""
 
 import contextlib
+import hashlib
 import hmac
 import json
+import os
+import re
 import secrets
+import shutil
 import sqlite3
 import subprocess
 import sys
 import threading
 import time
+import uuid
 from datetime import UTC, datetime
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
@@ -21,6 +26,7 @@ from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
+from vlp.dashboard.generation_jobs import GenerationStore, public_job
 from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import Plan
 from vlp.dashboard.snapshot import (
@@ -32,7 +38,19 @@ from vlp.dashboard.snapshot import (
     production,
     quota_snapshot,
     snapshot,
+    workflow_jobs,
 )
+from vlp.dashboard.source_jobs import (
+    SourceError,
+    SourceStore,
+    list_sources,
+    safe_filename,
+    source_mapping,
+    source_record,
+    upload_limit,
+    validate_pdf,
+)
+from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 
 UI_FILES = {
@@ -103,6 +121,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
     token = secrets.token_urlsafe(32)
     child: subprocess.Popen | None = None
     controls = threading.Lock()
+    source_store_path = project.output_dir / "dashboard-sources.sqlite"
+    generation_store_path = project.output_dir / "dashboard-generation.sqlite"
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self) -> None:
@@ -164,6 +184,66 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                         200, "application/json",
                         json.dumps(Plan(project, query.get("series", [""])[0]).snapshot()).encode(),
                     )
+                    return
+                if path == "/api/sources":
+                    series = query.get("series", [""])[0]
+                    try:
+                        source_rows = list_sources(project, series, SourceStore(source_store_path, create=False))
+                        selected, _ = source_mapping(project, series)
+                    except SourceError as exc:
+                        self.send(400, "application/json", json.dumps({"error": str(exc)}).encode())
+                        return
+                    except (OSError, sqlite3.Error):
+                        self.send(503, "application/json", b'{"error":"Source list unavailable."}')
+                        return
+                    rights = selected.data.get("rights", {})
+                    licence = rights.get("licence_no") if isinstance(rights, dict) else None
+                    if not isinstance(licence, str):
+                        licence = None
+                    self.send(200, "application/json", json.dumps({
+                        "series": series, "sources": source_rows,
+                        "rights_licence_no": licence[:120] if licence else None,
+                    }).encode())
+                    return
+                if path.startswith("/api/jobs/"):
+                    source_id = path.removeprefix("/api/jobs/")
+                    row = SourceStore(source_store_path, create=False).get(source_id)
+                    if row is not None:
+                        self.send(200, "application/json", json.dumps({"job": {
+                            "id": row["id"], "type": "source-index", "status": row["status"],
+                            "stage": row["status"], "progress": 100 if row["status"] in {"ready", "duplicate"} else 0,
+                            "last_error": row["error_code"], "source": row["filename"],
+                        }}).encode())
+                    else:
+                        generation = GenerationStore(generation_store_path, create=False).get(source_id)
+                        if generation is None:
+                            workflow = workflow_jobs(project, run_id=source_id, limit=200)
+                            if workflow:
+                                self.send(200, "application/json", json.dumps({
+                                    "job": workflow[0],
+                                }).encode())
+                            else:
+                                self.send(404, "application/json", b'{"error":"Job unavailable."}')
+                        else:
+                            self.send(200, "application/json", json.dumps({
+                                "job": public_job(generation),
+                            }).encode())
+                    return
+                if path == "/api/jobs":
+                    series = query.get("series", [""])[0]
+                    try:
+                        selected = project.series(series)
+                    except (ConfigError, OSError, ValueError):
+                        self.send(400, "application/json", b'{"error":"Select an existing series."}')
+                        return
+                    jobs = GenerationStore(generation_store_path, create=False).list(selected.name)
+                    jobs.extend(workflow_jobs(
+                        project, series_path=selected.path.relative_to(project.root).as_posix(), limit=200,
+                    ))
+                    jobs.sort(key=lambda job: job["updated_utc"], reverse=True)
+                    self.send(200, "application/json", json.dumps({
+                        "jobs": [public_job(job) if job.get("type") == "generation" else job for job in jobs[:50]],
+                    }).encode())
                     return
                 if path == "/api/quota":
                     self.send(200, "application/json", json.dumps(quota_snapshot(project)).encode())
@@ -244,10 +324,17 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 self.send(503, "text/plain", b"Workflow data unavailable")
 
         def do_POST(self) -> None:
+            if urlsplit(self.path).path == "/api/sources/upload":
+                self.upload_source()
+                return
             # Drain bounded bodies before early denials so Windows can deliver the HTTP status.
             try:
+                post_path = urlsplit(self.path).path
+                body_limit = 96 * 1024 if post_path == "/api/planner" else (
+                    32 * 1024 if post_path == "/api/generation" else 4096
+                )
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 <= length <= 4096:
+                if not 0 <= length <= body_limit:
                     raise ValueError
                 body = self.rfile.read(length)
             except (ValueError, TimeoutError):
@@ -255,6 +342,185 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 return
             with controls:
                 self.control(body)
+
+        def reject_upload(self, status: int, body: bytes) -> None:
+            lengths = self.headers.get_all("Content-Length")
+            if lengths is not None and len(lengths) == 1:
+                try:
+                    remaining = int(lengths[0])
+                    if 0 <= remaining <= 64 * 1024:
+                        while remaining:
+                            chunk = self.rfile.read(min(8192, remaining))
+                            if not chunk:
+                                break
+                            remaining -= len(chunk)
+                except (ValueError, TimeoutError):
+                    self.close_connection = True
+            self.send(status, "application/json", body)
+
+        def upload_source(self) -> None:
+            origin = f"http://127.0.0.1:{cast(HTTPServer, self.server).server_port}"
+            if not self.valid_host() or self.headers.get_all("Origin") != [origin]:
+                self.reject_upload(403, b'{"error":"Local origin required."}')
+                return
+            supplied = self.headers.get_all("X-VLP-Token")
+            if supplied is None or len(supplied) != 1 or not hmac.compare_digest(supplied[0].encode(), token.encode()):
+                self.reject_upload(403, b'{"error":"Invalid upload request."}')
+                return
+            content_types = self.headers.get_all("Content-Type")
+            if (
+                content_types is None
+                or len(content_types) != 1
+                or self.headers.get_content_type() != "application/pdf"
+                or self.headers.get("Transfer-Encoding")
+            ):
+                self.reject_upload(415, b'{"error":"Upload one PDF as application/pdf."}')
+                return
+            try:
+                max_bytes = upload_limit()
+                lengths = self.headers.get_all("Content-Length")
+                if lengths is None or len(lengths) != 1:
+                    raise ValueError
+                length = int(lengths[0])
+                if length > max_bytes:
+                    self.reject_upload(413, b'{"error":"PDF exceeds the configured upload limit."}')
+                    return
+                if length < 1:
+                    raise ValueError
+                query = parse_qs(urlsplit(self.path).query, strict_parsing=True)
+                if set(query) - {"series", "kind", "filename"} or any(
+                    len(values) != 1 for values in query.values()
+                ):
+                    raise ValueError
+                series_key = query.get("series", [""])[0]
+                kind = query.get("kind", [""])[0]
+                filename = safe_filename(query.get("filename", [""])[0])
+                series, mapping = source_mapping(project, series_key)
+                if kind not in {"syllabus", "books", "previous-papers", "answer-keys", "practice-papers", "notes"}:
+                    raise SourceError("INVALID_KIND", "Choose a supported source kind.")
+            except SourceError as exc:
+                status = 503 if exc.code == "INVALID_UPLOAD_LIMIT" else 400
+                self.send(status, "application/json", json.dumps({"error": str(exc), "code": exc.code}).encode())
+                return
+            except (ValueError, KeyError):
+                self.send(400, "application/json", b'{"error":"Invalid upload fields."}')
+                return
+
+            project_sources = project.root / "sources"
+            inbox = project_sources / "inbox"
+            stage_root = inbox / "dashboard"
+            if any(path.is_symlink() for path in (project_sources, inbox, stage_root)):
+                self.send(400, "application/json", b'{"error":"Unsafe source staging path."}')
+                return
+            destination: Path | None = None
+            try:
+                stage_root.mkdir(parents=True, exist_ok=True)
+                resolved_root = project.root.resolve()
+                if not stage_root.resolve().is_relative_to(resolved_root):
+                    raise OSError("staging path escapes project")
+                temp_path = stage_root / (".upload-" + uuid.uuid4().hex + ".part")
+                hasher = hashlib.sha256()
+                remaining = length
+                with temp_path.open("xb") as stream:
+                    while remaining:
+                        try:
+                            chunk = self.rfile.read(min(1024 * 1024, remaining))
+                        except TimeoutError:
+                            raise SourceError(
+                                "TRUNCATED_BODY", "The PDF upload ended before its declared length."
+                            ) from None
+                        if not chunk:
+                            raise SourceError("TRUNCATED_BODY", "The PDF upload ended before its declared length.")
+                        stream.write(chunk)
+                        hasher.update(chunk)
+                        remaining -= len(chunk)
+                pages, digest = validate_pdf(temp_path)
+                if digest != hasher.hexdigest():
+                    raise SourceError("UPLOAD_CHANGED", "The uploaded file changed while being checked.")
+                upload_lock = FileLock(str(project.output_dir / "dashboard-sources") + ".lock", timeout=5)
+                with upload_lock:
+                    source_root = series.sources_root.resolve()
+                    source_parts = (*(mapping[key] for key in ("exam", "class", "paper", "subject")), kind)
+                    target_dir = series.sources_root.joinpath(*source_parts)
+                    current = series.sources_root
+                    unsafe_component = series.sources_root.is_symlink()
+                    for part in source_parts:
+                        current = current / part
+                        unsafe_component = unsafe_component or current.is_symlink()
+                    if not target_dir.resolve().is_relative_to(source_root) or unsafe_component:
+                        raise SourceError("UNSAFE_DESTINATION", "The configured source folder is not safe for dashboard intake.")
+                    target = target_dir / filename
+                    target_logical = f"{series.sources_ref}/{kind}/{filename}"
+                    if target.is_symlink():
+                        raise SourceError("UNSAFE_DESTINATION", "A source file alias cannot be replaced.")
+                    if target.is_file():
+                        from vlp.util import sha256_file
+
+                        if sha256_file(target) != digest:
+                            raise SourceError("NAME_CONFLICT", "A different PDF with this name already exists.")
+                        record = source_record(
+                            series_key, series.sources_ref, kind, filename, target_logical, length, pages, digest
+                        )
+                        outcome, previous = SourceStore(source_store_path).add(record)
+                        if outcome == "duplicate" and previous is not None:
+                            record = previous
+                        temp_path.unlink(missing_ok=True)
+                        self.send(200, "application/json", json.dumps({
+                            "id": record["id"], "status": record["status"], "name": filename,
+                            "path": record["relative_path"], "sha256": digest,
+                        }).encode())
+                        return
+                    else:
+                        source_id = uuid.uuid4().hex
+                        rel = (Path("sources") / "inbox" / "dashboard" / source_id / filename).as_posix()
+                        record = source_record(
+                            series_key, series.sources_ref, kind, filename, rel, length, pages, digest
+                        )
+                        record["id"] = source_id
+                        destination = stage_root / source_id
+                        destination.mkdir()
+                        os.replace(temp_path, destination / filename)
+                        try:
+                            outcome, previous = SourceStore(source_store_path).add(record)
+                        except SourceError:
+                            (destination / filename).unlink(missing_ok=True)
+                            destination.rmdir()
+                            raise
+                        if outcome == "duplicate" and previous is not None:
+                            (destination / filename).unlink(missing_ok=True)
+                            destination.rmdir()
+                            self.send(200, "application/json", json.dumps({
+                                "id": previous["id"], "status": "duplicate", "name": previous["filename"],
+                                "path": previous["relative_path"], "sha256": previous["sha256"],
+                            }).encode())
+                            return
+                        self.send(201, "application/json", json.dumps({
+                            "id": source_id, "status": "uploaded", "name": filename,
+                            "path": rel, "sha256": digest,
+                        }).encode())
+                        return
+            except SourceError as exc:
+                if "temp_path" in locals():
+                    temp_path.unlink(missing_ok=True)
+                if destination is not None and destination.is_dir():
+                    (destination / filename).unlink(missing_ok=True)
+                    destination.rmdir()
+                status = 503 if exc.code == "PDF_ENGINE_UNAVAILABLE" else (
+                    413 if exc.code in {"TOO_MANY_PAGES", "TOO_LARGE"} else
+                    409 if exc.code == "NAME_CONFLICT" else 400
+                )
+                self.send(status, "application/json", json.dumps({"error": str(exc), "code": exc.code}).encode())
+            except Timeout:
+                if "temp_path" in locals():
+                    temp_path.unlink(missing_ok=True)
+                self.send(409, "application/json", b'{"error":"Another source upload is active."}')
+            except (OSError, sqlite3.Error, TimeoutError):
+                if "temp_path" in locals():
+                    temp_path.unlink(missing_ok=True)
+                if destination is not None and destination.is_dir():
+                    (destination / filename).unlink(missing_ok=True)
+                    destination.rmdir()
+                self.send(503, "application/json", b'{"error":"PDF intake unavailable."}')
 
         def control(self, body: bytes) -> None:
             nonlocal child
@@ -264,30 +530,194 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 return
             path = urlsplit(self.path).path
             planner_api = path == "/api/planner"
+            generation_request = path == "/api/generation"
+            retry_match = re.fullmatch(r"/api/sources/process/([0-9a-f]{32})/retry", path)
+            source_process = path == "/api/sources/process" or (
+                retry_match is not None
+            )
 
             def control_error(status: int, message: str) -> None:
-                if planner_api:
+                if planner_api or source_process or generation_request:
                     self.send(status, "application/json", json.dumps({"error": message}).encode())
                 else:
                     self.send(status, "text/plain", message.encode())
 
             run_id = parse_qs(urlsplit(self.path).query).get("run", [default_run])[0]
             planner_paths = {"/plan", "/api/planner"}
-            if path not in {"/pause", "/resume", *planner_paths} or (
-                path not in planner_paths and not IDENT.fullmatch(run_id)
-            ):
+            known_control = path in {"/pause", "/resume", *planner_paths}
+            valid_batch_path = path in planner_paths or bool(IDENT.fullmatch(run_id))
+            if not source_process and not generation_request and (not known_control or not valid_batch_path):
                 control_error(404, "Unknown control")
                 return
             try:
                 if not body or self.headers.get_content_type() != "application/x-www-form-urlencoded":
                     raise ValueError
                 fields = parse_qs(body.decode(), max_num_fields=8)
+                if any(len(values) != 1 for values in fields.values()):
+                    raise ValueError
                 if not hmac.compare_digest(fields.get("token", [""])[0].encode(), token.encode()):
                     raise ValueError
             except ValueError:
                 control_error(403, "Invalid control request")
                 return
             try:
+                if generation_request:
+                    allowed_fields = {"token", "series", "episodes", "provider", "action"}
+                    if set(fields) - allowed_fields or not allowed_fields.issubset(fields):
+                        control_error(400, "Invalid generation fields")
+                        return
+                    series_key = fields["series"][0]
+                    provider = fields["provider"][0]
+                    action = fields["action"][0]
+                    if provider not in {"manual", "template"} or action not in {"script", "plan-only", "use-plan"}:
+                        control_error(400, "Choose the manual or template provider and a supported script action")
+                        return
+                    if action != "script" and provider != "template":
+                        control_error(400, "Plan actions require the local template provider")
+                        return
+                    try:
+                        episodes = json.loads(fields["episodes"][0])
+                    except json.JSONDecodeError:
+                        control_error(400, "Episode selection is invalid")
+                        return
+                    if (
+                        not isinstance(episodes, list) or not 1 <= len(episodes) <= 32
+                        or any(not isinstance(episode, str) or not IDENT.fullmatch(episode) for episode in episodes)
+                        or len({episode.casefold() for episode in episodes}) != len(episodes)
+                    ):
+                        control_error(400, "Select 1 to 32 unique episode IDs")
+                        return
+                    try:
+                        series = project.series(series_key)
+                    except (ConfigError, OSError, ValueError):
+                        control_error(400, "Select an existing series")
+                        return
+                    configured_ids = {str(item.get("id", "")) for item in series.data["episodes"]}
+                    if any(episode not in configured_ids for episode in episodes):
+                        control_error(400, "Every selected episode must belong to the series")
+                        return
+                    try:
+                        with StateStore(series.out_dir).open(read_only=True) as states:
+                            for episode in episodes:
+                                state = states.episode(episode)
+                                if state.state == "uploaded" or state.imported:
+                                    control_error(409, "Uploaded or imported episodes cannot be generated")
+                                    return
+                    except (OSError, ValueError, KeyError):
+                        control_error(503, "Episode state unavailable")
+                        return
+                    root = project.root.resolve()
+                    for episode in episodes:
+                        lesson_path = series.lesson_path(episode)
+                        plan_path = lesson_path.with_suffix(".slide-plan.md")
+                        if (
+                            lesson_path.is_symlink() or plan_path.is_symlink()
+                            or not lesson_path.resolve().is_relative_to(root)
+                            or not plan_path.resolve().is_relative_to(root)
+                        ):
+                            control_error(400, "Lesson output path is not safe")
+                            return
+                        if action == "plan-only":
+                            if plan_path.exists():
+                                control_error(409, "A slide plan already exists; it will not be overwritten")
+                                return
+                        elif lesson_path.exists():
+                            control_error(409, "An existing lesson will not be overwritten")
+                            return
+                        if action == "use-plan" and (
+                            not plan_path.is_file() or not plan_path.read_text(encoding="utf-8").strip()
+                        ):
+                            control_error(400, "No saved slide plan is available")
+                            return
+                    if child is not None and child.poll() is None:
+                        control_error(409, "Another dashboard job is active")
+                        return
+                    project.output_dir.mkdir(parents=True, exist_ok=True)
+                    try:
+                        with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
+                            pass
+                    except Timeout:
+                        control_error(409, "Another job holds the project lock")
+                        return
+                    generation_store = GenerationStore(generation_store_path)
+                    job = generation_store.create(series.name, episodes, provider, action)
+                    job_id = job["id"]
+                    argv = [
+                        sys.executable, "-m", "vlp.dashboard.generation_worker",
+                        "--root", str(root), "--job", job_id,
+                    ]
+                    try:
+                        child = subprocess.Popen(
+                            argv, cwd=project.root, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
+                    except OSError:
+                        generation_store.update(
+                            job_id, status="failed", progress=100, error_code="WORKER_START_FAILED"
+                        )
+                        for episode in episodes:
+                            generation_store.update(
+                                job_id, episode=episode, result_status="failed",
+                                result_error="WORKER_START_FAILED",
+                            )
+                        control_error(503, "Could not start generation worker")
+                        return
+                    self.send(202, "application/json", json.dumps({
+                        "id": job_id, "status": "queued",
+                    }).encode())
+                    return
+                if source_process:
+                    store = SourceStore(source_store_path)
+                    source_id = fields.get("id", [""])[0]
+                    record = store.get(source_id)
+                    if record is None:
+                        control_error(404, "Unknown source job")
+                        return
+                    if retry_match is not None and retry_match.group(1) != source_id:
+                        control_error(400, "Retry path does not match source job")
+                        return
+                    if fields.get("series", [record["series"]])[0] != record["series"]:
+                        control_error(400, "Series does not match source upload")
+                        return
+                    retry = path.endswith("/retry")
+                    if (retry and record["status"] != "failed") or (
+                        not retry and record["status"] not in {"uploaded", "failed"}
+                    ):
+                        control_error(409, "Source job is not ready to process")
+                        return
+                    if child is not None and child.poll() is None:
+                        control_error(409, "Another dashboard job is active")
+                        return
+                    ocr = fields.get("ocr", ["0"])[0] == "1"
+                    ocr_lang = fields.get("ocr_lang", ["eng"])[0]
+                    if ocr and (not re.fullmatch(r"[A-Za-z+_-]{1,32}", ocr_lang) or not shutil.which("tesseract")):
+                        control_error(400, "OCR language or Tesseract is unavailable")
+                        return
+                    project.output_dir.mkdir(parents=True, exist_ok=True)
+                    try:
+                        with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
+                            pass
+                    except Timeout:
+                        control_error(409, "Another job holds the project lock")
+                        return
+                    store.update(source_id, status="processing", error_code=None)
+                    argv = [
+                        sys.executable, "-m", "vlp.dashboard.sources_worker",
+                        "--root", str(project.root.resolve()), "--job", source_id,
+                    ]
+                    if ocr:
+                        argv.extend(["--ocr", "--ocr-lang", ocr_lang])
+                    try:
+                        child = subprocess.Popen(
+                            argv, cwd=project.root, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
+                    except OSError:
+                        store.update(source_id, status="failed", error_code="WORKER_START_FAILED")
+                        control_error(503, "Could not start source worker")
+                        return
+                    self.send(202, "application/json", json.dumps({"id": source_id, "status": "processing"}).encode())
+                    return
                 if path in planner_paths:
                     if child is not None and child.poll() is None:
                         control_error(409, "Worker active. Wait for it to finish.")

@@ -133,6 +133,18 @@ def test_human_review_summary_is_read_only(project):
     assert not {"signoff", "approve", "upload", "verified"}.intersection(data)
 
 
+def test_silent_preview_is_not_eligible_for_human_signoff(project):
+    rendered(project)
+    with StateStore(project.series("example").out_dir).open() as store:
+        store.episode("ex01").data["render_provenance"] = {
+            "tts_provider": "silent", "tts_providers": ["silent"], "preview_only": True,
+        }
+    data = human_review_summary(project, "example", "ex01")
+    assert data is not None and not data["ready"]
+    assert "Silent preview is preview-only and cannot be approved or uploaded" in data["blocked"]
+    assert "human signoff" not in " ".join(data["next_steps"]).lower()
+
+
 def test_human_review_http_is_read_only(project):
     rendered(project)
     store = StateStore(project.series("example").out_dir)

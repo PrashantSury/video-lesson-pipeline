@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from conftest import fake_media
+from vlp.chunks import MANIFEST_VERSION
 from vlp.config import ConfigError, validate_channel
 from vlp.lesson import Lesson
 from vlp.manifest import StateError, StateStore
@@ -14,7 +15,10 @@ from vlp.util import sha256_file
 CHANNEL = {"youtube": {"handle": "@T", "made_for_kids": False, "default_privacy": "unlisted", "category_id": "27",
                        "default_language": "mr", "default_audio_language": "mr", "allow_public": False},
            "quota": {}}
-META = {"title": "Sample", "description": "desc", "tags": ["a"]}
+META = {
+    "title": "Sample", "description": "desc", "tags": ["a"],
+    "tts_provider": "edge", "tts_providers": ["edge"], "preview_only": False,
+}
 
 
 def files(tmp_path: Path, content: bytes = b"video-1") -> dict[str, Path]:
@@ -64,6 +68,20 @@ def test_not_approved_is_never_uploaded(tmp_path, fake_yt):
     ep.advance("scripted", lesson="L")
     with pytest.raises(StateError, match="not approved"):
         up.upload(ep, f, META, sha, "unlisted", None)
+    assert fake_yt.insert_calls == 0
+
+
+def test_silent_or_unproven_render_never_reaches_upload_transport(tmp_path, fake_yt):
+    f = files(tmp_path)
+    sha = sha256_file(f["video"])
+    store, up = make(tmp_path, fake_yt)
+    ep = approved_ep(store, sha)
+    for meta in (
+        {**META, "tts_provider": "silent", "tts_providers": ["silent"], "preview_only": True},
+        {key: value for key, value in META.items() if key != "tts_providers"},
+    ):
+        with pytest.raises(UploadError, match="preview-only or its provenance is unavailable"):
+            up.upload(ep, f, meta, sha, "unlisted", "Example lessons")
     assert fake_yt.insert_calls == 0
 
 
@@ -190,7 +208,14 @@ def _prepare(project, states):
             (d / "metadata.json").write_text(json.dumps({**META, "thumbnail": "thumbnail.png",
                                                          "captions": "captions.srt"}), encoding="utf-8")
             sha = sha256_file(f["video"])
+            provenance = {"tts_provider": "edge", "tts_providers": ["edge"], "preview_only": False}
+            (d / "chunks").mkdir(exist_ok=True)
+            (d / "chunks/manifest.json").write_text(json.dumps({
+                "version": MANIFEST_VERSION, "episode": ep_id, **provenance,
+                "stitched": {"video_sha256": sha, **provenance},
+            }), encoding="utf-8")
             ep = st.episode(ep_id)
+            ep.data["render_provenance"] = provenance
             ep.advance("scripted", lesson=lesson_sha)
             ep.advance("reviewed")
             ep.advance("rendered", video=sha)
@@ -207,6 +232,17 @@ def test_limit_never_bypasses_approval(project, fake_yt):
     assert done == ["VID1"]
     assert [r["state"] for r in pipe.status()] == ["qa_passed", "uploaded", "qa_passed"]
     assert fake_yt.store["VID1"]["status"]["privacyStatus"] == "unlisted"
+
+
+def test_pipeline_voice_provenance_matches_manifest_metadata_and_video(project):
+    pipe = _prepare(project, {"ex01": "qa_passed"})
+    assert pipe._recorded_tts_provenance("ex01") == {
+        "tts_provider": "edge", "tts_providers": ["edge"], "preview_only": False,
+    }
+    metadata = project.series("example").episode_dir("ex01") / "metadata.json"
+    saved = json.loads(metadata.read_text(encoding="utf-8"))
+    metadata.write_text(json.dumps({**saved, "tts_provider": "silent"}), encoding="utf-8")
+    assert pipe._recorded_tts_provenance("ex01") is None
 
 
 def test_limit_caps_approved_uploads(project, fake_yt):

@@ -76,6 +76,7 @@ class EpisodeState:
             self.data.pop("approval", None)
             if ORDER[to] < ORDER["rendered"]:
                 self.data["hashes"].pop("video", None)
+                self.data.pop("render_provenance", None)
             if ORDER[to] < ORDER["qa_passed"]:
                 self.data["hashes"].pop("bundle", None)  # the QA'd upload files (metadata, thumbnail, captions)
 
@@ -141,6 +142,7 @@ class EpisodeState:
                              "it is frozen and will not be imported again.")
         was = self.data["hashes"].copy()
         self.data["imported"] = {"source": source, "at": now_iso()}
+        self.data.pop("render_provenance", None)
         self.data["hashes"].update({"video": video_sha256, "lesson": content_sha256})
         if self.state == "planned":
             self._set("rendered", f"imported from {source}")
