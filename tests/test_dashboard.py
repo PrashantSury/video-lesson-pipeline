@@ -36,7 +36,7 @@ def test_planner_preserves_series_and_skips_reserved_jobs(project, batch):
     plan.change(dict(rev=plan.rev, action="add", episode="next", topic="मराठी <test>"))
     plan = Plan(project, "example")
     assert plan.source.startswith(original)
-    assert b"&lt;test&gt;" in plan.html("test")
+    assert next(row for row in plan.snapshot()["rows"] if row["episode"] == "next")["topic"] == "मराठी <test>"
     assert plan.rows["next"][0] == "Needs input"
     for bad in ("../bad", "EX01", "next"):
         with pytest.raises(ValueError):
@@ -62,20 +62,64 @@ def test_planner_http_start(project, monkeypatch):
             port = server.server_port
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             conn.request("GET", "/")
-            html = conn.getresponse().read()
-            assert b"Lesson planner" in html
-            fields = dict(re.findall(r'name="(token|rev|series)" value="([^"]+)"', html.decode()))
-            body = urlencode(dict(fields, action="start", limit=1))
+            response = conn.getresponse()
+            assert response.status == 303 and response.getheader("Location") == "/ui/"
+            response.read()
+            conn.request("GET", "/plan?series=example")
+            response = conn.getresponse()
+            assert response.status == 303 and response.getheader("Location") == "/ui/?series=example#planner"
+            response.read()
+            conn.request("GET", "/ui/")
+            shell = conn.getresponse().read().decode()
+            token = re.search(r'<meta name="csrf-token" content="([^"]+)"', shell).group(1)
+            assert 'data-view="planner"' in shell and 'href="/plan"' not in shell
+
+            conn.request("GET", "/api/planner?series=example")
+            initial = json.loads(conn.getresponse().read())
+            assert initial["available_count"] == 3
+            assert not (project.output_dir / "autopilot.db").exists()
+            conn.request("GET", "/api/planner?series=missing")
+            response = conn.getresponse()
+            assert response.status == 404 and json.loads(response.read())["error"] == "Select an existing series."
+            body = urlencode(dict(token=token, series="example", rev=initial["revision"],
+                                  action="add", episode="next", topic="<script>"))
             headers = {"Content-Type": "application/x-www-form-urlencoded"}
-            conn.request("POST", "/plan", body, headers)
+            conn.request("POST", "/api/planner", body, headers)
             assert conn.getresponse().status == 403
             headers["Origin"] = f"http://127.0.0.1:{port}"
-            conn.request("POST", "/plan", body, headers)
+            conn.request("POST", "/api/planner", urlencode(dict(token="wrong", series="example",
+                                                                 rev=initial["revision"], action="add",
+                                                                 episode="next", topic="<script>")), headers)
+            assert conn.getresponse().status == 403
+            conn.request("POST", "/api/planner", body, headers)
+            response = conn.getresponse()
+            assert response.status == 200
+            updated = json.loads(response.read())["plan"]
+            row = next(row for row in updated["rows"] if row["episode"] == "next")
+            assert row["topic"] == "<script>" and row["status"] == "Needs input"
+            conn.request("POST", "/api/planner", urlencode(dict(token=token, series="example",
+                                                                 rev=initial["revision"], action="up",
+                                                                 episode="ex02")), headers)
+            response = conn.getresponse()
+            assert response.status == 409 and "Refresh the planner" in json.loads(response.read())["error"]
+            conn.request("POST", "/api/planner", urlencode(dict(token=token, series="example",
+                                                                 rev=updated["revision"], action="start",
+                                                                 limit=1)), headers)
+            response = conn.getresponse()
+            assert response.status == 200
+            run = json.loads(response.read())["run_id"]
+            assert run == launches[0][-1]
+            assert [job["episode"] for job in WorkflowStore(project.output_dir / "autopilot.db").jobs(run)] == ["ex01"]
+            conn.request("GET", "/?run=" + run)
+            assert run.encode() in conn.getresponse().read()
+            conn.request("GET", "/api/planner?series=example")
+            current = json.loads(conn.getresponse().read())
+            conn.request("POST", "/plan", urlencode(dict(token=token, series="example",
+                                                           rev=current["revision"], action="add",
+                                                           episode="legacy", topic="Legacy link")), headers)
             response = conn.getresponse()
             assert response.status == 303
-            assert response.getheader("Location") == "/?run=" + launches[0][-1]
-            conn.request("GET", response.getheader("Location"))
-            assert launches[0][-1].encode() in conn.getresponse().read()
+            assert response.getheader("Location") == "/ui/?series=example#planner"
             conn.close()
         finally:
             server.shutdown()
@@ -154,6 +198,14 @@ def test_http_loopback_gate_and_controls(project, batch, monkeypatch):
             headers = {"Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/x-www-form-urlencoded"}
             assert request("POST", "/pause", body)[0] == 403
             assert request("POST", "/pause", "token=wrong", **headers)[0] == 403
+            denied_origin = dict(headers, Origin="http://example.test")
+            assert request("POST", "/pause", body, **denied_origin)[0] == 403
+            denied_type = headers.copy()
+            denied_type["Content-Type"] = "text/plain"
+            assert request("POST", "/pause", body, **denied_type)[0] == 403
+            assert request("POST", "/pause", "x" * 4097, **headers)[0] == 403
+            assert request("POST", "/approve", body, **headers)[0] == 404
+            assert json.loads(request("GET", "/status.json")[1])["state"] == "available"
             assert request("POST", "/pause", body, **headers)[0] == 303
             assert json.loads(request("GET", "/status.json")[1])["state"] == "paused"
             with FileLock(str(project.output_dir / "autopilot.db") + ".lock"):
@@ -217,6 +269,25 @@ def test_event_log_is_bounded_and_redacted(project, batch):
     assert event_snapshot(project, "../bad", 50)["events"] == []
 
 
+def test_event_endpoint_enforces_limit_and_preserves_database(project, batch):
+    db, run, _ = batch
+    before = db.path.read_bytes()
+    with create_server(project, run, 0, ZoneInfo("UTC")) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with contextlib.closing(http.client.HTTPConnection(*server.server_address, timeout=3)) as conn:
+                conn.request("GET", f"/api/events/{run}?limit=201")
+                assert conn.getresponse().status == 400
+                conn.request("GET", f"/api/events/{run}?limit=1")
+                response = conn.getresponse()
+                assert response.status == 200 and len(json.loads(response.read())["events"]) <= 1
+                assert db.path.read_bytes() == before
+                conn.request("GET", "/api/approve")
+                assert conn.getresponse().status == 404
+        finally:
+            server.shutdown()
+
+
 def test_health_worker(project, batch):
     store, run, now = batch
     assert health_snapshot(project, now)[-1]["status"] == "Idle"
@@ -265,7 +336,7 @@ def test_dashboard_board(project):
                 assert "script-src 'self'" in page.getheader("Content-Security-Policy")
                 assert "script-src" not in get("/plan")[0].getheader("Content-Security-Policy")
                 for name in ("css/base.css", "css/themes.css", "js/app.js", "js/theme.js",
-                             "js/board.js", "js/navigation.js", "js/review.js", "js/views.js"):
+                             "js/board.js", "js/navigation.js", "js/review.js", "js/views.js", "js/planner.js"):
                     asset, body = get("/ui/" + name)
                     assert asset.status == 200 and body
                     assert asset.headers.get_content_type() == ("text/css" if name.endswith(".css") else "text/javascript")

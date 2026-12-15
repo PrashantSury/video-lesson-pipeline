@@ -18,6 +18,14 @@ assert.deepEqual(page.items, episodes.filter(ep => ep.topic === "Addition" && ep
 for (const invalid of ["#invalid", "#approval/../secret", "#quota/x", "#chunks/series", "#approval/a/b/c"]) {
   assert.deepEqual(parseRoute(invalid), {view:"board", key:""});
 }
+assert.deepEqual(parseRoute("#planner"), {view:"planner", key:""});
+const ties = [
+  {series:"zeta",id:"ex1",topic:"Same"},
+  {series:"alpha",id:"ex2",topic:"Same"},
+  {series:"alpha",id:"ex1",topic:"Same"}
+];
+assert.deepEqual(boardPage(ties,{query:"",series:"",stage:"",sort:"topic",desc:false,page:1,size:10}).items
+  .map(ep=>ep.series+"/"+ep.id),["alpha/ex1","alpha/ex2","zeta/ex1"]);
 
 const window = new Window({url:"http://127.0.0.1/ui/", settings:{
   disableJavaScriptFileLoading:true, disableCSSFileLoading:true, disableIframePageLoading:true,
@@ -27,6 +35,18 @@ const { document } = window;
 for (const name of ["window","document","location","history","localStorage","Event","Image","Option"]) {
   globalThis[name] = window[name];
 }
+const scheduled = [];
+window.setTimeout = (callback, delay) => (scheduled.push({callback, delay}), scheduled.length);
+window.clearTimeout = () => {};
+class FakeNotification {
+  static permission = "granted";
+  static items = [];
+  static async requestPermission() { return "granted"; }
+  constructor(title, options) { FakeNotification.items.push({title, options}); }
+}
+Object.defineProperty(window, "Notification", {value: FakeNotification, configurable: true});
+globalThis.Notification = FakeNotification;
+window.localStorage.setItem("vlp.ui.notifications", "disabled");
 globalThis.Option ??= function Option(label,value) {
   const element = document.createElement("option");
   element.textContent = label;
@@ -35,6 +55,10 @@ globalThis.Option ??= function Option(label,value) {
 };
 document.body.innerHTML = readFileSync("src/vlp/dashboard/static/index.html","utf8")
   .split("<body>")[1].split("</body>")[0].split("<script")[0];
+const csrf = document.createElement("meta");
+csrf.name = "csrf-token";
+csrf.content = "test-token";
+document.head.append(csrf);
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const change = (selector, value, type = "change") => {
@@ -48,7 +72,14 @@ let paused = 0;
 window.HTMLMediaElement.prototype.pause = () => paused++;
 window.HTMLMediaElement.prototype.load = () => {};
 const paths = [];
-globalThis.fetch = async url => {
+const plannerChanges = [];
+let plannerData = {
+  series:"example", series_options:["example"], revision:"r1", available_count:1, total_count:1,
+  rows:[{position:1,episode:"ex01",topic:"<img src=x onerror=alert(1)>",status:"Available",
+    run_id:null,can_move_up:false,can_move_down:false}],
+  recent_runs:[]
+};
+globalThis.fetch = async (url, options = {}) => {
   paths.push(url);
   let data;
   if (url === "/api/snapshot") data = {episodes:episodes.slice(0, 360).map((ep,i)=>({...ep,preview:i%12===9}))};
@@ -58,8 +89,19 @@ globalThis.fetch = async url => {
   }))};
   else if (url === "/api/quota") data = {rows:[]};
   else if (url === "/api/health") data = [];
+  else if (url.startsWith("/api/planner?")) data = plannerData;
+  else if (url === "/api/planner" && options.method === "POST") {
+    const form = new URLSearchParams(options.body);
+    plannerChanges.push(form);
+    if (form.get("action") === "add") {
+      plannerData = {...plannerData, revision:"r2", available_count:2, total_count:2,
+        rows:[...plannerData.rows, {position:2,episode:"new",topic:"<script>alert(1)</script>",
+          status:"Needs input",run_id:null,can_move_up:true,can_move_down:false}]};
+      data = {plan:plannerData};
+    } else data = {run_id:"run-123"};
+  }
   else throw Error(url);
-  return {ok:true,json:async()=>data};
+  return {ok:true,json:async()=>data,text:async()=>JSON.stringify(data)};
 };
 await import("../src/vlp/dashboard/static/js/app.js");
 document.dispatchEvent(new Event("DOMContentLoaded"));console.log("Initialised");
@@ -124,6 +166,35 @@ assert($(".quota-view"));
 key("5");
 await tick();
 assert($(".health-view"));
+key("6");
+await tick();
+assert($(".planner-view"));
+assert.equal($$(".planner-table img, .planner-table script").length,0);
+assert($(".planner-table").textContent.includes("<img src=x onerror=alert(1)>"));
+$("#planner-episode").value = "new";
+$("#planner-topic").value = "<script>alert(1)</script>";
+$("#planner-add").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert.equal(plannerChanges[0].get("token"),"test-token");
+assert.equal(plannerChanges[0].get("rev"),"r1");
+assert.equal($$(".planner-table script").length,0);
+$("#planner-start").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert(plannerChanges.some(change => change.get("action") === "start"));
+assert.match($(".planner-message").textContent,/run-123 started/);
 assert(paths.every(url => url.startsWith("/api/")));
-console.log("Board, navigation, media lifecycle, timeline, preferences and shortcuts passed");
+console.log("Board, navigation, media lifecycle, timeline, Planner safety/actions and shortcuts passed");
+const timersBeforeNotify = scheduled.length;
+$("#notify-btn").click();
+await tick();
+assert.equal($("#notify-btn").getAttribute("aria-pressed"), "true");
+assert.equal(scheduled.length, timersBeforeNotify + 1);
+assert.equal(scheduled[timersBeforeNotify].delay, 30000);
+await scheduled[timersBeforeNotify].callback();
+const firstNotificationCount = FakeNotification.items.length;
+assert(firstNotificationCount > 0);
+assert(JSON.parse(window.localStorage.getItem("vlp.ui.notification-seen")).length > 0);
+await scheduled[timersBeforeNotify + 1].callback();
+assert.equal(FakeNotification.items.length, firstNotificationCount);
+console.log("Notification opt-in, polling interval, persistence and deduplication passed");
 await window.happyDOM.abort();

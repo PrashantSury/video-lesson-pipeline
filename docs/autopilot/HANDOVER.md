@@ -30,7 +30,8 @@ The Phase 2 archive is merged into dashboard/static with the existing theme and 
 
 ## Lesson planner · 2026-12-14
 
-Open the [planner](DASHBOARD.md) with `vlp autopilot dashboard`. See dashboard/planner.py,
+Open the shared dashboard with `vlp autopilot dashboard` and select **Planner**; the old `/plan` URL redirects
+to that view. See dashboard/planner.py,
 dashboard/app.py, cli.py and tests/test_dashboard.py. New episodes append to YAML. Priority lives in ignored
 output. Planner batches reserve available IDs in SQLite and launch the existing resume worker in silent mode.
 The CLI limit semantics and human gates are unchanged. Both local series showed one QA-passed episode each.

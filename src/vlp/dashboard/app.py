@@ -43,6 +43,7 @@ UI_FILES = {
     "/ui/js/navigation.js": "text/javascript",
     "/ui/js/review.js": "text/javascript",
     "/ui/js/views.js": "text/javascript",
+    "/ui/js/planner.js": "text/javascript",
     "/ui/js/app.js": "text/javascript",
     "/ui/js/theme.js": "text/javascript",
 }
@@ -78,7 +79,7 @@ def page(data: dict, metrics: dict, token: str) -> bytes:
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Video lesson queue</title>
 <style>body{{font:1rem system-ui;max-width:65rem;margin:2rem auto;padding:0 1rem}} td,th{{padding:.5rem;text-align:left}}
 section{{overflow:auto}} form{{display:inline-block;margin-right:.5rem}} button{{padding:.45rem}}</style>
-<a href="/plan">Lesson planner</a><h1>Video lesson queue</h1><p>{tag(data.get("run_id"))} · {tag(data["state"])}</p>
+<a href="/ui/#planner">Lesson planner</a><h1>Video lesson queue</h1><p>{tag(data.get("run_id"))} · {tag(data["state"])}</p>
 <p>Last update: {tag(stamp)}. Template and silent audio are local.
 External providers not checked.</p>
 <p>Today: {metrics["ready_for_review"]} ready, {metrics["needs_input"]} need input, {metrics["failed"]} failed,
@@ -158,6 +159,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 return
             now = time.time()
             try:
+                if path == "/api/planner":
+                    self.send(
+                        200, "application/json",
+                        json.dumps(Plan(project, query.get("series", [""])[0]).snapshot()).encode(),
+                    )
+                    return
                 if path == "/api/quota":
                     self.send(200, "application/json", json.dumps(quota_snapshot(project)).encode())
                     return
@@ -204,9 +211,16 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                     path = "/ui/index.html"
                 if path in UI_FILES:
                     asset = Path(__file__).with_name("static") / path.removeprefix("/ui/")
-                    self.send(200, UI_FILES[path] + "; charset=utf-8", asset.read_bytes(), ui=True)
-                elif path == "/plan" or (path == "/" and not run_id):
-                    self.send(200, "text/html; charset=utf-8", Plan(project, query.get("series", [""])[0]).html(token))
+                    content = asset.read_bytes()
+                    if path == "/ui/index.html":
+                        content = content.replace(b"__VLP_CSRF_TOKEN__", token.encode())
+                    self.send(200, UI_FILES[path] + "; charset=utf-8", content, ui=True)
+                elif path == "/plan":
+                    series = query.get("series", [""])[0]
+                    target = "/ui/" + ("?series=" + quote(series) if series else "") + "#planner"
+                    self.send(303, "text/plain", b"", redirect=target)
+                elif path == "/" and not run_id:
+                    self.send(303, "text/plain", b"", redirect="/ui/")
                 elif path in {"/", "/status.json"}:
                     data = snapshot(project, run_id, now)
                     metrics = production(project, run_id, datetime.now(zone).date(), zone)
@@ -219,7 +233,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                     self.send(200, kind, data_bytes)
                 else:
                     self.send(404, "text/plain", b"Not found")
-            except (FileNotFoundError, ConfigError, ValueError):
+            except ValueError as exc:
+                if path == "/api/planner":
+                    self.send(404, "application/json", json.dumps({"error": str(exc)}).encode())
+                else:
+                    self.send(404, "text/plain", b"Preview unavailable")
+            except (FileNotFoundError, ConfigError):
                 self.send(404, "text/plain", b"Preview unavailable")
             except (OSError, sqlite3.Error):
                 self.send(503, "text/plain", b"Workflow data unavailable")
@@ -244,9 +263,20 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 self.send(403, "text/plain", b"Local origin required")
                 return
             path = urlsplit(self.path).path
+            planner_api = path == "/api/planner"
+
+            def control_error(status: int, message: str) -> None:
+                if planner_api:
+                    self.send(status, "application/json", json.dumps({"error": message}).encode())
+                else:
+                    self.send(status, "text/plain", message.encode())
+
             run_id = parse_qs(urlsplit(self.path).query).get("run", [default_run])[0]
-            if path not in {"/pause", "/resume", "/plan"} or (path != "/plan" and not IDENT.fullmatch(run_id)):
-                self.send(404, "text/plain", b"Unknown control")
+            planner_paths = {"/plan", "/api/planner"}
+            if path not in {"/pause", "/resume", *planner_paths} or (
+                path not in planner_paths and not IDENT.fullmatch(run_id)
+            ):
+                control_error(404, "Unknown control")
                 return
             try:
                 if not body or self.headers.get_content_type() != "application/x-www-form-urlencoded":
@@ -255,46 +285,56 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                 if not hmac.compare_digest(fields.get("token", [""])[0].encode(), token.encode()):
                     raise ValueError
             except ValueError:
-                self.send(403, "text/plain", b"Invalid control request")
+                control_error(403, "Invalid control request")
                 return
             try:
-                if path == "/plan":
+                if path in planner_paths:
                     if child is not None and child.poll() is None:
-                        self.send(409, "text/plain", b"Worker active. Wait for it to finish.")
+                        control_error(409, "Worker active. Wait for it to finish.")
                         return
                     project.output_dir.mkdir(parents=True, exist_ok=True)
                     with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
                         plan = Plan(project, fields.get("series", [""])[0])
                         run_id = plan.change({k: v[0] for k, v in fields.items()})
                     if not run_id:
-                        self.send(303, "text/plain", b"", redirect="/plan?series=" + plan.key)
+                        if planner_api:
+                            fresh = Plan(project, plan.key).snapshot()
+                            self.send(200, "application/json", json.dumps({"plan": fresh}).encode())
+                        else:
+                            self.send(
+                                303, "text/plain", b"",
+                                redirect="/ui/?series=" + quote(plan.key) + "#planner",
+                            )
                         return
                 if not snapshot(project, run_id, time.time()).get("run_id"):
-                    self.send(404, "text/plain", b"Unknown batch")
+                    control_error(404, "Unknown batch")
                     return
                 if path == "/pause":
                     WorkflowStore(project.output_dir / "autopilot.db").control(run_id, pause=True)
                 else:
                     if child is not None and child.poll() is None:
-                        self.send(409, "text/plain", b"Worker already starting or running")
+                        control_error(409, "Worker already starting or running")
                         return
                     try:
                         with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
                             pass
                     except Timeout:
-                        self.send(409, "text/plain", b"Another batch worker holds the project lock")
+                        control_error(409, "Another batch worker holds the project lock")
                         return
                     # The child rechecks and holds this lock for the entire run.
                     child = subprocess.Popen(command(project.root, "resume", run_id), cwd=project.root,
                                              stdin=subprocess.DEVNULL)
             except Timeout:
-                self.send(409, "text/plain", b"Another batch is running.")
+                control_error(409, "Another batch is running.")
                 return
             except (ValueError, KeyError):
-                self.send(409, "text/plain", b"Refresh the planner. Check for duplicate IDs, missing inputs or invalid fields.")
+                control_error(409, "Refresh the planner. Check for duplicate IDs, missing inputs or invalid fields.")
                 return
             except (OSError, sqlite3.Error, WorkflowError):
-                self.send(503, "text/plain", b"Workflow unavailable")
+                control_error(503, "Workflow unavailable")
+                return
+            if planner_api:
+                self.send(200, "application/json", json.dumps({"run_id": run_id}).encode())
                 return
             self.send(303, "text/plain", b"", redirect="/?run=" + run_id)
 

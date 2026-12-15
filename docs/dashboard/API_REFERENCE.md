@@ -4,13 +4,18 @@ Use URLs relative to the displayed loopback origin. HTML and JSON are uncached. 
 
 | Method and path | Result |
 |---|---|
-| GET /ui/ | Dashboard shell. /ui redirects here. CSS and modules use explicit paths under /ui/ |
+| GET / and GET /ui/ | With no run selected, / redirects to the dashboard shell. The Planner is a SPA view. /ui redirects to /ui/. CSS and modules use explicit paths under /ui/ |
 | GET /api/snapshot | Object with episodes and skipped_series count. Rows contain series, id, topic, language, state, open_review, hash and nullable drift |
 | GET /api/health | Array of name, status and note strings. OAuth is unchecked. Worker reports lease observations |
-| GET /plan | Series planner with revision and request token |
-| GET /?run=ID and /status.json?run=ID | Batch HTML and status JSON. Without a default run the root opens planning |
+| GET /api/planner?series=KEY | Read-only queue snapshot: selected series, valid series options, revision, available/total counts, ordered rows and recent run IDs |
+| GET /plan?series=KEY | Redirects to /ui/?series=KEY#planner for compatibility |
+| GET /?run=ID and /status.json?run=ID | Batch HTML and status JSON |
 | GET /preview/EP/ASSET?run=ID | Existing batch-bound thumbnail, contact sheet or review summary |
-| POST /plan, /pause, /resume | Same-origin form posts with token. Planner includes series, rev and action. Batch controls use run. Success redirects. A conflict requires fresh state |
+| POST /api/planner | Same-origin URL-encoded form with token, series, revision and action (add, up, down or start). Queue changes return a fresh plan; starts return a run ID. Conflicts require a fresh snapshot |
+| POST /plan | Legacy planner form compatibility with the same token, origin and revision checks. Queue edits redirect to the Planner; starts redirect to the existing batch monitor |
+| POST /pause, /resume | Same-origin form posts with token and run. Success redirects |
+
+The Planner token is injected into the uncached dashboard shell. All planner mutations validate the loopback Host, exact Origin, token, bounded form body, revision and project lock. Starting a batch retains the silent-audio default and existing worker checks.
 
 ## 5A media contract
 
@@ -35,4 +40,4 @@ A recorded pass requires a passing report matching the manifest QA hash and a po
 
 Unknown episodes or invalid asset requests return 404. An unavailable snapshot shows an error instead of substituting sample rows. Refresh takes a new snapshot.
 
-Future jobs and event endpoints require documented schemas and tests before use. No dashboard approval or upload endpoint exists.
+The event and human-review summary endpoints above are read-only and tested. No dashboard approval, signoff, verification or upload endpoint exists.

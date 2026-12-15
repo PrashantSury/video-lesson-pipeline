@@ -16,7 +16,7 @@ From the project root in PowerShell, start the planner without a run ID.
 .\.venv\Scripts\vlp.exe autopilot dashboard --timezone Asia/Kolkata
 ```
 
-Open [Lesson planner](http://127.0.0.1:8765/plan). Restart older dashboard processes first.
+Open http://127.0.0.1:8765/ui/ and select **Planner** in the dashboard navigation. The old `/plan` URL redirects to this view. Restart older dashboard processes first.
 
 1. Select the series. The planner lists simple filenames such as `example.yaml` in `content/series`.
 2. Enter a unique ID such as `lesson-02` and the topic. **Add lesson** appends an episode to the series YAML.
@@ -29,8 +29,8 @@ Open [Lesson planner](http://127.0.0.1:8765/plan). Restart older dashboard proce
 5. Choose 1–100 lessons and click **Start silent batch**. The planner selects up to that many available
    episodes in order, skipping existing reservations, imports, missing files and QA-passed or protected work.
    Wait for the worker to finish before editing. Use **Open batch** to resume parked work after correcting inputs.
-6. Bookmark the resulting batch URL. Recent batches are also linked from each series.
-   If launching the worker fails after reservation, reopen that batch and choose Resume.
+6. Open a row's batch link or select a recent batch ID to monitor that run.
+   If launching the worker fails after reservation, open that batch and choose Resume.
    New planner runs use silent audio. Resuming an existing batch preserves its original voice settings.
    A silent preview needs a voiced render and fresh QA before publication.
 

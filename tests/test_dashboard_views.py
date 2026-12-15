@@ -1,9 +1,14 @@
 """Synthetic dashboard acceptance fixtures. No external services."""
 
+import http.client
 import json
+import threading
+from contextlib import closing
 from datetime import datetime
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
+from vlp.dashboard.app import create_server
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary
 from vlp.dashboard.snapshot import health_snapshot, quota_snapshot
 from vlp.manifest import StateStore
@@ -126,3 +131,21 @@ def test_human_review_summary_is_read_only(project):
     assert data["next_steps"]
     assert "vlp qa" in " ".join(data["next_steps"])
     assert not {"signoff", "approve", "upload", "verified"}.intersection(data)
+
+
+def test_human_review_http_is_read_only(project):
+    rendered(project)
+    store = StateStore(project.series("example").out_dir)
+    before = store.path.read_bytes()
+    with create_server(project, "", 0, ZoneInfo("UTC")) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with closing(http.client.HTTPConnection(*server.server_address, timeout=3)) as conn:
+                conn.request("GET", "/api/review/example/ex01")
+                response = conn.getresponse()
+                data = json.loads(response.read())
+                assert response.status == 200 and data["blocked"] and not data["ready"]
+                assert not {"signoff", "approve", "upload", "verified"}.intersection(data)
+                assert store.path.read_bytes() == before
+        finally:
+            server.shutdown()

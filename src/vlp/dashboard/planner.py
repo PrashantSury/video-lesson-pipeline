@@ -4,7 +4,6 @@ import hashlib
 import json
 import sqlite3
 from contextlib import closing
-from html import escape
 
 import yaml  # type: ignore[import-untyped]
 
@@ -112,42 +111,26 @@ class Plan:
             raise ValueError("Invalid queue action.")
         return ""
 
-    def html(self, token: str) -> bytes:
-        hidden = "".join(f'<input type=hidden name="{k}" value="{v}">'
-                         for k, v in (("token", token), ("series", self.key), ("rev", self.rev)))
-        nav = "".join(f'<a href="/plan?series={k}">{k}</a> ' for k in self.keys)
+    def snapshot(self) -> dict:
         rows = []
         for i, e in enumerate(self.ids):
             label, run = self.rows[e]
-            link = f'<a href="/?run={escape(run)}">Open batch</a>' if run else ""
-            rows.append(f"""<tr><td>{i+1}</td><td><b>{escape(self.topics[e])}</b><br>{escape(e)}</td>
-<td>{escape(label)} {link}</td><td><form method=post action="/plan">{hidden}
-<input type=hidden name=episode value="{escape(e)}">
-<button name=action value=up {'disabled' if not i else ''}>↑ Up</button>
-<button name=action value=down {'disabled' if i+1 == len(self.ids) else ''}>↓ Down</button></form></td></tr>""")
+            rows.append({
+                "position": i + 1,
+                "episode": e,
+                "topic": self.topics[e],
+                "status": label,
+                "run_id": run or None,
+                "can_move_up": i > 0,
+                "can_move_down": i + 1 < len(self.ids),
+            })
         recent = list(dict.fromkeys(run for _, _, run in reversed(self.runs)))[:5]
-        history = " ".join(f'<a href="/?run={escape(r)}">{escape(r[:10])}</a>' for r in recent)
-        return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Lesson planner</title><style>
-body{{background:#f2f6fa;color:#19334a;font:16px system-ui;max-width:960px;margin:3rem auto;padding:0 16px}}
-section,article{{background:white;padding:20px;border:1px solid #dae4eb;border-radius:14px;margin:16px 0;overflow:auto}}
-article{{background:#12354b;color:white}}form,nav{{display:flex;gap:8px;flex-wrap:wrap;align-items:center}}
-input,button{{font:inherit;padding:8px;border:1px solid #bdd0db;border-radius:7px}}
-button{{cursor:pointer;background:#eaf3fa;color:#153850}}button:disabled{{opacity:.4;cursor:default}}
-.primary{{color:white;background:#087568;border-color:#087568}}a{{color:#0868a1;margin-right:12px}}
-table{{width:100%;border-collapse:collapse}}td,th{{padding:12px;text-align:left;border-bottom:1px solid #e2ebf1}}
-h2{{margin-top:0;font-size:19px}}</style><nav><a href="/ui/">Pipeline Board</a>{nav}</nav><h1>Lesson planner</h1>
-<article><h2>{self.key} · {len(self.ready)} available of {len(rows)}</h2>
-<form method=post action="/plan">{hidden}Next <input aria-label="Batch size" type=number name=limit min=1 max=100
-value="{max(1,min(5,len(self.ready)))}"> available lessons
-<button class=primary name=action value=start {'disabled' if not self.ready else ''}>Start silent batch</button></form>
-<p>Skips missing inputs, imported videos, active jobs and lessons that passed QA.</p></article>
-<section><h2>Add a lesson</h2><form method=post action="/plan">{hidden}
-<input name=episode required placeholder="lesson-02" aria-label="Episode ID" maxlength=128>
-<input name=topic required placeholder="Lesson topic" aria-label="Topic" maxlength=200>
-<button class=primary name=action value=add>Add lesson</button></form>
-<p>Adding a topic updates the series file. Supply lesson JSON or a template to enable processing.</p>
-Template folder · <code>{escape(str(self.series.subject_dir / "templates"))}</code> · use the episode ID plus .json</section>
-<section><h2>Production order</h2><p>Changes apply to future planner batches only.</p>
-<table><tr><th>#</th><th>Lesson</th><th>Status</th><th>Move</th></tr>{''.join(rows)}</table></section>
-Recent batches · {history or 'None yet'}""".encode()
+        return {
+            "series": self.key,
+            "series_options": self.keys,
+            "revision": self.rev,
+            "available_count": len(self.ready),
+            "total_count": len(self.ids),
+            "rows": rows,
+            "recent_runs": recent,
+        }

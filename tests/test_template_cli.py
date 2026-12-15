@@ -1,12 +1,17 @@
+import http.client
 import json
 import shutil
+import threading
+from contextlib import closing
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
 
 from vlp import answer_keys, publish
 from vlp.cli import main
+from vlp.dashboard.app import create_server
 from vlp.pipeline import Pipeline
 from vlp.script.providers import ManualProvider, get_provider
 from vlp.util import read_json
@@ -136,3 +141,22 @@ def test_template_render(batch):
     out = series.episode_dir("demo")
     assert read_json(out / "qa.json")["_pass"]
     assert not read_json(out / "metadata.json")["chapters"]
+    assert main(["--root", str(series.project.root), "chunks", "list",
+                 "--series", "example", "demo"]) == 0
+    with create_server(series.project, "", 0, ZoneInfo("UTC")) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with closing(http.client.HTTPConnection(*server.server_address, timeout=5)) as conn:
+                conn.request("GET", "/api/preview/example/demo/final.mp4")
+                video = conn.getresponse()
+                assert video.status == 200 and video.read()
+                conn.request("GET", "/api/qa/example/demo")
+                qa = conn.getresponse()
+                assert qa.status == 200 and json.loads(qa.read())["status"] == "recorded"
+                conn.request("GET", "/api/review/example/demo")
+                review = conn.getresponse()
+                assert review.status == 200 and not json.loads(review.read())["ready"]
+                conn.request("GET", "/api/approve")
+                assert conn.getresponse().status == 404
+        finally:
+            server.shutdown()

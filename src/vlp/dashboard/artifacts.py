@@ -217,10 +217,20 @@ def human_review_summary(project: Project, key: str, episode: str) -> dict[str, 
         if name not in media and name != "captions.srt":
             blocked.append("Thumbnail is unavailable")
             break
-    next_steps = ["Run vlp qa again after fixing the recorded failures"] if blocked else [
-        "Run vlp signoff --series " + key + " " + episode,
-        "Ask the same human to run vlp approve --series " + key + " " + episode,
-    ]
+    next_steps = []
+    if qa is None or qa["status"] in {"missing", "invalid", "stale", "failed"}:
+        next_steps.append("Inspect the saved QA report and run vlp qa --series " + key + " " + episode)
+    if details["imported"]:
+        next_steps.append("Review imported media and its reuse terms before human signoff")
+    if details["review"]:
+        next_steps.append("Resolve or verify open review items before terminal signoff")
+    if "Thumbnail is unavailable" in blocked:
+        next_steps.append("Provide a valid thumbnail before requesting final human review")
+    if not blocked:
+        next_steps.extend([
+            "Run vlp signoff --series " + key + " " + episode,
+            "Ask the same human to run vlp approve --series " + key + " " + episode,
+        ])
     return {
         "series": key,
         "episode": episode,

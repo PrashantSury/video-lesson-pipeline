@@ -1,6 +1,7 @@
 import { renderBoard } from "./board.js";
-import { mediaKey, setRoute, setupNavigation } from "./navigation.js";
+import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.js";
 import { setupReview, timeline } from "./review.js";
+import { showPlanner } from "./planner.js";
 import { showChunks, showQuota } from "./views.js";
 import { initTheme } from "./theme.js";
 
@@ -10,6 +11,7 @@ const titles = {
   approval: "Approval Gate",
   quota: "YouTube Quota",
   health: "Health & Doctor",
+  planner: "Lesson Planner",
 };
 
 function escapeHtml(value) {
@@ -20,7 +22,7 @@ function escapeHtml(value) {
 
 let selectedMedia = "";
 let liveTimer = null;
-let liveDelay = 5000;
+let liveDelay = 30000;
 let notified = new Set();
 
 async function loadHumanReview(key, panel) {
@@ -357,6 +359,11 @@ async function switchView(view) {
       status.textContent = "Unavailable";
       viewMessage(container, "Could not load " + titles[view] + ". Check the dashboard server.", true);
     }
+  } else if (view === "planner") {
+    status.textContent = "Loading...";
+    await showPlanner(container, "", () => request === revision && currentView === "planner");
+    if (request === revision) status.textContent = container.querySelector('[role="alert"]')
+      ? "Unavailable" : "Local planner";
   } else {
     container.innerHTML = `<p class="placeholder">${titles[view]} — coming in a later phase</p>`;
   }
@@ -370,45 +377,70 @@ function init() {
   };
   document.getElementById("refresh-btn").addEventListener("click", () => switchView(currentView));
   const notify = document.getElementById("notify-btn");
-  notify.setAttribute("aria-pressed", String(localStorage.getItem("vlp.notifications") === "enabled"));
+  try {
+    const stored = JSON.parse(saved("notification-seen", "[]"));
+    if (Array.isArray(stored)) notified = new Set(stored.filter(key => typeof key === "string"));
+  } catch {
+    notified = new Set();
+  }
+  notify.setAttribute("aria-pressed", String(saved("notifications") === "enabled"));
   notify.textContent = notify.getAttribute("aria-pressed") === "true" ? "Notify on" : "Notify";
   notify.onclick = async () => {
     if (!("Notification" in window)) return;
-    const enabled = localStorage.getItem("vlp.notifications") === "enabled";
+    const enabled = saved("notifications") === "enabled";
     if (enabled) {
-      localStorage.setItem("vlp.notifications", "disabled");
+      save("notifications", "disabled");
     } else {
       const permission = await Notification.requestPermission();
-      if (permission === "granted") localStorage.setItem("vlp.notifications", "enabled");
-      else localStorage.setItem("vlp.notifications", "disabled");
+      save("notifications", permission === "granted" ? "enabled" : "disabled");
     }
-    const on = localStorage.getItem("vlp.notifications") === "enabled";
+    const on = saved("notifications") === "enabled";
     notify.setAttribute("aria-pressed", String(on));
     notify.textContent = on ? "Notify on" : "Notify";
+    if (on) poll();
+    else window.clearTimeout(liveTimer);
   };
   function poll() {
-    liveTimer = setTimeout(async () => {
+    if (saved("notifications") !== "enabled" || !("Notification" in window) ||
+        Notification.permission !== "granted") return;
+    liveTimer = window.setTimeout(async () => {
+      if (document.visibilityState === "hidden") {
+        poll();
+        return;
+      }
       try {
         const response = await fetch("/api/snapshot");
         if (!response.ok) throw new Error();
         const data = await response.json();
-        liveDelay = 5000;
-        if (localStorage.getItem("vlp.notifications") === "enabled" && "Notification" in window &&
+        liveDelay = 30000;
+        if (saved("notifications") === "enabled" && "Notification" in window &&
             Notification.permission === "granted") {
+          const current = new Set();
           for (const ep of data.episodes) {
             if (!ep.open_review) continue;
             const key = ep.series + "/" + ep.id + ":" + ep.open_review;
+            current.add(key);
             if (notified.has(key)) continue;
             notified.add(key);
             new Notification("Episode needs human review", {body: ep.topic || ep.id});
           }
+          notified = new Set([...notified].filter(key => current.has(key)));
+          save("notification-seen", JSON.stringify([...notified]));
         }
       } catch {
-        liveDelay = Math.min(liveDelay * 2, 60000);
+        liveDelay = Math.min(liveDelay * 2, 300000);
       }
       poll();
     }, liveDelay);
   }
+  window.addEventListener("pagehide", () => window.clearTimeout(liveTimer), {once: true});
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      window.clearTimeout(liveTimer);
+      liveDelay = 30000;
+      poll();
+    }
+  });
   poll();
   setupNavigation(navigate, () => currentView);
 }

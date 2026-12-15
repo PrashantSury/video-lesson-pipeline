@@ -12,11 +12,12 @@ Disconnect, reconnect and switch views without duplicate subscriptions or fictit
 
 ## 7B — Planner integration
 
-Reuse add, reorder, missing-input checks, reservations and silent starts.
+Reuse add, reorder, missing-input checks, reservations and silent starts. Render the planner as a first-class
+dashboard view rather than a separate page; keep `/plan` as a redirect for older bookmarks.
 
 **Acceptance**
 
-Verify stale revisions and concurrent submissions against temporary series.
+Verify dashboard navigation, safe rendering, stale revisions and concurrent submissions against temporary series.
 
 ## 7C — Job management
 

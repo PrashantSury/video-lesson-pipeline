@@ -1,16 +1,33 @@
 # Dashboard progress
 
-## Dashboard phases 6B–8 implementation pass (2026-12-14)
+## Planner SPA integration follow-up
 
-Phase 6 Board productivity, navigation, review workspace and accessibility foundations are implemented.
-Stable board sorting was added with deterministic series/episode tie-breaks. Read-only live snapshot polling
-uses exponential backoff, and opt-in browser notifications are deduplicated locally.
+The planner now lives in the dashboard navigation and uses the shared theme and layout. The no-run root opens
+the SPA; `/plan` redirects to its Planner view. A bounded JSON snapshot and same-origin mutation API preserve
+the existing revision, token, Host/Origin, project-lock and silent-worker safeguards. UI content is built with
+text nodes, and legacy planner POSTs remain supported. The dashboard HTTP tests and DOM harness cover redirects,
+CSRF/origin denial, add/start behavior and markup-like topics. No human approval, verification or upload action
+was added. Live browser accessibility and 200% zoom checks remain outstanding.
 
-The dashboard now exposes bounded, redacted workflow event summaries and a human review summary endpoint.
-It provides recorded job and lease states, replay-safe terminal next steps and no server mutation controls.
+## Dashboard Phase 8 audit (2026-12-14)
 
-Dashboard tests: 26 passed, 3 skipped. JavaScript syntax and Ruff passed. Browser visual, mobile and scale
-acceptance remain open until a browser host and synthetic large fixture are available.
+8A boundary tests, 8C full regression and 8D synthetic offline rehearsal passed. The rehearsal stops at human
+review. Browser checks covered three theme palettes and all five views at 390 and 640 CSS px; no horizontal
+page overflow, and Tab reached the skip link. This is not a screen-reader or 200% zoom audit.
+
+Scale measurements: Board filtering/sorting of 1,200 / 10,000 / 50,000 rows took 23 / 34 / 141 ms with
+approx. 3 / 5 / 14 MiB RSS deltas. A synthetic 1,200-episode server snapshot took 2.08 s and 5.53 MiB
+tracemalloc peak; the workflow snapshot took 45 ms over a 404 KiB SQLite DB. This showed that frequent
+background snapshots are expensive, so opt-in notification polling now runs every 30 s, backs off to 5 min,
+and pauses while the tab is hidden. A synthetic 128 MiB media stream completed in 4.14 s with 0.51 MiB process
+RSS peak delta while a concurrent health request returned 200. Against the 2.08 s snapshot fixture, old
+unconditional 5-second polling used an estimated 29.4% of wall time; new opt-in 30-second polling is 6.5%
+when enabled and visible (about 4.5x lower). Media code was unchanged, so no media before/after comparison applies.
+
+The browser notification poll is opt-in and deduplicates persisted review-count keys. The UI reads views on
+navigation/refresh; it does not display live worker stages. Phase 7 live-status UI, diagnostics-log UI, and
+completion/failure/quota notifications remain incomplete. Phase 6A theme and keyboard acceptance and Phase 6E
+screen-reader/enlarged-zoom checks also remain open.
 
 ## Dashboard 6A started (2026-12-14)
 
@@ -45,21 +62,21 @@ Phases 1–4 are integrated locally. Phase 4 added read-only Health. Full visual
 - [x] 6B Board productivity
 - [x] 6C Navigation
 - [x] 6D Review workspace
-- [x] 6E Accessibility
+- [ ] 6E Accessibility
 
 ## [Phase 7 — Workflow operations](phases/PHASE_7_OPERATIONS.md)
 
-- [x] 7A Live monitoring
+- [ ] 7A Live monitoring
 - [x] 7B Planner integration
 - [x] 7C Job management
-- [x] 7D Diagnostics log
-- [x] 7E Notifications
+- [ ] 7D Diagnostics log
+- [ ] 7E Notifications
 - [x] 7F Human review
 
 ## [Phase 8 — Release readiness](phases/PHASE_8_PRODUCTION.md)
 
-- [ ] 8A Boundary regression
-- [ ] 8B Scale
-- [ ] 8C Regression matrix
-- [ ] 8D End-to-end rehearsal
+- [x] 8A Boundary regression
+- [x] 8B Scale
+- [x] 8C Regression matrix
+- [x] 8D End-to-end rehearsal
 - [ ] 8E Release documentation
