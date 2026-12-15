@@ -1,7 +1,7 @@
 # Phase 9 - VLP Studio
 
-Status: **Part 1 audit and prototype complete; implementation not started.**  
-Baseline branch: `feature/vlp-studio-phase9`  
+Status: **Part 1 audit and prototype complete; implementation not started.**
+Baseline branch: `feature/vlp-studio-phase9`
 Baseline SHA: `4f61f3ba09c65e48806b0438973f6c7704f54c6b`
 
 This document is the owner-approval gate for Parts 2 and 3. No production code, dashboard tests, state files, source files or dashboard security rules are changed by Part 1.
@@ -456,7 +456,7 @@ Exit: docs, full regression, ruff, mypy, DOM harness and synthetic rehearsal pas
 
 ## 13. Prototype and screenshots
 
-Prototype entry: [index.html](./../prototypes/phase9/index.html)  
+Prototype entry: [index.html](./../prototypes/phase9/index.html)
 Headless Chromium desktop/mobile captures were rendered for setup, PDF, topics, queue, review, and all three publish states:
 
 - [setup-desktop.png](./../prototypes/phase9/setup-desktop.png)
