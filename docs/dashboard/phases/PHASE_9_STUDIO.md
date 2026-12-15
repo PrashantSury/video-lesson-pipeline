@@ -39,17 +39,17 @@ These are baseline observations, not Phase 9 regressions.
 | Manual is a draft scaffold, not complete lesson content | **Confirmed** | `src/vlp/script/providers.py:ManualProvider` writes a scaffold and the orchestrator marks missing or draft lessons as `needs_input` in `src/vlp/orchestrator/graph.py:42-48` |
 | Research is local-first and supports offline/web modes | **Confirmed** | `src/vlp/pipeline.py:231-247`; `offline=offline or model` at `pipeline.py:275-276` |
 | Sources tree and dashboard-safe folder kinds | **Confirmed** | `src/vlp/sources.py:26-32`; folders are syllabus, books, previous-papers, answer-keys, practice-papers and notes |
-| Ingest classification and filing | **Confirmed** | `src/vlp/ingest.py:251-309` classifies filename plus first three PDF pages, applies overrides, then moves/copies to the detected destination |
-| Ingest duplicate/conflict handling | **Confirmed** | `src/vlp/ingest.py:278-301`: byte-identical is duplicate, different same-name file is conflict unless `--force`; dashboard must never use force |
-| Ingest indexes after filing | **Confirmed** | `src/vlp/ingest.py:302-319` rebuilds `index.json` once per touched subject |
-| Series YAML supplies the source mapping | **Confirmed** | `src/vlp/ingest.py:245-300` needs exam, class, paper, subject and kind; dashboard can derive exam/class/paper/subject from series `sources:` and require the user to choose kind |
+| Ingest classification and filing | **Confirmed** | `src/vlp/ingest.py:358-367` classifies filename plus first three PDF pages, applies overrides, then moves/copies to the detected destination |
+| Ingest duplicate/conflict handling | **Confirmed** | `src/vlp/ingest.py:380-390`: byte-identical is duplicate, different same-name file is conflict unless `--force`; dashboard must never use force |
+| Ingest indexes after filing | **Confirmed** | `src/vlp/ingest.py:405-413` rebuilds `index.json` once per touched subject |
+| Series YAML supplies the source mapping | **Confirmed** | `src/vlp/ingest.py:349-400` needs exam, class, paper, subject and kind; dashboard can derive exam/class/paper/subject from series `sources:` and require the user to choose kind |
 | `build_index` records pages, hashes and question numbers | **Confirmed** | `src/vlp/sources.py:112-135` |
 | Publishing requires approval and matching hashes | **Confirmed** | `src/vlp/manifest.py:169-176`; `src/vlp/pipeline.py:888-938` |
 | Quota and duplicate protection exist | **Confirmed** | `src/vlp/upload.py:53-105,182-239,241-280` |
 | Public upload guard exists | **Confirmed** | `src/vlp/pipeline.py:893-897` and `src/vlp/cli.py:274-277` |
 | The stored manifest does not currently record TTS provider | **Confirmed gap** | `src/vlp/pipeline.py:604-606` updates episode/fps/size/chunks; `src/vlp/pipeline.py:650-654` stores stitched hashes but no provider field |
-| Silent preview currently may be approvable and uploadable | **Confirmed risk** | The silent provider is only a render setting in `src/vlp/dashboard/planner.py:127-129`; approval checks video/bundle hashes only in `manifest.py:110-127`, with no TTS provenance field |
-| Existing live worker-stage UI is absent | **Confirmed** | [PROGRESS.md](/C:/Users/Prashant%20Suryawanshi/VsCodeProjects/video-lesson-pipeline/docs/dashboard/PROGRESS.md):27-30 says worker-stage UI remains incomplete; 7A is open at [PROGRESS.md](/C:/Users/Prashant%20Suryawanshi/VsCodeProjects/video-lesson-pipeline/docs/dashboard/PROGRESS.md):67-70 |
+| Silent preview currently may be approvable and uploadable | **Confirmed risk** | The silent provider is only a render setting in `src/vlp/dashboard/planner.py:78`; approval checks video/bundle hashes only in `manifest.py:110-127`, with no TTS provenance field |
+| Existing live worker-stage UI is absent | **Confirmed** | [PROGRESS.md](../PROGRESS.md):27-30 says worker-stage UI remains incomplete; 7A is open at [PROGRESS.md](../PROGRESS.md):67-70 |
 | Existing polling and bounded event data exist | **Confirmed** | `src/vlp/dashboard/app.py:164-178`; `src/vlp/dashboard/snapshot.py:246-249`; `docs/dashboard/PROGRESS.md:18-30` |
 
 ### a. Silent preview approval/upload risk
@@ -242,7 +242,7 @@ Generation outcomes distinguish `draft`, `complete`, `skipped_existing`, `failed
   "lesson": {"exists": true, "valid": true, "draft": false},
   "persisted_state": "qa_passed",
   "display_status": "Needs approval",
-  "next_action": "vlp signoff <ep> --by NAME",
+  "next_action": "vlp signoff --series <series> <ep> --by NAME",
   "active_job": null,
   "progress": null,
   "last_error": null,
@@ -461,6 +461,14 @@ Headless Chromium desktop/mobile captures were rendered for setup, PDF, topics, 
 
 - [setup-desktop.png](./../prototypes/phase9/setup-desktop.png)
 - [setup-mobile.png](./../prototypes/phase9/setup-mobile.png)
+- [sources-desktop.png](./../prototypes/phase9/sources-desktop.png)
+- [sources-mobile.png](./../prototypes/phase9/sources-mobile.png)
+- [topics-desktop.png](./../prototypes/phase9/topics-desktop.png)
+- [topics-mobile.png](./../prototypes/phase9/topics-mobile.png)
+- [queue-desktop.png](./../prototypes/phase9/queue-desktop.png)
+- [queue-mobile.png](./../prototypes/phase9/queue-mobile.png)
+- [review-desktop.png](./../prototypes/phase9/review-desktop.png)
+- [review-mobile.png](./../prototypes/phase9/review-mobile.png)
 - [publish-disabled-desktop.png](./../prototypes/phase9/publish-disabled-desktop.png)
 - [publish-disabled-mobile.png](./../prototypes/phase9/publish-disabled-mobile.png)
 - [publish-ready-desktop.png](./../prototypes/phase9/publish-ready-desktop.png)
