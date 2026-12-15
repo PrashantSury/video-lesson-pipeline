@@ -7,6 +7,29 @@ const el = (tag, text, cls) => {
 
 const content = document.querySelector("#content");
 
+function labelled(text, control) {
+  const label = el("label", text);
+  label.append(control);
+  return label;
+}
+
+function commandLine(command) {
+  const wrap = el("span", null, "command");
+  wrap.append(el("code", command));
+  const copy = el("button", "Copy", "btn btn-copy");
+  copy.setAttribute("aria-label", `Copy command: ${command}`);
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Select and copy";
+    }
+  });
+  wrap.append(copy);
+  return wrap;
+}
+
 function panel(title, subtitle) {
   const section = el("section", null, "panel");
   section.append(el("h2", title));
@@ -17,15 +40,23 @@ function panel(title, subtitle) {
 function setup() {
   const section = el("section", null, "grid");
   const bulk = el("button", null, "btn mode-card selected");
+  bulk.setAttribute("aria-pressed", "true");
   bulk.append(el("h2", "Bulk videos"), el("p", "Create several episodes from a paper or topic list."));
   const single = el("button", null, "btn mode-card");
+  single.setAttribute("aria-pressed", "false");
   single.append(el("h2", "Single video"), el("p", "Create one episode in an existing series."));
   bulk.addEventListener("click", () => {
     bulk.classList.add("selected"); single.classList.remove("selected");
+    bulk.setAttribute("aria-pressed", "true"); single.setAttribute("aria-pressed", "false");
+    mode = "bulk";
   });
   single.addEventListener("click", () => {
     single.classList.add("selected"); bulk.classList.remove("selected");
+    single.setAttribute("aria-pressed", "true"); bulk.setAttribute("aria-pressed", "false");
+    mode = "single";
   });
+  bulk.classList.toggle("selected", mode === "bulk"); single.classList.toggle("selected", mode === "single");
+  bulk.setAttribute("aria-pressed", String(mode === "bulk")); single.setAttribute("aria-pressed", String(mode === "single"));
   section.append(bulk, single);
   const context = panel("Exam context");
   context.className = "panel";
@@ -53,7 +84,11 @@ function sources() {
     const option = el("option", name); option.value = name; select.append(option);
   }
   kind.append(select);
-  section.append(kind, el("div", "Drop PDF files here or choose PDFs", "drop"));
+  const picker = el("input");
+  picker.type = "file"; picker.accept = "application/pdf,.pdf"; picker.multiple = true;
+  const drop = el("div", null, "drop");
+  drop.append(labelled("Drop PDF files here or choose PDFs", picker));
+  section.append(kind, drop);
   const rows = [
     ["paper-2025-set-a.pdf", "Uploading", "42%", "warn"],
     ["practice-set-b.pdf", "Processing", "Indexing pages", "warn"],
@@ -71,26 +106,44 @@ function sources() {
     }
     section.append(row);
   }
-  section.append(el("p", "Figure preparation and verification remain terminal-only: `vlp sources crop`, `vlp sources figures list`, `vlp sources figures preview`."));
+  const figures = el("p", "Figure preparation and verification remain terminal-only:");
+  ["vlp sources crop", "vlp sources figures list", "vlp sources figures preview"].forEach((c, i) => figures.append(i ? ", " : " ", el("code", c)));
+  section.append(figures);
   return [section];
 }
 
 function topics() {
-  const section = panel("Bulk topic entry", "One topic per line. IDs are editable before submit.");
-  const textarea = el("textarea");
-  textarea.value = "Fractions: parts of a whole\nDecimals: tenths and hundredths\nWord problems with units";
-  section.append(el("label", "Topics", textarea));
+  const single = mode === "single";
+  const section = single
+    ? panel("Single topic entry", "One topic, one video, in the selected series. The ID is editable before submit.")
+    : panel("Bulk topic entry", "One topic per line. IDs are editable before submit.");
+  const all = [[1, "Fractions: parts of a whole", "lesson-01"], [2, "Decimals: tenths and hundredths", "lesson-02"], [3, "Word problems with units", "lesson-03"]];
+  const chosen = single ? all.slice(0, 1) : all;
+  let input;
+  if (single) {
+    input = el("input");
+    input.value = chosen[0][1];
+    section.append(labelled("Topic", input));
+    const audience = el("input");
+    audience.value = "Class 4";
+    section.append(labelled("Audience (optional)", audience));
+  } else {
+    input = el("textarea");
+    input.value = all.map(row => row[1]).join("\n");
+    section.append(labelled("Topics", input));
+  }
   const rows = el("div");
-  for (const [number, topic, id] of [[1, "Fractions: parts of a whole", "lesson-01"], [2, "Decimals: tenths and hundredths", "lesson-02"], [3, "Word problems with units", "lesson-03"]]) {
+  for (const [number, topic, id] of chosen) {
     const row = el("div", null, "topic-row");
     row.append(el("span", String(number)), el("span", topic), el("input"));
     row.lastElementChild.value = id;
     row.lastElementChild.setAttribute("aria-label", `Episode ID for ${topic}`);
     rows.append(row);
   }
-  section.append(rows, el("p", "3 episodes will be created."));
-  const add = el("button", "Preview and add episodes", "btn btn-primary");
-  add.addEventListener("click", () => { add.textContent = "3 episodes ready"; });
+  const count = `${chosen.length} episode${chosen.length === 1 ? "" : "s"}`;
+  section.append(rows, el("p", `${count} will be created.`));
+  const add = el("button", single ? "Preview and add episode" : "Preview and add episodes", "btn btn-primary");
+  add.addEventListener("click", () => { add.textContent = `${count} ready`; });
   section.append(add);
   return [section];
 }
@@ -99,19 +152,22 @@ function queue() {
   const section = panel("Production queue", "Recorded state and derived next actions.");
   section.append(el("p", "Paid providers may incur cost. Web research sends topic text to search services only with opt-in.", "rights"));
   const episodes = [
-    ["lesson-01", "Fractions", "Preview only", "Silent preview complete", "Needs approval", "vlp signoff lesson-01 --by NAME"],
-    ["lesson-02", "Decimals", "Processing", "Script 60%", "In progress", "Wait for lesson generation"],
-    ["lesson-03", "Word problems", "Ready", "Lesson draft", "Needs review", "vlp review msce-class4-paper1 lesson-03"],
+    ["lesson-01", "Fractions", "Preview only", "Silent preview complete", "Needs approval", "vlp signoff --series msce-class4-paper1 lesson-01 --by NAME"],
+    ["lesson-02", "Decimals", "Processing", "Script 60%", "In progress", null, "Wait for lesson generation"],
+    ["lesson-03", "Word problems", "Ready", "Lesson draft", "Needs review", "vlp review --series msce-class4-paper1 lesson-03"],
   ];
-  for (const [id, topic, source, lesson, status, action] of episodes) {
+  for (const [id, topic, source, lesson, status, action, note] of episodes) {
     const row = el("div", null, "queue-row");
-    row.append(el("strong", id), el("span", `${topic}\n${source}\n${lesson}`), el("span", status, "badge badge-warn"), el("code", action));
+    const details = el("span", null, "lines");
+    details.append(el("span", topic), el("span", `Sources: ${source}`), el("span", lesson));
+    row.append(el("strong", id), details, el("span", status, "badge badge-warn"), action ? commandLine(action) : el("span", note));
     section.append(row);
   }
   const progress = el("div", null, "progress");
   progress.append(el("span"));
   progress.firstElementChild.style.width = "60%";
   section.append(el("h3", "Generation progress"), progress);
+  section.append(el("p", "Prepare lesson writes lesson JSON for the selected episodes. A manual draft still needs your content."));
   const controls = el("div", null, "actions");
   const prepare = el("button", "Prepare lesson", "btn btn-primary");
   const provider = document.createElement("select");
@@ -120,8 +176,8 @@ function queue() {
   }
   const research = document.createElement("input");
   research.type = "checkbox";
-  const researchLabel = el("label", "Allow web research");
-  researchLabel.append(research);
+  const researchLabel = labelled("Allow web research (off by default)", research);
+  researchLabel.className = "check";
   controls.append(prepare, provider);
   section.append(controls, researchLabel);
   return [section];
@@ -130,15 +186,20 @@ function queue() {
 function review() {
   const section = panel("Review, render, QA and approval", "Human approval actions remain in the terminal.");
   const state = el("div", null, "queue-row");
-  state.append(el("strong", "lesson-01"), el("span", "QA passed\nSilent preview"), el("span", "Needs approval", "badge badge-warn"), el("code", "vlp signoff msce-class4-paper1 lesson-01 --by NAME"));
+  const reviewDetails = el("span", null, "lines");
+  reviewDetails.append(el("span", "QA passed"), el("span", "Silent preview"));
+  state.append(el("strong", "lesson-01"), reviewDetails, el("span", "Needs approval", "badge badge-warn"), commandLine("vlp signoff --series msce-class4-paper1 lesson-01 --by NAME"));
   section.append(state);
-  section.append(el("p", "After signoff: `vlp approve msce-class4-paper1 lesson-01 --by NAME`."));
+  const approve = el("p", "After signoff, run in the terminal: ");
+  approve.append(commandLine("vlp approve --series msce-class4-paper1 lesson-01 --by NAME"));
+  section.append(approve);
   section.append(el("p", "Preview only — this render is not eligible for publishing.", "rights"));
   section.append(el("button", "Open review.md", "btn"));
   section.append(el("button", "Open contact sheet", "btn"));
   return [section];
 }
 
+let mode = "bulk";
 let publishEnabled = false;
 let publishState = "disabled";
 
@@ -149,16 +210,25 @@ function publish() {
   section.append(toggle);
 
   if (!publishEnabled) {
-    section.append(el("p", "Publishing is disabled. Start the server with `vlp autopilot dashboard --enable-publish`; default remains off.", "rights"));
+    const off = el("p", "Publishing is disabled. Start the server with ", "rights");
+    off.append(el("code", "vlp autopilot dashboard --enable-publish"), "; default remains off.");
+    section.append(off);
   } else if (publishState === "confirm") {
-    section.append(el("p", "Confirm exact upload: 2 eligible, 1 ineligible."));
-    section.append(el("label", "Channel"), el("span", "Class 4 Learning"));
+    section.append(el("p", "Confirm exact upload: 2 eligible (lesson-04, lesson-05), 1 ineligible."));
+    section.append(el("span", "Channel: Class 4 Learning"));
     section.append(el("p", "Privacy: unlisted · Made for kids: yes · Quota: 6/10 remaining"));
     const phrase = el("input"); phrase.placeholder = "UPLOAD 2 VIDEOS";
-    section.append(el("label", "Type UPLOAD 2 VIDEOS", phrase));
-    const start = el("button", "Start upload", "btn btn-primary");
-    start.addEventListener("click", () => { publishState = "ready"; showView("publish"); });
-    section.append(start);
+    section.append(labelled("Type UPLOAD 2 VIDEOS", phrase));
+    const start = el("button", "Start upload (sample, nothing is uploaded)", "btn btn-primary");
+    const result = el("p", "", "rights hidden");
+    result.setAttribute("role", "status");
+    start.addEventListener("click", () => {
+      result.classList.remove("hidden");
+      result.textContent = phrase.value.trim() === "UPLOAD 2 VIDEOS"
+        ? "Sample only: the phrase matched. The real dashboard would start the upload here."
+        : "Type UPLOAD 2 VIDEOS exactly to confirm.";
+    });
+    section.append(start, result);
   } else {
     const list = el("div", null, "publish-list");
     const eligible = el("div", null, "panel");
@@ -190,7 +260,7 @@ function showView(name) {
   if (name === "review") nodes = review();
   if (name === "publish") nodes = publish();
   content.append(...nodes);
-  content.focus();
+  content.focus({ preventScroll: true });
 }
 
 document.querySelectorAll(".tab").forEach(tab => {
