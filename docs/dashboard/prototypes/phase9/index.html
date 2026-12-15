@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VLP Studio Phase 9 Prototype</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">VLP Studio · sample data</p>
+      <h1>Production planner</h1>
+    </div>
+    <button class="btn" id="refresh">Refresh</button>
+  </header>
+
+  <nav class="tabs" aria-label="Prototype sections">
+    <button class="tab active" data-view="setup">1 Setup</button>
+    <button class="tab" data-view="sources">2 PDFs</button>
+    <button class="tab" data-view="topics">3 Topics</button>
+    <button class="tab" data-view="queue">4 Queue</button>
+    <button class="tab" data-view="review">5 Review</button>
+    <button class="tab" data-view="publish">6 Publish</button>
+  </nav>
+
+  <main id="content" tabindex="-1"></main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
