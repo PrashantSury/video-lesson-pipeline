@@ -11,7 +11,7 @@ from vlp.lesson import Lesson, LessonError
 
 
 def reference(info: dict[str, Any]) -> dict[str, Any]:
-    result = {"page": info["page"]}
+    result = {"page": info["page"], "type": info.get("source_type", "pdf")}
     for field in ("book_title", "printed_page", "publisher", "edition", "subject", "class", "source_url"):
         value = info.get(field)
         if not isinstance(value, str) or not value.strip() or "\\" in value:

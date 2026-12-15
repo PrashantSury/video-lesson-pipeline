@@ -47,9 +47,11 @@ def preview(series: Series, episode: str, *, lines: bool, dry_run: bool) -> Rend
         info = evidence.info
         verification = evidence.verification
         source = Path(d["source"].replace(chr(92), "/")).name
+        source_type = d.get("type", "pdf")
+        location = f"PDF page {d['page']}" if source_type == "pdf" else "image source"
         labels = [
             f"{d['id']}   /   slide {d['slide']}",
-            f"{source}   /   PDF page {d['page']}   /   {d['purpose']}",
+            f"{source}   /   {location}   /   {d['purpose']}",
             f"{state}   /   {verification}",
         ]
         for warning in info["warnings"] if isinstance(info.get("warnings"), list) else []:

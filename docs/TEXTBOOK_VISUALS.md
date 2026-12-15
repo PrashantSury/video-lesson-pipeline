@@ -5,6 +5,43 @@ then a reusable web visual with recorded terms, then reconstruction from verifie
 Keep questions, options, equations, labels and tables in native Unicode. Limit an excerpt
 to a stanza, paragraph or roughly three to six lines. Avoid whole pages.
 
+## Supported local source files
+
+Source paths are relative to the series' configured `sources_root`. The source engine
+supports PDF, PNG/JPG/JPEG, and MD/TXT files. Absolute paths, traversal and symlinks
+are refused. `figures.inspect_source(root, relative)` returns the detected `type`, safe
+path and `page_count`; PDFs report their real page count, while images and text report one.
+
+The internal `figures.save_uploaded_source(root, relative, data)` helper safely stores
+bytes without replacing an existing source and writes a sibling `<filename>.meta.json`
+sidecar (for example `chart.png.meta.json`) containing `type`, `size`, `uploaded_at`
+and `sha256`. No CLI upload command or web uploader is provided.
+
+PDF page previews and crop directives retain their existing behavior. Images produce
+a single thumbnail in the episode's `page-previews` folder and can be cropped with a
+directive such as:
+
+```json
+{
+  "id": "chart",
+  "slide": "diagram",
+  "role": "diagram",
+  "purpose": "diagram",
+  "name": "chart-crop.png",
+  "type": "image",
+  "source": "diagrams/chart.png",
+  "page": 1,
+  "bbox": [0.1, 0.2, 0.9, 0.8]
+}
+```
+
+For image crops, if all four bbox values are between 0 and 1 they are interpreted as
+relative fractions of image width and height; otherwise they are pixel coordinates.
+Image directives require a bbox and do not support text anchors. The optional `type`
+defaults to `pdf`, so existing PDF directives need no changes. Text files are stored
+byte-for-byte and have no visual preview or crop; inspect their `SourceFile.path` for
+direct local use. Text is not a valid figure-crop directive because figure assets are PNGs.
+
 ## Plan the crop
 
 Write UTF-8 JSON beside the lesson as `<episode>.figures.json`. No provider is required.

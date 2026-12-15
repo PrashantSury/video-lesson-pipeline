@@ -99,3 +99,14 @@ Skip unmeasurable text. Resolution scales the 36, 28 and 22 px boundaries by hei
 - [x] D5 Expanded guide and entry points with PowerShell inspection, thresholds, rights, citation precedence and four synthetic examples. Checked command examples against existing workflow and git diff --check passed. Read current licensing terms directly.
 
 - [x] D4 Review and QA use matched directives and original speech. Reading below 30 percent, explanation below 10 percent and reference with zero overlap prompt a line check only. Skip translations, diagrams, short text, different scripts and unreliable extraction. Script cannot distinguish all languages. Run pytest -q tests/test_narration_match.py tests/test_figure_quality.py (10 passed after final lint cleanup). Full suite 543 passed, 3 skipped as at baseline (Tesseract, Windows symlink privilege, RAQM). Ruff and mypy clean. Real pages, permissions and voice timing still need human checks.
+
+## E Multi-format local sources
+
+- [x] E1 Add a path-safe source inspector and byte-based upload storage for PDF, PNG/JPG/JPEG, MD and TXT, with local metadata sidecars.
+- [x] E2 Keep PDF page-image and crop behavior; add single-image previews and bbox crops. Text stays byte-for-byte and has no visual crop.
+- [x] E3 Preserve legacy PDF directives by defaulting a missing `type` to `pdf`; include `type: image` only for image crop directives.
+- [x] E4 Add focused upload, path-safety, preview, text, image-crop and PDF-regression tests; document current behavior and uploader boundary in [the operator guide](TEXTBOOK_VISUALS.md).
+
+No public upload CLI, web/API uploader, or cloud processing was added. A future uploader must enforce request-level size and authorization policy before passing local bytes to `figures.save_uploaded_source`; keep its storage target within the selected series' `sources_root`. Text is accepted as a direct source, not a PNG figure directive.
+
+Focused source/crop/figure/review/quality tests passed with three environment-dependent skips. Ruff and mypy passed. A full-suite run was stopped at 42% after dashboard HTTP tests logged failures; rerun the full suite separately before release.

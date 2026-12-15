@@ -55,6 +55,49 @@ def encode(image: Image.Image, dpi: int) -> bytes:
     return buffer.getvalue()
 
 
+def extract_image(path: Path, d: dict[str, Any], args: Namespace) -> tuple[bytes, dict[str, Any]]:
+    if not 1 <= args.dpi <= 1200 or not 0 <= args.pad <= 4096:
+        raise LessonError("dpi must be 1..1200 and pad must be 0..4096")
+    if args.ocr_lang:
+        raise LessonError("OCR anchors are only supported for PDF sources")
+    try:
+        with Image.open(path) as opened:
+            image = ImageOps.exif_transpose(opened).convert("RGB")
+    except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
+        raise LessonError(f"cannot read image {path.name}: {exc}") from exc
+
+    width, height = image.size
+    requested = d["bbox"]
+    relative = all(0 <= value <= 1 for value in requested)
+    if relative:
+        box = [
+            round(requested[0] * width),
+            round(requested[1] * height),
+            round(requested[2] * width),
+            round(requested[3] * height),
+        ]
+    else:
+        box = [round(value) for value in requested]
+    x0, y0, x1, y1 = box
+    if x0 < 0 or y0 < 0 or x1 > width or y1 > height or x0 >= x1 or y0 >= y1:
+        raise LessonError(f"image bbox must fit within {width}x{height} pixels")
+    final = ImageOps.expand(image.crop((x0, y0, x1, y1)), args.pad, fill="white")
+    record = {
+        "method": "image-bbox-relative" if relative else "image-bbox-pixels",
+        "bbox": box,
+        "dpi": args.dpi,
+        "padding": args.pad,
+        "raster_size": [width, height],
+        "final_size": list(final.size),
+        "trim_offsets": [0, 0, 0, 0],
+        "warnings": [],
+        "ocr_lang": None,
+        "no_trim": True,
+        "lines": [],
+    }
+    return encode(final, args.dpi), record
+
+
 def extract(page: Any, d: dict[str, Any], args: Namespace) -> tuple[bytes, dict[str, Any]]:
     import pymupdf
 
@@ -151,12 +194,19 @@ def prepare(series: Series, args: Namespace, directive: dict[str, Any] | None = 
     png = figures.asset(lesson, d["name"])
     side = figures.safe_path(png.parent, png.with_suffix(".provenance.json").name)
     failure = figures.safe_path(lesson.parent, lesson.with_suffix(".figures.status.json").name)
-    source = figures.source_path(root, d["source"])
+    source_type = d.get("type", "pdf")
+    source = figures.source_path(root, d["source"], source_type)
 
     def run() -> None:
         digest = sha256_file(source) if source.is_file() else None
-        with open_page(source, d["page"], args.dpi) as page:
-            data, record = extract(page, d, args)
+        if source_type == "pdf":
+            with open_page(source, d["page"], args.dpi) as page:
+                data, record = extract(page, d, args)
+        else:
+            asset = figures.inspect_source(root, d["source"])
+            if not 1 <= d["page"] <= asset.page_count:
+                raise LessonError(f"page must be in 1..{asset.page_count}")
+            data, record = extract_image(source, d, args)
         if sha256_file(source) != digest:
             raise LessonError("source changed during extraction")
         record.update(
@@ -164,6 +214,7 @@ def prepare(series: Series, args: Namespace, directive: dict[str, Any] | None = 
             directive_id=d.get("id"),
             directive_hash=sha256_json(d),
             source=d["source"].replace("\\", "/"),
+            **({"source_type": source_type} if source_type != "pdf" else {}),
             page=d["page"],
             source_sha256=digest,
             png_sha256=sha256_bytes(data),
@@ -228,6 +279,38 @@ def page_image(series: Series, args: Namespace) -> Path:
                 draw.text(location, str(point), fill="navy", stroke_width=1, stroke_fill="white")
         if not args.dry_run:
             atomic_write_bytes(dest, encode(image, args.dpi))
+    return dest
+
+
+def preview_source(
+    series: Series, episode: str, relative: str, *, page: int = 1, dpi: int = 100, grid: int = 50,
+) -> Path | None:
+    """Render a PDF page or one image thumbnail; text files have no visual preview."""
+    series.episode(episode)
+    source = figures.inspect_source(series.sources_root, relative)
+    if source.type != "pdf" and page != 1:
+        raise LessonError(f"{source.type} sources have only page 1")
+    if source.type == "text":
+        return None
+    if source.type == "pdf":
+        return page_image(series, Namespace(
+            episode=episode, pdf=relative, page=page, dpi=dpi, grid=grid,
+            find=None, ocr_lang=None, dry_run=False,
+        ))
+    if not 1 <= dpi <= 1200:
+        raise LessonError("dpi must be 1..1200")
+    digest = sha256_bytes(relative.encode())[:12]
+    dest = figures.safe_path(
+        series.project.output_dir,
+        f"{series.name}/{episode}/page-previews/{digest}-p1.png",
+    )
+    try:
+        with Image.open(source.path) as opened:
+            image = ImageOps.exif_transpose(opened).convert("RGB")
+            image.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+    except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
+        raise LessonError(f"cannot preview image {source.path.name}: {exc}") from exc
+    atomic_write_bytes(dest, encode(image, dpi))
     return dest
 
 

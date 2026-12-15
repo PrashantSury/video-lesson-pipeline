@@ -95,12 +95,14 @@ def generated_note(lesson: Lesson, series: dict[str, Any], root: Path | None = N
             continue
         if root is not None:
             try:
-                if sha256_file(figures.source_path(root, info["source"])) != info["source_sha256"]:
+                source = figures.source_path(root, info["source"], info.get("source_type", "pdf"))
+                if sha256_file(source) != info["source_sha256"]:
                     continue
             except (LessonError, OSError):
                 continue
         ref = reference(info)
         book = books.setdefault(info["source_sha256"], {})
+        book.setdefault("type", ref.get("type", "pdf"))
         for key in ("book_title", "publisher", "edition", "source_url"):
             if ref.get(key):
                 book.setdefault(key, ref[key])
@@ -114,7 +116,9 @@ def generated_note(lesson: Lesson, series: dict[str, Any], root: Path | None = N
         pdf = {str(n) for n, v in pages.items() if not v}
         if printed:
             fields.append("page " + _ranges(printed))
-        if pdf:
+        if book.get("type") == "image":
+            fields.append("image source")
+        elif pdf:
             fields.append("PDF page " + _ranges(pdf))
         if book.get("source_url"):
             fields.append(book["source_url"])

@@ -62,7 +62,10 @@ def valid_decision(record: dict[str, Any]) -> bool:
 def valid_provenance(info: dict[str, Any]) -> bool:
     lines = info.get("lines")
     warnings = info.get("warnings")
+    source_type = info.get("source_type", "pdf")
     if not isinstance(lines, list) or not isinstance(warnings, list) or not all(isinstance(w, str) for w in warnings):
+        return False
+    if not isinstance(source_type, str) or source_type not in {"pdf", "image"}:
         return False
     for i, line in enumerate(lines, 1):
         if not isinstance(line, dict) or line.get("id") != f"line-{i:02}":
@@ -104,7 +107,10 @@ def inspect(lesson: Path, root: Path, d: dict[str, Any]) -> Evidence:
     hashes = {key: info.get(key, "") for key in HASHES}
     hashes["sidecar_sha256"] = side_hash
     if state == "cropped" and (
-        info.get("source") != d["source"].replace("\\", "/") or info.get("page") != d["page"] or not valid_provenance(info)
+        info.get("source") != d["source"].replace("\\", "/")
+        or info.get("source_type", "pdf") != d.get("type", "pdf")
+        or info.get("page") != d["page"]
+        or not valid_provenance(info)
     ):
         state = "stale"
     if not record_hash:
@@ -159,7 +165,9 @@ def decide(series: Series, args: Namespace) -> None:
         )
     else:
         record.update(reason=args.reason.strip())
-    print(f"{args.directive}: {evidence.info['source']} PDF page {evidence.info['page']}\nView: {evidence.png}")
+    source_type = evidence.info.get("source_type", "pdf")
+    location = f"PDF page {evidence.info['page']}" if source_type == "pdf" else "image source"
+    print(f"{args.directive}: {evidence.info['source']} {location}\nView: {evidence.png}")
     print(" ".join(f"{k}={v[:12]}" for k, v in evidence.hashes.items()))
     print(
         f"{record['decision']} by {record['by'] or 'unnamed'}: {record.get('rights_basis', '')} "

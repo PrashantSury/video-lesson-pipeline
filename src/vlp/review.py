@@ -116,10 +116,12 @@ def _figure_detail(lesson: Lesson, root: Path, slide: dict[str, Any], content: l
         return "no provenance, supply the source and reuse terms" + (" (orphan verification)" if record_hash else "")
     if not verification.valid_provenance(info):
         return "malformed provenance, inspect the source and crop again"
-    source = figures.source_path(root, info["source"])
+    source_type = info.get("source_type", "pdf")
+    source = figures.source_path(root, info["source"], source_type)
     source_hash = sha256_file(source) if source.is_file() else None
     content.append(source_hash)
-    detail = f"{info['source']} PDF page {info['page']}"
+    location = f"PDF page {info['page']}" if source_type == "pdf" else "image source"
+    detail = f"{info['source']} {location}"
     if info["png_sha256"] != digest or info["source_sha256"] != source_hash:
         return detail + ", stale provenance (PNG or source changed or missing)"
     if record_hash and not verification.valid_decision(record):
