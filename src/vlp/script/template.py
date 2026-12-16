@@ -121,6 +121,15 @@ def slide_plan(topics: dict[str, str]) -> str:
 
 T = TypeVar("T")
 
+# A printed topic number such as "2." or "३)" at the start of a topic.
+LEADING_NUMBER = re.compile(r"^\s*[0-9०-९]+\s*[.)]\s*")
+
+
+def spoken_topic(topic: str) -> str:
+    """The topic as read aloud. A leading printed number such as "2." stays on screen only."""
+    stripped = LEADING_NUMBER.sub("", topic, count=1).strip()
+    return stripped or topic.strip()
+
 
 def plan_order(records: dict[str, T], markdown: str) -> list[T]:
     ids = figures.plan_ids(markdown, required=True)
@@ -209,7 +218,7 @@ def compose(brief: dict[str, Any], records: list[Record], root: Path) -> dict[st
               **brief.get("labels", {})}
     slides: list[dict[str, Any]] = [
         {"kind": "hook", "id": "hook", "title": title, "subtitle": practice, "badge": "", "chapter": intro,
-         "say": [_phrase("title", ("आजचा विषय आहे " if mr else "Today we’ll explore ") + title + ".", lang, "hook")]}
+         "say": [_phrase("title", ("आजचा विषय आहे " if mr else "Today we’ll explore ") + spoken_topic(title) + ".", lang, "hook")]}
     ]
     points = []
     for record in records:

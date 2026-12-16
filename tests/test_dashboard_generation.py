@@ -58,7 +58,13 @@ def test_manual_generation_is_offline_draft_and_does_not_overwrite(project):
 
 
 def test_plan_only_and_use_plan_are_template_only_and_keep_result_paths(project, monkeypatch):
-    add_episode(project, "ex04")
+    plan = Plan(project, "example")
+    plan.change({"rev": plan.rev, "action": "add", "episode": "ex04", "topic": "Synthetic topic"})
+    templates = project.series("example").subject_dir / "templates"
+    templates.mkdir(parents=True, exist_ok=True)
+    (templates / "ex04.json").write_text(json.dumps([
+        {"kind": "reading", "id": "read", "language": "en", "heading": "Heading", "body": ["Body line."]},
+    ]), encoding="utf-8")
 
     class FakePipeline:
         def __init__(self, series):

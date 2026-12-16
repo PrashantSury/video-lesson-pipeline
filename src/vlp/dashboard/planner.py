@@ -11,6 +11,7 @@ import yaml  # type: ignore[import-untyped]
 
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
+from vlp.dashboard.reasons import explain_code, template_blockers, workflow_reason
 from vlp.dashboard.snapshot import IDENT
 from vlp.dashboard.source_jobs import SourceError, SourceStore, list_sources
 from vlp.dashboard.status import derive_status, validated_render_provenance
@@ -70,12 +71,15 @@ class Plan:
         self.order = s.out_dir / "planner-order.json"
         self.db = project.output_dir / "autopilot.db"
         self.runs: list[tuple[str, str, str]] = []
+        reasons: dict[str, str | None] = {}
         if self.db.exists():
             with closing(sqlite3.connect(self.db.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-                self.runs = db.execute(
-                    """SELECT episode,status,run_id FROM jobs JOIN runs USING(run_id)
+                for episode, status, run, code in db.execute(
+                    """SELECT episode,status,run_id,error_code FROM jobs JOIN runs USING(run_id)
                        WHERE series=? ORDER BY created_utc""", (self.path,)
-                ).fetchall()
+                ).fetchall():
+                    self.runs.append((episode, status, run))
+                    reasons[episode] = code
         latest_runs = {episode: (status, run) for episode, status, run in self.runs}
         active = {
             episode: (status, run) for episode, (status, run) in latest_runs.items()
@@ -118,6 +122,7 @@ class Plan:
         self.rows = {}
         self.statuses = {}
         self.job_ids = {}
+        self.reasons: dict[str, str | None] = {}
         for e in self.ids:
             ep = states.get(e)
             run = ""
@@ -143,14 +148,39 @@ class Plan:
                     draft = isinstance(meta, dict) and meta.get("status") == "draft"
                 except (OSError, ValueError, TypeError, AttributeError):
                     lesson_error = True
+            # A parked batch job (needs_input) is waiting for a person, not running.
+            workflow_status, workflow_run = active.get(e, ("", ""))
+            parked = workflow_status == "needs_input"
+            workflow_code = reasons.get(e) if e in latest_runs else None
+            blockers: list[tuple[str, str]] = []
+            if template_exists and not lesson_exists and IDENT.fullmatch(e):
+                try:
+                    blockers = template_blockers(s, e, self.topics[e])
+                except (OSError, ValueError, TypeError, KeyError):
+                    blockers = [("TEMPLATE_INVALID", explain_code("TEMPLATE_INVALID", e) or "")]
+            reason: str | None = None
+            if draft:
+                reason = explain_code("DRAFT", e)
+            elif generation_failed and not lesson_exists:
+                reason = generation_result.get("message") or explain_code(generation_result.get("error_code"), e)
+            elif latest_jobs.get(e) in ("failed", "needs_input") and workflow_code:
+                reason = workflow_reason(workflow_code, e, s)
+            elif blockers:
+                reason = " ".join(message for _, message in blockers)
             if not IDENT.fullmatch(e):
                 label = "Check ID"
+            elif draft and (parked or e not in active) and not generation_active:
+                label, run = "Needs content", workflow_run
             elif e in active:
                 label, run = active[e]
             elif generation_active:
                 label = "In progress"
             elif ep and (ep.at_least("qa_passed") or ep.data.get("upload") or ep.imported):
                 label = ep.state
+            elif lesson_error:
+                label = "Check lesson"
+            elif blockers and not lesson_exists:
+                label = "Needs input"
             elif lesson_available:
                 label = "Available"
                 self.ready.append(e)
@@ -162,16 +192,22 @@ class Plan:
                 has_lesson=lesson_exists,
                 source_readiness=self.source_readiness,
                 source_required=bool(s.data.get("sources")) and not template_exists,
-                active_job="generation" if generation_active else "workflow" if e in active else None,
+                active_job="generation" if generation_active else "workflow" if e in active and not parked else None,
                 open_review=bool(ep and ep.open_review_items()),
                 draft=draft,
                 plan_ready=generation_result.get("status") == "plan_ready",
                 preview_only=preview_only,
-                error=lesson_error or latest_jobs.get(e) == "failed" or generation_failed or provenance_error,
+                error=(
+                    lesson_error or latest_jobs.get(e) == "failed" or provenance_error
+                    or (generation_failed and not lesson_exists)
+                    or (parked and not draft and workflow_code not in (None, "DRAFT", "MISSING_LESSON"))
+                ),
+                blocked=bool(blockers) and not lesson_exists,
             )
             self.job_ids[e] = generation.get("id")
+            self.reasons[e] = reason
         self.rev = hashlib.sha256(
-            self.source + json.dumps([self.rows, self.statuses]).encode()
+            self.source + json.dumps([self.rows, self.statuses, self.reasons]).encode()
         ).hexdigest()
 
     def change(self, fields: dict[str, str]) -> str:
@@ -181,9 +217,14 @@ class Plan:
         e = fields.get("episode", "").strip()
         if action == "start":
             limit = int(fields.get("limit", "0"))
+            # "silent" is a preview only and can never be approved. "edge" renders a real voice that a
+            # person can later sign off and approve in the terminal. Neither choice uploads anything.
+            voice = fields.get("voice", "silent")
+            if voice not in ("silent", "edge"):
+                raise ValueError("Choose the silent preview or the real voice.")
             if not 1 <= limit <= 100 or not self.ready:
                 raise ValueError("Choose 1 to 100 available lessons.")
-            return WorkflowStore(self.db).start(self.path, self.ready[:limit], config={"tts": "silent"})
+            return WorkflowStore(self.db).start(self.path, self.ready[:limit], config={"tts": voice})
         if action in ("up", "down") and e in self.ids:
             i = self.ids.index(e)
             j = i + (1 if action == "down" else -1)
@@ -268,6 +309,7 @@ class Plan:
                 "status": label,
                 **self.statuses[e],
                 "job_id": self.job_ids[e],
+                "reason": self.reasons[e],
                 "run_id": run or None,
                 "can_move_up": i > 0,
                 "can_move_down": i + 1 < len(self.ids),

@@ -33,10 +33,11 @@ def tag_len(tags: list[str]) -> int:
 
 def chapters(lesson: dict[str, Any], timeline: dict[str, Any]) -> list[tuple[float, str]]:
     out: list[tuple[float, str]] = []
-    template = (lesson.get("meta") or {}).get("generated_by") == "template"
+    # Template lessons and lessons started from the manual scaffold get a chapter on every slide.
+    # Short slides share the previous chapter instead of failing QA. Other markers stay untouched.
+    template = (lesson.get("meta") or {}).get("generated_by") in ("template", "manual")
     for slide, t in zip(lesson["slides"], timeline["slides"], strict=True):
         if slide.get("chapter"):
-            # Short template slides can share a chapter. Keep authored markers untouched.
             if template and out and t["start"] - out[-1][0] < 10:
                 continue
             out.append((0.0 if not out else t["start"], slide["chapter"]))

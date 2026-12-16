@@ -34,6 +34,7 @@ def derive_status(
     drift: bool | None = None,
     preview_only: bool = False,
     error: bool = False,
+    blocked: bool = False,
 ) -> dict[str, str | bool | None]:
     if state == "uploaded":
         status, next_action = "Uploaded", "No further action; uploaded episodes are frozen"
@@ -59,7 +60,10 @@ def derive_status(
     elif state == "rendered":
         status, next_action = "Needs QA", "Run QA"
     elif draft:
-        status, next_action = "Needs review", "Complete the draft lesson"
+        status = "Needs content"
+        next_action = "Fill in the draft's TODO parts and remove its draft flag, then resume its batch"
+    elif blocked and not has_lesson:
+        status, next_action = "Needs input", "Add the missing template input shown below, then build the lesson"
     elif plan_ready and not has_lesson:
         status, next_action = "Needs lesson", "Generate a lesson from the saved slide plan"
     elif open_review or state == "scripted":

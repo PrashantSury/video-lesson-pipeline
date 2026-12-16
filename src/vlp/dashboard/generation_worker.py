@@ -14,6 +14,7 @@ from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
 from vlp.dashboard.generation_jobs import GenerationStore
+from vlp.dashboard.reasons import explain_code, explain_generation_error, template_blockers
 from vlp.lesson import LessonError
 from vlp.manifest import StateError, StateStore
 from vlp.pipeline import Pipeline
@@ -21,10 +22,21 @@ from vlp.pipeline import Pipeline
 log = logging.getLogger("vlp.dashboard.generation")
 
 
-def _fail(store: GenerationStore, job_id: str, episode: str, code: str, progress: int) -> None:
+def _fail(
+    store: GenerationStore, job_id: str, episode: str, code: str, progress: int, message: str | None = None,
+) -> None:
     store.update(
         job_id, episode=episode, result_status="failed", result_error=code,
         status="running", progress=progress, error_code=code,
+        result_message=message or explain_code(code, episode),
+    )
+
+
+def _skip(store: GenerationStore, job_id: str, episode: str, code: str, progress: int) -> None:
+    """An existing lesson or plan is never overwritten; name it and continue with the others."""
+    store.update(
+        job_id, episode=episode, result_status="skipped", result_error=code,
+        status="running", progress=progress, result_message=explain_code(code, episode),
     )
 
 
@@ -66,19 +78,27 @@ def process(project: Project, job_id: str) -> None:
                         if state.state == "uploaded" or state.imported:
                             _fail(store, job_id, episode, "EPISODE_FROZEN", progress)
                             continue
-                    if row["action"] == "plan-only":
-                        if plan_path.exists():
-                            _fail(store, job_id, episode, "PLAN_EXISTS", progress)
+                    existing = plan_path if row["action"] == "plan-only" else lesson_path
+                    if existing.exists():
+                        _skip(store, job_id, episode,
+                              "PLAN_EXISTS" if row["action"] == "plan-only" else "LESSON_EXISTS", progress)
+                        continue
+                    if row["provider"] == "template":
+                        topic = str(series.episode(episode).get("topic", ""))
+                        blockers = template_blockers(
+                            series, episode, topic, lesson_checks=row["action"] != "plan-only",
+                        )
+                        if blockers:
+                            _fail(store, job_id, episode, blockers[0][0], progress,
+                                  " ".join(message for _, message in blockers))
                             continue
+                    if row["action"] == "plan-only":
                         pipeline.script(episode, "template", offline=True, plan_only=True)
                         if not plan_path.is_file() or not plan_path.read_text(encoding="utf-8").strip():
                             _fail(store, job_id, episode, "PLAN_NOT_CREATED", progress)
                             continue
                         result_status, result_path = "plan_ready", plan_path.relative_to(project.root).as_posix()
                     else:
-                        if lesson_path.exists():
-                            _fail(store, job_id, episode, "LESSON_EXISTS", progress)
-                            continue
                         if row["action"] == "use-plan" and (
                             not plan_path.is_file() or not plan_path.read_text(encoding="utf-8").strip()
                         ):
@@ -101,11 +121,12 @@ def process(project: Project, job_id: str) -> None:
                         progress=int((index + 1) * 100 / total), error_code=None,
                     )
                 except FileExistsError:
-                    _fail(store, job_id, episode, "LESSON_EXISTS", progress)
+                    _skip(store, job_id, episode, "LESSON_EXISTS", progress)
                 except (ConfigError, LessonError, StateError, OSError, sqlite3.Error, ValueError, RuntimeError,
                         KeyError, TypeError, ImportError) as exc:
                     log.error("generation failed for job %s episode %s (%s)", job_id, episode, type(exc).__name__)
-                    _fail(store, job_id, episode, "GENERATION_FAILED", progress)
+                    code, message = explain_generation_error(exc, episode)
+                    _fail(store, job_id, episode, code, progress, message)
     except Timeout:
         for index, episode in enumerate(row["episodes"]):
             _fail(store, job_id, episode, "PROJECT_BUSY", int(index * 100 / len(row["episodes"])))

@@ -14,6 +14,7 @@ from vlp.dashboard.artifacts import upload_rows
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.media import IDENT as IDENT
 from vlp.dashboard.media import media_info
+from vlp.dashboard.reasons import workflow_reason
 from vlp.dashboard.source_jobs import SourceError, SourceStore, list_sources
 from vlp.dashboard.status import derive_status, validated_render_provenance
 from vlp.lesson import Lesson
@@ -139,11 +140,19 @@ def workflow_jobs(
         ).fetchall()
     grouped: dict[str, list[dict[str, Any]]] = {}
     run_meta: dict[str, dict[str, Any]] = {}
+    series_cache: dict[str, Any] = {}
     for row in rows:
         run = row["run_id"]
+        code = safe_code(row["error_code"]) if row["error_code"] else None
+        if row["series"] not in series_cache:
+            try:
+                series_cache[row["series"]] = project.series(row["series"])
+            except (ConfigError, OSError, ValueError):
+                series_cache[row["series"]] = None
         grouped.setdefault(run, []).append({
             "episode": row["episode"], "stage": row["stage"], "status": row["status"],
-            "attempt": row["attempt"], "error_code": safe_code(row["error_code"]),
+            "attempt": row["attempt"], "error_code": code,
+            "message": workflow_reason(code, row["episode"], series_cache[row["series"]]) if code else None,
             "updated_utc": row["updated_utc"],
         })
         run_meta[run] = {
@@ -309,6 +318,10 @@ def snapshot(project: Project, run_id: str, now: float) -> dict:
             f"""SELECT {columns} FROM jobs j LEFT JOIN leases l ON l.thread_id=j.thread_id
                  WHERE j.run_id=? ORDER BY j.position""", (run_id,)
         ).fetchall()
+    try:
+        series = project.series(run["series"])
+    except (ConfigError, OSError, ValueError):
+        series = None
     result = []
     for job in jobs:
         row = dict(job)
@@ -318,6 +331,7 @@ def snapshot(project: Project, run_id: str, now: float) -> dict:
         row["worker_stale"] = row["status"] == "running" and (expires is None or expires <= now)
         row["provider"] = safe(row["provider"], PROVIDERS) if row["provider"] else None
         row["error_code"] = safe_code(row["error_code"]) if row["error_code"] else None
+        row["message"] = workflow_reason(row["error_code"], row["episode"], series) if row["error_code"] else None
         result.append(row)
     return {
         "state": "paused" if run["pause_requested"] else "available",

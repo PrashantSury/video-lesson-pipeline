@@ -1,5 +1,20 @@
 # Dashboard handover
 
+## Sprint 1 — pipeline blockers (branch sprint-1-pipeline-blockers)
+
+Goal: one finished lesson can reach a preview, and one bad lesson does not stop a small batch.
+
+- Drafts show **Needs content** (also when their batch job is parked as DRAFT), are not started by a new batch, and say what to do next.
+- Generation results keep a plain message next to the code (`results[].message`). New codes: `TEMPLATE_MISSING`, `TEMPLATE_INVALID`, `KEY_MISSING`/`KEY_CONFLICT`, `SPEECH`. Logic: `src/vlp/dashboard/reasons.py`.
+- Local template runs are checked first (template file, official answer keys, digits in a Marathi topic); the Planner row shows the same reason before any run.
+- The template hook no longer speaks a leading topic number such as "2." (rule-based, on-screen title unchanged). Other digits are reported, never rewritten.
+- Chapters on lessons started from the manual scaffold merge when less than 10 s apart, like template lessons. QA failures show the measured duration on the Planner and the batch page.
+- Bulk generation skips lessons (or plans) that already exist, names them, and continues; if every selection exists the API returns 409 naming them.
+- The Planner batch has a Voice choice: silent preview (default, never approvable) or real voice (`edge`, needs internet). Nothing is uploaded; sign-off, approval and upload are unchanged.
+- Workflow results without a code no longer show `UNKNOWN`.
+
+Validation: see the Sprint 1 commit message and `tests/test_sprint1_blockers.py`.
+
 ## Phase 9 Part 3 — 9E guarded publishing complete; local branch only
 
 Branch `feature/vlp-studio-phase9e` (from `feature/vlp-studio-phase9`) adds opt-in dashboard publishing. New: `src/vlp/dashboard/publish.py` (eligibility, confirmations, job store, audit), `src/vlp/dashboard/publish_worker.py` (child uploader), `static/js/publish.js` (panel), `tests/test_dashboard_publish.py`; `--enable-publish` in `cli.py`; `build_client(..., interactive=False)` in `upload.py`. Routes: `GET /api/publish/status`, `POST /api/publish/preview|start|retry` (see [API_REFERENCE.md](API_REFERENCE.md)). Nothing was uploaded, approved or signed off; no network, OAuth or Edge TTS was used.

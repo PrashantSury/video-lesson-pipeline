@@ -1,0 +1,205 @@
+"""Plain-language reasons for dashboard rows and job cards.
+
+The dashboard used to show only codes such as GENERATION_FAILED. These helpers turn the
+underlying cause into one short sentence a non-technical user can act on, without the terminal.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from vlp.lesson import DIGITS, LessonError
+from vlp.script.template import spoken_topic
+
+if TYPE_CHECKING:
+    from vlp.config import Series
+
+_MESSAGES = {
+    "TEMPLATE_MISSING": "No template file for {episode}. Add the template file, or choose the manual draft. "
+                        "Retrying will fail the same way until the file exists.",
+    "TEMPLATE_INVALID": "The template file for {episode} has a problem. Fix the file, then try again.",
+    "KEY_MISSING": "Needs answer key: {episode} has a question with no official answer key. Add the key to the "
+                   "subject's answer-keys folder. Answers are never guessed.",
+    "KEY_CONFLICT": "The answer in {episode} does not match the official answer key. Check the question and the key.",
+    "SPEECH": "Marathi speech cannot read digits in {episode}. Write the numbers as words in the spoken text.",
+    "DRAFT": "Needs content: {episode} is still a draft with TODO parts. Fill them in and remove the draft flag "
+             "(meta.status), then resume its batch.",
+    "MISSING_LESSON": "Needs content: {episode} has no lesson file yet. Create it, then resume its batch.",
+    "LESSON_EXISTS": "{episode} already has a lesson, so it was skipped. Nothing was overwritten.",
+    "PLAN_EXISTS": "{episode} already has a slide plan, so it was skipped. Nothing was overwritten.",
+    "PLAN_MISSING": "{episode} has no saved slide plan. Create the slide plan first.",
+    "PLAN_NOT_CREATED": "The slide plan for {episode} was not created. Check the template file.",
+    "LESSON_NOT_CREATED": "The lesson file for {episode} was not created. Check the template file.",
+    "EPISODE_FROZEN": "{episode} is uploaded or imported, so it is left unchanged.",
+    "SERIES_CHANGED": "The series changed while the job was starting. Refresh the planner and try again.",
+    "PROJECT_BUSY": "Another job was using the project. Try again when it finishes.",
+    "WORKER_START_FAILED": "The background worker could not start. Restart the dashboard and try again.",
+    "QA_FAILED": "The video failed its quality checks. Fix the lesson and render again.",
+    "RENDER_FAILED": "Rendering {episode} failed. A real voice needs internet access and the edge-tts package.",
+    "TTS_REQUIRED": "Rendering needs a voice. Start the batch with the silent preview or the real voice.",
+    "OVERFLOW": "Some text in {episode} is too long to fit on its slide. Shorten it.",
+    "INVALID_OUTPUT": "The lesson {episode} has problems that stop it from being checked. Fix the lesson.",
+    "FIGURE_PENDING": "A figure in {episode} must be checked by a person before it can be used.",
+    "STALE_INPUT": "Files changed while {episode} was being processed. Run it again.",
+    "CHECK_VIDEO": "The rendered video for {episode} is missing or changed. Render it again.",
+    "REIMPORT": "The imported video for {episode} needs to be imported again.",
+    "RETRY_LIMIT": "{episode} failed several times. Fix the cause before resuming.",
+    "NOT_CONFIGURED": "A setting needed for {episode} is missing. Check the project configuration.",
+    "POLICY_DENIED": "External processing is turned off for this project.",
+    "TIMEOUT": "A step for {episode} took too long. Try again.",
+    "TRANSIENT": "A temporary network problem stopped {episode}. Try again.",
+    "QUOTA": "A service limit was reached. Try again later.",
+    "PROTECTED": "{episode} is approved or uploaded, so it is left unchanged.",
+    "UNKNOWN": "Something unexpected stopped {episode}. Check the dashboard log.",
+    "GENERATION_FAILED": "Lesson generation failed for {episode}.",
+}
+
+
+def explain_code(code: str | None, episode: str = "") -> str | None:
+    if not code:
+        return None
+    template = _MESSAGES.get(code)
+    if template is None:
+        return f"{episode or 'This lesson'} stopped with {code}."
+    return template.format(episode=episode or "this lesson")
+
+
+def _clip(text: str, limit: int = 240) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _speech_errors(errors: list[str]) -> list[str]:
+    return [e for e in errors if re.match(r"slide \d+: digits or % in ", e)]
+
+
+def explain_generation_error(exc: BaseException, episode: str) -> tuple[str, str]:
+    """Map a scripting exception to (code, plain message), keeping the real cause."""
+    from vlp.script.template import FigurePending, KeyReviewRequired
+
+    cause = exc.__cause__ if isinstance(exc, LessonError) and exc.__cause__ else exc
+    if isinstance(cause, KeyReviewRequired) or isinstance(exc, KeyReviewRequired):
+        error = cause if isinstance(cause, KeyReviewRequired) else exc
+        code = getattr(error, "code", "KEY_MISSING")
+        detail = str(error).removeprefix("needs_review: ")
+        if code == "KEY_MISSING":
+            return code, f"Needs answer key: {episode} ({_clip(detail)}). Add the official key; answers are never guessed."
+        return code, f"Answer key check failed for {episode}: {_clip(detail)}."
+    if isinstance(cause, FigurePending) or isinstance(exc, FigurePending):
+        return "FIGURE_PENDING", f"A figure in {episode} needs a person to check it: {_clip(str(exc))}."
+    text = str(exc)
+    if isinstance(exc, LessonError) and text.startswith("lesson is invalid:"):
+        errors = text.split("\n- ")[1:]
+        speech = _speech_errors(errors)
+        if speech:
+            shown = "; ".join(e.split(": write numbers")[0] for e in speech[:3])
+            return "SPEECH", (f"Marathi speech cannot read digits in {episode}: {_clip(shown)}. "
+                              "Write the numbers as words.")
+        return "INVALID_OUTPUT", f"The lesson {episode} has problems: {_clip('; '.join(errors[:3]))}."
+    if isinstance(exc, LessonError) and text.startswith("template input "):
+        detail = str(exc.__cause__) if exc.__cause__ else text
+        if isinstance(exc.__cause__, FileNotFoundError):
+            return "TEMPLATE_MISSING", explain_code("TEMPLATE_MISSING", episode) or ""
+        return "TEMPLATE_INVALID", f"The template file for {episode} has a problem: {_clip(detail)}."
+    if isinstance(exc, LessonError) and text.startswith("STALE_INPUT"):
+        return "STALE_INPUT", explain_code("STALE_INPUT", episode) or ""
+    return "GENERATION_FAILED", f"Lesson generation failed for {episode}: {_clip(text) or type(exc).__name__}."
+
+
+def template_blockers(series: Series, episode: str, topic: str = "", *, lesson_checks: bool = True) -> list[tuple[str, str]]:
+    """Problems that make a Local template run fail, found before the run.
+
+    lesson_checks=False (slide plan only) checks just the template file; answer keys and spoken
+    digits matter only when the lesson itself is built.
+    """
+    from vlp.figures import safe_path
+    from vlp.script.template import Question, parse_records, resolve_answer
+    from vlp.util import read_json
+
+    try:
+        template = safe_path(series.subject_dir, f"templates/{episode}.json")
+    except LessonError:
+        return [("TEMPLATE_INVALID", f"The template path for {episode} is not safe.")]
+    if not template.is_file():
+        return [("TEMPLATE_MISSING", explain_code("TEMPLATE_MISSING", episode) or "")]
+    blockers: list[tuple[str, str]] = []
+    try:
+        records = parse_records(read_json(template))
+    except (OSError, ValueError) as exc:
+        return [("TEMPLATE_INVALID", f"The template file for {episode} has a problem: {_clip(str(exc))}.")]
+    if lesson_checks:
+        for record in records.values():
+            if not isinstance(record, Question):
+                continue
+            result = resolve_answer(series.sources_root, record)
+            if result.answer is None:
+                missing = result.needs_review in ("Missing official answer key", "Question missing from official key")
+                blockers.append((
+                    "KEY_MISSING" if missing else "KEY_CONFLICT",
+                    f"Needs answer key: {episode} question {record.q} ({record.key}): {result.needs_review}."
+                    if missing else
+                    f"Answer key problem for {episode} question {record.q} ({record.key}): {result.needs_review}.",
+                ))
+    rules = (series.style().get("speech_rules") or {}).get(series.language) or {}
+    spoken = spoken_topic(topic) if topic else ""
+    if lesson_checks and rules.get("forbid_digits") and spoken and DIGITS.search(spoken):
+        blockers.append(("SPEECH", f"The topic of {episode} has digits that Marathi speech cannot read "
+                                   f"('{_clip(spoken, 60)}'). Write the numbers as words."))
+    return blockers
+
+
+def qa_problems(report: dict[str, Any], style: dict[str, Any] | None = None) -> list[str]:
+    """Failed QA checks in plain words, with the real measured value."""
+    problems = []
+    for name, check in report.items():
+        if not isinstance(check, dict) or check.get("pass") is not False:
+            continue
+        value = check.get("value")
+        match = re.fullmatch(r"duration_([\d.]+)_([\d.]+)s", name)
+        if match:
+            low, high = float(match[1]), float(match[2])
+            seconds = float(value) if isinstance(value, (int, float)) else None
+            if seconds is not None and seconds < low:
+                problems.append(f"The video is {seconds:g} seconds long; it must be at least {low:g} seconds. "
+                                "Add more lesson content.")
+            elif seconds is not None:
+                problems.append(f"The video is {seconds:g} seconds long; it must be at most {high:g} seconds. "
+                                "Shorten the lesson.")
+            else:
+                problems.append(f"The video length must be {low:g}–{high:g} seconds.")
+        elif name == "chapters_valid":
+            problems.append("YouTube chapters must start at 0:00, number at least 3 and be at least 10 seconds apart.")
+        elif name == "no_digits_in_spoken_text":
+            problems.append("Marathi speech contains digits. Write the numbers as words.")
+        elif name == "no_text_overflow":
+            problems.append("Some text is too long to fit on its slide. Shorten it.")
+        elif name == "audio_present":
+            problems.append("The video has no audio track.")
+        elif name == "glyphs_all_covered":
+            problems.append("Some characters cannot be drawn with the configured fonts.")
+        elif name == "no_untransliterated_english_in_speech":
+            problems.append("Spoken Marathi contains English words without a Devanagari spelling.")
+        else:
+            problems.append(f"Quality check {name} failed.")
+    return problems
+
+
+def read_qa_problems(ep_dir: Path) -> list[str]:
+    try:
+        report = json.loads((ep_dir / "qa.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return qa_problems(report) if isinstance(report, dict) else []
+
+
+def workflow_reason(code: str | None, episode: str, series: Series | None = None) -> str | None:
+    """Explain a batch (workflow) reason code, adding real QA values when available."""
+    message = explain_code(code, episode)
+    if code == "QA_FAILED" and series is not None:
+        problems = read_qa_problems(series.episode_dir(episode))
+        if problems:
+            message = " ".join(problems)
+    return message

@@ -15,7 +15,7 @@ _ID = re.compile(r"[0-9a-f]{32}")
 _PROVIDERS = {"manual", "template"}
 _ACTIONS = {"script", "plan-only", "use-plan"}
 _TERMINAL = {"completed", "partial", "failed"}
-_RESULT_STATUSES = {"queued", "running", "generated", "draft", "plan_ready", "failed"}
+_RESULT_STATUSES = {"queued", "running", "generated", "draft", "plan_ready", "failed", "skipped"}
 
 
 def _now() -> str:
@@ -62,7 +62,7 @@ class GenerationStore:
             raise ValueError("invalid generation request")
         job_id = uuid.uuid4().hex
         now = _now()
-        results = [{"episode": episode, "status": "queued", "error_code": None, "path": None}
+        results = [{"episode": episode, "status": "queued", "error_code": None, "path": None, "message": None}
                    for episode in episodes]
         with closing(sqlite3.connect(self.path, timeout=2)) as db, db:
             db.execute(
@@ -106,6 +106,7 @@ class GenerationStore:
         result_status: str | None = None,
         result_error: str | None = None,
         result_path: str | None = None,
+        result_message: str | None = None,
     ) -> None:
         if status is not None and status not in {"queued", "running", *_TERMINAL}:
             raise ValueError("invalid generation status")
@@ -131,7 +132,7 @@ class GenerationStore:
                 match = next((item for item in results if item["episode"] == episode), None)
                 if match is None:
                     raise ValueError("episode is not part of generation job")
-                match.update(status=result_status, error_code=result_error, path=result_path)
+                match.update(status=result_status, error_code=result_error, path=result_path, message=result_message)
                 fields["results_json"] = json.dumps(results, ensure_ascii=False)
             assignments = ",".join(f"{key}=?" for key in fields)
             db.execute(

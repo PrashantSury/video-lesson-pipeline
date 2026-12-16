@@ -105,7 +105,8 @@ def page(data: dict, metrics: dict, token: str) -> bytes:
                                     ("contact-sheet.png", "Slides"), ("review", "Review"))
             )
         status = "stale worker" if row["worker_stale"] else row["status"]
-        values = (episode, row["stage"], status, row["attempt"], row["provider"], row["error_code"])
+        reason = row["error_code"] and (row.get("message") or row["error_code"])
+        values = (episode, row["stage"], status, row["attempt"], row["provider"], reason)
         rows.append("<tr>" + "".join(f"<td>{tag(value)}</td>" for value in values) + f"<td>{links}</td></tr>")
     buttons = ""
     if data.get("run_id"):
@@ -775,6 +776,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         control_error(503, "Episode state unavailable")
                         return
                     root = project.root.resolve()
+                    existing: list[str] = []
                     for episode in episodes:
                         lesson_path = series.lesson_path(episode)
                         plan_path = lesson_path.with_suffix(".slide-plan.md")
@@ -785,18 +787,22 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         ):
                             control_error(400, "Lesson output path is not safe")
                             return
-                        if action == "plan-only":
-                            if plan_path.exists():
-                                control_error(409, "A slide plan already exists; it will not be overwritten")
-                                return
-                        elif lesson_path.exists():
-                            control_error(409, "An existing lesson will not be overwritten")
-                            return
+                        # Existing lessons and plans are skipped by the worker and named on the job card.
+                        if (plan_path if action == "plan-only" else lesson_path).exists():
+                            existing.append(episode)
+                            continue
                         if action == "use-plan" and (
                             not plan_path.is_file() or not plan_path.read_text(encoding="utf-8").strip()
                         ):
-                            control_error(400, "No saved slide plan is available")
+                            control_error(400, f"No saved slide plan is available for {episode}")
                             return
+                    if len(existing) == len(episodes):
+                        what = "a slide plan" if action == "plan-only" else "a lesson"
+                        control_error(
+                            409, f"Nothing to generate: {', '.join(existing)} already {'has' if len(existing) == 1 else 'have'} "
+                                 f"{what}. Existing files are never overwritten.",
+                        )
+                        return
                     if child is not None and child.poll() is None:
                         control_error(409, "Another dashboard job is active")
                         return
@@ -831,7 +837,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         control_error(503, "Could not start generation worker")
                         return
                     self.send(202, "application/json", json.dumps({
-                        "id": job_id, "status": "queued",
+                        "id": job_id, "status": "queued", "skipped": existing,
                     }).encode())
                     return
                 if source_process:

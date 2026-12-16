@@ -303,10 +303,26 @@ function renderPlanner(container, data, viewId, isCurrent) {
   limit.max = "100";
   limit.value = String(Math.max(1, Math.min(5, data.available_count)));
   limit.disabled = data.available_count === 0;
-  const startButton = el("button", "Review, render & QA (silent preview)", "btn btn-primary");
+  const voiceLabel = el("label", "Voice");
+  voiceLabel.htmlFor = "planner-voice";
+  const voice = document.createElement("select");
+  voice.id = "planner-voice";
+  voice.name = "voice";
+  voice.className = "select";
+  for (const [value, label] of [
+    ["silent", "Silent preview (cannot be approved)"],
+    ["edge", "Real voice (needs internet; can be approved)"],
+  ]) {
+    const option = el("option", label);
+    option.value = value;
+    voice.append(option);
+  }
+  voiceLabel.append(voice);
+  const startButton = el("button", "Review, render & QA", "btn btn-primary");
   startButton.type = "submit";
   startButton.disabled = data.available_count === 0;
-  start.append(limitLabel, limit, startButton);
+  const voiceNote = el("small", "Nothing is uploaded. Approval and upload stay with you.", "planner-voice-note");
+  start.append(limitLabel, limit, voiceLabel, startButton, voiceNote);
 
   const add = document.createElement("form");
   add.className = "planner-add";
@@ -445,6 +461,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
     const lesson = document.createElement("td");
     lesson.append(el("strong", row.topic), el("code", row.episode, "planner-episode"));
     if (row.next_action) lesson.append(el("small", row.next_action, "planner-next-action"));
+    if (row.reason) lesson.append(el("small", row.reason, "planner-reason"));
     const state = el("td", row.display_status || row.status, "planner-state");
     if (row.run_id) {
       state.append(document.createElement("br"));
@@ -507,9 +524,10 @@ function renderPlanner(container, data, viewId, isCurrent) {
       if (job.preview_only) card.append(el("small", "Silent preview only; not eligible for approval or upload."));
       for (const result of job.results || []) {
         const detail = `${result.episode}: ${result.stage ? `${result.stage} · ` : ""}${result.status}`
-          + (result.error_code ? ` · ${result.error_code}` : "")
+          + (result.error_code && !result.message ? ` · ${result.error_code}` : "")
           + (result.path ? ` · ${result.path}` : "");
         card.append(el("small", detail));
+        if (result.message) card.append(el("small", result.message, "planner-reason"));
       }
       if (job.type === "workflow") {
         const link = el("a", "Open workflow details");
@@ -565,7 +583,9 @@ function renderPlanner(container, data, viewId, isCurrent) {
         headers: {"Content-Type": "application/x-www-form-urlencoded"},
         body: payload,
       }));
-      generationStatus.textContent = `Generation job ${result.id} queued.`;
+      const skipped = result.skipped || [];
+      generationStatus.textContent = `Generation job ${result.id} queued.`
+        + (skipped.length ? ` Skipped (already exists, not overwritten): ${skipped.join(", ")}.` : "");
       try {
         await loadJobs();
       } catch (error) {
@@ -644,6 +664,6 @@ function renderPlanner(container, data, viewId, isCurrent) {
   });
   start.addEventListener("submit", event => {
     event.preventDefault();
-    void change({action: "start", limit: limit.value});
+    void change({action: "start", limit: limit.value, voice: voice.value});
   });
 }
