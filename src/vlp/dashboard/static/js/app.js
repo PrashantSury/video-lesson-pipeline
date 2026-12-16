@@ -38,8 +38,8 @@ async function loadHumanReview(key, panel) {
       <p>Media: ${data.media.length ? data.media.map(escapeHtml).join(", ") : "unavailable"}</p>
       <p>Captions: ${data.captions ? "present" : "missing or unavailable"} · Rights: ${escapeHtml(data.rights)}</p>
       ${data.figures.length ? "<p>Figure checks: " + data.figures.map(escapeHtml).join("; ") + "</p>" : ""}
-      <strong>Terminal next steps</strong>
-      <ol>${data.next_steps.map(item => "<li><code>" + escapeHtml(item) + "</code></li>").join("")}</ol>
+      <strong>What to do next</strong>
+      <ol>${data.next_steps.map(item => "<li>" + escapeHtml(item) + "</li>").join("")}</ol>
       <p>No approval, verification or upload action is available here.</p>`;
   } catch {
     panel.textContent = "Human review summary unavailable.";
@@ -142,7 +142,7 @@ function renderApproval(container, data) {
         </section>
         <section class="stat-card">
           <strong>Signoff &amp; approval</strong>
-          <p>Only a person can sign off and then approve an episode in the terminal.</p>
+          <p>Only you can sign off and then approve a video. Nothing is approved automatically.</p>
           <button class="btn" disabled>Signoff</button>
           <button class="btn" disabled>Approve (after signoff)</button>
         </section>
@@ -249,7 +249,7 @@ function renderHealth(container, checks) {
               <td>${escapeHtml(check.note)}</td></tr>`).join("")}</tbody>
         </table>
       </div>
-      <p>Refresh to check again. Run <code>vlp doctor</code> for full diagnostics.</p>
+      <p>Refresh to check again.</p>
     </section>`;
 }
 

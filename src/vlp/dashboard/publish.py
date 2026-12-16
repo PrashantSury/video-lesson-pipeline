@@ -37,9 +37,9 @@ TERMINAL_JOB_STATUSES = {"completed", "partial", "failed", "interrupted"}
 RESULT_STATUSES = {"queued", "running", "uploaded", "skipped", "failed", "interrupted"}
 RIGHTS_REMINDER = ("Textbook reuse terms are your responsibility. Attribution is not permission. "
                    "Check the rights for every source before publishing.")
-DISABLED_MESSAGE = ("Publishing is disabled. Restart the dashboard with "
-                    "\x60vlp autopilot dashboard --enable-publish\x60 to enable private or unlisted uploads "
-                    "of terminal-approved videos.")
+DISABLED_MESSAGE = ("Uploading is turned off on this dashboard. It can only be turned on by the person who "
+                    "starts the dashboard, and even then only videos you already approved can be uploaded, "
+                    "as private or unlisted.")
 CHANNEL_MESSAGE = "Channel settings missing or invalid. Check config/channel.yaml."
 
 # Stable, path-free messages for per-episode outcomes. Raw exception text never leaves the worker.
@@ -47,14 +47,15 @@ REASONS = {
     "CHANGED_SINCE_PREVIEW": "The episode changed after the preview. Preview again.",
     "NOT_ELIGIBLE": "The episode is no longer eligible for upload. Preview again to see why.",
     "QUOTA_EXCEEDED": "The daily YouTube quota would be exceeded. Retry after midnight Pacific time.",
-    "AUTH_REQUIRED": "YouTube sign-in is missing or expired. Run \x60vlp auth\x60 in a terminal, then retry.",
+    "AUTH_REQUIRED": "YouTube sign-in is missing or expired. Ask the person who set up YouTube to sign in again, "
+                    "then retry.",
     "CHANNEL_MISMATCH": ("The signed-in account does not own the configured channel. "
-                         "Run \x60vlp auth --reset\x60 in a terminal."),
-    "UPLOAD_FAILED": "The upload failed. Retry from the dashboard or run the terminal command shown.",
+                         "Ask the person who set up YouTube to sign in with the right account."),
+    "UPLOAD_FAILED": "The upload failed. Press Retry if it is offered, or try again later.",
     "NOT_UPLOADED": "The uploader skipped this episode; it is no longer approved. Preview again.",
     "PROJECT_BUSY": "Another job holds the project lock. Retry when it finishes.",
     "SERIES_CHANGED": "The series changed after the preview. Preview again.",
-    "INTERRUPTED": "The upload stopped before it finished. Retry, or recover with the terminal command shown.",
+    "INTERRUPTED": "The upload stopped before it finished. Press Retry if it is offered.",
     "WORKER_START_FAILED": "The upload worker could not start.",
 }
 
@@ -169,7 +170,6 @@ def eligibility(project: Project, series_key: str, episodes: list[str], privacy:
     planned_units = planned_inserts = 0
     eligible: list[dict[str, Any]] = []
     ineligible: list[dict[str, Any]] = []
-    terminal = f"vlp upload --series {series.name}"
     try:
         states_cm = StateStore(series.out_dir).open(read_only=True)
         states = states_cm.__enter__()
@@ -198,8 +198,7 @@ def eligibility(project: Project, series_key: str, episodes: list[str], privacy:
                 continue
             approval = ep.data.get("approval")
             if ep.state != "approved" or not isinstance(approval, dict):
-                reasons.append(f"Not approved (state: {ep.state}). A human approves in a terminal: "
-                               f"vlp approve --series {series.name} {ep_id} --by NAME")
+                reasons.append("Not approved yet. Only videos you already approved can be uploaded.")
                 ineligible.append({**entry, "title": title, "reasons": reasons})
                 continue
             checkpoint = ep.data.get("upload")
@@ -209,18 +208,20 @@ def eligibility(project: Project, series_key: str, episodes: list[str], privacy:
                 reasons.append("final.mp4 is missing.")
             if checkpoint:
                 if ep_id not in resumable:
-                    reasons.append(f"An unfinished upload exists. Recover it in a terminal: {terminal} {ep_id}")
+                    reasons.append("An earlier upload of this video did not finish. "
+                                   "Press Retry on that upload below if it is offered.")
                 elif not isinstance(checkpoint, dict) or checkpoint.get("video_sha256") != video_sha \
                         or checkpoint.get("privacy") != privacy:
-                    reasons.append(f"The unfinished upload is for another video or privacy. Check it in a terminal: "
-                                   f"{terminal} {ep_id}")
+                    reasons.append("An earlier unfinished upload is for another video or another privacy setting. "
+                                   "It cannot be continued from here.")
             if not ep.imported:
                 try:
                     lesson_sha = Lesson.load(series.lesson_path(ep_id)).sha256()
                 except (ConfigError, LessonError, OSError, ValueError, KeyError, TypeError):
                     lesson_sha = None
                 if lesson_sha is None or approval.get("lesson_sha256") != lesson_sha:
-                    reasons.append("The lesson changed after approval. Re-run QA and approve again in a terminal.")
+                    reasons.append("The lesson changed after approval. Make the video again; it then needs your "
+                                   "approval again.")
             try:
                 bundle_sha = pipe.bundle_sha256(ep_id)
             except (OSError, ValueError, KeyError, TypeError):
@@ -432,9 +433,6 @@ def public_job(row: dict[str, Any]) -> dict[str, Any]:
             "message": REASONS.get(code) if code else None,
             "url": f"https://youtu.be/{video_id}" if isinstance(video_id, str) and video_id else None,
         }
-        if item["status"] in {"failed", "interrupted"}:
-            result["terminal_command"] = (f"vlp upload --series {row['series']} {item['episode']} "
-                                          f"--privacy {row['privacy']}")
         results.append(result)
     return {
         "id": row["id"], "type": "publish", "series": row["series"], "privacy": row["privacy"],

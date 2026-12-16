@@ -256,8 +256,18 @@ class Plan:
             else:
                 label = "Needs input"
             self.rows[e] = (label, run)
+            # An approved lesson is compared with what was approved, as the upload check does.
+            drift = None
+            if ep is not None and ep.state == "approved" and not ep.imported and isinstance(
+                    ep.data.get("approval"), dict):
+                try:
+                    drift = Lesson.load(s.lesson_path(e)).sha256() != ep.data["approval"].get("lesson_sha256")
+                except (OSError, ValueError, KeyError, TypeError, LessonError):
+                    drift = None
             self.statuses[e] = derive_status(
                 ep.state if ep else None,
+                drift=drift,
+                upload_unfinished=bool(ep and ep.state == "approved" and ep.data.get("upload")),
                 has_lesson=lesson_exists,
                 source_readiness=self.source_readiness,
                 source_required=bool(s.data.get("sources")) and not template_exists,

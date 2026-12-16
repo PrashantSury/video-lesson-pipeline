@@ -147,7 +147,8 @@ def test_publishing_is_off_by_default_and_every_route_returns_403(project):
     with running(project, enable_publish=False) as server:
         status, payload = request(server, "GET", "/api/publish/status?series=example")
         assert status == 403 and json.loads(payload)["enabled"] is False
-        assert "--enable-publish" in json.loads(payload)["error"]
+        assert "turned off" in json.loads(payload)["error"]
+        assert "vlp " not in json.loads(payload)["error"] and "--enable-publish" not in json.loads(payload)["error"]
         token = token_of(server)
         for path, fields in (
             ("/api/publish/preview", {"series": "example", "episodes": '["ex01"]', "privacy": "unlisted"}),
@@ -200,7 +201,7 @@ def test_mixed_batch_reports_reasons_and_binds_only_eligible(project, dashboard)
     assert status == 200
     assert [item["episode"] for item in body["eligible"]] == ["ex01"]
     reasons = {item["episode"]: " ".join(item["reasons"]) for item in body["ineligible"]}
-    assert "Not approved" in reasons["ex02"] and "vlp approve --series example ex02" in reasons["ex02"]
+    assert "Not approved" in reasons["ex02"] and "vlp " not in reasons["ex02"]
     assert "Preview-only" in reasons["ex03"]
     assert body["confirmation_phrase"] == "UPLOAD 1 VIDEO" and body["nonce"]
     assert body["privacy"] == "unlisted" and body["made_for_kids"] is False
@@ -234,7 +235,7 @@ def test_already_uploaded_and_unfinished_uploads_are_ineligible(project):
     report = eligibility(project, "example", ["ex01", "ex02"], "unlisted")
     reasons = {item["episode"]: " ".join(item["reasons"]) for item in report["ineligible"]}
     assert reasons["ex01"] == "Already uploaded."
-    assert "vlp upload --series example ex02" in reasons["ex02"]
+    assert "did not finish" in reasons["ex02"] and "vlp " not in reasons["ex02"]
 
 
 def test_quota_is_shown_and_enforced(project):
@@ -406,7 +407,7 @@ def test_interrupted_upload_retries_failed_only_without_duplicate(project, dashb
     assert job["results"][1]["error_code"] == "UPLOAD_FAILED"
     # plain preview refuses the unfinished upload; retry continues it
     _, plain = preview(dashboard, ["ex02"])
-    assert plain["eligible"] == [] and "unfinished upload" in plain["ineligible"][0]["reasons"][0]
+    assert plain["eligible"] == [] and "did not finish" in plain["ineligible"][0]["reasons"][0]
     status, retry = post(dashboard, "/api/publish/retry", {"job": job_id})
     assert status == 200 and [item["episode"] for item in retry["eligible"]] == ["ex02"]
     assert retry["confirmation_phrase"] == "UPLOAD 1 VIDEO"
@@ -429,7 +430,7 @@ def test_dead_worker_is_reported_interrupted_with_terminal_recovery(project, das
     job = json.loads(payload)["job"]
     assert status == 200
     assert job["status"] == "interrupted" and job["retry_possible"]
-    assert job["results"][0]["terminal_command"] == "vlp upload --series example ex01 --privacy unlisted"
+    assert "terminal_command" not in job["results"][0] and "vlp " not in payload.decode()
     assert "--abandon" not in payload.decode() and "--allow-public" not in payload.decode()
 
 

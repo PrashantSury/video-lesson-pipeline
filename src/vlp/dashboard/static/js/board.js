@@ -141,7 +141,7 @@ export function renderBoard(container, episodes, navigate) {
       const badge = document.createElement("span");
       const derived = ep.display_status || names[index] || ep.state;
       badge.className = "pill pill-" + (
-        derived === "Approved" || derived === "Uploaded" ? "success" :
+        derived.startsWith("Approved") || derived === "Uploaded" ? "success" :
           derived === "Failed or action required" ? "danger" :
             derived.startsWith("Needs") || derived === "Sources processing" ? "warning" : "info"
       );

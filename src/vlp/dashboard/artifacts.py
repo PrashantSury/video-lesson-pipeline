@@ -228,19 +228,20 @@ def human_review_summary(project: Project, key: str, episode: str) -> dict[str, 
             break
     next_steps = []
     if qa is None or qa["status"] in {"missing", "invalid", "stale", "failed"}:
-        next_steps.append("Inspect the saved QA report and run vlp qa --series " + key + " " + episode)
+        next_steps.append("Check the saved quality report. On the Planner, select the lesson and press Make videos "
+                          "to check it again")
     if details["imported"]:
-        next_steps.append("Review imported media and its reuse terms before human signoff")
+        next_steps.append("Check the imported video and its reuse terms before you sign it off")
     if details["preview_only"] or (not details["imported"] and provenance is None):
-        next_steps.append("Re-render with a publishable voice provider before human review")
+        next_steps.append("Make the video again with the real voice before reviewing it")
     if details["review"]:
-        next_steps.append("Resolve or verify open review items before terminal signoff")
+        next_steps.append("Check each open review note against the book or answer key before you sign off")
     if "Thumbnail is unavailable" in blocked:
-        next_steps.append("Provide a valid thumbnail before requesting final human review")
+        next_steps.append("Add a valid thumbnail before the final review")
     if not blocked:
         next_steps.extend([
-            "Run vlp signoff --series " + key + " " + episode,
-            "Ask the same human to run vlp approve --series " + key + " " + episode,
+            "Watch the whole video. If it is right, it is ready for your sign-off and approval.",
+            "Approval stays with you. Nothing is approved or uploaded automatically.",
         ])
     return {
         "series": key,

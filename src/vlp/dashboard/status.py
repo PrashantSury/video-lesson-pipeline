@@ -36,6 +36,7 @@ def derive_status(
     error: bool = False,
     blocked: bool = False,
     voice_unrecorded: bool = False,
+    upload_unfinished: bool = False,
 ) -> dict[str, str | bool | None]:
     """One plain status and one next step for a lesson row.
 
@@ -46,7 +47,7 @@ def derive_status(
     file does not need them, so a lesson is never held for PDFs (source_required is kept for callers).
     """
     if state == "uploaded":
-        status, next_action = "Uploaded", "Nothing to do. Uploaded videos are left unchanged"
+        status, next_action = "Uploaded", "Nothing to do. This video is on YouTube and is left unchanged"
     elif error:
         status, next_action = "Failed or action required", "Read the reason shown, fix it, then try again"
     elif active_job:
@@ -65,10 +66,18 @@ def derive_status(
             "Select it and press Make videos with the real voice"
         )
     elif state == "approved":
-        if drift is False:
-            status, next_action = "Approved", "Approved. Uploading is a separate step, private or unlisted only"
+        if drift is True:
+            status = "Approved, needs a new video"
+            next_action = ("The lesson changed after approval. Select it and press Make videos; "
+                           "then it needs your approval again")
+        elif upload_unfinished:
+            status = "Approved, upload not finished"
+            next_action = ("The last upload did not finish. In Upload approved videos, press Retry if it is offered, "
+                           "then confirm. Nothing is uploaded until you confirm")
         else:
-            status, next_action = "Failed or action required", "The lesson changed after approval. Make the video again"
+            status = "Approved, not uploaded"
+            next_action = ("Select it and press Upload approved videos, choose private or unlisted, "
+                           "then confirm. Nothing is uploaded until you confirm")
     elif state == "qa_passed":
         status = "Needs approval"
         next_action = "Watch the video. If it is right, it is ready for your approval (see What to do next)"

@@ -129,7 +129,8 @@ def test_human_review_summary_is_read_only(project):
     assert data["captions"] is True
     assert data["blocked"]
     assert data["next_steps"]
-    assert "vlp qa" in " ".join(data["next_steps"])
+    assert "quality report" in " ".join(data["next_steps"])
+    assert "vlp " not in " ".join(data["next_steps"])
     assert not {"signoff", "approve", "upload", "verified"}.intersection(data)
 
 

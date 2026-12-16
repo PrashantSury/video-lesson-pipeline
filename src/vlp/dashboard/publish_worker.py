@@ -20,6 +20,7 @@ from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
 from vlp.dashboard.publish import (
+    DASHBOARD_PRIVACY,
     PublishError,
     PublishStore,
     append_audit,
@@ -53,6 +54,12 @@ def process(project: Project, job_id: str, *, client: Any = None, media: Any = N
     if row is None:
         raise ValueError("unknown publish job")
     if row["status"] != "queued":
+        return
+    if row["privacy"] not in DASHBOARD_PRIVACY:
+        # Defence in depth: a stored job that is not private or unlisted (for example public) never uploads.
+        for item in row["episodes"]:
+            store.update(job_id, episode=item["episode"], result_status="skipped", result_error="NOT_ELIGIBLE")
+        store.update(job_id, status="failed", error_code="NOT_ELIGIBLE")
         return
     lock = FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0)
     try:

@@ -64,7 +64,7 @@ def diagnostics(project: Project) -> list[dict[str, str]]:
         channel = "Valid"
     except CONFIG_ERRORS:
         channel = "Check config"
-    checks.append(dict(name="Channel", status=channel, note="Validate config/channel.yaml with vlp doctor."))
+    checks.append(dict(name="Channel", status=channel, note="Check the channel settings in config/channel.yaml."))
     try:
         fonts = fresh.style()["fonts"]
         names = {v for k, group in fonts.items() for v in (group if k == "fallbacks" else group.values())}
@@ -295,6 +295,7 @@ def board_snapshot(project: Project) -> dict:
                 ),
                 # An older render with no voice record is not a failure; it needs a real-voice render.
                 voice_unrecorded=provenance_error,
+                upload_unfinished=ep.state == "approved" and bool(ep.data.get("upload")),
             )
             rows.append(dict(preview=playable, poster=poster, series=path.stem, id=ep.id, topic=topics.get(ep.id) or ep.id,
                              language=language, state=ep.state, open_review=len(ep.open_review_items()),

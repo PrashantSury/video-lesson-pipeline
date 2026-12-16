@@ -56,12 +56,13 @@ export function publishPanel(series, selectedEpisodes) {
   const section = el("section", null, "planner-publish");
   section.id = "planner-publish";
   section.setAttribute("aria-labelledby", "planner-publish-heading");
-  const heading = el("h2", "Publish to YouTube");
+  const heading = el("h2", "Upload approved videos");
   heading.id = "planner-publish-heading";
   const state = el("p", "Checking whether publishing is enabled…", "publish-state");
   state.setAttribute("role", "status");
-  const policy = el("p", "Only videos a human approved in a terminal can be uploaded, as private or unlisted. "
-    + "Approval, signoff, figure checks and YouTube sign-in stay in the terminal.", "publish-policy");
+  const policy = el("p", "Only videos you already approved can be uploaded, and only as private or unlisted, never public. "
+    + "Nothing is uploaded automatically: a video is uploaded only when you choose it here and confirm. "
+    + "Approval stays with you; this page never approves anything.", "publish-policy");
   const settingsBox = el("div", null, "publish-settings");
   const rights = el("p", "", "publish-rights");
 
@@ -74,7 +75,7 @@ export function publishPanel(series, selectedEpisodes) {
   privacy.id = "publish-privacy";
   privacy.className = "select";
   privacyLabel.append(privacy);
-  const many = el("button", "Upload selected approved videos", "btn btn-primary");
+  const many = el("button", "Upload approved videos", "btn btn-primary");
   many.type = "submit";
   many.id = "publish-preview-selected";
   const one = el("button", "Upload one approved video", "btn");
@@ -132,9 +133,6 @@ export function publishPanel(series, selectedEpisodes) {
           line.append(link);
         }
         card.append(line);
-        if (result.terminal_command && result.status === "interrupted") {
-          card.append(el("code", result.terminal_command, "publish-command"));
-        }
       }
       if (job.retry_possible) {
         const retry = el("button", "Retry eligible failed uploads", "btn");
@@ -154,7 +152,7 @@ export function publishPanel(series, selectedEpisodes) {
 
   function renderPreview(report) {
     preview.replaceChildren();
-    preview.append(el("h3", "Upload metadata preview"));
+    preview.append(el("h3", "Check before uploading"));
     for (const line of settingsLines(report)) preview.append(el("p", line));
     preview.append(el("p", report.rights_reminder
       + (report.rights_licence_no ? ` Rights licence: ${report.rights_licence_no}.` : ""), "publish-rights"));
@@ -169,7 +167,7 @@ export function publishPanel(series, selectedEpisodes) {
     if (report.eligible.length) preview.append(good);
     if (report.ineligible.length) preview.append(bad);
     if (!report.nonce) {
-      preview.append(el("p", "Nothing selected can be uploaded. Fix the reasons above in a terminal, then preview again."));
+      preview.append(el("p", "Nothing selected can be uploaded. See the reasons above."));
       return;
     }
     const confirm = document.createElement("form");
@@ -206,12 +204,12 @@ export function publishPanel(series, selectedEpisodes) {
 
   async function runPreview(path, fields) {
     if (!enabled) return;
-    state.textContent = "Checking eligibility (dry run, nothing is uploaded)…";
+    state.textContent = "Checking which lessons can be uploaded (nothing is uploaded yet)…";
     state.setAttribute("role", "status");
     try {
       const report = await post(path, fields);
       renderPreview(report);
-      state.textContent = "Review the preview, then type the confirmation.";
+      state.textContent = "Check the list, then type the confirmation to upload.";
     } catch (error) {
       preview.replaceChildren();
       showError(error.message || "Preview failed.");
@@ -221,11 +219,11 @@ export function publishPanel(series, selectedEpisodes) {
   function previewSelected(onlyOne) {
     const episodes = selectedEpisodes();
     if (!episodes.length) {
-      showError("Select approved episodes in the production order first.");
+      showError("Tick the approved lessons you want to upload in the production order first.");
       return;
     }
     if (onlyOne && episodes.length !== 1) {
-      showError("Select exactly one episode to upload one video.");
+      showError("Tick exactly one lesson to upload one video.");
       return;
     }
     void runPreview("/api/publish/preview", {series, episodes: JSON.stringify(episodes), privacy: privacy.value});
@@ -258,7 +256,7 @@ export function publishPanel(series, selectedEpisodes) {
       renderSettings(result.data);
       renderJobs(result.data.jobs || []);
       if (state.textContent.startsWith("Checking whether")) {
-        state.textContent = "Publishing is enabled. Select approved episodes, then preview.";
+        state.textContent = "Uploading is on. Tick approved lessons, then press Upload approved videos.";
       }
     } catch (error) {
       showError(error.message || "Publishing status unavailable.");

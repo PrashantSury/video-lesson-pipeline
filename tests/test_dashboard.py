@@ -97,7 +97,7 @@ def test_episode_status_mapping_is_pure_and_preserves_lesson_availability():
     )["display_status"] == "Needs approval"
     assert derive_status(
         "approved", has_lesson=True, source_readiness="ready", drift=True,
-    )["display_status"] == "Failed or action required"
+    )["display_status"] == "Approved, needs a new video"
     assert derive_status(
         "rendered", has_lesson=True, source_readiness="ready", preview_only=True,
     )["display_status"] == "Preview only"

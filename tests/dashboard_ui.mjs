@@ -128,7 +128,7 @@ globalThis.fetch = async (url, options = {}) => {
   else if (url.startsWith("/api/publish/status?")) {
     if (!publishEnabled) {
       status = 403;
-      data = {error:"Publishing is disabled. Restart the dashboard with `vlp autopilot dashboard --enable-publish`.",
+      data = {error:"Uploading is turned off on this dashboard.",
         enabled:false};
     } else data = {
       enabled:true, series:"example", channel:{handle:"@TestChannel",channel_id:null}, made_for_kids:false,
@@ -581,7 +581,8 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
 assert($("#planner-publish").classList.contains("publish-disabled"));
 assert.equal($("#publish-preview-selected").disabled,true);
 assert.equal($("#publish-preview-one").disabled,true);
-assert.match($("#planner-publish .publish-state").textContent,/--enable-publish/);
+assert.match($("#planner-publish .publish-state").textContent,/turned off/);
+assert(!/vlp |--enable-publish/.test($("#planner-publish").textContent));
 assert(!$("#planner-publish").textContent.includes("public,"));
 console.log("Board, navigation, media lifecycle, timeline, Planner safety/actions and shortcuts passed");
 const timersBeforeNotify = scheduled.length;
@@ -614,7 +615,7 @@ assert(panel.textContent.includes("Rights licence: Sample rights"));
 assert(panel.textContent.includes("Example lessons"));
 inPanel("#publish-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
 await tick();
-assert.match(inPanel(".publish-state").textContent,/Select approved episodes/);
+assert.match(inPanel(".publish-state").textContent,/Tick the approved lessons/);
 assert.equal(publishPosts.length,0);
 publishSelection = ["ex01","ex02"];
 inPanel("#publish-preview-one").click();
@@ -656,7 +657,9 @@ assert.match(inPanel(".publish-state").textContent,/queued/);
 const youtube = inPanel(".publish-job a");
 assert.equal(youtube.getAttribute("href"),"https://youtu.be/VID1");
 assert.equal(youtube.getAttribute("rel"),"noopener noreferrer");
-assert.equal(inPanel(".publish-command").textContent,"vlp upload --series example ex04 --privacy unlisted");
+assert.equal(inPanel(".publish-command"),null);
+assert(!/vlp |terminal/i.test(panel.textContent));
+assert.equal($("#planner-publish h2").textContent,"Upload approved videos");
 assert(!panel.textContent.includes("--abandon"));
 assert(!panel.textContent.includes("--allow-public"));
 const retryButton = inPanel(".publish-job button");

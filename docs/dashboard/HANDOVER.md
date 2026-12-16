@@ -1,5 +1,17 @@
 # Dashboard handover
 
+## Sprint 5 — upload approved videos from the Planner (branch sprint-5-approved-upload)
+
+Goal: upload already-approved videos from the Planner in plain words, private or unlisted only, never automatically.
+
+- The Planner panel is now **Upload approved videos**. Tick approved lessons, choose private or unlisted, check the list, then type the confirmation. Only the confirmed upload starts the worker. Nothing is uploaded when a lesson becomes ready for review or is approved.
+- Uploading stays off unless the dashboard is started with `--enable-publish`. Public is refused by the preview, the confirmation and the worker.
+- Plain status and next step: **Approved, not uploaded**, **Approved, upload not finished**, **Approved, needs a new video**, **Uploaded**. The Planner used to show an unchanged approved lesson as “Failed or action required”; it now compares the lesson with its approval.
+- Terminal commands were removed from the upload panel, its messages and results, the review summary (“What to do next”) and the Health channel note.
+- No approval or sign-off action was added. Approval stays with the person.
+
+Validation: `tests/test_sprint5_approved_upload.py` (fake YouTube client only) and the Sprint 5 checks in `tests/dashboard_ui.mjs`.
+
 ## Sprint 4 — the remaining screen issues (branch sprint-4-simplify-screens)
 
 Goal: track batches on the Planner, keep long lists short, and remove the last terminal steps from the screens.
