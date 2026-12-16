@@ -78,6 +78,7 @@ const generationChanges = [];
 let generationJobs = [];
 let failJobsRequest = false;
 let publishEnabled = false;
+let batchResponse = {status:404, data:{error:"That batch was not found."}};
 let publishJobs = [];
 const publishPosts = [];
 let plannerData = {
@@ -86,7 +87,7 @@ let plannerData = {
   reserved_ids:["ex01"], source_readiness:"ready",
   rows:[{position:1,episode:"ex01",topic:"<img src=x onerror=alert(1)>",status:"Available",
     display_status:"Ready to render",source_readiness:"ready",next_action:"Render the lesson",
-    run_id:null,can_move_up:false,can_move_down:false,can_move_draft:true,
+    run_id:null,can_move_up:false,can_move_down:false,can_move_draft:true,can_edit_topic:true,
     form:{title:"",hook:"",heading:"",points:[],question:"",options:[],answer:null,why:"",
       recap_heading:"",recap_points:[]}}],
   recent_runs:[]
@@ -155,6 +156,7 @@ globalThis.fetch = async (url, options = {}) => {
     };
   }
   else if (url.startsWith("/api/planner?")) data = plannerData;
+  else if (url.startsWith("/api/batch?")) ({status, data} = batchResponse);
   else if (url === "/api/planner" && options.method === "POST") {
     const form = new URLSearchParams(options.body);
     plannerChanges.push(form);
@@ -174,6 +176,9 @@ globalThis.fetch = async (url, options = {}) => {
     } else if (form.get("action") === "save_lesson") {
       data = {plan:plannerData, result:{episode:form.get("episode"), finished:false, missing:["Recap points"],
         warnings:[], message:"Saved. ex01 is still a draft until every part is filled in."}};
+    } else if (form.get("action") === "edit_topic") {
+      data = {plan:plannerData, result:{episode:form.get("episode"), topic:form.get("topic"),
+        message:"Topic of " + form.get("episode") + " saved."}};
     } else if (form.get("action") === "move_draft") {
       data = {plan:plannerData, result:{episode:form.get("episode"), moved:"draft-backups/ex01.json",
         message:"The empty draft of ex01 was moved aside."}};
@@ -287,7 +292,8 @@ assert.equal(generationChanges[0].get("token"),"test-token");
 assert.deepEqual(JSON.parse(generationChanges[0].get("episodes")),["ex02"]);
 assert.equal(generationChanges[0].get("provider"),"manual");
 assert.equal(generationChanges[0].get("action"),"script");
-assert($(".planner-generation-job").textContent.includes("content/lessons/example/ex02.json"));
+assert($(".planner-progress-list").textContent.includes("content/lessons/example/ex02.json"));
+assert.match($('.planner-progress-row[data-episode="ex02"]').textContent,/draft created/);
 assert.equal($("#planner-voice").value,"edge");
 assert.equal($("#planner-start button").disabled,false);
 $("#planner-start").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
@@ -299,11 +305,12 @@ assert.equal(runChange.get("voice"),"edge");
 assert.match($(".planner-message").textContent,/run-123 started/);
 assert.match($(".planner-message").textContent,/Not started: Needs content: ex09/);
 assert(!$(".planner-generation-job").textContent.includes("Silent preview only"));
-assert($(".planner-generation-job").textContent.includes("ex01: Rendering the video · working"));
-assert($(".planner-generation-job").textContent.includes("ex02: Building the lesson · needs you"));
-assert($(".planner-generation-job").textContent.includes("Needs content: ex02"));
-assert(!$(".planner-generation-job").textContent.includes("DRAFT"));
-assert.equal($(".planner-generation-job a").getAttribute("href"),"/?run=run-123");
+assert.match($('.planner-progress-row[data-episode="ex01"]').textContent,/Video · Rendering the video · working/);
+assert.match($('.planner-progress-row[data-episode="ex02"]').textContent,/Video · Building the lesson · needs you/);
+assert.match($('.planner-progress-row[data-episode="ex02"]').textContent,/Needs content: ex02/);
+assert(!$(".planner-progress-list").textContent.includes("DRAFT"));
+assert.equal($(".planner-generation-job a").getAttribute("href"),"/ui/?series=example&run=run-123#planner");
+assert(!document.querySelector('a[href^="/?run="]'));
 assert(scheduled.some(item => item.delay === 30000));
 assert(scheduled.some(item => item.delay === 5000));
 $(".planner-generation-job .planner-continue").click();
@@ -377,23 +384,200 @@ generationJobs = [{id:"generation-9", type:"generation", provider:"template", ac
     retry_note:"Retrying will not help until this is fixed: No template file for ex01."}]}];
 document.dispatchEvent(new Event("visibilitychange"));
 await tick();
-const failedCard = $(".planner-generation-job");
+const failedCard = $('.planner-progress-row[data-episode="ex01"]');
 assert.match(failedCard.textContent,/Build it from a template file · lesson · failed/);
 assert.match(failedCard.textContent,/No template file for ex01/);
 assert.match(failedCard.textContent,/Retrying will not help/);
 assert(!failedCard.textContent.includes("TEMPLATE_MISSING"));
-const blockedRetry = failedCard.querySelector("button");
+const blockedRetry = failedCard.querySelector("button.planner-retry");
 assert(blockedRetry.disabled && blockedRetry.textContent === "Retry can't help yet");
+assert($(".planner-retry-all").disabled);
 assert.match($(".planner-approval").textContent,/Approval stays with you/);
 const plannerModule = await import("../src/vlp/dashboard/static/js/planner.js");
-assert.deepEqual(plannerModule.approvalSteps("s", [
-  {episode:"a", display_status:"Needs approval"}, {episode:"b", display_status:"Ready to render"},
-]), [{episode:"a", status:"Needs approval", commands:[
-  'vlp signoff --series s a --by "Your name" --all', 'vlp approve --series s a --by "Your name"']}]);
+const approvalPlan = plannerModule.approvalSteps([
+  {episode:"a", topic:"A", display_status:"Needs approval", preview:true},
+  {episode:"b", display_status:"Ready to render"},
+]);
+assert.equal(approvalPlan.length,1);
+assert.equal(approvalPlan[0].episode,"a");
+assert(approvalPlan[0].steps.length === 3 && approvalPlan[0].steps.every(step => !/vlp |--by|terminal/i.test(step)));
 assert.deepEqual(plannerModule.retryableEpisodes({results:[
   {episode:"a", status:"failed"}, {episode:"b", status:"failed", retry_note:"x"}, {episode:"c", status:"draft"},
 ]}), ["a"]);
 console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and approval steps passed");
+// Sprint 4: batch tracking on the Planner, one row per lesson, history, filters, IST times, topic edits.
+{
+  const planner = await import("../src/vlp/dashboard/static/js/planner.js");
+  assert.match(planner.istTime("2026-12-16T19:52:00Z"), /^17 Dec,? 1:22 AM IST$/);
+  assert.equal(planner.istTime(Date.UTC(2026, 11, 16, 18, 30) / 1000), planner.istTime("2026-12-17T00:00:00+05:30"));
+  assert.match(planner.istTime(0), /1 Jan,? 5:30 AM IST/);
+  for (const bad of [null, undefined, "", "not a date", true, NaN]) assert.equal(planner.istTime(bad), "");
+  assert.equal(planner.batchHref("abc", "example"), "/ui/?series=example&run=abc#planner");
+  assert.equal(planner.batchHref("abc", ""), "/ui/?run=abc#planner");
+  assert.equal(planner.batchHref("abc", "a b&c"), "/ui/?series=a+b%26c&run=abc#planner");
+
+  const jobs = [
+    {id:"run-new", type:"workflow", status:"running", progress:50, updated_utc:"2026-12-16T10:00:00Z",
+      results:[{episode:"ex01", stage:"render", status:"running", updated_utc:1797415200},
+        {episode:"ex02", stage:"qa", status:"needs_input", error_code:"QA_FAILED", message:"Too short."}]},
+    {id:"gen-2", type:"generation", provider:"template", action:"script", status:"failed", progress:100,
+      updated_utc:"2026-12-15T10:00:00Z", results:[{episode:"ex01", status:"generated"},
+        {episode:"ex03", status:"failed", error_code:"GENERATION_FAILED", message:"Failed."},
+        {episode:"ex04", status:"failed", error_code:"KEY_MISSING", retry_note:"Nothing changed since ex04 failed."},
+        {status:"failed"}]},
+    {id:"gen-1", type:"generation", provider:"manual", action:"script", status:"completed", progress:100,
+      updated_utc:"2026-12-14T10:00:00Z", results:[{episode:"ex01", status:"draft"}, {episode:"ex05", status:"weird"}]},
+  ];
+  const progress = planner.lessonProgress(jobs);
+  assert.deepEqual(progress.rows.map(row => row.episode), ["ex01", "ex02", "ex03", "ex04", "ex05"]);
+  const ex01 = progress.rows[0];
+  assert.equal(ex01.kind, "video");
+  assert.equal(ex01.history.length, 2);
+  assert.deepEqual(ex01.history.map(item => item.result.status), ["generated", "draft"]);
+  assert.equal(ex01.updated, 1797415200);
+  assert.deepEqual(progress.counts, {all:5, working:2, needs_you:1, ready:0, failed:2, done:0});
+  assert.deepEqual(planner.lessonProgress([]), {rows:[], counts:{all:0, working:0, needs_you:0, ready:0, failed:0, done:0}});
+  assert.deepEqual(planner.lessonProgress(undefined).rows, []);
+  assert.deepEqual(planner.retryGroups(progress.rows), [{provider:"template", action:"script", episodes:["ex03"]}]);
+  assert.deepEqual(planner.retryGroups([]), []);
+
+  // Many lessons stay one row each, with counts and filters, not hundreds of cards.
+  generationJobs = Array.from({length: 40}, (_, job) => ({
+    id:"gen-" + job, type:"generation", provider:"manual", action:"script", status:"completed", progress:100,
+    updated_utc:new Date(Date.UTC(2026, 11, 16, 0, 40 - job)).toISOString(),
+    results:Array.from({length: 8}, (_, i) => ({episode:"ep" + i, status: i % 2 ? "draft" : "generated"})),
+  }));
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick();
+  assert.equal($$(".planner-progress-row").length, 8);
+  assert.equal($$(".planner-generation-job").length, 0);
+  assert.match($(".planner-progress-counts").textContent, /^8 lessons: 4 need you · 4 done$/);
+  assert.match($('.planner-progress-row[data-episode="ep0"] .progress-history summary').textContent, /History \(39 older\)/);
+  assert.match($('.planner-progress-row[data-episode="ep0"] .planner-progress-time').textContent, /IST$/);
+  $('.progress-filter[data-filter="needs_you"]').click();
+  assert.equal($$(".planner-progress-row").length, 4);
+  assert($$(".planner-progress-row").every(row => row.dataset.group === "needs_you"));
+  assert.equal($('.progress-filter[data-filter="needs_you"]').getAttribute("aria-pressed"), "true");
+  $('.progress-filter[data-filter="ready"]').click();
+  assert.equal($$(".planner-progress-row").length, 0);
+  assert.match($(".planner-progress-list").textContent, /No lessons match this filter/);
+  $('.progress-filter[data-filter="all"]').click();
+  assert.equal($$(".planner-progress-row").length, 8);
+  generationJobs = [];
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick();
+  assert.match($(".planner-generation-jobs").textContent, /No lesson has been created/);
+
+  // Sources are optional and folded away; no terminal commands for figures.
+  assert.equal($(".planner-sources-box summary").textContent, "PDF sources (optional)");
+  assert.equal($(".planner-sources-box").open, false);
+  assert(!$(".planner-view").textContent.includes("vlp sources"));
+  // No terminal commands anywhere on the Planner.
+  assert(!/vlp (signoff|approve)|--by/.test($(".planner-view").textContent));
+  // A lesson that was never rendered gets no preview link.
+  assert.equal($$(".planner-table .planner-watch").length, 0);
+
+  // Edit a topic in the Planner.
+  $(".planner-edit-topic").click();
+  const topicInput = $(".planner-topic-form input");
+  assert.equal(topicInput.value, "<img src=x onerror=alert(1)>");
+  topicInput.value = "   ";
+  $(".planner-topic-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+  await tick();
+  assert.notEqual(plannerChanges.at(-1).get("action"), "edit_topic");
+  assert.match($(".planner-topic-form").textContent, /Write a topic first/);
+  topicInput.value = "  New   topic\tname ";
+  $(".planner-topic-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+  await tick();
+  assert.equal(plannerChanges.at(-1).get("action"), "edit_topic");
+  assert.equal(plannerChanges.at(-1).get("episode"), "ex01");
+  assert.equal(plannerChanges.at(-1).get("topic"), "New topic name");
+  assert.match($(".planner-message").textContent, /Topic of ex01 saved/);
+
+  // The batch page lives on the Planner: counts, filters, one row per lesson, history, Pause and Resume.
+  batchResponse = {status:200, data:{
+    run_id:"abcdef1234", series:"example", status:"partial", paused:false, voice:"edge", preview_only:false,
+    created_utc:"2026-12-16T19:52:00Z", updated_utc:"2026-12-16T20:00:00Z", active:false,
+    can_pause:false, can_resume:true,
+    counts:{total:3, working:0, paused:0, needs_you:2, failed:0, ready:1, unchanged:0},
+    lessons:[
+      {episode:"ex01", topic:"<b>One</b>", stage:"preview", status:"ready_for_review", group:"ready", preview:true,
+        updated_utc:"2026-12-16T20:00:00Z", message:null, left_waiting:false,
+        history:[{run_id:"old1234567", stage:"qa", status:"needs_input", message:"Too short.",
+          updated_utc:"2026-12-15T05:00:00Z"}]},
+      {episode:"ex02", topic:"Two", stage:"qa", status:"needs_input", group:"needs_you", preview:false,
+        message:"Too short.", left_waiting:true, history:[]},
+      {episode:"ex03", topic:"Three", stage:"script", status:"needs_input", group:"needs_you", preview:false,
+        message:"Needs content.", left_waiting:false, history:[]},
+    ]}};
+  const acts = [];
+  const panel = planner.batchPanel("abcdef1234", "example", fields => { acts.push(fields); }, {poll:false});
+  document.body.append(panel);
+  await tick();
+  assert.match(panel.querySelector("h2").textContent, /Batch abcdef12 · some lessons need you/);
+  assert.match(panel.querySelector(".planner-batch-meta").textContent, /Started 17 Dec,? 1:22 AM IST · Updated 17 Dec,? 1:30 AM IST/);
+  assert.equal(panel.querySelector(".planner-batch-counts").textContent, "3 lessons: 2 need you · 1 ready for your review");
+  assert.equal(panel.querySelectorAll(".planner-batch-row").length, 3);
+  assert.equal(panel.querySelectorAll("b, img, script").length, 0);
+  assert.equal(panel.querySelectorAll(".planner-watch").length, 1);
+  assert.equal(panel.querySelector(".planner-watch").getAttribute("href"), "#approval/example/ex01");
+  assert.match(panel.querySelector(".progress-history").textContent, /History \(1 older\).*Batch old12345.*Quality check · needs you/s);
+  assert.match(panel.textContent, /Nothing changed yet since it stopped/);
+  assert.equal(panel.querySelector(".planner-batch-pause").disabled, true);
+  assert.equal(panel.querySelector(".planner-batch-resume").disabled, false);
+  panel.querySelector(".planner-batch-resume").click();
+  assert.deepEqual(acts.at(-1), {action:"continue", run:"abcdef1234"});
+  panel.querySelector('.progress-filter[data-filter="needs_you"]').click();
+  assert.equal(panel.querySelectorAll(".planner-batch-row").length, 2);
+  panel.querySelector('.progress-filter[data-filter="failed"]').click();
+  assert.match(panel.textContent, /No lessons match this filter/);
+  batchResponse = {status:200, data:{...batchResponse.data, status:"running", active:true, can_pause:true,
+    can_resume:false, counts:{total:1, working:1, paused:0, needs_you:0, failed:0, ready:0, unchanged:0},
+    lessons:[{episode:"ex01", topic:"One", stage:"render", status:"running", group:"working", preview:false,
+      worker_stale:true, history:[]}]}};
+  panel.querySelector('.progress-filter[data-filter="all"]').click();
+  await panel.reload();
+  assert.match(panel.querySelector(".planner-batch-counts").textContent, /^1 lesson: 1 working$/);
+  assert.equal(panel.querySelectorAll(".planner-watch").length, 0);
+  assert.match(panel.textContent, /worker stopped responding/);
+  panel.querySelector(".planner-batch-pause").click();
+  assert.deepEqual(acts.at(-1), {action:"pause", run:"abcdef1234"});
+  batchResponse = {status:200, data:{...batchResponse.data, series:"other"}};
+  await panel.reload();
+  assert.equal(panel.querySelector("a").getAttribute("href"), "/ui/?series=other&run=abcdef1234#planner");
+  batchResponse = {status:404, data:{error:"That batch was not found. It may be from another project."}};
+  await panel.reload();
+  assert.match(panel.querySelector('[role="alert"]').textContent, /not found/);
+  panel.remove();
+
+  // Opening a batch (old /?run= links redirect here) shows it at the top of the Planner with live tracking.
+  batchResponse = {status:200, data:{run_id:"abcdef1234", series:"example", status:"running", paused:false,
+    voice:"silent", preview_only:true, created_utc:null, updated_utc:null, active:true, can_pause:true,
+    can_resume:false, counts:{total:1, working:1, paused:0, needs_you:0, failed:0, ready:0, unchanged:0},
+    lessons:[{episode:"ex01", topic:"One", stage:"render", status:"running", group:"working", preview:false,
+      history:[]}]}};
+  const timersBefore = scheduled.length;
+  history.replaceState(null, "", "/ui/?series=example&run=abcdef1234#planner");
+  await planner.showPlanner($("#view-container"));
+  await tick();
+  assert($("#planner-batch"));
+  assert.match($("#planner-batch").textContent, /Silent preview: cannot be approved or uploaded/);
+  assert(scheduled.slice(timersBefore).some(item => item.delay === 5000));
+  $("#planner-batch .planner-batch-pause").click();
+  await tick();
+  assert.equal(plannerChanges.at(-1).get("action"), "pause");
+  assert.equal(plannerChanges.at(-1).get("run"), "abcdef1234");
+  history.replaceState(null, "", "/ui/?run=..%2Fx#planner");
+  await planner.showPlanner($("#view-container"));
+  await tick();
+  assert(!$("#planner-batch"));
+  history.replaceState(null, "", "/ui/#planner");
+  await planner.showPlanner($("#view-container"));
+  await tick();
+  assert(!$("#planner-batch"));
+  console.log("Sprint 4 batch tracking, one row per lesson, history, filters, IST times and topic edits passed");
+}
+
 assert($("#planner-publish").classList.contains("publish-disabled"));
 assert.equal($("#publish-preview-selected").disabled,true);
 assert.equal($("#publish-preview-one").disabled,true);

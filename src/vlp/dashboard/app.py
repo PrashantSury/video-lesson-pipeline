@@ -18,8 +18,7 @@ import sys
 import threading
 import time
 import uuid
-from datetime import UTC, datetime
-from html import escape
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from typing import cast
@@ -28,9 +27,10 @@ from zoneinfo import ZoneInfo
 
 from filelock import FileLock, Timeout
 
-from vlp.config import ConfigError, Project
+from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
+from vlp.dashboard.inputs import resume_selection
 from vlp.dashboard.lesson_form import is_untouched_draft
 from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import Plan, PlanError
@@ -53,12 +53,14 @@ from vlp.dashboard.publish import (
 from vlp.dashboard.reasons import annotate_generation_job, explain_code
 from vlp.dashboard.snapshot import (
     IDENT,
+    batch_view,
     board_snapshot,
     event_snapshot,
     health_snapshot,
     preview,
     production,
     quota_snapshot,
+    run_series_key,
     snapshot,
     workflow_jobs,
 )
@@ -91,52 +93,28 @@ UI_FILES = {
 }
 
 
-def page(data: dict, metrics: dict, token: str) -> bytes:
-    def tag(value: object) -> str:
-        return escape(str(value if value is not None else "—"))
-
-    rows = []
-    for row in data["jobs"]:
-        episode = str(row["episode"])
-        links = ""
-        if IDENT.fullmatch(episode):
-            base = "/preview/" + quote(episode)
-            links = " · ".join(
-                f'<a href="{base}/{name}?run={tag(data.get("run_id"))}">{label}</a>'
-                for name, label in (("thumbnail.png", "PNG"), ("thumbnail.jpg", "JPG"),
-                                    ("contact-sheet.png", "Slides"), ("review", "Review"))
-            )
-        status = "stale worker" if row["worker_stale"] else row["status"]
-        reason = row["error_code"] and (row.get("message") or row["error_code"])
-        values = (episode, row["stage"], status, row["attempt"], row["provider"], reason)
-        rows.append("<tr>" + "".join(f"<td>{tag(value)}</td>" for value in values) + f"<td>{links}</td></tr>")
-    buttons = ""
-    if data.get("run_id"):
-        buttons = "".join(
-            f'<form method="post" action="/{action}?run={tag(data.get("run_id"))}">'
-            f'<input type="hidden" name="token" value="{token}">'
-            f'<button>{action.capitalize()} batch</button></form>' for action in ("pause", "resume")
-        )
-    stamp = datetime.fromtimestamp(data["last_update"], UTC).isoformat() if data.get("last_update") else None
-    return f"""<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Video lesson queue</title>
-<style>body{{font:1rem system-ui;max-width:65rem;margin:2rem auto;padding:0 1rem}} td,th{{padding:.5rem;text-align:left}}
-section{{overflow:auto}} form{{display:inline-block;margin-right:.5rem}} button{{padding:.45rem}}</style>
-<a href="/ui/#planner">Lesson planner</a><h1>Video lesson queue</h1><p>{tag(data.get("run_id"))} · {tag(data["state"])}</p>
-<p>Last update: {tag(stamp)}. Template and silent audio are local.
-External providers not checked.</p>
-<p>Today: {metrics["ready_for_review"]} ready, {metrics["needs_input"]} need input, {metrics["failed"]} failed,
-{metrics["retry_scheduled"]} retried. Batch event span: {tag(metrics["elapsed_seconds"])} seconds. Provider usage unavailable.</p>
-{buttons} <a href="/?run={tag(data.get("run_id"))}">Refresh</a>
-<section><table><thead><tr><th>Episode</th><th>Stage</th><th>Status</th>
-<th>Attempt</th><th>Provider</th><th>Reason</th><th>Previews</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>
-<p>Human sign-off and approval are terminal-only. Guarded publishing, when enabled, is in the Planner.</p></html>""".encode()
-
-
-def command(root: Path, action: str, run_id: str) -> list[str]:
-    if action not in {"resume", "scheduled-resume"} or not IDENT.fullmatch(run_id):
+def command(root: Path, action: str, run_id: str, redo: list[str] | None = None) -> list[str]:
+    """The worker command. With redo, only those lessons that need a person are tried again."""
+    if action not in {"resume", "scheduled-resume"} or not IDENT.fullmatch(run_id) or (
+        redo is not None and (action != "resume" or any(not IDENT.fullmatch(item) for item in redo))
+    ):
         raise ValueError("invalid workflow command")
-    return [sys.executable, "-m", "vlp", "--root", str(root.resolve()), "autopilot", action, "--run", run_id]
+    extra = ["--redo", ",".join(redo)] if redo is not None else []
+    return [sys.executable, "-m", "vlp", "--root", str(root.resolve()), "autopilot", action, *extra, "--run", run_id]
+
+
+def series_or_none(project: Project, key: str | None) -> Series | None:
+    try:
+        return project.series(key) if key else None
+    except (ConfigError, OSError, ValueError):
+        return None
+
+
+def batch_location(project: Project, run_id: str) -> str:
+    """Where a batch is tracked now: the Planner, in the dashboard theme. Old /?run= links land here."""
+    key = run_series_key(project, run_id)
+    query = ("series=" + quote(key) + "&" if key else "") + "run=" + quote(run_id)
+    return "/ui/?" + query + "#planner"
 
 
 def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
@@ -213,6 +191,14 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         200, "application/json",
                         json.dumps(Plan(project, query.get("series", [""])[0]).snapshot()).encode(),
                     )
+                    return
+                if path == "/api/batch":
+                    view = batch_view(project, run_id, now) if run_id else None
+                    if view is None:
+                        self.send(404, "application/json",
+                                  b'{"error":"That batch was not found. It may be from another project."}')
+                    else:
+                        self.send(200, "application/json", json.dumps(view).encode())
                     return
                 if path == "/api/sources":
                     series = query.get("series", [""])[0]
@@ -336,13 +322,13 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.send(303, "text/plain", b"", redirect=target)
                 elif path == "/" and not run_id:
                     self.send(303, "text/plain", b"", redirect="/ui/")
-                elif path in {"/", "/status.json"}:
+                elif path == "/":
+                    # The old server-rendered batch page moved to the Planner. Keep old links working.
+                    self.send(303, "text/plain", b"", redirect=batch_location(project, run_id))
+                elif path == "/status.json":
                     data = snapshot(project, run_id, now)
                     metrics = production(project, run_id, datetime.now(zone).date(), zone)
-                    if path == "/status.json":
-                        self.send(200, "application/json", json.dumps({**data, "production": metrics}).encode())
-                    else:
-                        self.send(200, "text/html; charset=utf-8", page(data, metrics, token))
+                    self.send(200, "application/json", json.dumps({**data, "production": metrics}).encode())
                 elif path.startswith("/preview/") and len(parts := path.split("/")) == 4:
                     kind, data_bytes = preview(project, run_id, unquote(parts[2]), unquote(parts[3]), now)
                     self.send(200, kind, data_bytes)
@@ -953,8 +939,18 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     except Timeout:
                         control_error(409, "Another batch worker holds the project lock")
                         return
+                    # Resume redoes only lessons whose inputs changed since they stopped.
+                    if path in planner_paths:
+                        redo = plan.redo
+                    else:
+                        redo, held = resume_selection(
+                            series_or_none(project, run_series_key(project, run_id)),
+                            [dict(job) for job in WorkflowStore(project.output_dir / "autopilot.db").jobs(run_id)],
+                        )
+                        if not held:
+                            redo = None  # Nothing is held back, so the plain resume command does the same.
                     # The child rechecks and holds this lock for the entire run.
-                    child = subprocess.Popen(command(project.root, "resume", run_id), cwd=project.root,
+                    child = subprocess.Popen(command(project.root, "resume", run_id, redo), cwd=project.root,
                                              stdin=subprocess.DEVNULL)
             except Timeout:
                 control_error(409, "Another batch is running.")
@@ -974,7 +970,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     "run_id": run_id, "action": action, "skipped": plan.skipped,
                 }).encode())
                 return
-            self.send(303, "text/plain", b"", redirect="/?run=" + run_id)
+            self.send(303, "text/plain", b"", redirect=batch_location(project, run_id))
 
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 

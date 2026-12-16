@@ -3,7 +3,7 @@
 import math
 import sqlite3
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -202,7 +202,13 @@ class WorkflowStore:
                 raise WorkflowError("unknown workflow run")
             return row
 
-    def control(self, run_id: str, *, pause: bool, remote: bool = False) -> bool:
+    def control(
+        self, run_id: str, *, pause: bool, remote: bool = False, redo: Collection[str] | None = None,
+    ) -> bool:
+        """Pause, or resume a run. With redo, only those lessons that need a person are tried again.
+
+        Paused lessons always continue. redo=None keeps the old behaviour (every lesson that needs a person).
+        """
         with self._transaction() as db:
             if (
                 remote
@@ -213,12 +219,26 @@ class WorkflowStore:
                 raise WorkflowError("unknown workflow run")
             if pause:
                 db.execute("UPDATE jobs SET status='paused' WHERE run_id=? AND status IN ('queued','retry_wait')", (run_id,))
-            else:
+            elif redo is None:
                 db.execute(
                     """UPDATE jobs SET status=CASE WHEN next_utc>? THEN 'retry_wait' ELSE 'queued' END
                            WHERE run_id=? AND (status='paused' OR (status='needs_input' AND ?=0))""",
                     (self.clock(), run_id, remote),
                 )
+            else:
+                now = self.clock()
+                db.execute(
+                    """UPDATE jobs SET status=CASE WHEN next_utc>? THEN 'retry_wait' ELSE 'queued' END
+                           WHERE run_id=? AND status='paused'""",
+                    (now, run_id),
+                )
+                if not remote:
+                    for episode in sorted(set(redo)):
+                        db.execute(
+                            """UPDATE jobs SET status=CASE WHEN next_utc>? THEN 'retry_wait' ELSE 'queued' END
+                                   WHERE run_id=? AND episode=? AND status='needs_input'""",
+                            (now, run_id, episode),
+                        )
             return True
 
     def renew(self, lease: Lease, ttl: float) -> None:

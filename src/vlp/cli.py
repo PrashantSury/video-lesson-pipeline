@@ -117,11 +117,16 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--tts", choices=["silent", "edge"], default="silent",
                        help="silent preview by default. edge authorizes sending narration to Edge TTS")
     for action in ("pause", "resume", "status"):
-        controls.add_parser(action).add_argument("--run", required=True)
+        control = controls.add_parser(action)
+        control.add_argument("--run", required=True)
+        if action == "resume":
+            control.add_argument("--redo", default=None, metavar="EPISODES",
+                                 help="comma-separated lessons that need a person to try again; "
+                                      "others stay waiting (paused lessons always continue)")
     dashboard = controls.add_parser("dashboard", help="view a batch on this machine")
     dashboard.add_argument("--run", default="", help="open a batch instead of the lesson planner")
     dashboard.add_argument("--port", type=int, default=8765)
-    dashboard.add_argument("--timezone", default="UTC")
+    dashboard.add_argument("--timezone", default="Asia/Kolkata", help="time zone for dashboard times (IST by default)")
     dashboard.add_argument("--enable-publish", action="store_true",
                            help="allow private/unlisted uploads of terminal-approved videos from the Planner "
                                 "(off by default; approval, signoff and sign-in stay terminal-only)")

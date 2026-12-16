@@ -1,7 +1,7 @@
 import { renderBoard } from "./board.js";
 import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.js";
 import { setupReview, timeline } from "./review.js";
-import { showPlanner } from "./planner.js";
+import { istTime, showPlanner } from "./planner.js";
 import { showChunks, showQuota } from "./views.js";
 import { initTheme } from "./theme.js";
 
@@ -352,7 +352,7 @@ async function switchView(view) {
       if (request !== revision) return;
       if (view === "health") renderHealth(container, checks);
       else showQuota(container, checks);
-      status.textContent = "Checked " + new Date().toLocaleTimeString();
+      status.textContent = "Checked " + istTime(Date.now() / 1000);
       status.classList.add("live-indicator");
     } catch {
       if (request !== revision) return;

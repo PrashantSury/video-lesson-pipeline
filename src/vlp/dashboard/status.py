@@ -41,6 +41,9 @@ def derive_status(
 
     voice_unrecorded: the video passed QA before renders recorded which voice they used. That is not
     a failure; the video only needs to be made again with the real voice before it can be approved.
+
+    Source PDFs never decide a lesson's status. Writing a lesson yourself or building it from a template
+    file does not need them, so a lesson is never held for PDFs (source_required is kept for callers).
     """
     if state == "uploaded":
         status, next_action = "Uploaded", "Nothing to do. Uploaded videos are left unchanged"
@@ -48,8 +51,6 @@ def derive_status(
         status, next_action = "Failed or action required", "Read the reason shown, fix it, then try again"
     elif active_job:
         status, next_action = "In progress", "Wait. The Planner updates by itself"
-    elif source_readiness == "processing" and not has_lesson:
-        status, next_action = "Sources processing", "Wait for the PDFs to finish processing"
     elif preview_only and state in {"rendered", "qa_passed", "approved"}:
         status = "Preview only"
         next_action = (
@@ -69,7 +70,8 @@ def derive_status(
         else:
             status, next_action = "Failed or action required", "The lesson changed after approval. Make the video again"
     elif state == "qa_passed":
-        status, next_action = "Needs approval", "Watch the video, then sign off and approve it (see How to approve)"
+        status = "Needs approval"
+        next_action = "Watch the video. If it is right, it is ready for your approval (see What to do next)"
     elif state == "rendered":
         status, next_action = "Needs QA", "Select it and press Make videos to run the quality check"
     elif draft:
@@ -80,17 +82,11 @@ def derive_status(
     elif plan_ready and not has_lesson:
         status, next_action = "Needs lesson", "Build the lesson from its saved slide plan"
     elif open_review:
-        status, next_action = "Needs review", "Check the open review items, then sign them off (see How to approve)"
+        status, next_action = "Needs review", "Check each review note against the book or answer key (see What to do next)"
     elif state == "scripted":
         status, next_action = "Needs review", "Select it and press Make videos. It is reviewed automatically"
     elif has_lesson:
         status, next_action = "Ready to render", "Press Check lesson, then select it and press Make videos"
-    elif source_readiness == "failed":
-        status, next_action = "Failed or action required", "Retry source processing or inspect its error"
-    elif source_readiness == "unknown":
-        status, next_action = "Failed or action required", "Check local source-index availability"
-    elif source_required and source_readiness == "missing":
-        status, next_action = "Needs sources", "Add and index required source PDFs"
     else:
         status, next_action = "Needs lesson", "Choose I'll write it myself or Build it from a template file"
     return {

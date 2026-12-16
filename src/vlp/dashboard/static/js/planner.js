@@ -1,4 +1,4 @@
-import { save, saved } from "./navigation.js";
+import { mediaKey, save, saved } from "./navigation.js";
 import { publishPanel } from "./publish.js";
 
 const el = (tag, text, cls) => {
@@ -49,6 +49,115 @@ export const FORM_FIELDS = [
   ["recap_points", "Recap points (one per line, up to 6)", "lines"],
 ];
 
+const IST = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true,
+});
+
+// Every time on the Planner is shown in India Standard Time. Accepts ISO text or epoch seconds.
+export function istTime(value) {
+  if (value == null || value === "" || typeof value === "boolean") return "";
+  const date = typeof value === "number" ? new Date(value * 1000) : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return "";
+  return IST.format(date).replace(/\b(am|pm)\b/, part => part.toUpperCase()) + " IST";
+}
+
+// Batches are tracked on the Planner. Old /?run= links redirect here too.
+export function batchHref(run, series) {
+  const query = new URLSearchParams();
+  if (series) query.set("series", series);
+  query.set("run", run);
+  return "/ui/?" + query + "#planner";
+}
+
+export const PROGRESS_FILTERS = [
+  ["all", "All"], ["working", "Working"], ["needs_you", "Needs you"], ["ready", "Ready for review"],
+  ["failed", "Failed"], ["done", "Done"],
+];
+const WORKFLOW_GROUP = {
+  queued: "working", running: "working", retry_wait: "working", paused: "needs_you", needs_input: "needs_you",
+  failed: "failed", ready_for_review: "ready", skipped: "done",
+};
+const GENERATION_GROUP = {
+  queued: "working", running: "working", failed: "failed", draft: "needs_you", generated: "done",
+  plan_ready: "done", skipped: "done", completed: "done",
+};
+
+function progressEntry(job, result) {
+  const workflow = job.type === "workflow";
+  const label = workflow
+    ? (["ready_for_review", "skipped"].includes(result.status)
+      ? LESSON_STATUS[result.status] || result.status
+      : `${STAGE_LABEL[result.stage] || result.stage} · ${LESSON_STATUS[result.status] || result.status}`)
+    : GENERATION_STATUS[result.status] || result.status;
+  return {
+    episode: result.episode, kind: workflow ? "video" : "lesson", job, result, label,
+    group: (workflow ? WORKFLOW_GROUP : GENERATION_GROUP)[result.status] || "working",
+    what: workflow ? (job.preview_only ? "Silent preview video" : "Video")
+      : `${PROVIDER_LABEL[job.provider] || job.provider} · ${ACTION_LABEL[job.action] || job.action}`,
+    message: result.message || null, retryNote: result.retry_note || null,
+    updated: workflow ? (result.updated_utc ?? job.updated_utc) : job.updated_utc,
+    path: result.path || null,
+  };
+}
+
+// One row per lesson: its newest result. Older attempts of that lesson go under History.
+export function lessonProgress(jobs) {
+  const rows = new Map();
+  for (const job of jobs || []) {
+    for (const result of job.results || []) {
+      if (!result?.episode) continue;
+      const entry = progressEntry(job, result);
+      const row = rows.get(result.episode);
+      if (row) row.history.push(entry);
+      else rows.set(result.episode, {...entry, history: []});
+    }
+  }
+  const list = [...rows.values()];
+  const counts = {all: list.length, working: 0, needs_you: 0, ready: 0, failed: 0, done: 0};
+  for (const row of list) counts[row.group] += 1;
+  return {rows: list, counts};
+}
+
+// Retry only lessons whose newest attempt failed and whose cause may now be fixed.
+export function retryGroups(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (row.kind !== "lesson" || row.result.status !== "failed" || row.retryNote) continue;
+    const key = row.job.provider + "|" + row.job.action;
+    if (!groups.has(key)) groups.set(key, {provider: row.job.provider, action: row.job.action, episodes: []});
+    groups.get(key).episodes.push(row.episode);
+  }
+  return [...groups.values()];
+}
+
+function filterBar(counts, current, onPick, labels = PROGRESS_FILTERS) {
+  const bar = el("div", null, "progress-filters");
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Show lessons");
+  for (const [value, label] of labels) {
+    const button = el("button", `${label} (${counts[value] ?? 0})`, "btn progress-filter");
+    button.type = "button";
+    button.dataset.filter = value;
+    button.setAttribute("aria-pressed", String(value === current));
+    button.addEventListener("click", () => onPick(value));
+    bar.append(button);
+  }
+  return bar;
+}
+
+function historyBox(items) {
+  const box = el("details", null, "progress-history");
+  box.append(el("summary", `History (${items.length} older)`));
+  const list = el("ul");
+  for (const item of items) {
+    const when = istTime(item.updated);
+    list.append(el("li", [item.what, item.label, when].filter(Boolean).join(" · ")
+      + (item.message ? " — " + item.message : "")));
+  }
+  box.append(list);
+  return box;
+}
+
 export function generationHeading(job) {
   const how = PROVIDER_LABEL[job.provider] || job.provider;
   const what = ACTION_LABEL[job.action] || job.action;
@@ -60,15 +169,21 @@ export function retryableEpisodes(job) {
     .map(result => result.episode);
 }
 
-export function approvalSteps(series, rows) {
+export function approvalSteps(rows) {
   const waiting = rows.filter(row => ["Needs approval", "Needs review"].includes(row.display_status));
   return waiting.map(row => ({
     episode: row.episode,
+    topic: row.topic,
     status: row.display_status,
-    commands: row.display_status === "Needs approval"
-      ? [`vlp signoff --series ${series} ${row.episode} --by "Your name" --all`,
-         `vlp approve --series ${series} ${row.episode} --by "Your name"`]
-      : [`vlp signoff --series ${series} ${row.episode} --by "Your name" --all`],
+    preview: Boolean(row.preview),
+    steps: row.display_status === "Needs approval"
+      ? [row.preview ? "Open Watch video and watch the whole video." : "Watch the whole video.",
+         "If something is wrong, fix the lesson, then select it and press Make videos again.",
+         "If it is right, it is ready for your approval. Approving is a separate step that this page never "
+           + "takes for you, so nothing is approved or uploaded by accident."]
+      : ["Read each review note for this lesson and check it against the book or the official answer key.",
+         "If something is wrong, fix the lesson, then select it and press Make videos again.",
+         "When every note is checked, the lesson moves on to “Needs approval”."],
   }));
 }
 
@@ -78,7 +193,8 @@ export function startedMessage(result) {
     ? `Batch ${result.run_id} continued.`
     : `Batch ${result.run_id} started.`;
   if (!skipped.length) return head;
-  return head + " Not started: " + skipped.map(item => item.reason).join(" ");
+  return head + (result.action === "continue" ? " Still waiting: " : " Not started: ")
+    + skipped.map(item => item.reason).join(" ");
 }
 
 let requestId = 0;
@@ -181,9 +297,12 @@ function sourceForm(series, id, action, useOcr, ocrLanguage) {
 }
 
 function sourceManager(series) {
+  const box = el("details", null, "planner-sources-box");
+  box.append(el("summary", "PDF sources (optional)"));
   const section = el("section", null, "planner-sources");
-  section.append(el("h2", "PDF sources"));
-  section.append(el("p", "Add PDF sources for this series. Scanned pages can be indexed with terminal OCR options."));
+  box.append(section);
+  section.append(el("p", "You don't need PDFs to write a lesson yourself or to build one from a template file. "
+    + "Add PDFs only if you want to look things up while writing."));
   const rights = el("p", "Textbook reuse terms are your responsibility. Attribution is not permission.", "source-rights");
   section.append(rights);
   const kindLabel = el("label", "Source kind");
@@ -235,10 +354,7 @@ function sourceManager(series) {
   status.setAttribute("role", "status");
   const list = el("div", null, "planner-source-list");
   section.append(kindLabel, fileLabel, drop, ocrLabel, ocrControl, status, list);
-  section.append(el(
-    "p", "Figure preparation and human verification remain terminal-only: `vlp sources crop`, "
-      + "`vlp sources figures list`, and `vlp sources figures preview`.",
-  ));
+  section.append(el("p", "Figures cut from PDFs are prepared and checked outside the Planner."));
 
   async function refresh() {
     try {
@@ -316,7 +432,7 @@ function sourceManager(series) {
 
   files.addEventListener("change", () => { void uploadSelected(files.files); });
   void refresh();
-  return section;
+  return box;
 }
 
 export async function showPlanner(container, preferredSeries = "", isCurrent = () => true) {
@@ -361,7 +477,12 @@ function renderPlanner(container, data, viewId, isCurrent) {
   toolbar.append(seriesLabel, el(
     "p", `${data.available_count} available · ${data.total_count} lessons`, "planner-summary",
   ));
-  view.append(toolbar, sourceManager(data.series));
+  view.append(toolbar);
+  const openRun = new URLSearchParams(location.search).get("run");
+  if (openRun && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(openRun)) {
+    view.append(batchPanel(openRun, data.series, fields => change(fields)));
+  } else batchPoll?.stop();
+  view.append(sourceManager(data.series));
 
   const start = document.createElement("form");
   start.className = "planner-start";
@@ -587,6 +708,31 @@ function renderPlanner(container, data, viewId, isCurrent) {
       });
       rowActions.append(move);
     }
+    if (row.can_edit_topic) {
+      const edit = el("button", "Edit topic", "btn planner-edit-topic");
+      edit.type = "button";
+      edit.setAttribute("aria-label", "Edit the topic of " + row.episode);
+      edit.setAttribute("aria-expanded", "false");
+      let editor = null;
+      edit.addEventListener("click", () => {
+        if (editor) {
+          editor.remove();
+          editor = null;
+          edit.setAttribute("aria-expanded", "false");
+          return;
+        }
+        editor = topicEditor(row, topic => change({action: "edit_topic", episode: row.episode, topic}), () => edit.click());
+        lesson.append(editor);
+        edit.setAttribute("aria-expanded", "true");
+        editor.querySelector("input")?.focus();
+      });
+      rowActions.append(edit);
+    }
+    if (row.preview) {
+      const watch = el("a", "Watch video", "planner-watch");
+      watch.href = "#approval/" + mediaKey({series: data.series, id: row.episode});
+      rowActions.append(watch);
+    }
     lesson.append(rowActions);
     const state = el("td", row.display_status || row.status, "planner-state");
     if (row.continue_run) {
@@ -599,8 +745,8 @@ function renderPlanner(container, data, viewId, isCurrent) {
     }
     if (row.run_id) {
       state.append(document.createElement("br"));
-      const batch = el("a", "Open batch");
-      batch.href = "/?run=" + encodeURIComponent(row.run_id);
+      const batch = el("a", "Open batch", "planner-open-batch");
+      batch.href = batchHref(row.run_id, data.series);
       state.append(batch);
     }
     tr.append(lesson, state);
@@ -630,7 +776,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
     data.recent_runs.forEach((run, index) => {
       if (index) recent.append(document.createTextNode(", "));
       const batch = el("a", run.slice(0, 10));
-      batch.href = "/?run=" + encodeURIComponent(run);
+      batch.href = batchHref(run, data.series);
       recent.append(batch);
     });
   } else recent.textContent = "No batches started yet.";
@@ -652,65 +798,95 @@ function renderPlanner(container, data, viewId, isCurrent) {
     startButton.disabled = count === 0;
   }
 
+  let progressFilter = "all";
+  let lastJobs = [];
+  const topicOf = new Map(data.rows.map(row => [row.episode, row.topic]));
+
   function renderGenerationJobs(jobs) {
+    lastJobs = jobs;
     generationJobs.replaceChildren();
-    for (const job of jobs) {
-      const card = el("section", null, "planner-generation-job");
-      const heading = job.type === "workflow"
-        ? `Video run · ${RUN_STATUS[job.status] || job.status} · ${job.progress}% done`
-        : generationHeading(job);
-      card.append(el("strong", heading));
-      if (job.preview_only) card.append(el("small", "Silent preview only; not eligible for approval or upload."));
-      for (const result of job.type === "workflow" ? [] : job.results || []) {
-        const detail = `${result.episode}: ${GENERATION_STATUS[result.status] || result.status}`
-          + (result.error_code && !result.message ? ` · ${result.error_code}` : "")
-          + (result.path ? ` · ${result.path}` : "");
-        card.append(el("small", detail));
-        if (result.message) card.append(el("small", result.message, "planner-reason"));
-        if (result.retry_note) card.append(el("small", result.retry_note, "planner-retry-note"));
+    const {rows, counts} = lessonProgress(jobs);
+    const waitingStatuses = ["queued", "running", "retry_wait", "paused", "needs_input"];
+    const batches = jobs.filter(job => job.type === "workflow"
+      && (job.results || []).some(result => waitingStatuses.includes(result.status))).slice(0, 5);
+    for (const job of batches) {
+      const line = el("div", null, "planner-generation-job planner-batch-line");
+      line.append(el("strong", `Video batch ${job.id.slice(0, 8)} · ${RUN_STATUS[job.status] || job.status} · ${job.progress}% done`));
+      if (job.preview_only) line.append(el("small", "Silent preview only; not eligible for approval or upload."));
+      const statuses = (job.results || []).map(result => result.status);
+      if (statuses.some(status => ["needs_input", "paused", "retry_wait"].includes(status))) {
+        const resume = el("button", "Continue", "btn planner-continue");
+        resume.type = "button";
+        resume.title = "Continues paused lessons and redoes only lessons whose inputs changed since they stopped.";
+        resume.addEventListener("click", () => change({action: "continue", run: job.id}));
+        line.append(resume);
       }
-      if (job.type === "workflow") {
-        for (const result of job.results || []) {
-          const where = STAGE_LABEL[result.stage] || result.stage;
-          const what = LESSON_STATUS[result.status] || result.status;
-          const detail = ["ready_for_review", "skipped"].includes(result.status)
-            ? `${result.episode}: ${what}` : `${result.episode}: ${where} · ${what}`;
-          card.append(el("small", detail, "planner-run-lesson"));
-          if (result.message) card.append(el("small", result.message, "planner-reason"));
-        }
-        const statuses = (job.results || []).map(result => result.status);
-        if (statuses.some(status => ["needs_input", "paused", "retry_wait"].includes(status))) {
-          const resume = el("button", "Continue", "btn planner-continue");
-          resume.type = "button";
-          resume.addEventListener("click", () => change({action: "continue", run: job.id}));
-          card.append(resume);
-        }
-        if (statuses.some(status => ["queued", "running", "retry_wait"].includes(status))) {
-          const pause = el("button", "Pause", "btn planner-pause");
-          pause.type = "button";
-          pause.addEventListener("click", () => change({action: "pause", run: job.id}));
-          card.append(pause);
-        }
-        const link = el("a", "Open workflow details");
-        link.href = "/?run=" + encodeURIComponent(job.id);
-        card.append(link);
-      } else if (["failed", "partial"].includes(job.status)) {
-        const failed = retryableEpisodes(job);
-        const retry = el("button", failed.length ? "Retry failed lessons" : "Retry can't help yet", "btn");
-        retry.type = "button";
-        retry.disabled = !failed.length;
-        if (!failed.length) retry.title = "Fix the cause shown above first.";
-        retry.addEventListener("click", () => {
-          for (const input of container.querySelectorAll(".planner-table input[data-episode]")) {
-            if (failed.includes(input.dataset.episode)) input.checked = true;
-          }
-          updateGenerateButton();
-          void startGeneration(failed, job.provider, job.action);
-        });
-        card.append(retry);
+      if (statuses.some(status => ["queued", "running", "retry_wait"].includes(status))) {
+        const pause = el("button", "Pause", "btn planner-pause");
+        pause.type = "button";
+        pause.addEventListener("click", () => change({action: "pause", run: job.id}));
+        line.append(pause);
       }
-      generationJobs.append(card);
+      const link = el("a", "Open batch", "planner-open-batch");
+      link.href = batchHref(job.id, data.series);
+      line.append(link);
+      generationJobs.append(line);
     }
+    if (!rows.length) {
+      generationJobs.append(el("p", "No lesson has been created or made into a video yet.", "planner-empty"));
+      return;
+    }
+    generationJobs.append(el("p", `${counts.all} lesson${counts.all === 1 ? "" : "s"}: ${[["working", "working"], ["needs_you", "need you"],
+      ["ready", "ready for your review"], ["failed", "failed"], ["done", "done"]]
+      .filter(([key]) => counts[key]).map(([key, label]) => `${counts[key]} ${label}`).join(" · ")}`,
+    "planner-progress-counts"));
+    generationJobs.append(filterBar(counts, progressFilter, value => {
+      progressFilter = value;
+      renderGenerationJobs(lastJobs);
+    }));
+    const groups = retryGroups(rows);
+    if (rows.some(row => row.kind === "lesson" && row.result.status === "failed")) {
+      const retry = el("button", groups.length ? "Retry failed lessons" : "Retry can't help yet", "btn planner-retry-all");
+      retry.type = "button";
+      retry.disabled = !groups.length;
+      retry.title = groups.length ? "Retries only failed lessons whose cause may now be fixed."
+        : "Fix the cause shown on each lesson first.";
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        for (const group of groups) await startGeneration(group.episodes, group.provider, group.action);
+      });
+      generationJobs.append(retry);
+    }
+    const list = el("ul", null, "planner-progress-list");
+    const shown = rows.filter(row => progressFilter === "all" || row.group === progressFilter);
+    for (const row of shown.slice(0, 200)) {
+      const item = el("li", null, "planner-progress-row");
+      item.dataset.group = row.group;
+      item.dataset.episode = row.episode;
+      item.append(el("strong", `${topicOf.get(row.episode) || row.episode} (${row.episode})`),
+        el("span", `${row.what} · ${row.label}`, "planner-progress-state"));
+      const when = istTime(row.updated);
+      if (when) item.append(el("small", "Updated " + when, "planner-progress-time"));
+      if (row.path) item.append(el("small", row.path, "planner-progress-path"));
+      if (row.message) item.append(el("small", row.message, "planner-reason"));
+      if (row.retryNote) item.append(el("small", row.retryNote, "planner-retry-note"));
+      if (row.kind === "video") {
+        const link = el("a", "Open batch", "planner-open-batch");
+        link.href = batchHref(row.job.id, data.series);
+        item.append(link);
+      } else if (row.result.status === "failed") {
+        const retry = el("button", row.retryNote ? "Retry can't help yet" : "Retry", "btn planner-retry");
+        retry.type = "button";
+        retry.disabled = Boolean(row.retryNote);
+        retry.addEventListener("click", () => void startGeneration([row.episode], row.job.provider, row.job.action));
+        item.append(retry);
+      }
+      if (row.history.length) item.append(historyBox(row.history));
+      list.append(item);
+    }
+    if (shown.length > 200) list.append(el("li", `Showing 200 of ${shown.length}. Use the filters to narrow the list.`));
+    if (!shown.length) list.append(el("li", "No lessons match this filter.", "planner-empty"));
+    generationJobs.append(list);
   }
 
   async function loadJobs() {
@@ -942,23 +1118,191 @@ export function lessonForm(row, onSave, onCancel) {
 
 export function approvalGuide(series, rows) {
   const box = el("details", null, "planner-approval");
-  box.append(el("summary", "How to approve"));
+  box.append(el("summary", "What to do next"));
   box.append(el("p", "Approval stays with you. Nothing is signed off, approved or uploaded automatically. "
-    + "When a lesson says “Needs approval”: watch its video, then run these in a terminal with your name. "
     + "Only approved videos can be uploaded, and only as private or unlisted."));
-  const steps = approvalSteps(series, rows);
+  const steps = approvalSteps(rows);
   if (!steps.length) {
-    box.append(el("p", "No lesson is waiting for sign-off or approval right now."));
+    box.append(el("p", "No lesson is waiting for your review or approval right now."));
     return box;
   }
   box.open = true;
-  const list = el("ul");
+  const list = el("ul", null, "planner-next-steps");
   for (const step of steps) {
     const item = el("li");
-    item.append(el("strong", `${step.episode} · ${step.status}`));
-    for (const command of step.commands) item.append(el("code", command, "planner-command"));
+    item.append(el("strong", `${step.topic || step.episode} (${step.episode}) · ${step.status}`));
+    const ordered = el("ol");
+    for (const text of step.steps) ordered.append(el("li", text));
+    item.append(ordered);
+    if (step.preview) {
+      const watch = el("a", "Watch video", "planner-watch");
+      watch.href = "#approval/" + mediaKey({series, id: step.episode});
+      item.append(watch);
+    }
     list.append(item);
   }
   box.append(list);
   return box;
+}
+
+const BATCH_COUNTS = [
+  ["working", "working"], ["paused", "paused"], ["needs_you", "need you"], ["failed", "failed"],
+  ["ready", "ready for your review"], ["unchanged", "left unchanged"],
+];
+const BATCH_FILTERS = [
+  ["all", "All"], ["working", "Working"], ["paused", "Paused"], ["needs_you", "Needs you"],
+  ["failed", "Failed"], ["ready", "Ready for review"],
+];
+let batchPoll = null;
+let batchListenerBound = false;
+
+// Live tracking of one batch on the Planner: counts, filters, one row per lesson, Pause and Resume.
+export function batchPanel(run, series, act, {poll = true} = {}) {
+  const section = el("section", null, "planner-batch");
+  section.id = "planner-batch";
+  section.setAttribute("aria-live", "polite");
+  section.append(el("h2", "Batch"), el("p", "Loading the batch…", "planner-batch-status"));
+  let filter = "all";
+  let view = null;
+  batchPoll?.stop();
+  let timer = null;
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    if (timer !== null) window.clearTimeout(timer);
+    timer = null;
+  };
+  batchPoll = {stop, wake: () => {
+    if (!stopped && timer === null && section.isConnected) void load();
+  }};
+  if (!batchListenerBound) {
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) batchPoll?.wake(); });
+    batchListenerBound = true;
+  }
+
+  function render() {
+    section.replaceChildren();
+    const back = el("a", "Back to all lessons", "planner-batch-back");
+    back.href = "/ui/?" + new URLSearchParams(series ? {series} : {}) + "#planner";
+    if (!view) return;
+    const counts = view.counts;
+    section.append(el("h2", `Batch ${view.run_id.slice(0, 8)} · ${RUN_STATUS[view.status] || view.status}`));
+    const when = [view.created_utc && "Started " + istTime(view.created_utc),
+      view.updated_utc && "Updated " + istTime(view.updated_utc)].filter(Boolean).join(" · ");
+    section.append(el("p", [view.preview_only ? "Silent preview: cannot be approved or uploaded"
+      : "Real voice", when].filter(Boolean).join(" · "), "planner-batch-meta"));
+    section.append(el("p", `${counts.total} lesson${counts.total === 1 ? "" : "s"}: ${BATCH_COUNTS.filter(([key]) => counts[key])
+      .map(([key, label]) => `${counts[key]} ${label}`).join(" · ") || "none yet"}`, "planner-batch-counts"));
+    const controls = el("div", null, "planner-batch-controls");
+    const pause = el("button", "Pause", "btn planner-batch-pause");
+    pause.type = "button";
+    pause.disabled = !view.can_pause;
+    pause.addEventListener("click", () => { pause.disabled = true; void act({action: "pause", run: view.run_id}); });
+    const resume = el("button", "Resume", "btn btn-primary planner-batch-resume");
+    resume.type = "button";
+    resume.disabled = !view.can_resume;
+    resume.title = "Continues paused lessons and redoes only lessons whose inputs changed since they stopped.";
+    resume.addEventListener("click", () => { resume.disabled = true; void act({action: "continue", run: view.run_id}); });
+    controls.append(pause, resume, back);
+    section.append(controls);
+    if (view.lessons.some(lesson => lesson.left_waiting)) {
+      section.append(el("p", "Resume redoes only lessons whose inputs changed since they stopped. "
+        + "Lessons marked “nothing changed yet” stay waiting until you fix them.", "planner-batch-note"));
+    }
+    const filterCounts = {...counts, all: counts.total};
+    section.append(filterBar(filterCounts, filter, value => { filter = value; render(); }, BATCH_FILTERS));
+    const list = el("ul", null, "planner-batch-list");
+    const shown = view.lessons.filter(lesson => filter === "all" || lesson.group === filter);
+    for (const lesson of shown) {
+      const item = el("li", null, "planner-batch-row");
+      item.dataset.group = lesson.group;
+      const where = ["ready_for_review", "skipped"].includes(lesson.status) ? ""
+        : (STAGE_LABEL[lesson.stage] || lesson.stage) + " · ";
+      const status = lesson.worker_stale ? "worker stopped responding" : LESSON_STATUS[lesson.status] || lesson.status;
+      item.append(el("strong", `${lesson.topic} (${lesson.episode})`), el("span", where + status, "planner-batch-state"));
+      if (lesson.updated_utc) item.append(el("small", "Updated " + istTime(lesson.updated_utc)));
+      if (lesson.message) item.append(el("small", lesson.message, "planner-reason"));
+      if (lesson.left_waiting) item.append(el("small", "Nothing changed yet since it stopped, so Resume leaves it waiting.",
+        "planner-retry-note"));
+      if (lesson.preview && view.series) {
+        const watch = el("a", "Watch video", "planner-watch");
+        watch.href = "#approval/" + mediaKey({series: view.series, id: lesson.episode});
+        item.append(watch);
+      }
+      if (lesson.history?.length) {
+        item.append(historyBox(lesson.history.map(old => ({
+          what: `Batch ${old.run_id.slice(0, 8)}`, updated: old.updated_utc, message: old.message,
+          label: ["ready_for_review", "skipped"].includes(old.status) ? LESSON_STATUS[old.status] || old.status
+            : `${STAGE_LABEL[old.stage] || old.stage} · ${LESSON_STATUS[old.status] || old.status}`,
+        }))));
+      }
+      list.append(item);
+    }
+    if (!shown.length) list.append(el("li", "No lessons match this filter.", "planner-empty"));
+    section.append(list);
+  }
+
+  async function load() {
+    timer = null;
+    if (stopped || !section.isConnected && view) return;
+    let delay = 30000;
+    try {
+      const response = await fetch("/api/batch?run=" + encodeURIComponent(run));
+      view = await responseData(response);
+      if (view.series && series && view.series !== series) {
+        section.replaceChildren(el("h2", "Batch"));
+        const link = el("a", "Open it with its own series");
+        link.href = batchHref(run, view.series);
+        section.append(el("p", `This batch belongs to the series ${view.series}. `), link);
+        return;
+      }
+      render();
+      delay = view.active ? 5000 : 30000;
+    } catch (error) {
+      section.replaceChildren(el("h2", "Batch"));
+      const message = el("p", error.message || "Batch unavailable.", "planner-error");
+      message.setAttribute("role", "alert");
+      const back = el("a", "Back to all lessons", "planner-batch-back");
+      back.href = "/ui/?" + new URLSearchParams(series ? {series} : {}) + "#planner";
+      section.append(message, back);
+      delay = 60000;
+    }
+    if (poll && !stopped && !document.hidden) timer = window.setTimeout(load, delay);
+  }
+
+  section.reload = load;
+  void load();
+  return section;
+}
+
+export function topicEditor(row, onSave, onCancel) {
+  const form = el("form", null, "planner-topic-form");
+  const id = `topic-${row.episode}`;
+  const label = el("label", "Topic");
+  label.htmlFor = id;
+  const input = document.createElement("input");
+  input.id = id;
+  input.maxLength = 200;
+  input.required = true;
+  input.value = row.topic || "";
+  label.append(input);
+  const saveButton = el("button", "Save topic", "btn btn-primary");
+  saveButton.type = "submit";
+  const cancel = el("button", "Cancel", "btn");
+  cancel.type = "button";
+  cancel.addEventListener("click", onCancel);
+  const note = el("small", "Changes the topic in the plan. A lesson that is already written keeps its own title.",
+    "planner-form-help");
+  form.append(label, saveButton, cancel, note);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const topic = input.value.split(/\s+/).filter(Boolean).join(" ");
+    if (!topic) {
+      note.textContent = "Write a topic first.";
+      note.setAttribute("role", "alert");
+      return;
+    }
+    void onSave(topic);
+  });
+  return form;
 }

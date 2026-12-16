@@ -287,9 +287,9 @@ def test_qa_passed_without_voice_record_is_not_a_failure(project):
 
 def test_needs_approval_next_step_points_to_how_to_approve():
     status = derive_status("qa_passed", has_lesson=True, source_readiness="ready")
-    assert status["display_status"] == "Needs approval" and "How to approve" in status["next_action"]
+    assert status["display_status"] == "Needs approval" and "What to do next" in status["next_action"]
     review = derive_status("scripted", has_lesson=True, source_readiness="ready", open_review=True)
-    assert review["display_status"] == "Needs review" and "sign them off" in review["next_action"]
+    assert review["display_status"] == "Needs review" and "review note" in review["next_action"]
 
 
 # ---- batches start only the selected rows

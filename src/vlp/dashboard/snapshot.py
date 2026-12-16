@@ -9,7 +9,7 @@ from importlib.util import find_spec
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from vlp.config import ConfigError, Project, font_path
+from vlp.config import ConfigError, Project, Series, font_path
 from vlp.dashboard.artifacts import upload_rows
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.media import IDENT as IDENT
@@ -446,3 +446,130 @@ def event_snapshot(project: Project, run_id: str, limit: int = 50) -> dict:
             "code": code,
         })
     return {"events": list(reversed(events)), "message": ""}
+
+
+# One row per lesson on the Planner's batch view. Older attempts of the same lesson go under History.
+BATCH_GROUPS = {
+    "queued": "working", "running": "working", "retry_wait": "working", "paused": "paused",
+    "needs_input": "needs_you", "failed": "failed", "ready_for_review": "ready", "skipped": "unchanged",
+}
+
+
+def _iso(stamp: Any) -> str | None:
+    try:
+        return datetime.fromtimestamp(float(stamp), UTC).isoformat().replace("+00:00", "Z")
+    except (OverflowError, OSError, TypeError, ValueError):
+        return None
+
+
+def run_series_key(project: Project, run_id: str) -> str | None:
+    """The Planner series key of a batch, or None. Read-only."""
+    path = project.output_dir / "autopilot.db"
+    if not IDENT.fullmatch(run_id) or not path.is_file():
+        return None
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            row = db.execute("SELECT series FROM runs WHERE run_id=?", (run_id,)).fetchone()
+        if row is None:
+            return None
+        series = project.series(row[0])
+    except (sqlite3.Error, OSError, ConfigError, ValueError):
+        return None
+    return series.name if IDENT.fullmatch(series.name) else None
+
+
+def batch_view(project: Project, run_id: str, now: float) -> dict[str, Any] | None:
+    """Live tracking of one batch for the Planner. None when the batch does not exist. Read-only."""
+    from vlp.dashboard.inputs import resume_selection
+
+    if not IDENT.fullmatch(run_id):
+        return None
+    data = snapshot(project, run_id, now)
+    if not data.get("run_id"):
+        return None
+    db_path = project.output_dir / "autopilot.db"
+    with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+        db.row_factory = sqlite3.Row
+        run = db.execute("SELECT series,created_utc,tts FROM runs WHERE run_id=?", (run_id,)).fetchone()
+        episodes = [row["episode"] for row in data["jobs"]]
+        marks = ",".join("?" * len(episodes))
+        older = db.execute(
+            f"""SELECT j.run_id,j.episode,j.stage,j.status,j.error_code,j.updated_utc,r.created_utc,r.tts
+                FROM jobs j JOIN runs r USING(run_id)
+                WHERE r.series=? AND j.run_id<>? AND j.episode IN ({marks})
+                ORDER BY COALESCE(j.updated_utc,r.created_utc) DESC LIMIT 500""",
+            (run["series"], run_id, *episodes),
+        ).fetchall() if episodes else []
+        raw_jobs = db.execute(
+            "SELECT episode,status,error_code,updated_utc FROM jobs WHERE run_id=?", (run_id,)
+        ).fetchall()
+    series: Series | None
+    try:
+        series = project.series(run["series"])
+    except (ConfigError, OSError, ValueError):
+        series = None
+    if series is not None and not IDENT.fullmatch(series.name):
+        series = None
+    topics: dict[str, str] = {}
+    states: dict[str, Any] = {}
+    if series is not None:
+        topics = {str(item.get("id")): str(item.get("topic") or "") for item in series.data.get("episodes", [])}
+        try:
+            with StateStore(series.out_dir).open(read_only=True) as store:
+                states = {ep.id: ep for ep in store.all()}
+        except (OSError, ValueError, KeyError):
+            states = {}
+    _, left_waiting = resume_selection(series, [dict(row) for row in raw_jobs])
+    history: dict[str, list[dict[str, Any]]] = {}
+    for row in older:
+        items = history.setdefault(row["episode"], [])
+        if len(items) >= 5:
+            continue
+        code = safe_code(row["error_code"]) if row["error_code"] else None
+        items.append({
+            "run_id": row["run_id"], "stage": safe(row["stage"], STAGES), "status": safe(row["status"], STATUSES),
+            "message": workflow_reason(code, row["episode"], series) if code else None,
+            "updated_utc": _iso(row["updated_utc"] or row["created_utc"]),
+            "preview_only": row["tts"] == "silent",
+        })
+    counts = {"total": 0, "working": 0, "paused": 0, "needs_you": 0, "failed": 0, "ready": 0, "unchanged": 0}
+    lessons = []
+    for job in data["jobs"]:
+        episode = job["episode"]
+        status = job["status"]
+        group = BATCH_GROUPS.get(status, "working")
+        counts["total"] += 1
+        counts[group] += 1
+        ep = states.get(episode)
+        playable = False
+        if series is not None and ep is not None and IDENT.fullmatch(episode):
+            # Only a video that was actually rendered gets a preview link.
+            playable, _ = media_info(series, episode, ep.state)
+        lessons.append({
+            "episode": episode, "topic": topics.get(episode) or episode, "stage": job["stage"], "status": status,
+            "group": group, "attempt": job["attempt"], "worker_stale": job["worker_stale"],
+            "message": job["message"], "updated_utc": _iso(job["updated_utc"] or run["created_utc"]),
+            "preview": playable, "left_waiting": episode in left_waiting,
+            "history": history.get(episode, []),
+        })
+    statuses = {lesson["status"] for lesson in lessons}
+    resolved = counts["needs_you"] + counts["failed"] + counts["ready"] + counts["unchanged"]
+    stopped = counts["needs_you"] + counts["failed"]
+    state = (
+        "failed" if lessons and resolved == len(lessons) and stopped == len(lessons) else
+        "partial" if lessons and resolved == len(lessons) and stopped else
+        "completed" if lessons and resolved == len(lessons) else
+        "running" if "running" in statuses else
+        "paused" if "paused" in statuses or data["state"] == "paused" else "queued"
+    )
+    return {
+        "run_id": run_id, "series": series.name if series is not None else None,
+        "status": state, "paused": data["state"] == "paused", "voice": run["tts"] or "unknown",
+        "preview_only": run["tts"] == "silent", "created_utc": _iso(run["created_utc"]),
+        "updated_utc": _iso(data["last_update"]), "counts": counts, "lessons": lessons,
+        "can_pause": bool(statuses & {"queued", "running", "retry_wait"}) and data["state"] != "paused",
+        "can_resume": bool(statuses & {"paused", "retry_wait"}) or any(
+            lesson["status"] == "needs_input" and not lesson["left_waiting"] for lesson in lessons
+        ),
+        "active": bool(statuses & {"queued", "running", "retry_wait"}),
+    }

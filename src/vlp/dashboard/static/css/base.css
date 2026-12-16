@@ -395,3 +395,28 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
   .planner-table td:last-child .btn + .btn { margin-left: 0; }
   .planner-table td:last-child .btn { flex: 1 1 0; }
 }
+
+/* Sprint 4: batch tracking on the Planner, one row per lesson, history and filters. */
+.planner-batch, .planner-sources-box { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+.planner-sources-box > summary { cursor: pointer; font-weight: 600; }
+.planner-batch h2 { margin: 0 0 4px; font-size: 16px; }
+.planner-batch-meta, .planner-batch-counts, .planner-progress-counts, .planner-batch-note { color: var(--text-muted); font-size: 13px; margin: 4px 0; }
+.planner-batch-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.progress-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.progress-filter[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.planner-progress-list, .planner-batch-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.planner-progress-row, .planner-batch-row { display: grid; gap: 3px; padding: 8px 10px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.planner-progress-row:last-child, .planner-batch-row:last-child { border-bottom: 0; }
+.planner-progress-row small, .planner-batch-row small { color: var(--text-muted); }
+.planner-progress-row .btn, .planner-batch-row .btn { justify-self: start; }
+.planner-progress-state, .planner-batch-state { font-size: 13px; }
+.planner-progress-row[data-group="failed"] .planner-progress-state, .planner-batch-row[data-group="failed"] .planner-batch-state { color: var(--danger); }
+.planner-progress-row[data-group="needs_you"] .planner-progress-state, .planner-batch-row[data-group="needs_you"] .planner-batch-state { color: var(--warning); }
+.planner-progress-row[data-group="ready"] .planner-progress-state, .planner-batch-row[data-group="ready"] .planner-batch-state { color: var(--success); }
+.progress-history summary { cursor: pointer; color: var(--text-muted); font-size: 12px; }
+.progress-history ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-muted); }
+.planner-batch-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.planner-topic-form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-top: 6px; }
+.planner-topic-form label { display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); flex: 1 1 220px; }
+.planner-topic-form input { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); padding: 6px 8px; font: inherit; }
+.planner-next-steps ol { margin: 4px 0 6px; padding-left: 20px; }

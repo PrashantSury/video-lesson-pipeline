@@ -50,7 +50,7 @@ pytest -q && ruff check src tests   # should pass before you change anything
 ```bash
 vlp plan     --series S                 # orders episodes; registers them as planned
 vlp research --series S EP              # sources/ first; the web only if sources don't cover it
-vlp script   --series S EP              # writes a scaffold + EP.brief.md (provider manual)
+vlp script   --series S EP              # writes a scaffold + EP.brief.md checklist (provider manual)
 #   -> you write content/lessons/S/EP.json (format below), remove meta.status, run script again
 vlp review   --series S EP              # fix every ERROR; read output/S/EP/review.md
 vlp render   --series S EP              # output/S/EP/final.mp4, thumbnail, captions, contact sheet

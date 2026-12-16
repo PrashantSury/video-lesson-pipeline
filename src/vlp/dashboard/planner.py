@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import time
 from contextlib import closing
 from typing import Any
 
@@ -11,6 +12,7 @@ import yaml  # type: ignore[import-untyped]
 
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
+from vlp.dashboard.inputs import record_topic_edit, resume_selection, topic_edits, unchanged_since
 from vlp.dashboard.lesson_form import (
     FormError,
     form_shape,
@@ -21,6 +23,7 @@ from vlp.dashboard.lesson_form import (
     plain_problem,
     save_form,
 )
+from vlp.dashboard.media import media_info
 from vlp.dashboard.reasons import explain_code, explain_generation_error, template_blockers, workflow_reason
 from vlp.dashboard.snapshot import IDENT
 from vlp.dashboard.source_jobs import SourceError, SourceStore, list_sources
@@ -90,21 +93,32 @@ class Plan:
         self.order = s.out_dir / "planner-order.json"
         self.db = project.output_dir / "autopilot.db"
         self.runs: list[tuple[str, str, str]] = []
+        self.redo: list[str] | None = None
         reasons: dict[str, str | None] = {}
+        # When each lesson's latest batch job last changed, to tell whether its inputs changed since.
+        stopped: dict[str, float | None] = {}
         if self.db.exists():
             with closing(sqlite3.connect(self.db.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-                for episode, status, run, code in db.execute(
-                    """SELECT episode,status,run_id,error_code FROM jobs JOIN runs USING(run_id)
+                for episode, status, run, code, updated in db.execute(
+                    """SELECT episode,status,run_id,error_code,updated_utc FROM jobs JOIN runs USING(run_id)
                        WHERE series=? ORDER BY created_utc""", (self.path,)
                 ).fetchall():
                     self.runs.append((episode, status, run))
                     reasons[episode] = code
+                    stopped[episode] = updated
         latest_runs = {episode: (status, run) for episode, status, run in self.runs}
         active = {
             episode: (status, run) for episode, (status, run) in latest_runs.items()
             if status not in ("failed", "ready_for_review", "skipped")
         }
         latest_jobs = {episode: status for episode, (status, _) in latest_runs.items()}
+        edits = topic_edits(s)
+        # A lesson whose last batch stopped for a content reason, with nothing changed since, would stop again.
+        self.unchanged: dict[str, str] = {}
+        for episode, status in latest_jobs.items():
+            code = reasons.get(episode)
+            if status in ("failed", "needs_input") and unchanged_since(s, episode, code, stopped.get(episode), edits):
+                self.unchanged[episode] = workflow_reason(code, episode, s) or explain_code(code, episode) or ""
         generation_latest: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
         # The last failed generation per lesson, so a retry keeps showing the real reason while it runs.
         last_failure: dict[str, dict[str, Any]] = {}
@@ -151,6 +165,7 @@ class Plan:
         self.reasons: dict[str, str | None] = {}
         self.forms: dict[str, dict[str, Any] | None] = {}
         self.movable: dict[str, bool] = {}
+        self.playable: dict[str, bool] = {}
         self.result: dict[str, Any] | None = None
         for e in self.ids:
             ep = states.get(e)
@@ -279,6 +294,8 @@ class Plan:
             self.forms[e] = form
             self.movable[e] = untouched and not generation_active and not (workflow_run and not parked)
             self.continue_runs[e] = continue_run
+            # Only a video that was actually rendered gets a preview link.
+            self.playable[e] = bool(ep and IDENT.fullmatch(e) and media_info(s, e, ep.state)[0])
             self.info[e] = {
                 "state": ep, "draft": draft, "lesson_exists": lesson_exists, "lesson_error": lesson_error,
                 "template_exists": template_exists, "blockers": blockers, "generation_active": generation_active,
@@ -319,6 +336,9 @@ class Plan:
             return f"The lesson file for {e} cannot be read. Fix the file, then try again."
         if i["draft"]:
             return explain_code("DRAFT", e)
+        if e in self.unchanged:
+            return (f"Nothing changed since {e} last stopped, so it would stop the same way. "
+                    f"{self.unchanged[e]} Fix that first, then try again.").replace("  ", " ")
         if not i["lesson_exists"]:
             if not i["template_exists"]:
                 return (f"Needs content: {e} has no lesson file and no template file yet. "
@@ -412,9 +432,13 @@ class Plan:
         return list(jobs)
 
     def change(self, fields: dict[str, str]) -> str:
-        if fields.get("rev") != self.rev or self.series.path.read_bytes() != self.source:
-            raise ValueError("Queue changed. Refresh and try again.")
         action = fields.get("action")
+        # Pause and Continue act on one batch of this series and are checked against it below, so a
+        # live-tracking page never has to refresh first. Every other change needs the current queue.
+        if self.series.path.read_bytes() != self.source or (
+            action not in ("pause", "continue") and fields.get("rev") != self.rev
+        ):
+            raise ValueError("Queue changed. Refresh and try again.")
         e = fields.get("episode", "").strip()
         if action in ("run_selected", "start"):
             # One button: check every selected lesson, start the ready ones, and say why others wait.
@@ -492,17 +516,31 @@ class Plan:
             waiting = [j for j in jobs if j["status"] in ("needs_input", "paused", "retry_wait")]
             if not waiting:
                 raise PlanError("This batch has nothing waiting to continue.")
+            # Resume redoes only lessons whose inputs changed since they stopped. Paused lessons continue.
+            redo, unchanged = resume_selection(self.series, jobs)
             blocked: list[str] = []
+            self.skipped = []
             for job in waiting:
                 episode = job["episode"]
                 job_info = self.info.get(episode)
+                reason = ""
                 if job["status"] == "needs_input" and job["error_code"] in _CONTENT_CODES and (
                     job_info is None or not job_info["lesson_exists"] or job_info["draft"]
                     or job_info["lesson_error"]
                 ):
-                    blocked.append(explain_code(job["error_code"], episode) or episode)
+                    reason = explain_code(job["error_code"], episode) or episode
+                elif episode in unchanged:
+                    reason = (f"Nothing changed since {episode} stopped, so it was left waiting. "
+                              + (workflow_reason(job["error_code"], episode, self.series) or ""))
+                if reason:
+                    blocked.append(reason.strip())
+                    self.skipped.append({"episode": episode, "reason": reason.strip()})
+                    if episode in redo:
+                        redo.remove(episode)
             if len(blocked) == len(waiting):
                 raise PlanError("Nothing can continue yet. " + " ".join(blocked))
+            # Nothing held back means every stopped lesson is redone, which the plain resume command does.
+            self.redo = redo if self.skipped else None
             return run
         if action == "pause":
             run = fields.get("run", "").strip()
@@ -522,6 +560,8 @@ class Plan:
                 raise ValueError("Use a unique episode ID and a short topic.")
             record = {"id": e, "topic": topic, "lesson": f"content/lessons/{self.series.name}/{e}.json"}
             self._append_records([record])
+        elif action == "edit_topic":
+            self._edit_topic(e, fields.get("topic", ""))
         elif action == "add_many":
             topics = [topic.strip() for topic in fields.get("topics", "").splitlines() if topic.strip()]
             mode = fields.get("mode", "bulk")
@@ -555,6 +595,63 @@ class Plan:
         else:
             raise ValueError("Invalid queue action.")
         return ""
+
+    def topic_locked(self, e: str) -> str | None:
+        """Why this lesson's topic cannot be edited now, or None."""
+        info = self.info.get(e)
+        if info is None or not IDENT.fullmatch(e):
+            return "Choose a lesson from this planner."
+        if info["generation_active"] or (info["workflow_run"] and not info["parked"]
+                                         and info["workflow_status"] != "paused"):
+            return f"{e} is being worked on. Wait for it to finish, or pause its batch."
+        ep = info["state"]
+        if ep is not None and (ep.at_least("approved") or ep.data.get("upload") or ep.imported):
+            return explain_code("PROTECTED", e)
+        return None
+
+    def _edit_topic(self, e: str, raw: str) -> None:
+        # Change only this lesson's topic text. Preserve comments, quoting and unrelated YAML.
+        locked = self.topic_locked(e)
+        if locked:
+            raise PlanError(locked)
+        topic = " ".join(raw.split())
+        if not 0 < len(topic) <= 200 or not topic.isprintable():
+            raise PlanError("Write a topic of 1 to 200 characters on one line.")
+        if topic == self.topics[e]:
+            self.result = {"episode": e, "message": f"The topic of {e} is unchanged."}
+            return
+        text = self.source.decode("utf-8")
+        root = yaml.compose(text)
+        node = None
+        if isinstance(root, yaml.MappingNode):
+            episodes = next((v for k, v in root.value if k.value == "episodes"), None)
+            for item in episodes.value if isinstance(episodes, yaml.SequenceNode) else []:
+                if not isinstance(item, yaml.MappingNode):
+                    continue
+                values = {k.value: v for k, v in item.value if isinstance(k, yaml.ScalarNode)}
+                if isinstance(values.get("id"), yaml.ScalarNode) and values["id"].value == e:
+                    node = values.get("topic")
+                    break
+        if not isinstance(node, yaml.ScalarNode):
+            raise PlanError(f"The topic of {e} can't be changed here because of how the series file is written. "
+                            "Change it in the series file.")
+        updated = text[:node.start_mark.index] + json.dumps(topic, ensure_ascii=False) + text[node.end_mark.index:]
+        expected = {**self.series.data, "episodes": [
+            {**item, "topic": topic} if str(item.get("id")) == e else item for item in self.series.data["episodes"]
+        ]}
+        try:
+            same = yaml.safe_load(updated) == expected
+        except yaml.YAMLError:
+            same = False
+        if not same:
+            raise PlanError(f"The topic of {e} can't be changed here because of how the series file is written. "
+                            "Change it in the series file.")
+        atomic_write_bytes(self.series.path, updated.encode())
+        record_topic_edit(self.series, e, time.time())
+        note = ""
+        if self.info[e]["lesson_exists"]:
+            note = " The lesson file is not changed; edit its title with Finish lesson if needed."
+        self.result = {"episode": e, "topic": topic, "message": f"Topic of {e} saved.{note}"}
 
     def _append_records(self, records: list[dict[str, str]]) -> None:
         # Insert only new items. Preserve comments, quoting and unrelated YAML.
@@ -599,6 +696,8 @@ class Plan:
                 "can_run": self.readiness(e, validate=False) is None,
                 "form": self.forms[e],
                 "can_move_draft": self.movable[e],
+                "can_edit_topic": self.topic_locked(e) is None,
+                "preview": self.playable[e],
                 "can_move_up": i > 0,
                 "can_move_down": i + 1 < len(self.ids),
             })

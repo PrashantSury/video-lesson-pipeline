@@ -129,8 +129,7 @@ class ManualProvider(ScriptProvider):
         if brief.get("create_only") and out.exists():
             raise FileExistsError(out)
         if not brief.get("create_only") or not brief_path.exists():
-            atomic_write_text(brief_path, "# Brief\n\n" + LESSON_SPEC + "\n\n```json\n"
-                              + _brief_text(brief) + "\n```\n")
+            atomic_write_text(brief_path, lesson_checklist(brief))
         if out.exists():
             return out
         ep = brief["episode"]
@@ -169,6 +168,44 @@ def manual_scaffold_slides(topic: str) -> list[dict[str, Any]]:
         {"kind": "recap", "chapter": "Recap", "heading": "TODO", "points": ["TODO"], "say": ["@p1 TODO"]},
     ]
 
+
+def lesson_checklist(brief: dict[str, Any]) -> str:
+    """A plain checklist for finishing a lesson by hand. No model instructions, nothing generated."""
+    ep = brief.get("episode") or {}
+    episode = str(ep.get("id", ""))
+    topic = str(ep.get("topic", "")) or episode
+    lines = [f"# Lesson checklist: {topic} ({episode})", ""]
+    facts = [("Language", brief.get("language")), ("Audience", brief.get("audience")), ("Theme", brief.get("theme"))]
+    duration = brief.get("duration_seconds") or {}
+    low, high = duration.get("duration_min"), duration.get("duration_max")
+    if isinstance(low, (int, float)) and isinstance(high, (int, float)) and 0 < low <= high:
+        facts.append(("Video length",
+                      f"{int(low) // 60} min {int(low) % 60} s to {int(high) // 60} min {int(high) % 60} s"))
+    lines += [f"- {label}: {value}" for label, value in facts if value]
+    lines += ["", "## Steps", "",
+              f"- [ ] Open the Planner, find {episode} and press Finish lesson.",
+              "- [ ] Write the title, the opening, the explanation points, one practice question with its options, "
+              "the correct option and why it is right, and a short recap. Use your own words.",
+              "- [ ] Write numbers as words in anything that is spoken. Digits are fine on screen.",
+              "- [ ] For a past-paper question, take the answer from the official answer key only. Never guess.",
+              "- [ ] Press Save. The lesson stays a draft until every part is filled in.",
+              "- [ ] Press Check lesson and fix anything it lists.",
+              "- [ ] Select the lesson and press Make videos. It stops at “Ready for your review”.",
+              "- [ ] Watch the video. Approving and uploading stay your decision; nothing is done for you.",
+              ""]
+    refs = []
+    if brief.get("research_file"):
+        refs.append(f"- Research notes: {brief['research_file']} (facts from the web must be checked)")
+    if brief.get("sources"):
+        refs.append(f"- Sources folder: {brief['sources']} (optional; only if you want to look something up)")
+    if brief.get("template_path"):
+        refs.append(f"- Template file: {brief['template_path']}")
+    if refs:
+        lines += ["## Where to look", "", *refs, ""]
+    research = str(brief.get("research_text") or "").strip()
+    if research:
+        lines += ["## Research notes", "", research, ""]
+    return "\n".join(lines)
 
 def _brief_text(brief: dict[str, Any]) -> str:
     return json.dumps({k: v for k, v in brief.items() if k != "research_text"}, ensure_ascii=False, indent=1) + (

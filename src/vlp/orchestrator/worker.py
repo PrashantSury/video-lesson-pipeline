@@ -130,6 +130,13 @@ def report(db: WorkflowStore, run_id: str) -> None:
         )
 
 
+def redo_list(value: str | None) -> list[str] | None:
+    """--redo a,b: only these lessons that need a person are tried again. None: all of them."""
+    if value is None:
+        return None
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
 def dispatch(project: Project, args: argparse.Namespace) -> int:
     if args.dry_run:
         raise ConfigError("use autopilot status to inspect a run")
@@ -182,7 +189,8 @@ def dispatch(project: Project, args: argparse.Namespace) -> int:
                     if args.action == "scheduled-resume":
                         if run["pause_requested"] or run["tts"] not in (None, "silent"):
                             return 0
-                    elif not db.control(run_id, pause=False, remote=getattr(args, "remote", False)):
+                    elif not db.control(run_id, pause=False, remote=getattr(args, "remote", False),
+                                        redo=redo_list(getattr(args, "redo", None))):
                         return 0
                 print("Run", run_id, flush=True)
                 work(db, run_id, pipe, saver)

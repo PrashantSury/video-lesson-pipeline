@@ -1,5 +1,22 @@
 # Dashboard handover
 
+## Sprint 4 — the remaining screen issues (branch sprint-4-simplify-screens)
+
+Goal: track batches on the Planner, keep long lists short, and remove the last terminal steps from the screens.
+
+- The batch page is on the Planner (`/ui/?series=KEY&run=ID#planner`), in the dashboard theme, with live tracking (5 s while working, 30 s otherwise), **Pause** and **Resume**. The old server-rendered "Video lesson queue" (`GET /?run=ID`) is removed; old links and legacy `POST /pause`, `/resume` redirect to the Planner. "Open batch", "Open workflow details" and recent batches link there. API: `GET /api/batch?run=ID`.
+- One row per lesson, both in the batch view and in the Planner's progress list. Older attempts sit under **History**. Counts are shown above the list with filters (Working, Needs you, Ready for review, Failed, Done), so many lessons stay a short list instead of hundreds of cards.
+- Resume (Continue) and Retry redo only lessons whose inputs changed since they stopped (`src/vlp/dashboard/inputs.py`). Inputs: lesson file, slide plan, template file, the subject's answer keys and the topic. Only content reasons count; network, quota and worker problems are always tried again, and paused lessons always continue. The worker takes `autopilot resume --redo a,b`.
+- **Edit topic** on each Planner row changes only that topic in the series file (comments and layout kept). A written lesson keeps its own title.
+- Source PDFs are never asked for: no "Needs sources" status, and the PDF section is folded away as "PDF sources (optional)".
+- Preview ("Watch video") links appear only for videos that were actually rendered.
+- Times on the Planner and Health are shown in IST (Asia/Kolkata); the dashboard's default `--timezone` is now Asia/Kolkata.
+- The manual "brief" (`EP.brief.md`) is now a plain checklist instead of model instructions.
+- "How to approve" is now **What to do next**: plain steps on the page (watch the video, check review notes, fix and make it again, then it is ready for your approval), with no terminal commands. Approval is not automatic and no approval or upload button was added.
+- Not changed: approval, sign-off and upload (Sprint 5 and later). The publish panel stays off unless `--enable-publish`.
+
+Validation: see the Sprint 4 commit message, `tests/test_sprint4_simplify_screens.py` and the Sprint 4 block in `tests/dashboard_ui.mjs`.
+
 ## Sprint 3 — finish a lesson on the Planner (branch sprint-3-planner-handover)
 
 Goal: a non-technical user can finish a lesson without editing JSON or using the terminal. No AI lesson writing.
@@ -13,7 +30,7 @@ Goal: a non-technical user can finish a lesson without editing JSON or using the
 - lesson-01 case: QA passed but the older render has no voice record → "Needs a real-voice video" with the next step to make it again with the real voice (not "Failed or action required"). Approved lessons without a record still show as needing attention.
 - **How to approve** on the Planner lists lessons that need sign-off or approval with the exact terminal commands. Approval stays human and terminal-only; nothing is approved automatically.
 - The legacy `start` planner action no longer takes the first N available lessons; it needs the selected `episodes`, like "Make videos for selected lessons".
-- Not changed: the separate `/?run=` page and one-row-per-lesson history (Sprint 4), upload (Sprint 5).
+- Not changed: the separate `/?run=` page and one-row-per-lesson history (done in Sprint 4), upload (Sprint 5).
 - Inputs still missing for class4-scholarship-marathi: template files, official answer keys and source content. They are not invented.
 
 Validation: see the Sprint 3 commit message and `tests/test_sprint3_planner_handover.py`.

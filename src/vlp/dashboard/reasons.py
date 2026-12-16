@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from vlp.dashboard.inputs import unchanged_since
 from vlp.lesson import DIGITS, LessonError
 from vlp.script.template import spoken_topic
 
@@ -183,8 +184,12 @@ def annotate_generation_job(series: Series, job: dict[str, Any]) -> dict[str, An
                 result["message"] = explain_code(result.get("error_code"), result.get("episode", ""))
             episode = str(result.get("episode", ""))
             if episode in topics:
-                result["retry_note"] = retry_note(series, episode, topics[episode], str(job.get("provider")),
-                                                  str(job.get("action")))
+                note = retry_note(series, episode, topics[episode], str(job.get("provider")), str(job.get("action")))
+                if note is None and unchanged_since(series, episode, result.get("error_code"), job.get("updated_utc")):
+                    # Retry redoes only lessons whose inputs changed; the same inputs fail the same way.
+                    note = (f"Nothing changed since {episode} failed, so a retry would fail the same way. "
+                            "Fix the cause shown above first.")
+                result["retry_note"] = note
         results.append(result)
     return {**job, "results": results}
 

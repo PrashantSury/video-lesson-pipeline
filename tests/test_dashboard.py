@@ -81,9 +81,11 @@ def test_planner_bulk_and_single_topics_mint_editable_unique_ids(project):
 
 
 def test_episode_status_mapping_is_pure_and_preserves_lesson_availability():
-    assert derive_status(
-        None, has_lesson=False, source_readiness="missing", source_required=True,
-    )["display_status"] == "Needs sources"
+    # Sprint 4: source PDFs never hold a lesson; writing it yourself or a template file needs none.
+    for readiness in ("missing", "processing", "failed", "unknown", "not_configured"):
+        assert derive_status(
+            None, has_lesson=False, source_readiness=readiness, source_required=True,
+        )["display_status"] == "Needs lesson"
     assert derive_status(
         None, has_lesson=True, source_readiness="missing",
     )["display_status"] == "Ready to render"
@@ -190,7 +192,11 @@ def test_planner_http_start(project, monkeypatch):
             assert run == launches[0][-1]
             assert [job["episode"] for job in WorkflowStore(project.output_dir / "autopilot.db").jobs(run)] == ["ex01"]
             conn.request("GET", "/?run=" + run)
-            assert run.encode() in conn.getresponse().read()
+            response = conn.getresponse()
+            response.read()
+            # The old batch page moved to the Planner; old links redirect there.
+            assert response.status == 303
+            assert response.getheader("Location") == f"/ui/?series=example&run={run}#planner"
             conn.request("GET", "/api/planner?series=example")
             current = json.loads(conn.getresponse().read())
             conn.request("POST", "/plan", urlencode(dict(token=token, series="example",
@@ -283,9 +289,10 @@ def test_http_loopback_gate_and_controls(project, batch, monkeypatch):
 
             assert server.server_address[0] == "127.0.0.1"
             assert request("GET", "/", Host="example.test")[0] == 403
-            code, html = request("GET", "/")
-            assert code == 200 and b"Video lesson queue" in html
-            match = re.search(rb'name="token" value="([^"]+)"', html)
+            assert request("GET", "/")[0] == 303
+            code, html = request("GET", "/ui/")
+            assert code == 200
+            match = re.search(rb'name="csrf-token" content="([^"]+)"', html)
             assert match
             body = urlencode({"token": match[1].decode()})
             headers = {"Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/x-www-form-urlencoded"}
