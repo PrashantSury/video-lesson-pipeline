@@ -85,6 +85,7 @@ UI_FILES = {
     "/ui/js/publish.js": "text/javascript",
     "/ui/js/app.js": "text/javascript",
     "/ui/js/theme.js": "text/javascript",
+    "/ui/js/theme-init.js": "text/javascript",
 }
 
 

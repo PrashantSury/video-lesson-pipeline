@@ -386,4 +386,45 @@ assert.equal(publishPosts[2].url,"/api/publish/retry");
 assert.equal(publishPosts[2].form.get("job"),"b".repeat(32));
 assert(inPanel("#publish-confirm"));
 console.log("Publish panel disabled state, preview, typed confirmation, results and retry passed");
+
+// Theme icon toggle: no dropdown, click toggles light/dark, choice persists, OS prefs respected.
+assert.equal($("#theme-select"), null);
+const themeToggle = $("#theme-toggle");
+assert(themeToggle && themeToggle.tagName === "BUTTON");
+assert(themeToggle.getAttribute("aria-label") && themeToggle.title);
+assert.equal(themeToggle.parentElement.lastElementChild, themeToggle);
+const themeOf = () => document.documentElement.dataset.theme;
+const before = themeOf();
+assert(["light", "dark"].includes(before));
+assert.equal(themeToggle.getAttribute("aria-label"), before === "dark" ? "Switch to light theme" : "Switch to dark theme");
+themeToggle.click();
+const after = themeOf();
+assert.notEqual(after, before);
+assert.equal(window.localStorage.getItem("vlp-theme"), after);
+assert.equal(themeToggle.getAttribute("aria-label"), after === "dark" ? "Switch to light theme" : "Switch to dark theme");
+themeToggle.focus();
+assert.equal(document.activeElement, themeToggle);
+themeToggle.click();
+assert.equal(themeOf(), before);
+assert.equal(window.localStorage.getItem("vlp-theme"), before);
+
+// Before-paint bootstrap (classic script in <head>) honours saved choice, OS scheme and OS contrast.
+const boot = readFileSync("src/vlp/dashboard/static/js/theme-init.js", "utf8");
+function bootTheme({saved = null, systemDark = false, moreContrast = false, forcedColors = false} = {}) {
+  const root = {dataset: {}};
+  const queries = {"(prefers-color-scheme: dark)": systemDark, "(prefers-contrast: more)": moreContrast,
+    "(forced-colors: active)": forcedColors};
+  new Function("document", "window", "localStorage", boot)({documentElement: root},
+    {matchMedia: q => ({matches: Boolean(queries[q])})}, {getItem: () => saved});
+  return root.dataset.theme;
+}
+assert.equal(bootTheme({systemDark: true}), "dark");
+assert.equal(bootTheme({systemDark: false}), "light");
+assert.equal(bootTheme({saved: "light", systemDark: true}), "light");
+assert.equal(bootTheme({saved: "dark", systemDark: false}), "dark");
+assert.equal(bootTheme({saved: "system", systemDark: true}), "dark");
+assert.equal(bootTheme({saved: "dark", moreContrast: true}), "high-contrast");
+assert.equal(bootTheme({saved: "light", forcedColors: true}), "high-contrast");
+console.log("Theme icon toggle, persistence, OS default and automatic high contrast passed");
+
 await window.happyDOM.abort();
