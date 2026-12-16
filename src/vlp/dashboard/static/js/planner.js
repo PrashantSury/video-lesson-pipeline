@@ -1,4 +1,5 @@
 import { save, saved } from "./navigation.js";
+import { publishPanel } from "./publish.js";
 
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
@@ -435,7 +436,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
     const selectEpisode = document.createElement("input");
     selectEpisode.type = "checkbox";
     selectEpisode.dataset.episode = row.episode;
-    selectEpisode.setAttribute("aria-label", `Select ${row.topic} (${row.episode}) for generation`);
+    selectEpisode.setAttribute("aria-label", `Select ${row.topic} (${row.episode})`);
     selectEpisode.disabled = row.display_status === "Uploaded" || row.status === "uploaded";
     selectEpisode.addEventListener("change", updateGenerateButton);
     selectCell.append(selectEpisode);
@@ -482,7 +483,8 @@ function renderPlanner(container, data, viewId, isCurrent) {
       recent.append(batch);
     });
   } else recent.textContent = "No batches started yet.";
-  view.append(start, add, generationForm, generationStatus, generationJobs, message, queue, recent);
+  view.append(start, add, generationForm, generationStatus, generationJobs, message, queue, recent,
+    publishPanel(data.series, selectedEpisodeIds));
   container.replaceChildren(view);
 
   function selectedEpisodeIds() {

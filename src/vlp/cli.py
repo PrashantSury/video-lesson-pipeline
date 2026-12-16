@@ -122,6 +122,9 @@ def build_parser() -> argparse.ArgumentParser:
     dashboard.add_argument("--run", default="", help="open a batch instead of the lesson planner")
     dashboard.add_argument("--port", type=int, default=8765)
     dashboard.add_argument("--timezone", default="UTC")
+    dashboard.add_argument("--enable-publish", action="store_true",
+                           help="allow private/unlisted uploads of terminal-approved videos from the Planner "
+                                "(off by default; approval, signoff and sign-in stay terminal-only)")
     schedule = controls.add_parser("schedule-export", help="export a Windows task without installing it")
     schedule.add_argument("--run", required=True)
     schedule.add_argument("--at", required=True, metavar="HH:MM")

@@ -328,3 +328,21 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
   .nav-item.active, .timeline-step[aria-current], .btn[aria-pressed="true"] { border: 2px solid Highlight; }
   :focus-visible { outline-color: Highlight; }
 }
+
+.planner-publish {
+  display: grid; gap: 10px; min-width: 0; padding: 14px; background: var(--bg-elevated);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.planner-publish h2 { margin: 0; font-size: 16px; }
+.planner-publish h3 { margin: 0; font-size: 14px; }
+.planner-publish p, .publish-job small, .publish-preview li { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.publish-form, .publish-confirm { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.publish-form label, .publish-confirm label { display: grid; gap: 5px; color: var(--text-muted); font-size: 13px; }
+.publish-preview, .publish-jobs { display: grid; gap: 8px; }
+.publish-job { display: grid; gap: 5px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.publish-command { overflow-wrap: anywhere; font-size: 12px; }
+.publish-disabled .publish-form, .publish-disabled .publish-settings { opacity: .6; }
+@media (max-width: 620px) {
+  .publish-form, .publish-confirm { align-items: stretch; flex-direction: column; }
+  .publish-form button, .publish-confirm button { min-height: 40px; width: 100%; }
+}

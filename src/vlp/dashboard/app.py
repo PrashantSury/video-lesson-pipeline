@@ -1,4 +1,8 @@
-"""A loopback-only dashboard for planning and batch monitoring. No approval or publishing controls."""
+"""A loopback-only dashboard for planning and batch monitoring.
+
+No approval, signoff or figure-verification controls. Publishing of terminal-approved videos is off unless the
+server starts with --enable-publish, and then it is private or unlisted only (see dashboard/publish.py).
+"""
 
 import contextlib
 import hashlib
@@ -29,6 +33,22 @@ from vlp.dashboard.artifacts import chunk_details, episode_details, human_review
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
 from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import Plan
+from vlp.dashboard.publish import (
+    DISABLED_MESSAGE,
+    Confirmations,
+    PublishError,
+    PublishStore,
+    append_audit,
+    binding,
+    confirmation_phrase,
+    eligibility,
+    retry_episodes,
+    settings,
+    valid_episode_list,
+)
+from vlp.dashboard.publish import (
+    public_job as public_publish_job,
+)
 from vlp.dashboard.snapshot import (
     IDENT,
     board_snapshot,
@@ -62,6 +82,7 @@ UI_FILES = {
     "/ui/js/review.js": "text/javascript",
     "/ui/js/views.js": "text/javascript",
     "/ui/js/planner.js": "text/javascript",
+    "/ui/js/publish.js": "text/javascript",
     "/ui/js/app.js": "text/javascript",
     "/ui/js/theme.js": "text/javascript",
 }
@@ -105,7 +126,7 @@ External providers not checked.</p>
 {buttons} <a href="/?run={tag(data.get("run_id"))}">Refresh</a>
 <section><table><thead><tr><th>Episode</th><th>Stage</th><th>Status</th>
 <th>Attempt</th><th>Provider</th><th>Reason</th><th>Previews</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>
-<p>Human sign-off, approval and publishing are not available here.</p></html>""".encode()
+<p>Human sign-off and approval are terminal-only. Guarded publishing, when enabled, is in the Planner.</p></html>""".encode()
 
 
 def command(root: Path, action: str, run_id: str) -> list[str]:
@@ -114,7 +135,8 @@ def command(root: Path, action: str, run_id: str) -> list[str]:
     return [sys.executable, "-m", "vlp", "--root", str(root.resolve()), "autopilot", action, "--run", run_id]
 
 
-def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> HTTPServer:
+def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
+                  enable_publish: bool = False) -> HTTPServer:
     default_run = run_id
     if (run_id and not IDENT.fullmatch(run_id)) or not 0 <= port <= 65535:
         raise ConfigError("expected a valid run ID and port")
@@ -123,6 +145,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
     controls = threading.Lock()
     source_store_path = project.output_dir / "dashboard-sources.sqlite"
     generation_store_path = project.output_dir / "dashboard-generation.sqlite"
+    publish_store_path = project.output_dir / "dashboard-publish.sqlite"
+    confirmations = Confirmations()
+    publish_paths = {"/api/publish/preview", "/api/publish/start", "/api/publish/retry"}
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self) -> None:
@@ -244,6 +269,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                     self.send(200, "application/json", json.dumps({
                         "jobs": [public_job(job) if job.get("type") == "generation" else job for job in jobs[:50]],
                     }).encode())
+                    return
+                if path == "/api/publish/status":
+                    self.publish_status(query)
                     return
                 if path == "/api/quota":
                     self.send(200, "application/json", json.dumps(quota_snapshot(project)).encode())
@@ -522,6 +550,135 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                     destination.rmdir()
                 self.send(503, "application/json", b'{"error":"PDF intake unavailable."}')
 
+        def json_reply(self, status: int, payload: dict) -> None:
+            self.send(status, "application/json", json.dumps(payload).encode())
+
+        def project_lock_free(self) -> bool:
+            project.output_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
+                    return True
+            except Timeout:
+                return False
+
+        def child_active(self) -> bool:
+            return child is not None and child.poll() is None
+
+        def reconcile_publish(self, store: PublishStore, rows: list[dict]) -> list[dict]:
+            """A queued or running job whose worker is gone (no live child, project lock free) was interrupted."""
+            fresh = []
+            for row in rows:
+                if row["status"] in {"queued", "running"} and not self.child_active() and self.project_lock_free():
+                    store.mark_interrupted(row["id"])
+                    row = store.get(row["id"]) or row
+                fresh.append(row)
+            return fresh
+
+        def publish_status(self, query: dict[str, list[str]]) -> None:
+            if not enable_publish:
+                self.json_reply(403, {"error": DISABLED_MESSAGE, "enabled": False})
+                return
+            store = PublishStore(publish_store_path, create=False)
+            try:
+                job_id = query.get("id", [""])[0]
+                if job_id:
+                    row = store.get(job_id)
+                    if row is None:
+                        self.json_reply(404, {"error": "Publish job unavailable."})
+                        return
+                    row = self.reconcile_publish(store, [row])[0]
+                    self.json_reply(200, {"enabled": True, "job": public_publish_job(row)})
+                    return
+                info = settings(project, query.get("series", [""])[0])
+                rows = self.reconcile_publish(store, store.list(info["series"]))
+                self.json_reply(200, {
+                    "enabled": True, **info, "active": self.child_active(),
+                    "jobs": [public_publish_job(row) for row in rows],
+                })
+            except PublishError as exc:
+                self.json_reply(exc.status, {"error": exc.message, "enabled": True})
+            except (OSError, sqlite3.Error, ValueError):
+                self.json_reply(503, {"error": "Publishing status unavailable.", "enabled": True})
+
+        def publish_preview(self, report: dict, retry_of: str | None) -> dict:
+            count = len(report["eligible"])
+            payload = {**report, "nonce": None, "confirmation_phrase": None, "expires_in": None}
+            if count:
+                phrase = confirmation_phrase(count)
+                nonce, ttl = confirmations.issue(binding(report), phrase, retry_of)
+                payload.update(nonce=nonce, confirmation_phrase=phrase, expires_in=ttl)
+            return payload
+
+        def publish_control(self, path: str, fields: dict[str, list[str]]) -> None:
+            nonlocal child
+            allowed = {
+                "/api/publish/preview": {"token", "series", "episodes", "privacy"},
+                "/api/publish/start": {"token", "nonce", "confirmation"},
+                "/api/publish/retry": {"token", "job"},
+            }[path]
+            if set(fields) != allowed:
+                self.json_reply(400, {"error": "Invalid publish fields."})
+                return
+            try:
+                if path == "/api/publish/preview":
+                    try:
+                        episodes = json.loads(fields["episodes"][0])
+                    except json.JSONDecodeError:
+                        raise PublishError(400, "Episode selection is invalid.") from None
+                    report = eligibility(project, fields["series"][0], valid_episode_list(episodes),
+                                         fields["privacy"][0])
+                    self.json_reply(200, self.publish_preview(report, None))
+                    return
+                if path == "/api/publish/retry":
+                    previous = PublishStore(publish_store_path, create=False).get(fields["job"][0])
+                    if previous is None:
+                        raise PublishError(404, "Publish job unavailable.")
+                    failed = retry_episodes(previous)
+                    if not failed:
+                        raise PublishError(409, "This job has no failed or interrupted uploads to retry.")
+                    report = eligibility(project, previous["series"], failed, previous["privacy"], resume=failed)
+                    self.json_reply(200, self.publish_preview(report, previous["id"]))
+                    return
+                if self.child_active():
+                    raise PublishError(409, "Another dashboard job is active. Wait for it to finish.")
+                if not self.project_lock_free():
+                    raise PublishError(409, "Another job holds the project lock.")
+                item = confirmations.consume(fields["nonce"][0])
+                bound = item["binding"]
+                if fields["confirmation"][0].strip() != item["phrase"]:
+                    raise PublishError(422, f"The confirmation must be exactly {item['phrase']}. Preview again.")
+                report = eligibility(project, bound["series"], [ep for ep, _video, _bundle in bound["episodes"]],
+                                     bound["privacy"], resume=bound["resume"])
+                if report["ineligible"] or binding(report) != bound:
+                    raise PublishError(409, "Eligibility, hashes, privacy or channel changed since the preview. "
+                                            "Preview again.")
+                store = PublishStore(publish_store_path)
+                job = store.create(bound, item["retry_of"])
+                append_audit(project, "start", job=job["id"], series=job["series"], privacy=job["privacy"],
+                             episodes=job["episodes"], outcome="queued")
+                argv = [
+                    sys.executable, "-m", "vlp.dashboard.publish_worker",
+                    "--root", str(project.root.resolve()), "--job", job["id"],
+                ]
+                try:
+                    child = subprocess.Popen(
+                        argv, cwd=project.root, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    )
+                except OSError:
+                    for result in job["results"]:
+                        store.update(job["id"], episode=result["episode"], result_status="failed",
+                                     result_error="WORKER_START_FAILED")
+                    store.update(job["id"], status="failed", error_code="WORKER_START_FAILED")
+                    append_audit(project, "result", job=job["id"], series=job["series"], privacy=job["privacy"],
+                                 episodes=job["episodes"], outcome="failed")
+                    raise PublishError(503, "Could not start the upload worker.") from None
+                self.json_reply(202, {"id": job["id"], "status": "queued"})
+            except PublishError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+            except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
+                self.json_reply(503, {"error": "Publishing unavailable."})
+
         def control(self, body: bytes) -> None:
             nonlocal child
             origin = f"http://127.0.0.1:{cast(HTTPServer, self.server).server_port}"
@@ -531,13 +688,14 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
             path = urlsplit(self.path).path
             planner_api = path == "/api/planner"
             generation_request = path == "/api/generation"
+            publish_request = path in publish_paths
             retry_match = re.fullmatch(r"/api/sources/process/([0-9a-f]{32})/retry", path)
             source_process = path == "/api/sources/process" or (
                 retry_match is not None
             )
 
             def control_error(status: int, message: str) -> None:
-                if planner_api or source_process or generation_request:
+                if planner_api or source_process or generation_request or publish_request:
                     self.send(status, "application/json", json.dumps({"error": message}).encode())
                 else:
                     self.send(status, "text/plain", message.encode())
@@ -546,7 +704,13 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
             planner_paths = {"/plan", "/api/planner"}
             known_control = path in {"/pause", "/resume", *planner_paths}
             valid_batch_path = path in planner_paths or bool(IDENT.fullmatch(run_id))
-            if not source_process and not generation_request and (not known_control or not valid_batch_path):
+            if publish_request and not enable_publish:
+                self.send(403, "application/json", json.dumps({"error": DISABLED_MESSAGE, "enabled": False}).encode())
+                return
+            if (
+                not source_process and not generation_request and not publish_request
+                and (not known_control or not valid_batch_path)
+            ):
                 control_error(404, "Unknown control")
                 return
             try:
@@ -559,6 +723,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
                     raise ValueError
             except ValueError:
                 control_error(403, "Invalid control request")
+                return
+            if publish_request:
+                self.publish_control(path, fields)
                 return
             try:
                 if generation_request:
@@ -771,9 +938,11 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo) -> H
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
-def serve(project: Project, run_id: str, port: int, timezone: str) -> int:
-    with create_server(project, run_id, port, ZoneInfo(timezone)) as server:
+def serve(project: Project, run_id: str, port: int, timezone: str, *, enable_publish: bool = False) -> int:
+    with create_server(project, run_id, port, ZoneInfo(timezone), enable_publish=enable_publish) as server:
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
+        if enable_publish:
+            print("Publishing enabled: terminal-approved videos only, private or unlisted.", flush=True)
         with contextlib.suppress(KeyboardInterrupt):
             server.serve_forever()
     return 0

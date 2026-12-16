@@ -295,7 +295,8 @@ class Uploader:
 
 
 # ---- OAuth (real client)
-def build_client(channel: dict[str, Any], reset: bool = False) -> Any:
+def build_client(channel: dict[str, Any], reset: bool = False, *, interactive: bool = True) -> Any:
+    """Authorised YouTube client. `interactive=False` (dashboard publishing) never opens a browser sign-in."""
     import httplib2
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
@@ -320,6 +321,8 @@ def build_client(channel: dict[str, Any], reset: bool = False) -> Any:
             token.unlink(missing_ok=True)
             creds = None
     if not creds or not creds.valid:
+        if not interactive:
+            raise UploadError("YouTube sign-in is missing or expired. Run `vlp auth` in a terminal.")
         if not secrets.is_file():
             raise UploadError(f"OAuth client file not found: {secrets}. Download a 'Desktop app' OAuth client from "
                               "Google Cloud Console and save it there (see README, 'First upload').")
