@@ -63,6 +63,7 @@ See [private setup and commands](TELEGRAM.md) before enabling `vlp autopilot tel
 
 ```powershell
 vlp autopilot dashboard --run RUN --timezone Asia/Kolkata
+vlp autopilot dashboard --enable-publish   # opt-in: private/unlisted upload of terminal-approved videos
 vlp autopilot schedule-export --run RUN --at 09:15 --out .\vlp-silent-resume.xml
 ```
 

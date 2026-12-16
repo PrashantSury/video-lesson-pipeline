@@ -1,12 +1,12 @@
 # Phase 9 - VLP Studio
 
-Status: **Part 1 audit and prototype complete; Part 2 implementation complete through 9D. Validation and push remain; 9E publishing is out of scope.**
+Status: **Part 1 audit and prototype complete; Part 2 (9A–9D) complete and pushed; Part 3 9E guarded publishing complete on local branch `feature/vlp-studio-phase9e` (not pushed or merged). 9F browser checks and the owner's real-channel smoke test remain.**
 Baseline branch: `feature/vlp-studio-phase9`
 Baseline SHA: `4f61f3ba09c65e48806b0438973f6c7704f54c6b`
 
 This document is the owner-approval gate for Parts 2 and 3. No production code, dashboard tests, state files, source files or dashboard security rules are changed by Part 1.
 
-Part 2 proceeded using the Part 1 recommended defaults. Publishing remains out of scope; no approval, signoff, figure verification or upload action was added.
+Part 2 proceeded using the Part 1 recommended defaults. Part 3 9E implemented the decision 9 recommendation (the owner left the overrides blank); approval, signoff and figure verification remain terminal-only.
 
 ## 1. Baseline and verification
 
@@ -441,12 +441,40 @@ Exit: complete. Generation is asynchronous and durable, restricted to local offl
 Entry: 9C complete.
 Exit: implementation complete. Resolved TTS provenance is recorded in render keys, manifests, metadata bundles and episode state. Silent previews and missing provenance fail closed for approval/upload eligibility. Workflow results are refreshable from persisted records; polling is 30 seconds, pauses while hidden and backs off to five minutes.
 
-Validation: full Ruff and mypy (79 source files) passed; JavaScript syntax and DOM harness passed. The full pytest run had one previously documented unrelated failure in `tests/test_visuals.py::test_generator` (`source.type: pdf` versus the fixture's old expectation); all remaining tests passed or were environment-skipped. Focused dashboard, generation, source, view, upload, review and smoke-render suites passed.
+Validation: full Ruff and mypy (79 source files) passed; JavaScript syntax and DOM harness passed. The full pytest run's one unrelated `tests/test_visuals.py::test_generator` expectation failure was later fixed in e597318; all remaining tests passed or were environment-skipped. Focused dashboard, generation, source, view, upload, review and smoke-render suites passed.
 
 ### 9E - Guarded publishing
 
 Entry: 9D complete and decision 9 approved.
-Exit: publishing is default-off and all preview/confirm/status/recovery tests pass.
+Exit: complete. Publishing is default-off and all preview/confirm/status/recovery tests pass.
+
+As built: `--enable-publish` (default off; all publish routes 403 otherwise) → Planner **Publish to YouTube** panel → `POST /api/publish/preview` (dry run through the shared eligibility function in `dashboard/publish.py`; nonce bound to episodes, video/bundle SHA-256, privacy, channel; 5 minutes, single use) → typed `UPLOAD N VIDEOS` → `POST /api/publish/start` (re-derive, compare, child slot and project lock, 409/410/422) → child `python -m vlp.dashboard.publish_worker` holding the project lock and calling `Pipeline.upload([ep], privacy, allow_public=False)` per episode → per-episode outcomes in `output/dashboard-publish.sqlite` and `output/dashboard-publish-audit.jsonl` → `GET /api/publish/status` with YouTube links, safe reasons, recovery commands and failed-only retry.
+
+| Requirement | Code | Tests (`tests/test_dashboard_publish.py` unless noted) |
+|---|---|---|
+| Off by default, 403 | `app.py` publish routes, `cli.py` flag | `test_publishing_is_off_by_default...`, `test_cli_flag_is_opt_in`, DOM harness |
+| Host/Origin/token/body bounds | `app.py` `control` | `test_publish_routes_require_host_origin_token...` |
+| Private/unlisted only | `publish.eligibility` | `test_public_privacy_is_rejected`, DOM harness |
+| Approval, hashes, silent, uploaded, unfinished | `publish.eligibility` | `test_mixed_batch...`, `test_changed_content_after_approval...`, `test_already_uploaded...` |
+| Quota | `publish.eligibility`, worker | `test_quota_is_shown_and_enforced`, `test_quota_exceeded_during_upload...` |
+| Nonce binding, reuse, expiry, phrase | `publish.Confirmations`, `binding` | `test_confirmations_are_single_use...`, `test_start_spawns_child_once...`, `test_expired_confirmation...`, `test_confirmation_is_bound_to_exact_hashes` |
+| One child, project lock | `app.py`, `publish_worker.py` | `test_concurrent_publish...`, `test_project_lock_held...`, `test_project_busy_worker...` |
+| Outcomes, interruption, retry failed-only, no duplicate | `publish_worker.py`, `PublishStore` | `test_worker_uploads...`, `test_interrupted_upload_retries...`, `test_dead_worker_is_reported_interrupted...`, `test_episode_changed_after_start...` |
+| No interactive sign-in | `upload.build_client(interactive=False)` | `test_missing_sign_in_never_opens_browser`, `test_build_client_non_interactive...` |
+| Audit log without secrets/paths | `publish.append_audit` | `test_worker_uploads...` |
+| No approve/signoff/verify/abandon routes | `app.py` | `test_no_signoff_approve_verify_or_abandon...` |
+| CLI upload unchanged | `pipeline.py` (unchanged) | `test_cli_upload_still_works_unchanged`, `tests/test_upload.py` |
+
+Decisions and assumptions (safest option where P9-3 was ambiguous):
+
+- The child is a small worker module calling `Pipeline.upload` per episode rather than a raw `vlp upload` subprocess, so it can hold the project lock, re-check each confirmed hash, record per-episode outcomes and refuse interactive OAuth.
+- Retry is also two-step (preview, new confirmation and typed phrase), not a direct 202, and covers failed or interrupted episodes of that job only. Only then may an existing upload checkpoint for the same video and privacy be resumed; any other unfinished upload is terminal-only.
+- A wrong typed phrase consumes the confirmation. Busy-slot and lock checks run before consuming it.
+- If `default_privacy` in channel.yaml is public, the dashboard defaults to unlisted.
+- Quota is checked against the local ledger with the full per-episode cost (captions included when configured).
+- Terminal `vlp upload` does not take the project lock; concurrent terminal and dashboard uploads are still serialized per series by the state lock and protected from duplicates by the upload checkpoint.
+
+Known limitations: confirmations live in server memory (a restart invalidates them); channel mismatch with the signed-in account is only detected by the uploader at upload time and reported as `CHANNEL_MISMATCH`; no live browser check yet.
 
 ### 9F - Documentation and release
 

@@ -1,5 +1,13 @@
 # Dashboard handover
 
+## Phase 9 Part 3 — 9E guarded publishing complete; local branch only
+
+Branch `feature/vlp-studio-phase9e` (from `feature/vlp-studio-phase9`) adds opt-in dashboard publishing. New: `src/vlp/dashboard/publish.py` (eligibility, confirmations, job store, audit), `src/vlp/dashboard/publish_worker.py` (child uploader), `static/js/publish.js` (panel), `tests/test_dashboard_publish.py`; `--enable-publish` in `cli.py`; `build_client(..., interactive=False)` in `upload.py`. Routes: `GET /api/publish/status`, `POST /api/publish/preview|start|retry` (see [API_REFERENCE.md](API_REFERENCE.md)). Nothing was uploaded, approved or signed off; no network, OAuth or Edge TTS was used.
+
+Validation: pytest 890 passed, 1 skipped (four chunks); Ruff, mypy (81 files), `node --check`, `node tests/dashboard_ui.mjs` and `git diff --check` passed. The DOM harness needs happy-dom under `output/phase6-checks/node_modules`.
+
+Owner next steps: (1) open the Planner without the flag and confirm the disabled panel; (2) restart with `--enable-publish`, check the panel at 390 px and desktop in the three themes; (3) after `vlp auth` and approving one real video in a terminal, upload it **unlisted** from the dashboard, then check YouTube Studio and `output/dashboard-publish-audit.jsonl`; (4) restart without the flag.
+
 ## Phase 9 Part 2 — 9A–9D implementation complete; push pending
 
 9C adds asynchronous, durable lesson generation using only offline `manual`/`template` providers. The worker rechecks series membership, frozen state and output conflicts under the project lock. It preserves plans and existing lessons, records per-episode draft/plan/failure outcomes and supports manual retries. The Planner lists generation and existing workflow jobs from durable storage.
@@ -15,7 +23,7 @@ Validation:
 - `PYTHONPATH=src python -m mypy src/vlp`: passed, 79 source files.
 - JS syntax and `node tests/dashboard_ui.mjs`: passed generation submission, workflow status, 30-second polling, hidden-tab pause, 60-second retry backoff and recovery.
 - `git diff --check`: passed.
-- `PYTHONPATH=src python -m pytest -q -ra`: one known pre-existing failure, `tests/test_visuals.py::test_generator`; it expects figure-source metadata without the current `"type": "pdf"` field. All other tests passed or were environment-skipped (13 skips for Tesseract, Windows symlinks, optional LangGraph checkpoint and Pillow RAQM).
+- `PYTHONPATH=src python -m pytest -q -ra`: the `tests/test_visuals.py::test_generator` expectation failure noted at the time was fixed in e597318; other tests passed or were environment-skipped (13 skips for Tesseract, Windows symlinks, optional LangGraph checkpoint and Pillow RAQM).
 
 Push the completed Phase 9 Part 2 changes to `feature/vlp-studio-phase9` as previously requested, preserving the unrelated baseline failure and stopping before 9E publishing.
 

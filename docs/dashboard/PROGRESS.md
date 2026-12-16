@@ -1,12 +1,18 @@
 # Dashboard progress
 
+## Phase 9 Part 3 — 9E guarded publishing
+
+9E is complete on `feature/vlp-studio-phase9e` (not pushed or merged). Publishing is off unless the server starts with `vlp autopilot dashboard --enable-publish`; while off every `/api/publish/*` route returns 403 and the Planner panel is disabled with instructions. A shared, read-only eligibility function (`dashboard/publish.py`) requires terminal approval, matching lesson, video and bundle hashes via `require_uploadable`, a publishable (non-silent) voice, valid metadata, no prior or unfinished upload and remaining quota. Preview is a dry run that returns a single-use, 5-minute confirmation bound to exact episodes, hashes, privacy and channel; start needs the typed `UPLOAD N VIDEOS` phrase. Uploads run in a child (`dashboard/publish_worker.py`) under the project lock and the one child slot, through `Pipeline.upload`, never interactively signing in. Private or unlisted only; retry offers failed or interrupted episodes only; every request and outcome is appended to `output/dashboard-publish-audit.jsonl`.
+
+Validation: full pytest in four chunks 890 passed, 1 skipped (+27 new tests in `tests/test_dashboard_publish.py`, all with a mocked YouTube client); Ruff and mypy (81 source files) clean; `node --check` on all dashboard JS; DOM harness passed including the new publish panel checks; `git diff --check` clean. Not done: real browser check of the panel at 390 px and desktop in the three themes, and a real one-video unlisted upload by the owner.
+
 ## Phase 9 Part 2 — 9C generation and 9D render/review/QA progress
 
 9C and 9D are complete. Planner generation runs in a child process with local offline `manual` or `template` providers, durable per-episode results, existing-lesson protection, plan-only/use-plan semantics, shared project locking and visible partial failures. The Planner also reads persisted workflow stage results from the existing workflow database for review, silent render and QA runs.
 
 Render manifests, stitched video metadata and episode state now record resolved TTS provider provenance. Provider identity contributes to render/chunk keys and metadata bundle hashes. Silent renders are explicitly preview-only; missing or silent provenance fails closed at approval and actual upload, and the human-review summary blocks signoff guidance for them. The Planner polls every 30 seconds while visible, pauses while hidden, and backs off up to five minutes after errors.
 
-Focused dashboard/generation/source/views/upload/review/render tests passed; the smoke render confirmed silent provenance and approval refusal. Full repository validation found one known pre-existing failure in `tests/test_visuals.py::test_generator` (its expected figure-source evidence omits the existing `"type": "pdf"` field); all other collected tests passed or were environment-skipped. Full Ruff, mypy (79 source files), JavaScript syntax, DOM harness and `git diff --check` passed. No publishing, signoff, approval, figure verification or upload action was implemented or run. See [Phase 9](phases/PHASE_9_STUDIO.md), [API reference](API_REFERENCE.md) and [handover](HANDOVER.md).
+Focused dashboard/generation/source/views/upload/review/render tests passed; the smoke render confirmed silent provenance and approval refusal. Full repository validation passed; the earlier `tests/test_visuals.py::test_generator` expectation failure was fixed in e597318. Full Ruff, mypy (79 source files), JavaScript syntax, DOM harness and `git diff --check` passed. No publishing, signoff, approval, figure verification or upload action was implemented or run. See [Phase 9](phases/PHASE_9_STUDIO.md), [API reference](API_REFERENCE.md) and [handover](HANDOVER.md).
 
 ## Phase 9 Part 2 — 9A PDF source management
 

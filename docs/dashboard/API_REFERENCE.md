@@ -42,6 +42,20 @@ Generation writes manual output as a draft and records per-episode outcomes, inc
 
 Generated render manifests and metadata record `tts_provider`, `tts_providers` and `preview_only`; provider provenance is included in render keys and the metadata bundle hash. Silent renders are preview-only. Approval fails closed when provider provenance is missing or silent, actual upload rejects silent or unproven generated media, and the dashboard review summary marks it ineligible. Imported videos retain their separate human-review path.
 
+## 9E guarded publishing
+
+Off by default. Start the server with `vlp autopilot dashboard --enable-publish` to enable it. While disabled, every route below returns 403 `{"error": "...--enable-publish...", "enabled": false}`. POST routes require the exact loopback Host and Origin, the dashboard `token` field, `application/x-www-form-urlencoded`, a body of at most 4 KiB and exactly the listed fields (400 otherwise). Responses contain no tokens, OAuth data, absolute paths or raw exception text.
+
+| Method and path | Contract |
+|---|---|
+| GET `/api/publish/status?series=KEY` | `enabled`, channel handle/ID, `made_for_kids`, `privacy_options` (`private`, `unlisted`), `default_privacy`, playlist, Pacific-day quota usage and limits, rights licence and reminder, `active` and the last 10 publish jobs. 400 unknown series, 503 invalid channel config. |
+| GET `/api/publish/status?id=JOB` | One job: per-episode `uploaded` (with `https://youtu.be/ID`), `skipped`, `failed` or `interrupted` with a stable `error_code` and safe message, `terminal_command` for recovery, and `retry_possible`. A queued or running job with no live worker and a free project lock is reported `interrupted`. 404 unknown job. |
+| POST `/api/publish/preview` | Fields `series`, JSON `episodes` (1–32 unique IDs), `privacy`. Dry run, no network, no state writes. 200 with `eligible` (episode, title, video and bundle SHA-256), `ineligible` (episode, reasons), channel, audience, privacy, playlist, quota with `estimated_units`, rights, and when anything is eligible a single-use `nonce`, `confirmation_phrase` (`UPLOAD N VIDEO(S)`) and `expires_in` (300 s). 400 invalid selection, 422 privacy other than private/unlisted. |
+| POST `/api/publish/start` | Fields `nonce`, `confirmation`. Re-derives eligibility and compares episodes, hashes, privacy and channel with the preview. 202 `{id, status: "queued"}` and a child upload worker; 409 busy child slot, held project lock or anything changed; 410 expired, unknown or reused confirmation; 422 wrong phrase (the confirmation is consumed); 503 worker could not start. |
+| POST `/api/publish/retry` | Field `job`. For a finished job's failed or interrupted episodes only, returns the same preview shape and a new confirmation (the existing upload checkpoint may be resumed without a duplicate); then call start. 404 unknown job, 409 nothing to retry. |
+
+Example: preview body `token=T&series=example&episodes=%5B%22ex01%22%5D&privacy=unlisted`, then start body `token=T&nonce=N&confirmation=UPLOAD+1+VIDEO`. No route approves, signs off, verifies figures, abandons an upload, marks a video uploaded or signs in to YouTube.
+
 ## 5A media contract
 
 Snapshot rows add preview (boolean) and poster (nullable thumbnail filename). GET or HEAD /api/preview/{series}/{episode}/{asset} accepts final.mp4, thumbnail.png, thumbnail.jpg or contact-sheet.png. Use the series stem, never a filesystem path. Full GET returns 200. Single byte ranges return 206 with Content-Range and exact Content-Length. Invalid or unsatisfiable ranges return 416 with bytes */size. HEAD returns full metadata without a body. Missing or ineligible media returns 404. Invalid Host returns 403.
@@ -65,4 +79,4 @@ A recorded pass requires a passing report matching the manifest QA hash and a po
 
 Unknown episodes or invalid asset requests return 404. An unavailable snapshot shows an error instead of substituting sample rows. Refresh takes a new snapshot.
 
-The event and human-review summary endpoints above are read-only. PDF source intake is not publishing: no dashboard approval, signoff, figure verification or YouTube upload endpoint exists.
+The event and human-review summary endpoints above are read-only. PDF source intake is not publishing. No dashboard approval, signoff or figure verification endpoint exists; YouTube upload exists only as the opt-in 9E routes above.
