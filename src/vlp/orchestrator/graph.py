@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any, NotRequired, TypedDict
 
 from vlp.config import ConfigError
+from vlp.dashboard.status import validated_render_provenance
 from vlp.lesson import LessonError
 from vlp.manifest import StateError
 from vlp.orchestrator.recovery import classify, decide, diagnostics
@@ -57,6 +58,11 @@ def reconcile(pipe: Pipeline, name: str) -> State:
                 return choice("review", "needs_input", classify("review", exc).code)
             if not (out / "review.md").is_file():
                 ep.rollback("scripted", "missing review")
+        if not ep.imported and pipe.tts_provider not in (None, "silent") and ep.at_least("rendered"):
+            # A silent (or unrecorded) render can never be approved. A real-voice run renders it again.
+            provenance = validated_render_provenance(ep.data.get("render_provenance"))
+            if provenance is None or provenance["preview_only"]:
+                ep.rollback("reviewed", "re-render with a real voice")
         if ep.at_least("rendered"):
             video = out / "final.mp4"
             if not video.is_file() or sha256_file(video) != hashes.get("video"):

@@ -164,12 +164,17 @@ globalThis.fetch = async (url, options = {}) => {
           status:"Needs input",display_status:"Needs lesson",source_readiness:"ready",
           next_action:"Create or add a lesson",run_id:null,can_move_up:true,can_move_down:false}]};
       data = {plan:plannerData};
+    } else if (form.get("action") === "pause") {
+      data = {plan:plannerData};
     } else {
-      data = {run_id:"run-123"};
+      data = {run_id:"run-123", action:form.get("action"),
+        skipped:[{episode:"ex09", reason:"Needs content: ex09 is still a draft."}]};
       generationJobs = [{
         id:"run-123", type:"workflow", stage:"render", action:"pipeline", status:"running",
-        progress:0, preview_only:true,
-        results:[{episode:"ex01",stage:"render",status:"running"}]
+        progress:0, preview_only:form.get("voice") === "silent",
+        results:[{episode:"ex01",stage:"render",status:"running"},
+          {episode:"ex02",stage:"script",status:"needs_input",error_code:"DRAFT",
+            message:"Needs content: ex02 is still a draft."}]
       }];
     }
   }
@@ -272,13 +277,34 @@ assert.deepEqual(JSON.parse(generationChanges[0].get("episodes")),["ex02"]);
 assert.equal(generationChanges[0].get("provider"),"manual");
 assert.equal(generationChanges[0].get("action"),"script");
 assert($(".planner-generation-job").textContent.includes("content/lessons/example/ex02.json"));
+assert.equal($("#planner-voice").value,"edge");
+assert.equal($("#planner-start button").disabled,false);
 $("#planner-start").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
 await tick();
-assert(plannerChanges.some(change => change.get("action") === "start"));
+const runChange = plannerChanges.find(change => change.get("action") === "run_selected");
+assert(runChange);
+assert.deepEqual(JSON.parse(runChange.get("episodes")),["ex02"]);
+assert.equal(runChange.get("voice"),"edge");
 assert.match($(".planner-message").textContent,/run-123 started/);
-assert($(".planner-generation-job").textContent.includes("Silent preview only"));
+assert.match($(".planner-message").textContent,/Not started: Needs content: ex09/);
+assert(!$(".planner-generation-job").textContent.includes("Silent preview only"));
+assert($(".planner-generation-job").textContent.includes("ex01: Rendering the video · working"));
+assert($(".planner-generation-job").textContent.includes("ex02: Building the lesson · needs you"));
+assert($(".planner-generation-job").textContent.includes("Needs content: ex02"));
+assert(!$(".planner-generation-job").textContent.includes("DRAFT"));
 assert.equal($(".planner-generation-job a").getAttribute("href"),"/?run=run-123");
 assert(scheduled.some(item => item.delay === 30000));
+assert(scheduled.some(item => item.delay === 5000));
+$(".planner-generation-job .planner-continue").click();
+await tick();
+assert.equal(plannerChanges.at(-1).get("action"),"continue");
+assert.equal(plannerChanges.at(-1).get("run"),"run-123");
+assert.match($(".planner-message").textContent,/run-123 continued/);
+$(".planner-generation-job .planner-pause").click();
+await tick();
+assert.equal(plannerChanges.at(-1).get("action"),"pause");
+generationJobs = [{...generationJobs[0], status:"completed", progress:100,
+  results:[{episode:"ex01",stage:"preview",status:"ready_for_review"}]}];
 assert(!scheduled.some(item => item.delay === 2500));
 const pollCount = scheduled.length;
 Object.defineProperty(document, "hidden", {configurable:true,value:true});

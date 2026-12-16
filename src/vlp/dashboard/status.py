@@ -61,7 +61,7 @@ def derive_status(
         status, next_action = "Needs QA", "Run QA"
     elif draft:
         status = "Needs content"
-        next_action = "Fill in the draft's TODO parts and remove its draft flag, then resume its batch"
+        next_action = "Fill in the draft's TODO parts and remove its draft flag, then press Continue"
     elif blocked and not has_lesson:
         status, next_action = "Needs input", "Add the missing template input shown below, then build the lesson"
     elif plan_ready and not has_lesson:

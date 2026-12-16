@@ -32,7 +32,7 @@ from vlp.config import ConfigError, Project
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
 from vlp.dashboard.media import serve_media
-from vlp.dashboard.planner import Plan
+from vlp.dashboard.planner import Plan, PlanError
 from vlp.dashboard.publish import (
     DISABLED_MESSAGE,
     Confirmations,
@@ -931,6 +931,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             except Timeout:
                 control_error(409, "Another batch is running.")
                 return
+            except PlanError as exc:
+                control_error(409, str(exc))
+                return
             except (ValueError, KeyError):
                 control_error(409, "Refresh the planner. Check for duplicate IDs, missing inputs or invalid fields.")
                 return
@@ -938,7 +941,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 control_error(503, "Workflow unavailable")
                 return
             if planner_api:
-                self.send(200, "application/json", json.dumps({"run_id": run_id}).encode())
+                action = fields.get("action", [""])[0]
+                self.send(200, "application/json", json.dumps({
+                    "run_id": run_id, "action": action, "skipped": plan.skipped,
+                }).encode())
                 return
             self.send(303, "text/plain", b"", redirect="/?run=" + run_id)
 

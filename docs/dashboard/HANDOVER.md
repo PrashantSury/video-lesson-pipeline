@@ -1,5 +1,19 @@
 # Dashboard handover
 
+## Sprint 2 — automatic run from the Planner (branch sprint-2-automatic-run)
+
+Goal: start finished lessons once from the Planner; LangGraph carries them to "Ready for your review".
+
+- One button, **Make videos for selected lessons** (`action=run_selected`), replaces "batch size". It checks each selected lesson first (draft, missing lesson or template, template blockers, lesson validation like `vlp script`, already in a batch, approved/uploaded/imported, already QA-passed with a real voice) and starts only the ready ones, in Planner order. The others come back as `skipped[]` with one plain reason each; if none is ready the API returns 409 with the reasons.
+- The voice defaults to the real voice (`edge`). Silent stays available and stays preview-only.
+- LangGraph (`src/vlp/orchestrator`) already runs validate → review → render → QA → preview and stops at `ready_for_review`. New: in a real-voice run a silent or unrecorded render is rolled back to `reviewed` and rendered again, so the result can be approved.
+- **Continue** (`action=continue`) resumes a parked or paused batch from the lesson row or the run card. It refuses, with the reason, while every waiting lesson is still a draft or missing. Rows show **Ready to continue** once a parked draft is finished. **Pause** (`action=pause`) is on the run card.
+- Run cards on the Planner show each lesson's stage and status in plain words and refresh every 5 s while a run is moving (30 s otherwise).
+- Planner refusals use `PlanError`, so the dashboard shows their message instead of the generic "Refresh the planner" text.
+- Not changed: approval, sign-off and upload (only approved videos, private or unlisted, outside this sprint); the separate batch page; the generation form.
+
+Validation: see the Sprint 2 commit message and `tests/test_sprint2_automatic_run.py`.
+
 ## Sprint 1 — pipeline blockers (branch sprint-1-pipeline-blockers)
 
 Goal: one finished lesson can reach a preview, and one bad lesson does not stop a small batch.

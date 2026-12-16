@@ -11,7 +11,7 @@ Use URLs relative to the displayed loopback origin. HTML and JSON are uncached. 
 | GET /plan?series=KEY | Redirects to /ui/?series=KEY#planner for compatibility |
 | GET /?run=ID and /status.json?run=ID | Batch HTML and status JSON |
 | GET /preview/EP/ASSET?run=ID | Existing batch-bound thumbnail, contact sheet or review summary |
-| POST /api/planner | Same-origin URL-encoded form with token, series, revision and action (single/bulk topic add, up, down or start). Bulk topics are one per line, up to 32 entries; IDs are editable previews and validated for uniqueness. This endpoint is bounded to 96 KiB for multilingual topic lines. Queue changes return a fresh plan; starts return a run ID. Conflicts require a fresh snapshot |
+| POST /api/planner | Same-origin URL-encoded form with token, series, revision and action (single/bulk topic add, up, down or start). Bulk topics are one per line, up to 32 entries; IDs are editable previews and validated for uniqueness. This endpoint is bounded to 96 KiB for multilingual topic lines. Queue changes return a fresh plan; starts return a run ID. Conflicts require a fresh snapshot. Sprint 2 adds `run_selected` (JSON `episodes`, `voice` `edge` by default or `silent`): checks each lesson, starts only the ready ones and returns `run_id`, `action` and `skipped` (episode and plain reason); `continue` and `pause` take a `run` of this series. Plain refusals return 409 with `error`. Planner rows add `continue_run` and `can_run` |
 | POST /plan | Legacy planner form compatibility with the same token, origin and revision checks. Queue edits redirect to the Planner; starts redirect to the existing batch monitor |
 | POST /pause, /resume | Same-origin form posts with token and run. Success redirects |
 

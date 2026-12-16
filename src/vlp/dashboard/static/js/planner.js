@@ -8,6 +8,30 @@ const el = (tag, text, cls) => {
   return node;
 };
 
+const STAGE_LABEL = {
+  reconcile: "Waiting to start", script: "Building the lesson", validate: "Checking the lesson",
+  review: "Reviewing", render: "Rendering the video", qa: "Quality check", preview: "Preparing the preview",
+  stop: "Stopped",
+};
+const LESSON_STATUS = {
+  queued: "waiting", running: "working", retry_wait: "will retry shortly", paused: "paused",
+  needs_input: "needs you", failed: "failed", ready_for_review: "Ready for your review",
+  skipped: "left unchanged",
+};
+const RUN_STATUS = {
+  queued: "waiting", running: "running", paused: "paused", completed: "ready for your review",
+  partial: "some lessons need you", failed: "needs you",
+};
+
+export function startedMessage(result) {
+  const skipped = result.skipped || [];
+  const head = result.action === "continue"
+    ? `Batch ${result.run_id} continued.`
+    : `Batch ${result.run_id} started.`;
+  if (!skipped.length) return head;
+  return head + " Not started: " + skipped.map(item => item.reason).join(" ");
+}
+
 let requestId = 0;
 let selectedSeries = "";
 let activeJobsPoll = null;
@@ -31,8 +55,8 @@ function watchJobs(load, isActive, onError) {
     timer = null;
     if (stopped || document.hidden || !isActive()) return;
     try {
-      await load();
-      delay = 30000;
+      const busy = await load();
+      delay = busy ? 5000 : 30000;
     } catch (error) {
       onError(error);
       delay = Math.min(delay * 2, 300000);
@@ -293,16 +317,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
   const start = document.createElement("form");
   start.className = "planner-start";
   start.id = "planner-start";
-  const limitLabel = el("label", "Batch size");
-  limitLabel.htmlFor = "planner-limit";
-  const limit = document.createElement("input");
-  limit.id = "planner-limit";
-  limit.type = "number";
-  limit.name = "limit";
-  limit.min = "1";
-  limit.max = "100";
-  limit.value = String(Math.max(1, Math.min(5, data.available_count)));
-  limit.disabled = data.available_count === 0;
+  start.append(el("h2", "Make videos"));
   const voiceLabel = el("label", "Voice");
   voiceLabel.htmlFor = "planner-voice";
   const voice = document.createElement("select");
@@ -310,19 +325,25 @@ function renderPlanner(container, data, viewId, isCurrent) {
   voice.name = "voice";
   voice.className = "select";
   for (const [value, label] of [
-    ["silent", "Silent preview (cannot be approved)"],
     ["edge", "Real voice (needs internet; can be approved)"],
+    ["silent", "Silent preview (cannot be approved)"],
   ]) {
     const option = el("option", label);
     option.value = value;
     voice.append(option);
   }
   voiceLabel.append(voice);
-  const startButton = el("button", "Review, render & QA", "btn btn-primary");
+  const startButton = el("button", "Make videos for selected lessons", "btn btn-primary");
   startButton.type = "submit";
-  startButton.disabled = data.available_count === 0;
-  const voiceNote = el("small", "Nothing is uploaded. Approval and upload stay with you.", "planner-voice-note");
-  start.append(limitLabel, limit, voiceLabel, startButton, voiceNote);
+  startButton.disabled = true;
+  const voiceNote = el(
+    "small",
+    "Select lessons in the table. Each one is checked first. Ready lessons are reviewed, rendered, "
+      + "quality-checked and previewed, then stop at “Ready for your review”. "
+      + "Nothing is approved or uploaded.",
+    "planner-voice-note",
+  );
+  start.append(voiceLabel, startButton, voiceNote);
 
   const add = document.createElement("form");
   add.className = "planner-add";
@@ -463,6 +484,14 @@ function renderPlanner(container, data, viewId, isCurrent) {
     if (row.next_action) lesson.append(el("small", row.next_action, "planner-next-action"));
     if (row.reason) lesson.append(el("small", row.reason, "planner-reason"));
     const state = el("td", row.display_status || row.status, "planner-state");
+    if (row.continue_run) {
+      state.append(document.createElement("br"));
+      const resume = el("button", "Continue", "btn planner-continue");
+      resume.type = "button";
+      resume.setAttribute("aria-label", "Continue the batch for " + row.episode);
+      resume.addEventListener("click", () => change({action: "continue", run: row.continue_run}));
+      state.append(resume);
+    }
     if (row.run_id) {
       state.append(document.createElement("br"));
       const batch = el("a", "Open batch");
@@ -510,7 +539,9 @@ function renderPlanner(container, data, viewId, isCurrent) {
   }
 
   function updateGenerateButton() {
-    generationButton.disabled = selectedEpisodeIds().length === 0;
+    const count = selectedEpisodeIds().length;
+    generationButton.disabled = count === 0;
+    startButton.disabled = count === 0;
   }
 
   function renderGenerationJobs(jobs) {
@@ -518,11 +549,11 @@ function renderPlanner(container, data, viewId, isCurrent) {
     for (const job of jobs) {
       const card = el("section", null, "planner-generation-job");
       const heading = job.type === "workflow"
-        ? `Workflow · ${job.stage} · ${job.status} · ${job.progress}%`
+        ? `Video run · ${RUN_STATUS[job.status] || job.status} · ${job.progress}% done`
         : `${job.provider} · ${job.action} · ${job.status} · ${job.progress}%`;
       card.append(el("strong", heading));
       if (job.preview_only) card.append(el("small", "Silent preview only; not eligible for approval or upload."));
-      for (const result of job.results || []) {
+      for (const result of job.type === "workflow" ? [] : job.results || []) {
         const detail = `${result.episode}: ${result.stage ? `${result.stage} · ` : ""}${result.status}`
           + (result.error_code && !result.message ? ` · ${result.error_code}` : "")
           + (result.path ? ` · ${result.path}` : "");
@@ -530,6 +561,27 @@ function renderPlanner(container, data, viewId, isCurrent) {
         if (result.message) card.append(el("small", result.message, "planner-reason"));
       }
       if (job.type === "workflow") {
+        for (const result of job.results || []) {
+          const where = STAGE_LABEL[result.stage] || result.stage;
+          const what = LESSON_STATUS[result.status] || result.status;
+          const detail = ["ready_for_review", "skipped"].includes(result.status)
+            ? `${result.episode}: ${what}` : `${result.episode}: ${where} · ${what}`;
+          card.append(el("small", detail, "planner-run-lesson"));
+          if (result.message) card.append(el("small", result.message, "planner-reason"));
+        }
+        const statuses = (job.results || []).map(result => result.status);
+        if (statuses.some(status => ["needs_input", "paused", "retry_wait"].includes(status))) {
+          const resume = el("button", "Continue", "btn planner-continue");
+          resume.type = "button";
+          resume.addEventListener("click", () => change({action: "continue", run: job.id}));
+          card.append(resume);
+        }
+        if (statuses.some(status => ["queued", "running", "retry_wait"].includes(status))) {
+          const pause = el("button", "Pause", "btn planner-pause");
+          pause.type = "button";
+          pause.addEventListener("click", () => change({action: "pause", run: job.id}));
+          card.append(pause);
+        }
         const link = el("a", "Open workflow details");
         link.href = "/?run=" + encodeURIComponent(job.id);
         card.append(link);
@@ -554,7 +606,9 @@ function renderPlanner(container, data, viewId, isCurrent) {
     if (viewId !== requestId || !container.isConnected || !isCurrent()) return;
     const response = await fetch("/api/jobs?series=" + encodeURIComponent(data.series));
     const result = await responseData(response);
-    renderGenerationJobs(result.jobs || []);
+    const jobs = result.jobs || [];
+    renderGenerationJobs(jobs);
+    return jobs.some(job => ["queued", "running"].includes(job.status));
   }
 
   function reportJobsError(error) {
@@ -635,7 +689,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
       } else if (result.run_id) {
         await showPlanner(container, data.series, isCurrent);
         const status = container.querySelector(".planner-message");
-        if (status) status.textContent = `Batch ${result.run_id} started.`;
+        if (status) status.textContent = startedMessage(result);
       }
     } catch (error) {
       if (viewId !== requestId || !container.isConnected || !isCurrent()) return;
@@ -664,6 +718,12 @@ function renderPlanner(container, data, viewId, isCurrent) {
   });
   start.addEventListener("submit", event => {
     event.preventDefault();
-    void change({action: "start", limit: limit.value, voice: voice.value});
+    const episodes = selectedEpisodeIds();
+    if (!episodes.length) {
+      message.textContent = "Select lessons in the table first.";
+      message.setAttribute("role", "alert");
+      return;
+    }
+    void change({action: "run_selected", episodes: JSON.stringify(episodes), voice: voice.value});
   });
 }

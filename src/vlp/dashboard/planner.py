@@ -11,13 +11,22 @@ import yaml  # type: ignore[import-untyped]
 
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
-from vlp.dashboard.reasons import explain_code, template_blockers, workflow_reason
+from vlp.dashboard.reasons import explain_code, explain_generation_error, template_blockers, workflow_reason
 from vlp.dashboard.snapshot import IDENT
 from vlp.dashboard.source_jobs import SourceError, SourceStore, list_sources
 from vlp.dashboard.status import derive_status, validated_render_provenance
+from vlp.lesson import Lesson, LessonError
 from vlp.manifest import StateStore
-from vlp.orchestrator.checkpoints import WorkflowStore
+from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 from vlp.util import atomic_write_bytes, atomic_write_json
+
+# Codes that mean "a person must add or finish the lesson". Continue can only help once that is done.
+_CONTENT_CODES = ("DRAFT", "MISSING_LESSON")
+_VOICES = ("silent", "edge")
+
+
+class PlanError(ValueError):
+    """A planner refusal whose message is plain language and safe to show as is."""
 
 
 def suggest_prefix(ids: list[str], fallback: str) -> str:
@@ -119,6 +128,9 @@ class Plan:
         saved = json.loads(self.order.read_bytes()) if self.order.exists() else []
         self.ids = list(dict.fromkeys([e for e in saved if e in self.topics] + list(self.topics)))
         self.ready: list[str] = []
+        self.skipped: list[dict[str, str]] = []
+        self.info: dict[str, dict[str, Any]] = {}
+        self.continue_runs: dict[str, str | None] = {}
         self.rows = {}
         self.statuses = {}
         self.job_ids = {}
@@ -158,8 +170,16 @@ class Plan:
                     blockers = template_blockers(s, e, self.topics[e])
                 except (OSError, ValueError, TypeError, KeyError):
                     blockers = [("TEMPLATE_INVALID", explain_code("TEMPLATE_INVALID", e) or "")]
+            # A parked job can continue once its lesson is finished, or at once if it was only paused.
+            content_wait = parked and workflow_code in _CONTENT_CODES
+            finished = lesson_exists and not draft and not lesson_error
+            continue_run = workflow_run if (
+                workflow_status == "paused" or (parked and (not content_wait or finished))
+            ) else None
             reason: str | None = None
-            if draft:
+            if content_wait and finished:
+                reason = f"The lesson {e} is finished. Press Continue to resume its batch."
+            elif draft:
                 reason = explain_code("DRAFT", e)
             elif generation_failed and not lesson_exists:
                 reason = generation_result.get("message") or explain_code(generation_result.get("error_code"), e)
@@ -171,6 +191,8 @@ class Plan:
                 label = "Check ID"
             elif draft and (parked or e not in active) and not generation_active:
                 label, run = "Needs content", workflow_run
+            elif content_wait and finished:
+                label, run = "Ready to continue", workflow_run
             elif e in active:
                 label, run = active[e]
             elif generation_active:
@@ -204,17 +226,155 @@ class Plan:
                 ),
                 blocked=bool(blockers) and not lesson_exists,
             )
+            if continue_run:
+                self.statuses[e] = {
+                    **self.statuses[e],
+                    "display_status": "Ready to continue" if content_wait or workflow_status == "paused"
+                    else self.statuses[e]["display_status"],
+                    "next_action": "Press Continue to resume its batch" if content_wait or workflow_status == "paused"
+                    else "Fix the problem shown, then press Continue",
+                }
             self.job_ids[e] = generation.get("id")
             self.reasons[e] = reason
+            self.continue_runs[e] = continue_run
+            self.info[e] = {
+                "state": ep, "draft": draft, "lesson_exists": lesson_exists, "lesson_error": lesson_error,
+                "template_exists": template_exists, "blockers": blockers, "generation_active": generation_active,
+                "workflow_status": workflow_status, "workflow_run": workflow_run, "parked": parked,
+                "preview_only": preview_only, "provenance": provenance,
+            }
         self.rev = hashlib.sha256(
-            self.source + json.dumps([self.rows, self.statuses, self.reasons]).encode()
+            self.source + json.dumps([self.rows, self.statuses, self.reasons, self.continue_runs]).encode()
         ).hexdigest()
+
+    def readiness(self, e: str, *, validate: bool = True) -> str | None:
+        """None when the end-to-end run can start this lesson, otherwise one plain reason.
+
+        Cheap checks first; with validate=True a finished lesson is also checked like "vlp script".
+        """
+        if not IDENT.fullmatch(e) or e not in self.info:
+            return f"{e} has an invalid episode ID. Fix the ID in the series file."
+        i = self.info[e]
+        ep = i["state"]
+        if i["workflow_run"]:
+            if i["parked"] or i["workflow_status"] == "paused":
+                return f"{e} is waiting in an earlier batch. Press Continue on that lesson instead."
+            return f"{e} is already running in a batch."
+        if i["generation_active"]:
+            return f"{e} is still being generated. Wait for it to finish."
+        if ep is not None and (ep.at_least("approved") or ep.data.get("upload")):
+            return explain_code("PROTECTED", e)
+        if ep is not None and ep.imported:
+            return explain_code("EPISODE_FROZEN", e)
+        if ep is not None and ep.state == "qa_passed" and i["provenance"] and not i["preview_only"]:
+            try:
+                unchanged = Lesson.load(self.series.lesson_path(e)).sha256() == ep.data["hashes"].get("lesson")
+            except (OSError, ValueError, KeyError, TypeError):
+                unchanged = True
+            if unchanged:
+                return f"{e} already passed QA with a real voice. It is waiting for your review."
+        if i["lesson_error"]:
+            return f"The lesson file for {e} cannot be read. Fix the file, then try again."
+        if i["draft"]:
+            return explain_code("DRAFT", e)
+        if not i["lesson_exists"]:
+            if not i["template_exists"]:
+                return (f"Needs content: {e} has no lesson file and no template file yet. "
+                        "Write the lesson or add its template file first.")
+            if i["blockers"]:
+                return " ".join(message for _, message in i["blockers"])
+            return None
+        if validate:
+            from vlp.pipeline import Pipeline
+
+            try:
+                Pipeline(self.series)._validate_script(Lesson.load(self.series.lesson_path(e)))
+            except LessonError as exc:
+                code, message = explain_generation_error(exc, e)
+                if code == "GENERATION_FAILED":
+                    detail = " ".join(str(exc).split())[:200]
+                    message = f"The lesson file for {e} has a problem: {detail}. Fix the file, then try again."
+                return message
+            except (OSError, ValueError, KeyError, TypeError):
+                return f"The lesson file for {e} cannot be checked. Fix the file, then try again."
+        return None
+
+    def _own_run(self, run: str) -> list[Any]:
+        if not IDENT.fullmatch(run):
+            raise PlanError("Choose a batch from this planner.")
+        if not self.db.exists():
+            raise PlanError("That batch no longer exists. Refresh the planner.")
+        db = WorkflowStore(self.db)
+        try:
+            row = db.run(run)
+            jobs = db.jobs(run)
+        except WorkflowError as exc:
+            raise PlanError("That batch no longer exists. Refresh the planner.") from exc
+        if row["series"] != self.path:
+            raise PlanError("That batch belongs to another series. Refresh the planner.")
+        return list(jobs)
 
     def change(self, fields: dict[str, str]) -> str:
         if fields.get("rev") != self.rev or self.series.path.read_bytes() != self.source:
             raise ValueError("Queue changed. Refresh and try again.")
         action = fields.get("action")
         e = fields.get("episode", "").strip()
+        if action == "run_selected":
+            # One button: check every selected lesson, start the ready ones, and say why others wait.
+            # LangGraph then runs review, render, QA and preview and stops at "ready for review".
+            # Nothing is approved or uploaded here.
+            voice = fields.get("voice", "edge")
+            if voice not in _VOICES:
+                raise PlanError("Choose the real voice, or the silent preview.")
+            try:
+                selected = json.loads(fields.get("episodes", ""))
+            except json.JSONDecodeError as exc:
+                raise PlanError("Select lessons in the table first.") from exc
+            if (
+                not isinstance(selected, list) or not 1 <= len(selected) <= 100
+                or any(not isinstance(item, str) for item in selected)
+                or len(set(selected)) != len(selected)
+            ):
+                raise PlanError("Select 1 to 100 lessons in the table first.")
+            unknown = [item for item in selected if item not in self.topics]
+            if unknown:
+                raise PlanError("Some selected lessons are not in this series. Refresh the planner.")
+            chosen = set(selected)
+            ready: list[str] = []
+            self.skipped = []
+            for episode in self.ids:
+                if episode not in chosen:
+                    continue
+                reason = self.readiness(episode)
+                if reason is None:
+                    ready.append(episode)
+                else:
+                    self.skipped.append({"episode": episode, "reason": reason})
+            if not ready:
+                raise PlanError("Nothing was started. " + " ".join(item["reason"] for item in self.skipped))
+            return WorkflowStore(self.db).start(self.path, ready, config={"tts": voice})
+        if action == "continue":
+            run = fields.get("run", "").strip()
+            jobs = self._own_run(run)
+            waiting = [j for j in jobs if j["status"] in ("needs_input", "paused", "retry_wait")]
+            if not waiting:
+                raise PlanError("This batch has nothing waiting to continue.")
+            blocked: list[str] = []
+            for job in waiting:
+                episode = job["episode"]
+                info = self.info.get(episode)
+                if job["status"] == "needs_input" and job["error_code"] in _CONTENT_CODES and (
+                    info is None or not info["lesson_exists"] or info["draft"] or info["lesson_error"]
+                ):
+                    blocked.append(explain_code(job["error_code"], episode) or episode)
+            if len(blocked) == len(waiting):
+                raise PlanError("Nothing can continue yet. " + " ".join(blocked))
+            return run
+        if action == "pause":
+            run = fields.get("run", "").strip()
+            self._own_run(run)
+            WorkflowStore(self.db).control(run, pause=True)
+            return ""
         if action == "start":
             limit = int(fields.get("limit", "0"))
             # "silent" is a preview only and can never be approved. "edge" renders a real voice that a
@@ -311,6 +471,8 @@ class Plan:
                 "job_id": self.job_ids[e],
                 "reason": self.reasons[e],
                 "run_id": run or None,
+                "continue_run": self.continue_runs[e],
+                "can_run": self.readiness(e, validate=False) is None,
                 "can_move_up": i > 0,
                 "can_move_down": i + 1 < len(self.ids),
             })

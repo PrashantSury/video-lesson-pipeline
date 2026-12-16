@@ -26,8 +26,8 @@ _MESSAGES = {
     "KEY_CONFLICT": "The answer in {episode} does not match the official answer key. Check the question and the key.",
     "SPEECH": "Marathi speech cannot read digits in {episode}. Write the numbers as words in the spoken text.",
     "DRAFT": "Needs content: {episode} is still a draft with TODO parts. Fill them in and remove the draft flag "
-             "(meta.status), then resume its batch.",
-    "MISSING_LESSON": "Needs content: {episode} has no lesson file yet. Create it, then resume its batch.",
+             "(meta.status), then press Continue on the Planner.",
+    "MISSING_LESSON": "Needs content: {episode} has no lesson file yet. Create it, then press Continue on the Planner.",
     "LESSON_EXISTS": "{episode} already has a lesson, so it was skipped. Nothing was overwritten.",
     "PLAN_EXISTS": "{episode} already has a slide plan, so it was skipped. Nothing was overwritten.",
     "PLAN_MISSING": "{episode} has no saved slide plan. Create the slide plan first.",
