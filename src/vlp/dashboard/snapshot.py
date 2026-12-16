@@ -291,8 +291,10 @@ def board_snapshot(project: Project) -> dict:
                 preview_only=preview_only,
                 error=(
                     lesson_error or job_status == "failed" or generation_result.get("status") == "failed"
-                    or provenance_error
+                    or (provenance_error and ep.state == "approved")
                 ),
+                # An older render with no voice record is not a failure; it needs a real-voice render.
+                voice_unrecorded=provenance_error,
             )
             rows.append(dict(preview=playable, poster=poster, series=path.stem, id=ep.id, topic=topics.get(ep.id) or ep.id,
                              language=language, state=ep.state, open_review=len(ep.open_review_items()),

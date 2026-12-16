@@ -23,6 +23,55 @@ const RUN_STATUS = {
   partial: "some lessons need you", failed: "needs you",
 };
 
+const PROVIDER_LABEL = {manual: "I'll write it myself", template: "Build it from a template file"};
+const ACTION_LABEL = {script: "lesson", "plan-only": "slide plan only", "use-plan": "lesson from the saved slide plan"};
+const GENERATION_STATUS = {
+  queued: "waiting", running: "working", completed: "done", failed: "failed", partial: "some failed",
+  generated: "lesson created", draft: "draft created — press Finish lesson", plan_ready: "slide plan ready",
+  skipped: "skipped, nothing overwritten",
+};
+const PROVIDER_HELP = {
+  manual: "Creates an empty draft for each selected lesson. Then press Finish lesson on its row, "
+    + "fill in the form and save. No JSON editing and no terminal.",
+  template: "Builds the lesson from the subject's template file (templates/<lesson id>.json). A missing "
+    + "template file or answer key is named on the row before anything runs.",
+};
+export const FORM_FIELDS = [
+  ["title", "Title on screen", "input"],
+  ["hook", "Opening (what the video says first)", "textarea"],
+  ["heading", "Explanation heading", "input"],
+  ["points", "Explanation points (one per line, up to 6)", "lines"],
+  ["question", "Practice question", "textarea"],
+  ["options", "Options", "options"],
+  ["answer", "Correct option", "answer"],
+  ["why", "Why this answer is right", "textarea"],
+  ["recap_heading", "Recap heading", "input"],
+  ["recap_points", "Recap points (one per line, up to 6)", "lines"],
+];
+
+export function generationHeading(job) {
+  const how = PROVIDER_LABEL[job.provider] || job.provider;
+  const what = ACTION_LABEL[job.action] || job.action;
+  return `${how} · ${what} · ${GENERATION_STATUS[job.status] || job.status} · ${job.progress}%`;
+}
+
+export function retryableEpisodes(job) {
+  return (job.results || []).filter(result => result.status === "failed" && !result.retry_note)
+    .map(result => result.episode);
+}
+
+export function approvalSteps(series, rows) {
+  const waiting = rows.filter(row => ["Needs approval", "Needs review"].includes(row.display_status));
+  return waiting.map(row => ({
+    episode: row.episode,
+    status: row.display_status,
+    commands: row.display_status === "Needs approval"
+      ? [`vlp signoff --series ${series} ${row.episode} --by "Your name" --all`,
+         `vlp approve --series ${series} ${row.episode} --by "Your name"`]
+      : [`vlp signoff --series ${series} ${row.episode} --by "Your name" --all`],
+  }));
+}
+
 export function startedMessage(result) {
   const skipped = result.skipped || [];
   const head = result.action === "continue"
@@ -427,35 +476,45 @@ function renderPlanner(container, data, viewId, isCurrent) {
   const generationForm = document.createElement("form");
   generationForm.className = "planner-generation";
   generationForm.id = "planner-generation";
-  const providerLabel = el("label", "Offline provider");
+  const providerLabel = el("label", "How do you want to make the lesson?");
   const provider = document.createElement("select");
   provider.className = "select";
   provider.id = "planner-generation-provider";
-  for (const [value, label] of [["manual", "Manual draft"], ["template", "Local template"]]) {
+  for (const [value, label] of [["manual", PROVIDER_LABEL.manual], ["template", PROVIDER_LABEL.template]]) {
     const option = el("option", label);
     option.value = value;
     provider.append(option);
   }
   providerLabel.append(provider);
-  const actionLabel = el("label", "Script action");
+  const actionLabel = el("label", "What to create");
   const generationAction = document.createElement("select");
   generationAction.className = "select";
   generationAction.id = "planner-generation-action";
   for (const [value, label] of [
-    ["script", "Create lesson"],
-    ["plan-only", "Create slide plan only"],
-    ["use-plan", "Generate from saved plan"],
+    ["script", "The lesson"],
+    ["plan-only", "Slide plan only (template file)"],
+    ["use-plan", "The lesson from its saved slide plan (template file)"],
   ]) {
     const option = el("option", label);
     option.value = value;
     generationAction.append(option);
   }
   actionLabel.append(generationAction);
-  const generationButton = el("button", "Generate selected", "btn btn-primary");
+  const generationButton = el("button", "Create lesson for selected", "btn btn-primary");
   generationButton.type = "submit";
   generationButton.disabled = true;
-  generationForm.append(providerLabel, actionLabel, generationButton);
-  const generationStatus = el("p", "Offline lesson generation and local workflow progress.", "planner-generation-status");
+  const providerHelp = el("small", PROVIDER_HELP.manual, "planner-provider-help");
+  function syncProvider() {
+    providerHelp.textContent = PROVIDER_HELP[provider.value];
+    for (const option of generationAction.options) {
+      option.disabled = provider.value !== "template" && option.value !== "script";
+    }
+    if (generationAction.selectedOptions[0]?.disabled) generationAction.value = "script";
+  }
+  provider.addEventListener("change", syncProvider);
+  generationForm.append(providerLabel, actionLabel, generationButton, providerHelp);
+  syncProvider();
+  const generationStatus = el("p", "Lessons you create and videos you make show their progress here.", "planner-generation-status");
   generationStatus.setAttribute("role", "status");
   const generationJobs = el("div", null, "planner-generation-jobs");
 
@@ -483,6 +542,52 @@ function renderPlanner(container, data, viewId, isCurrent) {
     lesson.append(el("strong", row.topic), el("code", row.episode, "planner-episode"));
     if (row.next_action) lesson.append(el("small", row.next_action, "planner-next-action"));
     if (row.reason) lesson.append(el("small", row.reason, "planner-reason"));
+    const rowActions = el("div", null, "planner-row-actions");
+    let formRow = null;
+    if (row.form) {
+      const finish = el("button", "Finish lesson", "btn planner-finish");
+      finish.type = "button";
+      finish.setAttribute("aria-label", "Finish lesson " + row.episode);
+      finish.setAttribute("aria-expanded", "false");
+      finish.addEventListener("click", () => {
+        if (formRow) {
+          formRow.remove();
+          formRow = null;
+          finish.setAttribute("aria-expanded", "false");
+          return;
+        }
+        formRow = document.createElement("tr");
+        formRow.className = "planner-form-row";
+        const cell = document.createElement("td");
+        cell.colSpan = 5;
+        cell.append(lessonForm(row, values => change({
+          action: "save_lesson", episode: row.episode, lesson: JSON.stringify(values),
+        }), () => finish.click()));
+        formRow.append(cell);
+        tr.after(formRow);
+        finish.setAttribute("aria-expanded", "true");
+        cell.querySelector("input, textarea")?.focus();
+      });
+      rowActions.append(finish);
+    }
+    const check = el("button", "Check lesson", "btn planner-check");
+    check.type = "button";
+    check.setAttribute("aria-label", "Check lesson " + row.episode);
+    check.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
+    rowActions.append(check);
+    if (row.can_move_draft) {
+      const move = el("button", "Move draft aside", "btn planner-move-draft");
+      move.type = "button";
+      move.setAttribute("aria-label", "Move the empty draft of " + row.episode + " aside");
+      move.addEventListener("click", () => {
+        if (window.confirm(`Move the empty draft of ${row.episode} aside? A backup copy is kept. `
+          + "Edited or finished lessons are never moved.")) {
+          void change({action: "move_draft", episode: row.episode});
+        }
+      });
+      rowActions.append(move);
+    }
+    lesson.append(rowActions);
     const state = el("td", row.display_status || row.status, "planner-state");
     if (row.continue_run) {
       state.append(document.createElement("br"));
@@ -529,8 +634,11 @@ function renderPlanner(container, data, viewId, isCurrent) {
       recent.append(batch);
     });
   } else recent.textContent = "No batches started yet.";
-  view.append(start, add, generationForm, generationStatus, generationJobs, message, queue, recent,
-    publishPanel(data.series, selectedEpisodeIds));
+  const checkResult = el("section", null, "planner-check-result");
+  checkResult.setAttribute("aria-live", "polite");
+  checkResult.hidden = true;
+  view.append(start, add, generationForm, generationStatus, generationJobs, message, checkResult, queue, recent,
+    approvalGuide(data.series, data.rows), publishPanel(data.series, selectedEpisodeIds));
   container.replaceChildren(view);
 
   function selectedEpisodeIds() {
@@ -550,15 +658,16 @@ function renderPlanner(container, data, viewId, isCurrent) {
       const card = el("section", null, "planner-generation-job");
       const heading = job.type === "workflow"
         ? `Video run · ${RUN_STATUS[job.status] || job.status} · ${job.progress}% done`
-        : `${job.provider} · ${job.action} · ${job.status} · ${job.progress}%`;
+        : generationHeading(job);
       card.append(el("strong", heading));
       if (job.preview_only) card.append(el("small", "Silent preview only; not eligible for approval or upload."));
       for (const result of job.type === "workflow" ? [] : job.results || []) {
-        const detail = `${result.episode}: ${result.stage ? `${result.stage} · ` : ""}${result.status}`
+        const detail = `${result.episode}: ${GENERATION_STATUS[result.status] || result.status}`
           + (result.error_code && !result.message ? ` · ${result.error_code}` : "")
           + (result.path ? ` · ${result.path}` : "");
         card.append(el("small", detail));
         if (result.message) card.append(el("small", result.message, "planner-reason"));
+        if (result.retry_note) card.append(el("small", result.retry_note, "planner-retry-note"));
       }
       if (job.type === "workflow") {
         for (const result of job.results || []) {
@@ -586,10 +695,12 @@ function renderPlanner(container, data, viewId, isCurrent) {
         link.href = "/?run=" + encodeURIComponent(job.id);
         card.append(link);
       } else if (["failed", "partial"].includes(job.status)) {
-        const retry = el("button", "Retry failed episodes", "btn");
+        const failed = retryableEpisodes(job);
+        const retry = el("button", failed.length ? "Retry failed lessons" : "Retry can't help yet", "btn");
         retry.type = "button";
+        retry.disabled = !failed.length;
+        if (!failed.length) retry.title = "Fix the cause shown above first.";
         retry.addEventListener("click", () => {
-          const failed = (job.results || []).filter(result => result.status === "failed").map(result => result.episode);
           for (const input of container.querySelectorAll(".planner-table input[data-episode]")) {
             if (failed.includes(input.dataset.episode)) input.checked = true;
           }
@@ -637,16 +748,18 @@ function renderPlanner(container, data, viewId, isCurrent) {
         headers: {"Content-Type": "application/x-www-form-urlencoded"},
         body: payload,
       }));
-      const skipped = result.skipped || [];
-      generationStatus.textContent = `Generation job ${result.id} queued.`
-        + (skipped.length ? ` Skipped (already exists, not overwritten): ${skipped.join(", ")}.` : "");
+      const skipped = result.skipped_reasons || (result.skipped || []).map(episode => ({
+        episode, reason: `${episode} already exists, so it was skipped. Nothing was overwritten.`,
+      }));
+      generationStatus.textContent = `Started: ${PROVIDER_LABEL[selectedProvider] || selectedProvider}.`
+        + (skipped.length ? " " + skipped.map(item => item.reason).join(" ") : "");
       try {
         await loadJobs();
       } catch (error) {
         reportJobsError(error);
       }
     } catch (error) {
-      generationStatus.textContent = error.message || "Generation could not start.";
+      generationStatus.textContent = error.message || "The lesson could not be created.";
       generationStatus.setAttribute("role", "alert");
     } finally {
       updateGenerateButton();
@@ -685,7 +798,9 @@ function renderPlanner(container, data, viewId, isCurrent) {
       if (result.plan) {
         const nextViewId = ++requestId;
         renderPlanner(container, result.plan, nextViewId, isCurrent);
-        container.querySelector(".planner-message").textContent = "Queue updated.";
+        const status = container.querySelector(".planner-message");
+        status.textContent = result.result?.message || (result.result ? "Checked." : "Queue updated.");
+        showResult(container.querySelector(".planner-check-result"), result.result);
       } else if (result.run_id) {
         await showPlanner(container, data.series, isCurrent);
         const status = container.querySelector(".planner-message");
@@ -726,4 +841,124 @@ function renderPlanner(container, data, viewId, isCurrent) {
     }
     void change({action: "run_selected", episodes: JSON.stringify(episodes), voice: voice.value});
   });
+}
+
+export function showResult(box, result) {
+  if (!box) return;
+  box.replaceChildren();
+  box.hidden = !result || (!result.problems && !result.missing && !result.warnings);
+  if (box.hidden) return;
+  if (result.problems) {
+    box.append(el("h3", result.ok
+      ? `Check lesson ${result.episode}: no problems found`
+      : `Check lesson ${result.episode}: ${result.problems.length} to fix`));
+  } else {
+    box.append(el("h3", result.finished ? `${result.episode} saved and finished` : `${result.episode} saved as a draft`));
+  }
+  const items = [
+    ...(result.problems || []),
+    ...(result.missing || []).map(part => `Still empty: ${part}.`),
+    ...(result.warnings || []),
+  ];
+  if (items.length) {
+    const list = el("ul");
+    for (const item of items) list.append(el("li", item));
+    box.append(list);
+  }
+  for (const note of result.notes || []) box.append(el("p", note));
+}
+
+export function lessonForm(row, onSave, onCancel) {
+  const values = row.form || {};
+  const form = el("form", null, "planner-lesson-form");
+  form.append(el("h3", `Finish lesson: ${row.topic} (${row.episode})`));
+  form.append(el("p", "Write everything in your own words. What you write is shown and spoken in the video. "
+    + "Write numbers as words in what is spoken, because Marathi speech cannot read digits. "
+    + "You can save part of it now; the lesson stays a draft until every part is filled in.", "planner-form-help"));
+  const inputs = {};
+  for (const [key, label, kind] of FORM_FIELDS) {
+    const id = `lesson-${row.episode}-${key}`;
+    const wrap = el("label", label);
+    wrap.htmlFor = id;
+    if (kind === "options") {
+      const group = el("fieldset", null, "planner-form-options");
+      group.append(el("legend", label));
+      inputs.options = [];
+      for (let i = 0; i < 4; i += 1) {
+        const option = document.createElement("input");
+        option.id = `${id}-${i + 1}`;
+        option.maxLength = 600;
+        option.value = (values.options || [])[i] || "";
+        option.setAttribute("aria-label", `Option ${i + 1}`);
+        option.placeholder = i < 2 ? `Option ${i + 1}` : `Option ${i + 1} (optional)`;
+        inputs.options.push(option);
+        group.append(option);
+      }
+      form.append(group);
+      continue;
+    }
+    let input;
+    if (kind === "answer") {
+      input = document.createElement("select");
+      input.className = "select";
+      input.append(el("option", "Choose…"));
+      input.firstChild.value = "";
+      for (let i = 1; i <= 4; i += 1) {
+        const option = el("option", `Option ${i}`);
+        option.value = String(i);
+        input.append(option);
+      }
+      input.value = values.answer ? String(values.answer) : "";
+    } else {
+      input = document.createElement(kind === "input" ? "input" : "textarea");
+      input.maxLength = kind === "lines" ? 3700 : 600;
+      if (kind !== "input") input.rows = kind === "lines" ? 4 : 2;
+      input.value = Array.isArray(values[key]) ? values[key].join("\n") : (values[key] || "");
+    }
+    input.id = id;
+    input.name = key;
+    wrap.append(input);
+    form.append(wrap);
+    inputs[key] = input;
+  }
+  const save = el("button", "Save", "btn btn-primary");
+  save.type = "submit";
+  const cancel = el("button", "Close", "btn");
+  cancel.type = "button";
+  cancel.addEventListener("click", onCancel);
+  form.append(save, cancel);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const collected = {};
+    for (const [key, , kind] of FORM_FIELDS) {
+      if (kind === "options") collected.options = inputs.options.map(input => input.value.trim()).filter(Boolean);
+      else if (kind === "lines") collected[key] = inputs[key].value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+      else collected[key] = inputs[key].value.trim();
+    }
+    void onSave(collected);
+  });
+  return form;
+}
+
+export function approvalGuide(series, rows) {
+  const box = el("details", null, "planner-approval");
+  box.append(el("summary", "How to approve"));
+  box.append(el("p", "Approval stays with you. Nothing is signed off, approved or uploaded automatically. "
+    + "When a lesson says “Needs approval”: watch its video, then run these in a terminal with your name. "
+    + "Only approved videos can be uploaded, and only as private or unlisted."));
+  const steps = approvalSteps(series, rows);
+  if (!steps.length) {
+    box.append(el("p", "No lesson is waiting for sign-off or approval right now."));
+    return box;
+  }
+  box.open = true;
+  const list = el("ul");
+  for (const step of steps) {
+    const item = el("li");
+    item.append(el("strong", `${step.episode} · ${step.status}`));
+    for (const command of step.commands) item.append(el("code", command, "planner-command"));
+    list.append(item);
+  }
+  box.append(list);
+  return box;
 }

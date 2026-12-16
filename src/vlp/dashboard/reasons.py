@@ -18,16 +18,17 @@ if TYPE_CHECKING:
     from vlp.config import Series
 
 _MESSAGES = {
-    "TEMPLATE_MISSING": "No template file for {episode}. Add the template file, or choose the manual draft. "
+    "TEMPLATE_MISSING": "No template file for {episode}. Add the template file, or choose “I'll write it myself”. "
                         "Retrying will fail the same way until the file exists.",
     "TEMPLATE_INVALID": "The template file for {episode} has a problem. Fix the file, then try again.",
     "KEY_MISSING": "Needs answer key: {episode} has a question with no official answer key. Add the key to the "
                    "subject's answer-keys folder. Answers are never guessed.",
     "KEY_CONFLICT": "The answer in {episode} does not match the official answer key. Check the question and the key.",
     "SPEECH": "Marathi speech cannot read digits in {episode}. Write the numbers as words in the spoken text.",
-    "DRAFT": "Needs content: {episode} is still a draft with TODO parts. Fill them in and remove the draft flag "
-             "(meta.status), then press Continue on the Planner.",
-    "MISSING_LESSON": "Needs content: {episode} has no lesson file yet. Create it, then press Continue on the Planner.",
+    "DRAFT": "Needs content: {episode} is still a draft. Press Finish lesson on its row, fill in every part and "
+             "save. If it is waiting in a batch, press Continue afterwards.",
+    "MISSING_LESSON": "Needs content: {episode} has no lesson yet. Choose “I'll write it myself” or "
+                      "“Build it from a template file”, then press Continue on the Planner.",
     "LESSON_EXISTS": "{episode} already has a lesson, so it was skipped. Nothing was overwritten.",
     "PLAN_EXISTS": "{episode} already has a slide plan, so it was skipped. Nothing was overwritten.",
     "PLAN_MISSING": "{episode} has no saved slide plan. Create the slide plan first.",
@@ -149,6 +150,43 @@ def template_blockers(series: Series, episode: str, topic: str = "", *, lesson_c
         blockers.append(("SPEECH", f"The topic of {episode} has digits that Marathi speech cannot read "
                                    f"('{_clip(spoken, 60)}'). Write the numbers as words."))
     return blockers
+
+
+def retry_note(series: Series, episode: str, topic: str, provider: str, action: str) -> str | None:
+    """Why a retry cannot help yet, or None when the cause may be fixed and a retry can help.
+
+    Checked against the inputs as they are now, so the note disappears once the template file,
+    the answer key or the topic is fixed.
+    """
+    lesson = series.lesson_path(episode)
+    if action != "plan-only" and lesson.is_file():
+        return f"{episode} now has a lesson file, so there is nothing to retry. Press Check lesson on its row."
+    if provider != "template":
+        return None
+    try:
+        blockers = template_blockers(series, episode, topic, lesson_checks=action != "plan-only")
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    if not blockers:
+        return None
+    return "Retrying will not help until this is fixed: " + " ".join(message for _, message in blockers)
+
+
+def annotate_generation_job(series: Series, job: dict[str, Any]) -> dict[str, Any]:
+    """Keep the real reason on every failed result and say when a retry cannot help."""
+    topics = {str(ep.get("id")): str(ep.get("topic", "")) for ep in series.data.get("episodes", [])}
+    results = []
+    for result in job.get("results", []):
+        result = dict(result)
+        if result.get("status") == "failed":
+            if not result.get("message"):
+                result["message"] = explain_code(result.get("error_code"), result.get("episode", ""))
+            episode = str(result.get("episode", ""))
+            if episode in topics:
+                result["retry_note"] = retry_note(series, episode, topics[episode], str(job.get("provider")),
+                                                  str(job.get("action")))
+        results.append(result)
+    return {**job, "results": results}
 
 
 def qa_problems(report: dict[str, Any], style: dict[str, Any] | None = None) -> list[str]:

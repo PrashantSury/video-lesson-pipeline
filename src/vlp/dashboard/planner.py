@@ -11,6 +11,16 @@ import yaml  # type: ignore[import-untyped]
 
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
+from vlp.dashboard.lesson_form import (
+    FormError,
+    form_shape,
+    form_values,
+    is_untouched_draft,
+    missing_parts,
+    move_draft_aside,
+    plain_problem,
+    save_form,
+)
 from vlp.dashboard.reasons import explain_code, explain_generation_error, template_blockers, workflow_reason
 from vlp.dashboard.snapshot import IDENT
 from vlp.dashboard.source_jobs import SourceError, SourceStore, list_sources
@@ -96,11 +106,15 @@ class Plan:
         }
         latest_jobs = {episode: status for episode, (status, _) in latest_runs.items()}
         generation_latest: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+        # The last failed generation per lesson, so a retry keeps showing the real reason while it runs.
+        last_failure: dict[str, dict[str, Any]] = {}
         for generation in GenerationStore(
             project.output_dir / "dashboard-generation.sqlite", create=False
         ).list(self.key, limit=50):
             for result in generation["results"]:
                 generation_latest.setdefault(result["episode"], (generation, result))
+                if result.get("status") == "failed":
+                    last_failure.setdefault(result["episode"], result)
         with StateStore(s.out_dir).open(read_only=True) as store:
             states = {ep.id: ep for ep in store.all()}
         self.topics = {ep["id"]: str(ep.get("topic", "")) for ep in s.data["episodes"]}
@@ -135,6 +149,9 @@ class Plan:
         self.statuses = {}
         self.job_ids = {}
         self.reasons: dict[str, str | None] = {}
+        self.forms: dict[str, dict[str, Any] | None] = {}
+        self.movable: dict[str, bool] = {}
+        self.result: dict[str, Any] | None = None
         for e in self.ids:
             ep = states.get(e)
             run = ""
@@ -153,12 +170,18 @@ class Plan:
             lesson_available = lesson_exists or template_exists
             draft = False
             lesson_error = False
+            untouched = False
+            form: dict[str, Any] | None = None
             if lesson_exists:
                 try:
                     lesson_data = json.loads(s.lesson_path(e).read_text(encoding="utf-8"))
                     meta = lesson_data.get("meta", {})
                     draft = isinstance(meta, dict) and meta.get("status") == "draft"
-                except (OSError, ValueError, TypeError, AttributeError):
+                    untouched = is_untouched_draft(lesson_data)
+                    frozen = bool(ep and (ep.at_least("approved") or ep.data.get("upload") or ep.imported))
+                    if form_shape(lesson_data) and not frozen:
+                        form = form_values(lesson_data)
+                except (OSError, ValueError, TypeError, AttributeError, KeyError):
                     lesson_error = True
             # A parked batch job (needs_input) is waiting for a person, not running.
             workflow_status, workflow_run = active.get(e, ("", ""))
@@ -179,8 +202,17 @@ class Plan:
             reason: str | None = None
             if content_wait and finished:
                 reason = f"The lesson {e} is finished. Press Continue to resume its batch."
+            elif untouched and template_exists:
+                reason = (f"{e} has an empty draft from “I'll write it myself”. It stops "
+                          "“Build it from a template file”. Press Move draft aside (a backup is kept), "
+                          "then build it from the template, or press Finish lesson to write it yourself.")
             elif draft:
                 reason = explain_code("DRAFT", e)
+            elif generation_active and e in last_failure and not lesson_exists:
+                failed = last_failure[e]
+                reason = "Trying again. Last time: " + (
+                    failed.get("message") or explain_code(failed.get("error_code"), e) or "it failed."
+                )
             elif generation_failed and not lesson_exists:
                 reason = generation_result.get("message") or explain_code(generation_result.get("error_code"), e)
             elif latest_jobs.get(e) in ("failed", "needs_input") and workflow_code:
@@ -219,13 +251,21 @@ class Plan:
                 draft=draft,
                 plan_ready=generation_result.get("status") == "plan_ready",
                 preview_only=preview_only,
+                voice_unrecorded=provenance_error,
                 error=(
-                    lesson_error or latest_jobs.get(e) == "failed" or provenance_error
+                    lesson_error or latest_jobs.get(e) == "failed"
+                    or (provenance_error and ep is not None and ep.state == "approved")
                     or (generation_failed and not lesson_exists)
                     or (parked and not draft and workflow_code not in (None, "DRAFT", "MISSING_LESSON"))
                 ),
                 blocked=bool(blockers) and not lesson_exists,
             )
+            if draft and form is None and not continue_run:
+                self.statuses[e] = {
+                    **self.statuses[e],
+                    "next_action": "This draft has its own layout, so the form can't open it. "
+                                   "Finish the draft in its lesson file, then press Check lesson",
+                }
             if continue_run:
                 self.statuses[e] = {
                     **self.statuses[e],
@@ -236,6 +276,8 @@ class Plan:
                 }
             self.job_ids[e] = generation.get("id")
             self.reasons[e] = reason
+            self.forms[e] = form
+            self.movable[e] = untouched and not generation_active and not (workflow_run and not parked)
             self.continue_runs[e] = continue_run
             self.info[e] = {
                 "state": ep, "draft": draft, "lesson_exists": lesson_exists, "lesson_error": lesson_error,
@@ -299,6 +341,61 @@ class Plan:
                 return f"The lesson file for {e} cannot be checked. Fix the file, then try again."
         return None
 
+    def check(self, e: str) -> dict[str, Any]:
+        """"Check lesson": every problem in plain words, without the terminal."""
+        if not IDENT.fullmatch(e) or e not in self.info:
+            raise PlanError("Choose a lesson from this planner.")
+        i = self.info[e]
+        problems: list[str] = []
+        notes: list[str] = []
+        if not i["lesson_exists"]:
+            if not i["template_exists"]:
+                problems.append(f"{e} has no lesson yet. Choose “I'll write it myself” or "
+                                "“Build it from a template file”.")
+            else:
+                problems += [message for _, message in i["blockers"]]
+                if not problems:
+                    notes.append(f"The template file for {e} is ready. Build it from the template, "
+                                 "or select it and press Make videos.")
+        elif i["lesson_error"]:
+            problems.append(f"The lesson file for {e} cannot be read.")
+        else:
+            try:
+                return self._check_lesson_file(e, problems, notes)
+            except (OSError, ValueError, KeyError, TypeError) as exc:  # LessonError is a ValueError
+                problems.append(f"The lesson file for {e} cannot be checked: {' '.join(str(exc).split())[:200]}")
+        return {"episode": e, "ok": not problems, "problems": problems, "notes": notes}
+
+    def _check_lesson_file(self, e: str, problems: list[str], notes: list[str]) -> dict[str, Any]:
+        s = self.series
+        data = json.loads(s.lesson_path(e).read_text(encoding="utf-8"))
+        form = form_shape(data)
+        if self.info[e]["draft"]:
+            if form:
+                missing = missing_parts(form_values(data))
+                problems += [f"Still empty: {part}." for part in missing]
+                if not missing:
+                    problems.append("Every part is filled in. Press Save in Finish lesson to finish the draft.")
+            else:
+                problems.append(explain_code("DRAFT", e) or "")
+        else:
+            from vlp.lesson import validate
+            from vlp.pipeline import Pipeline
+
+            pipe = Pipeline(s)
+            lesson = Lesson.load(s.lesson_path(e))
+            sty = pipe.style_for(lesson)
+            errors = validate(lesson, sty.get("speech_rules", {}), sty["voices"], sty, theme=pipe.theme(lesson))
+            problems += list(dict.fromkeys(plain_problem(err, form=form) for err in errors))
+            if not problems:
+                low = (s.style().get("qa") or {}).get("duration_min")
+                notes.append("No problems found. Select it and press Make videos.")
+                if isinstance(low, (int, float)) and low > 0:
+                    notes.append(f"The finished video must last at least {int(low) // 60} min {int(low) % 60} s. "
+                                 "The quality check measures this after the video is made; "
+                                 "if it is too short, add more explanation.")
+        return {"episode": e, "ok": not problems, "problems": problems, "notes": notes}
+
     def _own_run(self, run: str) -> list[Any]:
         if not IDENT.fullmatch(run):
             raise PlanError("Choose a batch from this planner.")
@@ -319,11 +416,14 @@ class Plan:
             raise ValueError("Queue changed. Refresh and try again.")
         action = fields.get("action")
         e = fields.get("episode", "").strip()
-        if action == "run_selected":
+        if action in ("run_selected", "start"):
             # One button: check every selected lesson, start the ready ones, and say why others wait.
             # LangGraph then runs review, render, QA and preview and stops at "ready for review".
-            # Nothing is approved or uploaded here.
-            voice = fields.get("voice", "edge")
+            # Nothing is approved or uploaded here. The older "start" action used to take the first N
+            # available lessons in Planner order; it now also starts only the lessons the user selected.
+            if "episodes" not in fields:
+                raise PlanError("Select lessons in the table first. Only the lessons you select are started.")
+            voice = fields.get("voice", "edge" if action == "run_selected" else "silent")
             if voice not in _VOICES:
                 raise PlanError("Choose the real voice, or the silent preview.")
             try:
@@ -353,6 +453,39 @@ class Plan:
             if not ready:
                 raise PlanError("Nothing was started. " + " ".join(item["reason"] for item in self.skipped))
             return WorkflowStore(self.db).start(self.path, ready, config={"tts": voice})
+        if action == "check_lesson":
+            self.result = self.check(e)
+            return ""
+        if action in ("save_lesson", "move_draft"):
+            if not IDENT.fullmatch(e) or e not in self.info:
+                raise PlanError("Choose a lesson from this planner.")
+            info: dict[str, Any] = self.info[e]
+            if info["generation_active"] or (info["workflow_run"] and not info["parked"]):
+                raise PlanError(f"{e} is being worked on. Wait for it to finish, or pause its batch.")
+            ep = info["state"]
+            if ep is not None and (ep.at_least("approved") or ep.data.get("upload") or ep.imported):
+                raise PlanError(explain_code("PROTECTED", e) or "")
+            try:
+                if action == "move_draft":
+                    backup = move_draft_aside(self.series, e)
+                    self.result = {"episode": e, "moved": backup, "message": (
+                        f"The empty draft of {e} was moved aside to {backup} in the series output folder. "
+                        "You can now build it from the template file.")}
+                    return ""
+                try:
+                    raw = json.loads(fields.get("lesson", ""))
+                except json.JSONDecodeError as exc:
+                    raise PlanError("The lesson form is invalid. Reload the Planner and try again.") from exc
+                saved = save_form(self.series, e, raw)
+            except FormError as exc:
+                raise PlanError(str(exc)) from exc
+            if saved["finished"]:
+                message = f"{e} is finished. Press Check lesson, then Make videos"
+                message += " (or Continue, if it is waiting in a batch)." if info["parked"] else "."
+            else:
+                message = f"Saved. {e} is still a draft until every part is filled in."
+            self.result = {"episode": e, **saved, "message": message}
+            return ""
         if action == "continue":
             run = fields.get("run", "").strip()
             jobs = self._own_run(run)
@@ -362,9 +495,10 @@ class Plan:
             blocked: list[str] = []
             for job in waiting:
                 episode = job["episode"]
-                info = self.info.get(episode)
+                job_info = self.info.get(episode)
                 if job["status"] == "needs_input" and job["error_code"] in _CONTENT_CODES and (
-                    info is None or not info["lesson_exists"] or info["draft"] or info["lesson_error"]
+                    job_info is None or not job_info["lesson_exists"] or job_info["draft"]
+                    or job_info["lesson_error"]
                 ):
                     blocked.append(explain_code(job["error_code"], episode) or episode)
             if len(blocked) == len(waiting):
@@ -375,16 +509,6 @@ class Plan:
             self._own_run(run)
             WorkflowStore(self.db).control(run, pause=True)
             return ""
-        if action == "start":
-            limit = int(fields.get("limit", "0"))
-            # "silent" is a preview only and can never be approved. "edge" renders a real voice that a
-            # person can later sign off and approve in the terminal. Neither choice uploads anything.
-            voice = fields.get("voice", "silent")
-            if voice not in ("silent", "edge"):
-                raise ValueError("Choose the silent preview or the real voice.")
-            if not 1 <= limit <= 100 or not self.ready:
-                raise ValueError("Choose 1 to 100 available lessons.")
-            return WorkflowStore(self.db).start(self.path, self.ready[:limit], config={"tts": voice})
         if action in ("up", "down") and e in self.ids:
             i = self.ids.index(e)
             j = i + (1 if action == "down" else -1)
@@ -473,6 +597,8 @@ class Plan:
                 "run_id": run or None,
                 "continue_run": self.continue_runs[e],
                 "can_run": self.readiness(e, validate=False) is None,
+                "form": self.forms[e],
+                "can_move_draft": self.movable[e],
                 "can_move_up": i > 0,
                 "can_move_down": i + 1 < len(self.ids),
             })

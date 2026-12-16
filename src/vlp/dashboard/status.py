@@ -35,41 +35,56 @@ def derive_status(
     preview_only: bool = False,
     error: bool = False,
     blocked: bool = False,
+    voice_unrecorded: bool = False,
 ) -> dict[str, str | bool | None]:
+    """One plain status and one next step for a lesson row.
+
+    voice_unrecorded: the video passed QA before renders recorded which voice they used. That is not
+    a failure; the video only needs to be made again with the real voice before it can be approved.
+    """
     if state == "uploaded":
-        status, next_action = "Uploaded", "No further action; uploaded episodes are frozen"
+        status, next_action = "Uploaded", "Nothing to do. Uploaded videos are left unchanged"
     elif error:
-        status, next_action = "Failed or action required", "Inspect the error and retry safely"
+        status, next_action = "Failed or action required", "Read the reason shown, fix it, then try again"
     elif active_job:
-        status, next_action = "In progress", "Monitor the active job"
+        status, next_action = "In progress", "Wait. The Planner updates by itself"
     elif source_readiness == "processing" and not has_lesson:
-        status, next_action = "Sources processing", "Wait for source indexing"
+        status, next_action = "Sources processing", "Wait for the PDFs to finish processing"
     elif preview_only and state in {"rendered", "qa_passed", "approved"}:
         status = "Preview only"
         next_action = (
             "Run QA; this preview cannot be approved or uploaded"
-            if state == "rendered" else "Re-render with a publishable voice before approval"
+            if state == "rendered" else
+            "Select it and press Make videos with the real voice. A silent preview cannot be approved"
+        )
+    elif voice_unrecorded and state == "qa_passed":
+        status = "Needs a real-voice video"
+        next_action = (
+            "This older video has no voice record, so it cannot be approved. "
+            "Select it and press Make videos with the real voice"
         )
     elif state == "approved":
         if drift is False:
-            status, next_action = "Approved", "No dashboard action; human upload gate remains"
+            status, next_action = "Approved", "Approved. Uploading is a separate step, private or unlisted only"
         else:
-            status, next_action = "Failed or action required", "Re-run review and QA after checking lesson drift"
+            status, next_action = "Failed or action required", "The lesson changed after approval. Make the video again"
     elif state == "qa_passed":
-        status, next_action = "Needs approval", "Human signoff and approval are required"
+        status, next_action = "Needs approval", "Watch the video, then sign off and approve it (see How to approve)"
     elif state == "rendered":
-        status, next_action = "Needs QA", "Run QA"
+        status, next_action = "Needs QA", "Select it and press Make videos to run the quality check"
     elif draft:
         status = "Needs content"
-        next_action = "Fill in the draft's TODO parts and remove its draft flag, then press Continue"
+        next_action = "Press Finish lesson, fill in the form and save it"
     elif blocked and not has_lesson:
-        status, next_action = "Needs input", "Add the missing template input shown below, then build the lesson"
+        status, next_action = "Needs input", "Add the missing input shown below, then build the lesson"
     elif plan_ready and not has_lesson:
-        status, next_action = "Needs lesson", "Generate a lesson from the saved slide plan"
-    elif open_review or state == "scripted":
-        status, next_action = "Needs review", "Review the lesson and its open review items"
+        status, next_action = "Needs lesson", "Build the lesson from its saved slide plan"
+    elif open_review:
+        status, next_action = "Needs review", "Check the open review items, then sign them off (see How to approve)"
+    elif state == "scripted":
+        status, next_action = "Needs review", "Select it and press Make videos. It is reviewed automatically"
     elif has_lesson:
-        status, next_action = "Ready to render", "Render the lesson"
+        status, next_action = "Ready to render", "Press Check lesson, then select it and press Make videos"
     elif source_readiness == "failed":
         status, next_action = "Failed or action required", "Retry source processing or inspect its error"
     elif source_readiness == "unknown":
@@ -77,7 +92,7 @@ def derive_status(
     elif source_required and source_readiness == "missing":
         status, next_action = "Needs sources", "Add and index required source PDFs"
     else:
-        status, next_action = "Needs lesson", "Create or add a lesson"
+        status, next_action = "Needs lesson", "Choose I'll write it myself or Build it from a template file"
     return {
         "display_status": status,
         "source_readiness": source_readiness,

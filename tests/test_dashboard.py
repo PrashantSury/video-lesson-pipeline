@@ -13,7 +13,7 @@ from filelock import FileLock
 
 from vlp.cli import main
 from vlp.dashboard.app import create_server
-from vlp.dashboard.planner import Plan
+from vlp.dashboard.planner import Plan, PlanError
 from vlp.dashboard.scheduler import definition
 from vlp.dashboard.snapshot import event_snapshot, health_snapshot, preview, production, snapshot, workflow_jobs
 from vlp.dashboard.status import derive_status
@@ -45,8 +45,10 @@ def test_planner_preserves_series_and_skips_reserved_jobs(project, batch):
     plan.change(dict(rev=plan.rev, action="up", episode="ex03"))
     changed = Plan(project, "example")
     with pytest.raises(ValueError):
-        changed.change(dict(rev=plan.rev, action="start", limit="1"))
-    new_run = changed.change(dict(rev=changed.rev, action="start", limit="1"))
+        changed.change(dict(rev=plan.rev, action="start", episodes='["ex03"]'))
+    with pytest.raises(PlanError, match="Select lessons"):
+        changed.change(dict(rev=changed.rev, action="start", limit="1"))
+    new_run = changed.change(dict(rev=changed.rev, action="start", episodes='["ex03"]'))
     assert [job["episode"] for job in db.jobs(new_run)] == ["ex03"]
     assert db.run(new_run)["tts"] == "silent"
     assert Plan(project, "example").ready == ["ex02"]
@@ -87,7 +89,7 @@ def test_episode_status_mapping_is_pure_and_preserves_lesson_availability():
     )["display_status"] == "Ready to render"
     assert derive_status(
         "rendered", has_lesson=True, source_readiness="ready",
-    )["next_action"] == "Run QA"
+    )["next_action"].startswith("Select it and press Make videos")
     assert derive_status(
         "qa_passed", has_lesson=True, source_readiness="ready",
     )["display_status"] == "Needs approval"
@@ -181,7 +183,7 @@ def test_planner_http_start(project, monkeypatch):
             assert response.status == 409 and "Refresh the planner" in json.loads(response.read())["error"]
             conn.request("POST", "/api/planner", urlencode(dict(token=token, series="example",
                                                                  rev=updated["revision"], action="start",
-                                                                 limit=1)), headers)
+                                                                 episodes='["ex01"]')), headers)
             response = conn.getresponse()
             assert response.status == 200
             run = json.loads(response.read())["run_id"]

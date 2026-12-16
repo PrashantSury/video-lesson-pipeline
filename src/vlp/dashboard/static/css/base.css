@@ -171,6 +171,20 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .planner-table input[type="checkbox"] { width: auto; min-width: 0; margin: 0; }
 .planner-generation-status { margin: 0; color: var(--text-muted); font-size: 13px; }
 .planner-generation-jobs { display: grid; gap: 8px; }
+.planner-row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.planner-provider-help, .planner-retry-note, .planner-form-help { display: block; font-size: 12px; color: var(--text-muted); }
+.planner-generation .planner-provider-help { flex-basis: 100%; }
+.planner-retry-note { color: var(--warning); }
+.planner-lesson-form { display: grid; gap: 10px; max-width: 46rem; padding: 12px 0; }
+.planner-lesson-form h3, .planner-check-result h3 { margin: 0; font-size: 15px; }
+.planner-lesson-form label { display: grid; gap: 4px; font-weight: 600; }
+.planner-lesson-form textarea, .planner-lesson-form input { width: 100%; font: inherit; }
+.planner-form-options { display: grid; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+.planner-check-result { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; background: var(--bg-elevated); }
+.planner-check-result ul, .planner-approval ul { margin: 6px 0; padding-left: 1.2rem; }
+.planner-approval { margin-top: 12px; }
+.planner-approval summary { cursor: pointer; font-weight: 600; }
+.planner-command { display: block; margin-top: 4px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .planner-generation-job { display: grid; gap: 5px; padding: 10px 12px; border: 1px solid var(--border);
   border-radius: var(--radius); background: var(--bg-elevated); overflow-wrap: anywhere; }
 .planner-generation-job small { color: var(--text-muted); }

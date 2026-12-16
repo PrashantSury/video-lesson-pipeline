@@ -86,7 +86,9 @@ let plannerData = {
   reserved_ids:["ex01"], source_readiness:"ready",
   rows:[{position:1,episode:"ex01",topic:"<img src=x onerror=alert(1)>",status:"Available",
     display_status:"Ready to render",source_readiness:"ready",next_action:"Render the lesson",
-    run_id:null,can_move_up:false,can_move_down:false}],
+    run_id:null,can_move_up:false,can_move_down:false,can_move_draft:true,
+    form:{title:"",hook:"",heading:"",points:[],question:"",options:[],answer:null,why:"",
+      recap_heading:"",recap_points:[]}}],
   recent_runs:[]
 };
 globalThis.fetch = async (url, options = {}) => {
@@ -166,6 +168,15 @@ globalThis.fetch = async (url, options = {}) => {
       data = {plan:plannerData};
     } else if (form.get("action") === "pause") {
       data = {plan:plannerData};
+    } else if (form.get("action") === "check_lesson") {
+      data = {plan:plannerData, result:{episode:form.get("episode"), ok:false, notes:[],
+        problems:["Opening: the spoken text has digits (“2”). Write numbers as words."]}};
+    } else if (form.get("action") === "save_lesson") {
+      data = {plan:plannerData, result:{episode:form.get("episode"), finished:false, missing:["Recap points"],
+        warnings:[], message:"Saved. ex01 is still a draft until every part is filled in."}};
+    } else if (form.get("action") === "move_draft") {
+      data = {plan:plannerData, result:{episode:form.get("episode"), moved:"draft-backups/ex01.json",
+        message:"The empty draft of ex01 was moved aside."}};
     } else {
       data = {run_id:"run-123", action:form.get("action"),
         skipped:[{episode:"ex09", reason:"Needs content: ex09 is still a draft."}]};
@@ -323,6 +334,66 @@ document.dispatchEvent(new Event("visibilitychange"));
 await tick();
 assert.equal(scheduled.at(-1).delay,30000);
 assert(paths.every(url => url.startsWith("/api/")));
+
+// Sprint 3: plain choices, the lesson form, Check lesson, Move draft aside, retry notes, approval steps.
+assert.deepEqual([...$("#planner-generation-provider").options].map(option => option.textContent),
+  ["I'll write it myself", "Build it from a template file"]);
+assert(!$(".planner-view").textContent.includes("Offline provider"));
+assert(!$(".planner-view").textContent.includes("Script action"));
+assert(!$(".planner-view").textContent.includes("Manual draft"));
+assert($('#planner-generation-action option[value="plan-only"]').disabled);
+$(".planner-finish").click();
+assert($(".planner-lesson-form"));
+$("#lesson-ex01-title").value = "Title";
+$("#lesson-ex01-hook").value = "नमस्कार";
+$("#lesson-ex01-points").value = "one\n\ntwo";
+$("#lesson-ex01-options-1").value = "A";
+$("#lesson-ex01-options-2").value = "B";
+$("#lesson-ex01-answer").value = "2";
+$(".planner-lesson-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert.equal(plannerChanges.at(-1).get("action"),"save_lesson");
+assert.equal(plannerChanges.at(-1).get("episode"),"ex01");
+const savedLesson = JSON.parse(plannerChanges.at(-1).get("lesson"));
+assert.deepEqual(savedLesson.points,["one","two"]);
+assert.deepEqual(savedLesson.options,["A","B"]);
+assert.equal(savedLesson.answer,"2");
+assert.equal(savedLesson.title,"Title");
+assert.match($(".planner-message").textContent,/still a draft/);
+assert.match($(".planner-check-result").textContent,/Still empty: Recap points/);
+$(".planner-check").click();
+await tick();
+assert.equal(plannerChanges.at(-1).get("action"),"check_lesson");
+assert.match($(".planner-check-result").textContent,/1 to fix/);
+assert.match($(".planner-check-result").textContent,/Write numbers as words/);
+window.confirm = () => true;
+$(".planner-move-draft").click();
+await tick();
+assert.equal(plannerChanges.at(-1).get("action"),"move_draft");
+assert.match($(".planner-message").textContent,/moved aside/);
+generationJobs = [{id:"generation-9", type:"generation", provider:"template", action:"script", status:"failed",
+  progress:100, results:[{episode:"ex01", status:"failed", error_code:"TEMPLATE_MISSING",
+    message:"No template file for ex01.",
+    retry_note:"Retrying will not help until this is fixed: No template file for ex01."}]}];
+document.dispatchEvent(new Event("visibilitychange"));
+await tick();
+const failedCard = $(".planner-generation-job");
+assert.match(failedCard.textContent,/Build it from a template file · lesson · failed/);
+assert.match(failedCard.textContent,/No template file for ex01/);
+assert.match(failedCard.textContent,/Retrying will not help/);
+assert(!failedCard.textContent.includes("TEMPLATE_MISSING"));
+const blockedRetry = failedCard.querySelector("button");
+assert(blockedRetry.disabled && blockedRetry.textContent === "Retry can't help yet");
+assert.match($(".planner-approval").textContent,/Approval stays with you/);
+const plannerModule = await import("../src/vlp/dashboard/static/js/planner.js");
+assert.deepEqual(plannerModule.approvalSteps("s", [
+  {episode:"a", display_status:"Needs approval"}, {episode:"b", display_status:"Ready to render"},
+]), [{episode:"a", status:"Needs approval", commands:[
+  'vlp signoff --series s a --by "Your name" --all', 'vlp approve --series s a --by "Your name"']}]);
+assert.deepEqual(plannerModule.retryableEpisodes({results:[
+  {episode:"a", status:"failed"}, {episode:"b", status:"failed", retry_note:"x"}, {episode:"c", status:"draft"},
+]}), ["a"]);
+console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and approval steps passed");
 assert($("#planner-publish").classList.contains("publish-disabled"));
 assert.equal($("#publish-preview-selected").disabled,true);
 assert.equal($("#publish-preview-one").disabled,true);

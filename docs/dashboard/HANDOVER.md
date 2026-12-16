@@ -1,5 +1,23 @@
 # Dashboard handover
 
+## Sprint 3 — finish a lesson on the Planner (branch sprint-3-planner-handover)
+
+Goal: a non-technical user can finish a lesson without editing JSON or using the terminal. No AI lesson writing.
+
+- Plain choices replace "Offline provider" / "Script action": **I'll write it myself** (manual draft) and **Build it from a template file**, with a one-line explanation of what each writes and what to do next. Slide-plan actions are only offered for the template choice.
+- Every row shows one plain status and one next step (`derive_status` in `status.py`, used by the Planner and the Board). No codes, no `meta.status`, no `vlp` commands in row next steps.
+- **Finish lesson** opens a form on the row: title, opening, explanation heading and points, practice question, two to four options, correct option, why, recap heading and points (`src/vlp/dashboard/lesson_form.py`). The person's own words are placed into the scaffold; nothing is generated. Saving part keeps the draft; saving every part removes the draft flag. Digits in spoken parts are warned. The form only opens drafts and lessons it saved before, and never approved/uploaded/imported ones.
+- **Check lesson** shows empty parts of a draft or the lesson's validation problems in plain words (named by form part, e.g. "Opening: the spoken text has digits").
+- Job cards show plain labels and the real reason; `/api/jobs` adds `retry_note` while the cause is unchanged, and **Retry** retries only lessons whose cause may be fixed ("Retry can't help yet" otherwise). While a retry runs, the row keeps "Trying again. Last time: …".
+- An untouched manual draft that blocks a template build is explained on the row and in the generation reply; **Move draft aside** keeps a backup in `output/<series>/draft-backups/`. Edited or finished lessons are never moved or overwritten.
+- lesson-01 case: QA passed but the older render has no voice record → "Needs a real-voice video" with the next step to make it again with the real voice (not "Failed or action required"). Approved lessons without a record still show as needing attention.
+- **How to approve** on the Planner lists lessons that need sign-off or approval with the exact terminal commands. Approval stays human and terminal-only; nothing is approved automatically.
+- The legacy `start` planner action no longer takes the first N available lessons; it needs the selected `episodes`, like "Make videos for selected lessons".
+- Not changed: the separate `/?run=` page and one-row-per-lesson history (Sprint 4), upload (Sprint 5).
+- Inputs still missing for class4-scholarship-marathi: template files, official answer keys and source content. They are not invented.
+
+Validation: see the Sprint 3 commit message and `tests/test_sprint3_planner_handover.py`.
+
 ## Sprint 2 — automatic run from the Planner (branch sprint-2-automatic-run)
 
 Goal: start finished lessons once from the Planner; LangGraph carries them to "Ready for your review".

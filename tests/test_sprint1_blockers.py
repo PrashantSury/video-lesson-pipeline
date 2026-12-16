@@ -296,13 +296,13 @@ def test_generation_api_names_existing_lessons(project, dashboard, monkeypatch):
 
 def test_planner_start_can_choose_the_real_voice(project):
     plan = Plan(project, "example")
-    run = plan.change({"rev": plan.rev, "action": "start", "limit": "1", "voice": "edge"})
+    run = plan.change({"rev": plan.rev, "action": "start", "episodes": '["ex01"]', "voice": "edge"})
     assert WorkflowStore(project.output_dir / "autopilot.db").run(run)["tts"] == "edge"
     plan = Plan(project, "example")
     with pytest.raises(ValueError):
-        plan.change({"rev": plan.rev, "action": "start", "limit": "1", "voice": "elevenlabs"})
+        plan.change({"rev": plan.rev, "action": "start", "episodes": '["ex01"]', "voice": "elevenlabs"})
     plan = Plan(project, "example")
-    silent = plan.change({"rev": plan.rev, "action": "start", "limit": "1"})
+    silent = plan.change({"rev": plan.rev, "action": "start", "episodes": '["ex02"]'})
     assert WorkflowStore(project.output_dir / "autopilot.db").run(silent)["tts"] == "silent"
 
 

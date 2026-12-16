@@ -139,16 +139,7 @@ class ManualProvider(ScriptProvider):
             "language": brief["language"], "theme": brief.get("theme", DEFAULT_THEME),
             "header": brief.get("header", {}), "labels": brief.get("labels", {}),
             "meta": {"generated_by": "manual", "research": brief.get("research_file"), "status": "draft"},
-            "slides": [
-                {"kind": "hook", "chapter": "Introduction", "title": ep.get("topic", ""), "subtitle": "",
-                 "badge": "", "say": ["@title TODO: greeting and topic"]},
-                {"kind": "steps", "chapter": "Concept", "heading": "TODO", "rows": [{"t": "TODO", "color": "blue"}],
-                 "say": ["@r1 TODO"]},
-                {"kind": "practice", "chapter": "Practice", "tag": "Practice", "q": "TODO", "options": ["a", "b", "c", "d"],
-                 "answer": 1, "why": "TODO", "say": ["@q TODO", "@o1 one", "@o2 two", "@o3 three", "@o4 four", "~5t",
-                                                    "@ans TODO", "@why TODO"]},
-                {"kind": "recap", "chapter": "Recap", "heading": "TODO", "points": ["TODO"], "say": ["@p1 TODO"]},
-            ],
+            "slides": manual_scaffold_slides(ep.get("topic", "")),
             "youtube": {"title": ep.get("topic", "TODO"), "intro": "TODO", "tags": [], "hashtags": []},
             "thumb": {"primary": ep.get("topic", ""), "secondary": "", "badge": ""},
         }
@@ -163,6 +154,20 @@ class ManualProvider(ScriptProvider):
         else:
             atomic_write_json(out, scaffold)
         return out
+
+
+def manual_scaffold_slides(topic: str) -> list[dict[str, Any]]:
+    """The empty slides of a manual draft. The Planner form fills these with the person's own text."""
+    return [
+        {"kind": "hook", "chapter": "Introduction", "title": topic, "subtitle": "",
+         "badge": "", "say": ["@title TODO: greeting and topic"]},
+        {"kind": "steps", "chapter": "Concept", "heading": "TODO", "rows": [{"t": "TODO", "color": "blue"}],
+         "say": ["@r1 TODO"]},
+        {"kind": "practice", "chapter": "Practice", "tag": "Practice", "q": "TODO", "options": ["a", "b", "c", "d"],
+         "answer": 1, "why": "TODO", "say": ["@q TODO", "@o1 one", "@o2 two", "@o3 three", "@o4 four", "~5t",
+                                            "@ans TODO", "@why TODO"]},
+        {"kind": "recap", "chapter": "Recap", "heading": "TODO", "points": ["TODO"], "say": ["@p1 TODO"]},
+    ]
 
 
 def _brief_text(brief: dict[str, Any]) -> str:

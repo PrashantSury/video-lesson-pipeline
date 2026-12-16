@@ -31,6 +31,7 @@ from filelock import FileLock, Timeout
 from vlp.config import ConfigError, Project
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
+from vlp.dashboard.lesson_form import is_untouched_draft
 from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import Plan, PlanError
 from vlp.dashboard.publish import (
@@ -49,6 +50,7 @@ from vlp.dashboard.publish import (
 from vlp.dashboard.publish import (
     public_job as public_publish_job,
 )
+from vlp.dashboard.reasons import annotate_generation_job, explain_code
 from vlp.dashboard.snapshot import (
     IDENT,
     board_snapshot,
@@ -263,13 +265,16 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     except (ConfigError, OSError, ValueError):
                         self.send(400, "application/json", b'{"error":"Select an existing series."}')
                         return
-                    jobs = GenerationStore(generation_store_path, create=False).list(selected.name)
+                    jobs = [
+                        annotate_generation_job(selected, public_job(job))
+                        for job in GenerationStore(generation_store_path, create=False).list(selected.name)
+                    ]
                     jobs.extend(workflow_jobs(
                         project, series_path=selected.path.relative_to(project.root).as_posix(), limit=200,
                     ))
                     jobs.sort(key=lambda job: job["updated_utc"], reverse=True)
                     self.send(200, "application/json", json.dumps({
-                        "jobs": [public_job(job) if job.get("type") == "generation" else job for job in jobs[:50]],
+                        "jobs": jobs[:50],
                     }).encode())
                     return
                 if path == "/api/publish/status":
@@ -796,11 +801,31 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         ):
                             control_error(400, f"No saved slide plan is available for {episode}")
                             return
+                    # Say why each existing lesson was skipped. An empty draft from "I'll write it myself"
+                    # blocks "Build it from a template file"; the Planner row offers to move it aside.
+                    skipped_reasons: list[dict[str, str]] = []
+                    for episode in existing:
+                        reason = explain_code("PLAN_EXISTS" if action == "plan-only" else "LESSON_EXISTS", episode) or ""
+                        if action != "plan-only" and provider == "template":
+                            try:
+                                untouched = is_untouched_draft(json.loads(
+                                    series.lesson_path(episode).read_text(encoding="utf-8")))
+                            except (OSError, ValueError):
+                                untouched = False
+                            if untouched:
+                                reason = (f"{episode} has an empty draft from “I'll write it myself”, so the "
+                                          "template was not used. Press Move draft aside on its row (a backup is "
+                                          "kept), then build it from the template again.")
+                        skipped_reasons.append({"episode": episode, "reason": reason})
                     if len(existing) == len(episodes):
                         what = "a slide plan" if action == "plan-only" else "a lesson"
+                        drafts = [item["reason"] for item in skipped_reasons if "empty draft" in item["reason"]]
                         control_error(
-                            409, f"Nothing to generate: {', '.join(existing)} already {'has' if len(existing) == 1 else 'have'} "
-                                 f"{what}. Existing files are never overwritten.",
+                            409, " ".join([
+                                f"Nothing to generate: {', '.join(existing)} already "
+                                f"{'has' if len(existing) == 1 else 'have'} {what}. Existing files are never overwritten.",
+                                *drafts,
+                            ]),
                         )
                         return
                     if child is not None and child.poll() is None:
@@ -838,6 +863,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         return
                     self.send(202, "application/json", json.dumps({
                         "id": job_id, "status": "queued", "skipped": existing,
+                        "skipped_reasons": skipped_reasons,
                     }).encode())
                     return
                 if source_process:
@@ -903,7 +929,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     if not run_id:
                         if planner_api:
                             fresh = Plan(project, plan.key).snapshot()
-                            self.send(200, "application/json", json.dumps({"plan": fresh}).encode())
+                            self.send(200, "application/json", json.dumps({
+                                "plan": fresh, "result": plan.result,
+                            }).encode())
                         else:
                             self.send(
                                 303, "text/plain", b"",
