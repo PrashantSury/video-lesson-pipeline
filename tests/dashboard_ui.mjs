@@ -8,7 +8,8 @@ import { parseRoute } from "../src/vlp/dashboard/static/js/navigation.js";
 const episodes = Array.from({length: 1200}, (_, i) => ({
   series: i % 2 ? "math" : "language", id: "ex" + Math.floor(i / 2),
   topic: i % 4 === 1 ? "Addition" : "Reading", language: "mr",
-  preview: true, state: i % 3 ? "qa_passed" : "rendered", open_review: i % 3
+  preview: true, state: i % 3 ? "qa_passed" : "rendered", open_review: i % 3,
+  display_status: i === 0 ? "Needs review" : undefined
 }));
 const prefs = {series:"math", query:"ADDIT", stage:"rendered", page:99, size:25, sort:"topic"};
 const page = boardPage(episodes, prefs);
@@ -73,15 +74,25 @@ window.HTMLMediaElement.prototype.pause = () => paused++;
 window.HTMLMediaElement.prototype.load = () => {};
 const paths = [];
 const plannerChanges = [];
+const generationChanges = [];
+let generationJobs = [];
+let failJobsRequest = false;
+let publishEnabled = false;
+let publishJobs = [];
+const publishPosts = [];
 let plannerData = {
   series:"example", series_options:["example"], revision:"r1", available_count:1, total_count:1,
+  suggested_prefix:"ex", suggested_ids:Array.from({length:32}, (_,i)=>`ex${String(i+2).padStart(2,"0")}`),
+  reserved_ids:["ex01"], source_readiness:"ready",
   rows:[{position:1,episode:"ex01",topic:"<img src=x onerror=alert(1)>",status:"Available",
+    display_status:"Ready to render",source_readiness:"ready",next_action:"Render the lesson",
     run_id:null,can_move_up:false,can_move_down:false}],
   recent_runs:[]
 };
 globalThis.fetch = async (url, options = {}) => {
   paths.push(url);
   let data;
+  let status = 200;
   if (url === "/api/snapshot") data = {episodes:episodes.slice(0, 360).map((ep,i)=>({...ep,preview:i%12===9}))};
   else if (url.startsWith("/api/qa/")) data = {checks:[], review:[], warnings:[], status:"missing", layout:"unknown"};
   else if (url.startsWith("/api/chunks/")) data = {slides:[0,17].map(start => ({
@@ -89,24 +100,87 @@ globalThis.fetch = async (url, options = {}) => {
   }))};
   else if (url === "/api/quota") data = {rows:[]};
   else if (url === "/api/health") data = [];
+  else if (url.startsWith("/api/sources?")) data = {
+    series:"example", rights_licence_no:"Sample rights", sources:[{
+      id:"a".repeat(32), name:"paper.pdf", kind:"previous-papers", size:128, pages:2,
+      status:"ready", indexed:true, path:"demo-exam/class-5/paper-1/reasoning/previous-papers/paper.pdf"
+    }]
+  };
+  else if (url.startsWith("/api/jobs?")) {
+    if (failJobsRequest) throw Error("synthetic polling failure");
+    data = {jobs:generationJobs};
+  }
+  else if (url === "/api/generation" && options.method === "POST") {
+    const form = new URLSearchParams(options.body);
+    generationChanges.push(form);
+    generationJobs = [{
+      id:"generation-123", provider:form.get("provider"), action:form.get("action"),
+      status:"completed", progress:100,
+      results:JSON.parse(form.get("episodes")).map(episode => ({
+        episode, status:"draft", path:`content/lessons/example/${episode}.json`
+      }))
+    }];
+    data = {id:"generation-123",status:"queued"};
+  }
+  else if (url.startsWith("/api/publish/status?")) {
+    if (!publishEnabled) {
+      status = 403;
+      data = {error:"Publishing is disabled. Restart the dashboard with `vlp autopilot dashboard --enable-publish`.",
+        enabled:false};
+    } else data = {
+      enabled:true, series:"example", channel:{handle:"@TestChannel",channel_id:null}, made_for_kids:false,
+      privacy_options:["private","unlisted"], default_privacy:"unlisted", playlist:{title:"Example lessons",id:null},
+      quota:{day:"2026-12-15",units_used:0,unit_limit:10000,inserts_used:0,insert_limit:100},
+      rights_licence_no:"Sample rights", rights_reminder:"Textbook reuse terms are your responsibility.",
+      active:false, jobs:publishJobs
+    };
+  }
+  else if (url.startsWith("/api/publish/") && options.method === "POST") {
+    const form = new URLSearchParams(options.body);
+    publishPosts.push({url, form});
+    if (url === "/api/publish/start") {
+      if (form.get("confirmation") !== "UPLOAD 1 VIDEO") {
+        status = 422;
+        data = {error:"The confirmation must be exactly UPLOAD 1 VIDEO. Preview again."};
+      } else data = {id:"b".repeat(32), status:"queued"};
+    } else data = {
+      series:"example", privacy:form.get("privacy") || "unlisted", channel:{handle:"@TestChannel",channel_id:null},
+      made_for_kids:false, playlist:null, rights_licence_no:null, rights_reminder:"Textbook reuse terms are your responsibility.",
+      quota:{day:"2026-12-15",units_used:0,unit_limit:10000,inserts_used:0,insert_limit:100,estimated_units:2108},
+      eligible:[{episode:"ex01",title:"<img src=x onerror=alert(1)>",video_sha256:"a".repeat(64),bundle_sha256:"c".repeat(64)}],
+      ineligible:[{episode:"ex02",title:null,reasons:["Preview-only (silent) render or unavailable voice provenance."]}],
+      nonce:"nonce-1", confirmation_phrase:"UPLOAD 1 VIDEO", expires_in:300
+    };
+  }
   else if (url.startsWith("/api/planner?")) data = plannerData;
   else if (url === "/api/planner" && options.method === "POST") {
     const form = new URLSearchParams(options.body);
     plannerChanges.push(form);
-    if (form.get("action") === "add") {
+    if (form.get("action") === "add_many") {
+      const ids = JSON.parse(form.get("ids"));
+      const topics = form.get("topics").split("\n");
       plannerData = {...plannerData, revision:"r2", available_count:2, total_count:2,
-        rows:[...plannerData.rows, {position:2,episode:"new",topic:"<script>alert(1)</script>",
-          status:"Needs input",run_id:null,can_move_up:true,can_move_down:false}]};
+        rows:[...plannerData.rows, {position:2,episode:ids[0],topic:topics[0],
+          status:"Needs input",display_status:"Needs lesson",source_readiness:"ready",
+          next_action:"Create or add a lesson",run_id:null,can_move_up:true,can_move_down:false}]};
       data = {plan:plannerData};
-    } else data = {run_id:"run-123"};
+    } else {
+      data = {run_id:"run-123"};
+      generationJobs = [{
+        id:"run-123", type:"workflow", stage:"render", action:"pipeline", status:"running",
+        progress:0, preview_only:true,
+        results:[{episode:"ex01",stage:"render",status:"running"}]
+      }];
+    }
   }
   else throw Error(url);
-  return {ok:true,json:async()=>data,text:async()=>JSON.stringify(data)};
+  return {ok:status < 400,status,json:async()=>data,text:async()=>JSON.stringify(data)};
 };
 await import("../src/vlp/dashboard/static/js/app.js");
 document.dispatchEvent(new Event("DOMContentLoaded"));console.log("Initialised");
 await tick();
 assert.equal($$("tbody tr").length,25);
+assert($$(".pill").some(pill => pill.textContent === "Needs review"));
 change("#series-filter","math");
 change("#stage","rendered");
 change("#search","addition","input");
@@ -169,20 +243,65 @@ assert($(".health-view"));
 key("6");
 await tick();
 assert($(".planner-view"));
+assert($("#planner-source-files"));
+assert($(".planner-source-row").textContent.includes("paper.pdf"));
+assert($(".source-rights").textContent.includes("Sample rights"));
 assert.equal($$(".planner-table img, .planner-table script").length,0);
 assert($(".planner-table").textContent.includes("<img src=x onerror=alert(1)>"));
-$("#planner-episode").value = "new";
-$("#planner-topic").value = "<script>alert(1)</script>";
+$("#planner-mode").value = "single";
+$("#planner-mode").dispatchEvent(new Event("change",{bubbles:true}));
+$("#planner-topics").value = "<script>alert(1)</script>";
+$("#planner-topics").dispatchEvent(new Event("input",{bubbles:true}));
+assert.equal($(".planner-preview-row input").value,"ex02");
 $("#planner-add").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
 await tick();
 assert.equal(plannerChanges[0].get("token"),"test-token");
 assert.equal(plannerChanges[0].get("rev"),"r1");
+assert.equal(plannerChanges[0].get("action"),"add_many");
+assert.equal(plannerChanges[0].get("mode"),"single");
+assert.equal(plannerChanges[0].get("topics"),"<script>alert(1)</script>");
 assert.equal($$(".planner-table script").length,0);
+const generationEpisode = $('.planner-table input[data-episode="ex02"]');
+generationEpisode.checked = true;
+generationEpisode.dispatchEvent(new Event("change",{bubbles:true}));
+assert.equal($("#planner-generation button").disabled,false);
+$("#planner-generation").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert.equal(generationChanges[0].get("token"),"test-token");
+assert.deepEqual(JSON.parse(generationChanges[0].get("episodes")),["ex02"]);
+assert.equal(generationChanges[0].get("provider"),"manual");
+assert.equal(generationChanges[0].get("action"),"script");
+assert($(".planner-generation-job").textContent.includes("content/lessons/example/ex02.json"));
 $("#planner-start").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
 await tick();
 assert(plannerChanges.some(change => change.get("action") === "start"));
 assert.match($(".planner-message").textContent,/run-123 started/);
+assert($(".planner-generation-job").textContent.includes("Silent preview only"));
+assert.equal($(".planner-generation-job a").getAttribute("href"),"/?run=run-123");
+assert(scheduled.some(item => item.delay === 30000));
+assert(!scheduled.some(item => item.delay === 2500));
+const pollCount = scheduled.length;
+Object.defineProperty(document, "hidden", {configurable:true,value:true});
+document.dispatchEvent(new Event("visibilitychange"));
+assert.equal(scheduled.length,pollCount);
+Object.defineProperty(document, "hidden", {configurable:true,value:false});
+document.dispatchEvent(new Event("visibilitychange"));
+await tick();
+assert.equal(scheduled.at(-1).delay,30000);
+failJobsRequest = true;
+document.dispatchEvent(new Event("visibilitychange"));
+await tick();
+assert.equal(scheduled.at(-1).delay,60000);
+failJobsRequest = false;
+document.dispatchEvent(new Event("visibilitychange"));
+await tick();
+assert.equal(scheduled.at(-1).delay,30000);
 assert(paths.every(url => url.startsWith("/api/")));
+assert($("#planner-publish").classList.contains("publish-disabled"));
+assert.equal($("#publish-preview-selected").disabled,true);
+assert.equal($("#publish-preview-one").disabled,true);
+assert.match($("#planner-publish .publish-state").textContent,/--enable-publish/);
+assert(!$("#planner-publish").textContent.includes("public,"));
 console.log("Board, navigation, media lifecycle, timeline, Planner safety/actions and shortcuts passed");
 const timersBeforeNotify = scheduled.length;
 $("#notify-btn").click();
@@ -197,4 +316,74 @@ assert(JSON.parse(window.localStorage.getItem("vlp.ui.notification-seen")).lengt
 await scheduled[timersBeforeNotify + 1].callback();
 assert.equal(FakeNotification.items.length, firstNotificationCount);
 console.log("Notification opt-in, polling interval, persistence and deduplication passed");
+
+const { publishPanel } = await import("../src/vlp/dashboard/static/js/publish.js");
+publishEnabled = true;
+let publishSelection = [];
+const panel = publishPanel("example", () => publishSelection);
+document.body.append(panel);
+await tick();
+const inPanel = selector => panel.querySelector(selector);
+assert.equal(inPanel("#publish-preview-selected").disabled,false);
+assert.deepEqual(Array.from(panel.querySelectorAll("#publish-privacy option")).map(option => option.value),["private","unlisted"]);
+assert.equal(inPanel("#publish-privacy").value,"unlisted");
+assert(panel.textContent.includes("@TestChannel"));
+assert(panel.textContent.includes("not made for kids"));
+assert(panel.textContent.includes("Rights licence: Sample rights"));
+assert(panel.textContent.includes("Example lessons"));
+inPanel("#publish-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert.match(inPanel(".publish-state").textContent,/Select approved episodes/);
+assert.equal(publishPosts.length,0);
+publishSelection = ["ex01","ex02"];
+inPanel("#publish-preview-one").click();
+await tick();
+assert.match(inPanel(".publish-state").textContent,/exactly one/);
+inPanel("#publish-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert.equal(publishPosts[0].url,"/api/publish/preview");
+assert.equal(publishPosts[0].form.get("token"),"test-token");
+assert.deepEqual(JSON.parse(publishPosts[0].form.get("episodes")),["ex01","ex02"]);
+assert.equal(publishPosts[0].form.get("privacy"),"unlisted");
+assert.equal(panel.querySelectorAll("img, script").length,0);
+assert(inPanel(".publish-eligible").textContent.includes("<img src=x onerror=alert(1)>"));
+assert(inPanel(".publish-ineligible").textContent.includes("Preview-only"));
+const confirmButton = inPanel("#publish-confirm button");
+assert.equal(confirmButton.disabled,true);
+inPanel("#publish-confirmation").value = "upload 1 video";
+inPanel("#publish-confirmation").dispatchEvent(new Event("input",{bubbles:true}));
+assert.equal(confirmButton.disabled,true);
+inPanel("#publish-confirmation").value = "UPLOAD 1 VIDEO";
+inPanel("#publish-confirmation").dispatchEvent(new Event("input",{bubbles:true}));
+assert.equal(confirmButton.disabled,false);
+publishJobs = [{
+  id:"b".repeat(32), type:"publish", series:"example", privacy:"unlisted", status:"partial", retry_possible:true,
+  results:[
+    {episode:"ex01",status:"uploaded",url:"https://youtu.be/VID1",message:null},
+    {episode:"ex03",status:"failed",error_code:"UPLOAD_FAILED",message:"The upload failed.",
+      terminal_command:"vlp upload --series example ex03 --privacy unlisted"},
+    {episode:"ex04",status:"interrupted",error_code:"INTERRUPTED",message:"The upload stopped.",
+      terminal_command:"vlp upload --series example ex04 --privacy unlisted"}
+  ]
+}];
+inPanel("#publish-confirm").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert.equal(publishPosts[1].url,"/api/publish/start");
+assert.equal(publishPosts[1].form.get("nonce"),"nonce-1");
+assert.equal(publishPosts[1].form.get("confirmation"),"UPLOAD 1 VIDEO");
+assert.match(inPanel(".publish-state").textContent,/queued/);
+const youtube = inPanel(".publish-job a");
+assert.equal(youtube.getAttribute("href"),"https://youtu.be/VID1");
+assert.equal(youtube.getAttribute("rel"),"noopener noreferrer");
+assert.equal(inPanel(".publish-command").textContent,"vlp upload --series example ex04 --privacy unlisted");
+assert(!panel.textContent.includes("--abandon"));
+assert(!panel.textContent.includes("--allow-public"));
+const retryButton = inPanel(".publish-job button");
+assert.equal(retryButton.textContent,"Retry eligible failed uploads");
+retryButton.click();
+await tick();
+assert.equal(publishPosts[2].url,"/api/publish/retry");
+assert.equal(publishPosts[2].form.get("job"),"b".repeat(32));
+assert(inPanel("#publish-confirm"));
+console.log("Publish panel disabled state, preview, typed confirmation, results and retry passed");
 await window.happyDOM.abort();

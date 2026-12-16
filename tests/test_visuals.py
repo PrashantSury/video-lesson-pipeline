@@ -159,7 +159,7 @@ def test_generator(verified, monkeypatch, lesson_data):
         role="poem",
         purpose="reading",
         figure_layout="left",
-        source={"page": 1},
+        source={"page": 1, "type": "pdf"},
         line_ids=["line-01"],
         warnings=["crop under 600 px wide"],
     )

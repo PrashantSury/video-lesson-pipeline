@@ -125,8 +125,12 @@ class ManualProvider(ScriptProvider):
     def write(self, brief: dict[str, Any], out: Path) -> Path:
         from vlp.util import atomic_write_text
 
-        atomic_write_text(out.with_suffix(".brief.md"), "# Brief\n\n" + LESSON_SPEC + "\n\n```json\n"
-                          + _brief_text(brief) + "\n```\n")
+        brief_path = out.with_suffix(".brief.md")
+        if brief.get("create_only") and out.exists():
+            raise FileExistsError(out)
+        if not brief.get("create_only") or not brief_path.exists():
+            atomic_write_text(brief_path, "# Brief\n\n" + LESSON_SPEC + "\n\n```json\n"
+                              + _brief_text(brief) + "\n```\n")
         if out.exists():
             return out
         ep = brief["episode"]
@@ -148,7 +152,16 @@ class ManualProvider(ScriptProvider):
             "youtube": {"title": ep.get("topic", "TODO"), "intro": "TODO", "tags": [], "hashtags": []},
             "thumb": {"primary": ep.get("topic", ""), "secondary": "", "badge": ""},
         }
-        atomic_write_json(out, scaffold)
+        if brief.get("create_only"):
+            from tempfile import TemporaryDirectory
+
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=out.parent) as folder:
+                candidate = Path(folder) / "lesson.json"
+                atomic_write_json(candidate, scaffold)
+                out.hardlink_to(candidate)
+        else:
+            atomic_write_json(out, scaffold)
         return out
 
 

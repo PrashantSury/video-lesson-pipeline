@@ -181,6 +181,19 @@ class Uploader:
 
     def upload(self, ep: EpisodeState, files: dict[str, Path], meta: dict[str, Any], video_sha256: str, privacy: str,
                playlist: str | None, playlist_id: str | None = None, bundle_sha256: str | None = None) -> str:
+        if not ep.imported:
+            providers = meta.get("tts_providers")
+            provider = meta.get("tts_provider")
+            if (
+                meta.get("preview_only") is not False
+                or not isinstance(providers, list) or not providers
+                or any(not isinstance(item, str) or item not in {"edge", "google", "elevenlabs"} for item in providers)
+                or providers != sorted(set(providers))
+                or provider != (providers[0] if len(providers) == 1 else "mixed")
+            ):
+                raise UploadError(
+                    "render voice is preview-only or its provenance is unavailable; re-render with a publishable voice"
+                )
         ep.require_uploadable(video_sha256, bundle_sha256)
         errs = limit_errors(meta["title"], meta["description"], meta["tags"] + [f"vlp-{video_sha256[:16]}"])
         if errs:
@@ -282,7 +295,8 @@ class Uploader:
 
 
 # ---- OAuth (real client)
-def build_client(channel: dict[str, Any], reset: bool = False) -> Any:
+def build_client(channel: dict[str, Any], reset: bool = False, *, interactive: bool = True) -> Any:
+    """Authorised YouTube client. `interactive=False` (dashboard publishing) never opens a browser sign-in."""
     import httplib2
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
@@ -307,6 +321,8 @@ def build_client(channel: dict[str, Any], reset: bool = False) -> Any:
             token.unlink(missing_ok=True)
             creds = None
     if not creds or not creds.valid:
+        if not interactive:
+            raise UploadError("YouTube sign-in is missing or expired. Run `vlp auth` in a terminal.")
         if not secrets.is_file():
             raise UploadError(f"OAuth client file not found: {secrets}. Download a 'Desktop app' OAuth client from "
                               "Google Cloud Console and save it there (see README, 'First upload').")

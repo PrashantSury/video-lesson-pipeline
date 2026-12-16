@@ -5,17 +5,56 @@ Use URLs relative to the displayed loopback origin. HTML and JSON are uncached. 
 | Method and path | Result |
 |---|---|
 | GET / and GET /ui/ | With no run selected, / redirects to the dashboard shell. The Planner is a SPA view. /ui redirects to /ui/. CSS and modules use explicit paths under /ui/ |
-| GET /api/snapshot | Object with episodes and skipped_series count. Rows contain series, id, topic, language, state, open_review, hash and nullable drift |
+| GET /api/snapshot | Object with episodes and skipped_series count. Rows retain series, id, topic, language, state, open_review, hash and nullable drift, and add display_status, source_readiness, next_action and preview_only |
 | GET /api/health | Array of name, status and note strings. OAuth is unchecked. Worker reports lease observations |
-| GET /api/planner?series=KEY | Read-only queue snapshot: selected series, valid series options, revision, available/total counts, ordered rows and recent run IDs |
+| GET /api/planner?series=KEY | Read-only queue snapshot: selected series, valid series options, revision, episode-ID prefix/previews and reserved IDs, source readiness, available/total counts, ordered rows and recent run IDs |
 | GET /plan?series=KEY | Redirects to /ui/?series=KEY#planner for compatibility |
 | GET /?run=ID and /status.json?run=ID | Batch HTML and status JSON |
 | GET /preview/EP/ASSET?run=ID | Existing batch-bound thumbnail, contact sheet or review summary |
-| POST /api/planner | Same-origin URL-encoded form with token, series, revision and action (add, up, down or start). Queue changes return a fresh plan; starts return a run ID. Conflicts require a fresh snapshot |
+| POST /api/planner | Same-origin URL-encoded form with token, series, revision and action (single/bulk topic add, up, down or start). Bulk topics are one per line, up to 32 entries; IDs are editable previews and validated for uniqueness. This endpoint is bounded to 96 KiB for multilingual topic lines. Queue changes return a fresh plan; starts return a run ID. Conflicts require a fresh snapshot |
 | POST /plan | Legacy planner form compatibility with the same token, origin and revision checks. Queue edits redirect to the Planner; starts redirect to the existing batch monitor |
 | POST /pause, /resume | Same-origin form posts with token and run. Success redirects |
 
-The Planner token is injected into the uncached dashboard shell. All planner mutations validate the loopback Host, exact Origin, token, bounded form body, revision and project lock. Starting a batch retains the silent-audio default and existing worker checks.
+The Planner token is injected into the uncached dashboard shell. All planner mutations validate the loopback Host, exact Origin, token, bounded form body, revision and project lock. The topic-entry API is capped at 96 KiB; legacy and other control forms remain capped at 4 KiB. Starting a batch retains the silent-audio default and existing worker checks.
+
+## 9A PDF source intake
+
+| Method and path | Contract |
+|---|---|
+| POST `/api/sources/upload?series=KEY&kind=KIND&filename=NAME.pdf` | One raw `application/pdf` body; exact loopback Host/Origin and `X-VLP-Token` required. Streams to `sources/inbox/dashboard/`, validates the PDF and records a safe relative path and SHA-256. Returns 201 for new, 200 for duplicate, 400 invalid, 403 origin/token, 409 name conflict, 413 over limit, 415 unsupported content type. |
+| GET `/api/sources?series=KEY` | Read-only list of source name, size, kind, status, page count, indexing state and safe relative path. Reports the series' configured rights licence number when present. Does not create the source database or extract PDF text. |
+| GET `/api/jobs?series=KEY` | Read-only last 50 generation and workflow jobs for the series, with per-episode outcomes, stage, attempt, progress and safe error codes. Workflow progress is persisted in the existing workflow database. |
+| GET `/api/jobs/{id}` | Read-only source-index, generation or workflow job status and safe error codes. |
+| POST `/api/sources/process` | Same-origin URL-encoded form with token, series and source `id`; optional OCR and language. Returns 202 when child processing starts. |
+| POST `/api/sources/process/{id}/retry` | Same-origin form; retries a failed job only. |
+
+Source processing uses the existing ingest/index implementation, does not overwrite existing files, and shares the project lock and dashboard child slot. OCR is opt-in and local. These endpoints do not sign off, approve, verify figures or publish.
+
+## 9C lesson generation and 9D local workflow
+
+| Method and path | Contract |
+|---|---|
+| POST `/api/generation` | Same-origin, token-protected URL-encoded form: `series`, JSON `episodes` (1–32 unique IDs), `provider` (`manual` or `template`) and `action` (`script`, `plan-only` or `use-plan`). Only local offline providers are accepted. Plan actions require the template provider. Existing lessons and conflicting plans are never overwritten. Returns 202 and a durable job ID. |
+| GET `/api/jobs?series=KEY` | Includes recent generation jobs and existing pipeline workflow runs. The Planner refreshes every 30 seconds while visible, pauses when hidden, and exponentially backs off up to five minutes after errors. Refresh reads persisted records, so navigation and server restart do not erase status. |
+| GET `/api/jobs/{id}` | Returns the same persisted job shape for a generation or workflow run; source-index job responses remain compatible. |
+
+Generation writes manual output as a draft and records per-episode outcomes, including partial failures. Workflow runs use the existing child worker and project lock for review, silent preview rendering and QA; job history is read from the existing workflow store. These controls do not expose signoff, approval, figure verification or upload.
+
+Generated render manifests and metadata record `tts_provider`, `tts_providers` and `preview_only`; provider provenance is included in render keys and the metadata bundle hash. Silent renders are preview-only. Approval fails closed when provider provenance is missing or silent, actual upload rejects silent or unproven generated media, and the dashboard review summary marks it ineligible. Imported videos retain their separate human-review path.
+
+## 9E guarded publishing
+
+Off by default. Start the server with `vlp autopilot dashboard --enable-publish` to enable it. While disabled, every route below returns 403 `{"error": "...--enable-publish...", "enabled": false}`. POST routes require the exact loopback Host and Origin, the dashboard `token` field, `application/x-www-form-urlencoded`, a body of at most 4 KiB and exactly the listed fields (400 otherwise). Responses contain no tokens, OAuth data, absolute paths or raw exception text.
+
+| Method and path | Contract |
+|---|---|
+| GET `/api/publish/status?series=KEY` | `enabled`, channel handle/ID, `made_for_kids`, `privacy_options` (`private`, `unlisted`), `default_privacy`, playlist, Pacific-day quota usage and limits, rights licence and reminder, `active` and the last 10 publish jobs. 400 unknown series, 503 invalid channel config. |
+| GET `/api/publish/status?id=JOB` | One job: per-episode `uploaded` (with `https://youtu.be/ID`), `skipped`, `failed` or `interrupted` with a stable `error_code` and safe message, `terminal_command` for recovery, and `retry_possible`. A queued or running job with no live worker and a free project lock is reported `interrupted`. 404 unknown job. |
+| POST `/api/publish/preview` | Fields `series`, JSON `episodes` (1–32 unique IDs), `privacy`. Dry run, no network, no state writes. 200 with `eligible` (episode, title, video and bundle SHA-256), `ineligible` (episode, reasons), channel, audience, privacy, playlist, quota with `estimated_units`, rights, and when anything is eligible a single-use `nonce`, `confirmation_phrase` (`UPLOAD N VIDEO(S)`) and `expires_in` (300 s). 400 invalid selection, 422 privacy other than private/unlisted. |
+| POST `/api/publish/start` | Fields `nonce`, `confirmation`. Re-derives eligibility and compares episodes, hashes, privacy and channel with the preview. 202 `{id, status: "queued"}` and a child upload worker; 409 busy child slot, held project lock or anything changed; 410 expired, unknown or reused confirmation; 422 wrong phrase (the confirmation is consumed); 503 worker could not start. |
+| POST `/api/publish/retry` | Field `job`. For a finished job's failed or interrupted episodes only, returns the same preview shape and a new confirmation (the existing upload checkpoint may be resumed without a duplicate); then call start. 404 unknown job, 409 nothing to retry. |
+
+Example: preview body `token=T&series=example&episodes=%5B%22ex01%22%5D&privacy=unlisted`, then start body `token=T&nonce=N&confirmation=UPLOAD+1+VIDEO`. No route approves, signs off, verifies figures, abandons an upload, marks a video uploaded or signs in to YouTube.
 
 ## 5A media contract
 
@@ -40,4 +79,4 @@ A recorded pass requires a passing report matching the manifest QA hash and a po
 
 Unknown episodes or invalid asset requests return 404. An unavailable snapshot shows an error instead of substituting sample rows. Refresh takes a new snapshot.
 
-The event and human-review summary endpoints above are read-only and tested. No dashboard approval, signoff, verification or upload endpoint exists.
+The event and human-review summary endpoints above are read-only. PDF source intake is not publishing. No dashboard approval, signoff or figure verification endpoint exists; YouTube upload exists only as the opt-in 9E routes above.

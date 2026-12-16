@@ -139,7 +139,8 @@ def dispatch(project: Project, args: argparse.Namespace) -> int:
         from vlp.dashboard.app import serve
 
         try:
-            return serve(project, args.run, args.port, args.timezone)
+            return serve(project, args.run, args.port, args.timezone,
+                         enable_publish=bool(getattr(args, "enable_publish", False)))
         except (OSError, ZoneInfoNotFoundError) as exc:
             raise ConfigError("cannot start dashboard; check port and timezone") from exc
     if args.action == "schedule-export":

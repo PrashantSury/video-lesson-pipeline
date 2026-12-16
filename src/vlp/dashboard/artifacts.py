@@ -11,6 +11,7 @@ from typing import Any
 from vlp.chunks import MANIFEST_VERSION
 from vlp.config import Project, Series
 from vlp.dashboard.media import IDENT, TYPES, asset_path, registered_episode
+from vlp.dashboard.status import validated_render_provenance
 from vlp.manifest import EpisodeState, StateStore
 from vlp.notifications.events import safe_code
 from vlp.pipeline import Pipeline
@@ -179,8 +180,11 @@ def episode_details(project: Project, key: str, episode: str) -> dict[str, Any] 
     if folder.resolve() != folder.absolute():
         return None
     meta = _optional(folder / "metadata.json")
+    provenance = ep.data.get("render_provenance")
     return dict(state=ep.state, imported=ep.imported,
                 metadata={k: _text(meta[k]) for k in ("title", "defaultLanguage", "categoryId", "tags") if k in meta},
+                render_provenance=provenance if isinstance(provenance, dict) else None,
+                preview_only=bool(isinstance(provenance, dict) and provenance.get("preview_only") is True),
                 hashes={k: _text(v) for k, v in ep.data["hashes"].items() if k in {"video", "lesson", "render", "qa", "bundle"}},
                 history=[{k: h.get(k) for k in ("at", "from", "to")} for h in ep.data["history"]],
                 review=[_text(i.get("detail") or i["id"]) for i in ep.open_review_items()],
@@ -211,6 +215,11 @@ def human_review_summary(project: Project, key: str, episode: str) -> dict[str, 
         blocked.append("Recorded QA has not passed")
     if details["imported"]:
         blocked.append("Imported media requires human verification")
+    provenance = validated_render_provenance(details["render_provenance"])
+    if not details["imported"] and provenance is None:
+        blocked.append("Render voice provenance is unavailable")
+    elif not details["imported"] and provenance is not None and provenance["preview_only"]:
+        blocked.append("Silent preview is preview-only and cannot be approved or uploaded")
     if details["review"]:
         blocked.append("Open human review items remain")
     for name in ("captions.srt", "thumbnail.png", "thumbnail.jpg"):
@@ -222,6 +231,8 @@ def human_review_summary(project: Project, key: str, episode: str) -> dict[str, 
         next_steps.append("Inspect the saved QA report and run vlp qa --series " + key + " " + episode)
     if details["imported"]:
         next_steps.append("Review imported media and its reuse terms before human signoff")
+    if details["preview_only"] or (not details["imported"] and provenance is None):
+        next_steps.append("Re-render with a publishable voice provider before human review")
     if details["review"]:
         next_steps.append("Resolve or verify open review items before terminal signoff")
     if "Thumbnail is unavailable" in blocked:

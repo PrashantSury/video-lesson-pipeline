@@ -48,7 +48,7 @@ Updated 2026-12-14 · Phase 6 continuation from feature/phase-3-langgraph at 9a9
 
 ## Current milestone
 
-Implemented loopback dashboard, bounded previews, pause/resume, timezone-aware daily counts and Windows task definition export. The schedule reuses the worker lock, skips explicitly paused batches, and only resumes silent work. Unknown or unavailable provider usage is not estimated. The dashboard does not offer approval or publication. See [operator instructions](DASHBOARD.md).
+Implemented loopback dashboard, bounded previews, pause/resume, timezone-aware daily counts and Windows task definition export. The schedule reuses the worker lock, skips explicitly paused batches, and only resumes silent work. Unknown or unavailable provider usage is not estimated. The dashboard does not offer approval; publication exists only behind `--enable-publish` (dashboard Phase 9E). See [operator instructions](DASHBOARD.md).
 
 On Linux Python 3.12 and FFmpeg 7.1, ran:
 

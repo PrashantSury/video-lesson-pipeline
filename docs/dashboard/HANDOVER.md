@@ -1,5 +1,53 @@
 # Dashboard handover
 
+## Phase 9 Part 3 — 9E guarded publishing complete; local branch only
+
+Branch `feature/vlp-studio-phase9e` (from `feature/vlp-studio-phase9`) adds opt-in dashboard publishing. New: `src/vlp/dashboard/publish.py` (eligibility, confirmations, job store, audit), `src/vlp/dashboard/publish_worker.py` (child uploader), `static/js/publish.js` (panel), `tests/test_dashboard_publish.py`; `--enable-publish` in `cli.py`; `build_client(..., interactive=False)` in `upload.py`. Routes: `GET /api/publish/status`, `POST /api/publish/preview|start|retry` (see [API_REFERENCE.md](API_REFERENCE.md)). Nothing was uploaded, approved or signed off; no network, OAuth or Edge TTS was used.
+
+Validation: pytest 890 passed, 1 skipped (four chunks); Ruff, mypy (81 files), `node --check`, `node tests/dashboard_ui.mjs` and `git diff --check` passed. The DOM harness needs happy-dom under `output/phase6-checks/node_modules`.
+
+Owner next steps: (1) open the Planner without the flag and confirm the disabled panel; (2) restart with `--enable-publish`, check the panel at 390 px and desktop in the three themes; (3) after `vlp auth` and approving one real video in a terminal, upload it **unlisted** from the dashboard, then check YouTube Studio and `output/dashboard-publish-audit.jsonl`; (4) restart without the flag.
+
+## Phase 9 Part 2 — 9A–9D implementation complete; push pending
+
+9C adds asynchronous, durable lesson generation using only offline `manual`/`template` providers. The worker rechecks series membership, frozen state and output conflicts under the project lock. It preserves plans and existing lessons, records per-episode draft/plan/failure outcomes and supports manual retries. The Planner lists generation and existing workflow jobs from durable storage.
+
+9D adds render TTS provenance to chunk/render keys, the chunks manifest, stitched metadata, the metadata bundle hash and episode state. Silent renders are explicitly preview-only; approval and actual upload fail closed for preview-only or missing provenance. The read-only human-review panel blocks signoff guidance for those renders. Planner progress refresh is 30 seconds while visible, pauses while hidden and backs off exponentially to five minutes after errors.
+
+No publishing, signoff, approval, figure verification or upload action was added or run. The existing Planner workflow is the only dashboard render path and it uses silent TTS, so its outputs cannot be approved or uploaded.
+
+Validation:
+
+- Focused dashboard, source, generation, media-view, upload, review and offline smoke-render tests passed.
+- `python -m ruff check src tests`: passed.
+- `PYTHONPATH=src python -m mypy src/vlp`: passed, 79 source files.
+- JS syntax and `node tests/dashboard_ui.mjs`: passed generation submission, workflow status, 30-second polling, hidden-tab pause, 60-second retry backoff and recovery.
+- `git diff --check`: passed.
+- `PYTHONPATH=src python -m pytest -q -ra`: the `tests/test_visuals.py::test_generator` expectation failure noted at the time was fixed in e597318; other tests passed or were environment-skipped (13 skips for Tesseract, Windows symlinks, optional LangGraph checkpoint and Pillow RAQM).
+
+Push the completed Phase 9 Part 2 changes to `feature/vlp-studio-phase9` as previously requested, preserving the unrelated baseline failure and stopping before 9E publishing.
+
+## Phase 9 Part 2 — 9A–9B complete
+
+The Planner now accepts streamed PDFs for an existing series, records them in `output/dashboard-sources.sqlite`, and stages them under `sources/inbox/dashboard/`. Source processing runs in a child process using the existing ingest/index implementation and project lock. The source mapping is stored with each job so a changed series configuration fails closed. Duplicate uploads are serialized safely; existing files are never overwritten. Optional OCR requires local Tesseract and is off by default. GET source listing does not create the database or re-extract text. Only source/intake controls were added; no approval, signoff, real figure verification, or publishing action exists.
+
+Validation:
+
+- `PYTHONPATH=src python -m pytest -q -ra tests/test_dashboard_sources.py tests/test_dashboard.py tests/test_dashboard_media.py tests/test_dashboard_views.py`: 29 passed, 3 skipped (Windows symlinks unavailable twice; optional LangGraph checkpoint dependency unavailable).
+- `python -m ruff check src/vlp/dashboard tests/test_dashboard_sources.py`: passed.
+- `PYTHONPATH=src python -m mypy src/vlp/dashboard`: passed, 9 source files.
+- `node --check src/vlp/dashboard/static/js/planner.js` and `node tests/dashboard_ui.mjs`: passed.
+- `git diff --check`: passed.
+
+9B adds Bulk and Single topic entry, editable episode-ID previews and unique-ID validation, a 96 KiB cap for multilingual Planner topic requests, and a pure status mapper that adds derived status/source-readiness/next-action fields without replacing existing snapshot fields. Missing sources do not block episodes that already have lessons.
+
+Validation:
+
+- `PYTHONPATH=src python -m pytest -q -ra tests/test_dashboard_sources.py tests/test_dashboard.py tests/test_dashboard_media.py tests/test_dashboard_views.py tests/test_dashboard_design.py`: 33 passed, 3 skipped (same environment-dependent skips listed above).
+- Ruff, dashboard mypy (10 source files), JS syntax, DOM harness, and `git diff --check`: passed.
+
+Next: start 9C (lesson generation), preserving existing read-only and human-only boundaries. Stop after 9D; 9E publishing is not authorized by this implementation task.
+
 ## Planner SPA integration follow-up
 
 Planner is now the sixth dashboard view, with the same theme, navigation and responsive layout. The no-run root

@@ -1,0 +1,143 @@
+"""Offline child worker for manual or template lesson scripting."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import re
+import sqlite3
+import sys
+from pathlib import Path
+
+from filelock import FileLock, Timeout
+
+from vlp.config import ConfigError, Project
+from vlp.dashboard.generation_jobs import GenerationStore
+from vlp.lesson import LessonError
+from vlp.manifest import StateError, StateStore
+from vlp.pipeline import Pipeline
+
+log = logging.getLogger("vlp.dashboard.generation")
+
+
+def _fail(store: GenerationStore, job_id: str, episode: str, code: str, progress: int) -> None:
+    store.update(
+        job_id, episode=episode, result_status="failed", result_error=code,
+        status="running", progress=progress, error_code=code,
+    )
+
+
+def process(project: Project, job_id: str) -> None:
+    store = GenerationStore(project.output_dir / "dashboard-generation.sqlite")
+    row = store.get(job_id)
+    if row is None:
+        raise ValueError("unknown generation job")
+    accepted = {"manual", "template"}
+    actions = {"script", "plan-only", "use-plan"}
+    if row["provider"] not in accepted or row["action"] not in actions:
+        raise ValueError("invalid generation job")
+    if row["action"] != "script" and row["provider"] != "template":
+        raise ValueError("selected script provider does not support this action")
+    store.update(job_id, status="running", progress=0)
+    try:
+        series = project.series(row["series"])
+        configured_ids = {str(item["id"]) for item in series.data["episodes"]}
+        if any(episode not in configured_ids for episode in row["episodes"]):
+            raise ValueError("generation episode is no longer in the series")
+    except (ConfigError, OSError, ValueError, KeyError, TypeError) as exc:
+        log.error("generation setup failed for job %s (%s)", job_id, type(exc).__name__)
+        for index, episode in enumerate(row["episodes"]):
+            _fail(store, job_id, episode, "SERIES_CHANGED", int(index * 100 / len(row["episodes"])))
+        store.update(job_id, status="failed", progress=100, error_code="SERIES_CHANGED")
+        return
+    lock = FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0)
+    try:
+        with lock:
+            pipeline = Pipeline(series)
+            total = len(row["episodes"])
+            for index, episode in enumerate(row["episodes"]):
+                progress = int(index * 100 / total)
+                try:
+                    lesson_path = series.lesson_path(episode)
+                    plan_path = lesson_path.with_suffix(".slide-plan.md")
+                    with StateStore(series.out_dir).open(read_only=True) as states:
+                        state = states.episode(episode)
+                        if state.state == "uploaded" or state.imported:
+                            _fail(store, job_id, episode, "EPISODE_FROZEN", progress)
+                            continue
+                    if row["action"] == "plan-only":
+                        if plan_path.exists():
+                            _fail(store, job_id, episode, "PLAN_EXISTS", progress)
+                            continue
+                        pipeline.script(episode, "template", offline=True, plan_only=True)
+                        if not plan_path.is_file() or not plan_path.read_text(encoding="utf-8").strip():
+                            _fail(store, job_id, episode, "PLAN_NOT_CREATED", progress)
+                            continue
+                        result_status, result_path = "plan_ready", plan_path.relative_to(project.root).as_posix()
+                    else:
+                        if lesson_path.exists():
+                            _fail(store, job_id, episode, "LESSON_EXISTS", progress)
+                            continue
+                        if row["action"] == "use-plan" and (
+                            not plan_path.is_file() or not plan_path.read_text(encoding="utf-8").strip()
+                        ):
+                            _fail(store, job_id, episode, "PLAN_MISSING", progress)
+                            continue
+                        pipeline.script(
+                            episode, row["provider"], offline=True,
+                            use_plan=row["action"] == "use-plan", create_only=True,
+                        )
+                        if not lesson_path.is_file():
+                            _fail(store, job_id, episode, "LESSON_NOT_CREATED", progress)
+                            continue
+                        content = json.loads(lesson_path.read_text(encoding="utf-8"))
+                        meta = content.get("meta", {})
+                        result_status = "draft" if isinstance(meta, dict) and meta.get("status") == "draft" else "generated"
+                        result_path = lesson_path.relative_to(project.root).as_posix()
+                    store.update(
+                        job_id, episode=episode, result_status=result_status, result_error=None,
+                        result_path=result_path, status="running",
+                        progress=int((index + 1) * 100 / total), error_code=None,
+                    )
+                except FileExistsError:
+                    _fail(store, job_id, episode, "LESSON_EXISTS", progress)
+                except (ConfigError, LessonError, StateError, OSError, sqlite3.Error, ValueError, RuntimeError,
+                        KeyError, TypeError, ImportError) as exc:
+                    log.error("generation failed for job %s episode %s (%s)", job_id, episode, type(exc).__name__)
+                    _fail(store, job_id, episode, "GENERATION_FAILED", progress)
+    except Timeout:
+        for index, episode in enumerate(row["episodes"]):
+            _fail(store, job_id, episode, "PROJECT_BUSY", int(index * 100 / len(row["episodes"])))
+        store.update(job_id, status="failed", progress=100, error_code="PROJECT_BUSY")
+        return
+    except (ConfigError, OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
+        log.error("generation setup failed for job %s (%s)", job_id, type(exc).__name__)
+        latest = store.get(job_id)
+        results = latest["results"] if latest else []
+        unfinished = [item["episode"] for item in results if item["status"] in {"queued", "running"}]
+        for index, episode in enumerate(unfinished):
+            _fail(store, job_id, episode, "GENERATION_FAILED", int(index * 100 / len(row["episodes"])))
+    latest = store.get(job_id)
+    results = latest["results"] if latest else []
+    failed = sum(item["status"] == "failed" for item in results)
+    status = "failed" if failed == len(results) else "partial" if failed else "completed"
+    store.update(
+        job_id, status=status, progress=100,
+        error_code="GENERATION_FAILED" if failed else None,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--job", required=True)
+    args = parser.parse_args(argv)
+    if not re.fullmatch(r"[0-9a-f]{32}", args.job):
+        parser.error("invalid job id")
+    process(Project(args.root.resolve()), args.job)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

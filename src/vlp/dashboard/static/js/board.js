@@ -139,8 +139,13 @@ export function renderBoard(container, episodes, navigate) {
       title.append(ep.topic, lang);
       const phase = cell("state"), index = stages.indexOf(ep.state);
       const badge = document.createElement("span");
-      badge.className = "pill pill-" + (index >= 4 ? "success" : "info");
-      badge.textContent = names[index] || ep.state;
+      const derived = ep.display_status || names[index] || ep.state;
+      badge.className = "pill pill-" + (
+        derived === "Approved" || derived === "Uploaded" ? "success" :
+          derived === "Failed or action required" ? "danger" :
+            derived.startsWith("Needs") || derived === "Sources processing" ? "warning" : "info"
+      );
+      badge.textContent = derived;
       phase.append(badge);
       const track = document.createElement("div");
       track.className = "stage-track";
