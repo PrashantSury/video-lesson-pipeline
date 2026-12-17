@@ -39,6 +39,13 @@ _CONTENT_CODES = ("DRAFT", "MISSING_LESSON")
 _VOICES = ("silent", "edge")
 
 
+def _series_has_textbook(series: Any) -> bool:
+    try:
+        return textbook_lesson.has_textbook(series)
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
 class PlanError(ValueError):
     """A planner refusal whose message is plain language and safe to show as is."""
 
@@ -219,16 +226,29 @@ class Plan:
             # A parked job can continue once its lesson is finished, or at once if it was only paused.
             content_wait = parked and workflow_code in _CONTENT_CODES
             finished = lesson_exists and not draft and not lesson_error
+            # The draft was moved aside (or never existed): a template file or the textbook can build it.
+            buildable = not lesson_exists and (template_exists or textbook_ready) and not blockers
+            content_ready = finished or buildable
             continue_run = workflow_run if (
-                workflow_status == "paused" or (parked and (not content_wait or finished))
+                workflow_status == "paused" or (parked and (not content_wait or content_ready))
             ) else None
             reason: str | None = None
             if content_wait and finished:
                 reason = f"The lesson {e} is finished. Press Continue to resume its batch."
+            elif content_wait and buildable:
+                source = "the template file" if template_exists else "the textbook"
+                reason = (f"{e} has no draft in the way now. Press Continue to resume its batch; "
+                          f"the lesson is built from {source} automatically.")
             elif untouched and template_exists:
                 reason = (f"{e} has an empty draft from “I'll write it myself”. It stops "
                           "“Build it from a template file”. Press Move draft aside (a backup is kept), "
                           "then build it from the template, or press Finish lesson to write it yourself.")
+            elif draft and untouched and not template_exists and _series_has_textbook(s):
+                reason = (f"{e} has an empty draft from “I'll write it myself”. It stops the lesson from "
+                          "being built from the textbook. Press Move draft aside (a backup is kept)"
+                          + (", then press Continue to resume its batch." if parked
+                             else ", then select it and press Make videos.")
+                          + " Or press Finish lesson to write it yourself.")
             elif draft:
                 reason = explain_code("DRAFT", e)
             elif generation_active and e in last_failure and not lesson_exists:
@@ -246,7 +266,7 @@ class Plan:
                 label = "Check ID"
             elif draft and (parked or e not in active) and not generation_active:
                 label, run = "Needs content", workflow_run
-            elif content_wait and finished:
+            elif content_wait and content_ready:
                 label, run = "Ready to continue", workflow_run
             elif e in active:
                 label, run = active[e]
@@ -525,7 +545,12 @@ class Plan:
                     backup = move_draft_aside(self.series, e)
                     self.result = {"episode": e, "moved": backup, "message": (
                         f"The empty draft of {e} was moved aside to {backup} in the series output folder. "
-                        "You can now build it from the template file.")}
+                        + ("You can now build it from the template file." if info["template_exists"]
+                           else "It can now be built from the textbook automatically."
+                           if info["textbook_ready"] or _series_has_textbook(self.series)
+                           else "")
+                        + (" Press Continue to resume its batch." if info["parked"]
+                           else " Select it and press Make videos."))}
                     return ""
                 try:
                     raw = json.loads(fields.get("lesson", ""))
@@ -555,12 +580,17 @@ class Plan:
                 episode = job["episode"]
                 job_info = self.info.get(episode)
                 reason = ""
-                if job["status"] == "needs_input" and job["error_code"] in _CONTENT_CODES and (
+                buildable = job_info is not None and not job_info["lesson_exists"] and not job_info["blockers"] and bool(
+                    job_info["template_exists"] or job_info["textbook_ready"]
+                )
+                if job["status"] == "needs_input" and job["error_code"] in _CONTENT_CODES and not buildable and (
                     job_info is None or not job_info["lesson_exists"] or job_info["draft"]
                     or job_info["lesson_error"]
                 ):
                     reason = explain_code(job["error_code"], episode) or episode
-                elif episode in unchanged:
+                elif episode in unchanged and not (
+                    buildable and job["status"] == "needs_input" and job["error_code"] in _CONTENT_CODES
+                ):
                     reason = (f"Nothing changed since {episode} stopped, so it was left waiting. "
                               + (workflow_reason(job["error_code"], episode, self.series) or ""))
                 if reason:
@@ -568,6 +598,9 @@ class Plan:
                     self.skipped.append({"episode": episode, "reason": reason.strip()})
                     if episode in redo:
                         redo.remove(episode)
+                elif buildable and episode not in redo and job["status"] == "needs_input":
+                    # Removing the draft deletes the file, so its time stamp cannot show the change.
+                    redo.append(episode)
             if len(blocked) == len(waiting):
                 raise PlanError("Nothing can continue yet. " + " ".join(blocked))
             # Nothing held back means every stopped lesson is redone, which the plain resume command does.

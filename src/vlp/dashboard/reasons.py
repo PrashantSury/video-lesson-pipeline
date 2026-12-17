@@ -207,6 +207,14 @@ def annotate_generation_job(series: Series, job: dict[str, Any]) -> dict[str, An
     return {**job, "results": results}
 
 
+def _minutes(seconds: float) -> str:
+    whole = int(seconds)
+    minutes, rest = divmod(whole, 60)
+    if not minutes:
+        return f"{rest} s"
+    return f"{minutes} min" if not rest else f"{minutes} min {rest} s"
+
+
 def qa_problems(report: dict[str, Any], style: dict[str, Any] | None = None) -> list[str]:
     """Failed QA checks in plain words, with the real measured value."""
     problems = []
@@ -219,8 +227,11 @@ def qa_problems(report: dict[str, Any], style: dict[str, Any] | None = None) -> 
             low, high = float(match[1]), float(match[2])
             seconds = float(value) if isinstance(value, (int, float)) else None
             if seconds is not None and seconds < low:
-                problems.append(f"The video is {seconds:g} seconds long; it must be at least {low:g} seconds. "
-                                "Add more lesson content.")
+                problems.append(
+                                    f"Too short: the video is {seconds:g} seconds long, under the "
+                                    f"{low:g}–{high:g} second ({_minutes(low)}–{_minutes(high)}) range set for this "
+                                    "series. Nothing was added to pad it. You can still watch it; to allow shorter "
+                                    "videos, the series' minimum length would have to be lowered.")
             elif seconds is not None:
                 problems.append(f"The video is {seconds:g} seconds long; it must be at most {high:g} seconds. "
                                 "Shorten the lesson.")

@@ -208,7 +208,8 @@ def test_manual_scaffold_chapters_merge_short_slides():
 def test_qa_failure_reports_the_real_duration(project):
     problems = qa_problems({"duration_180_240s": {"pass": False, "value": 95.2},
                             "audio_present": {"pass": True, "value": True}, "_pass": False})
-    assert problems == ["The video is 95.2 seconds long; it must be at least 180 seconds. Add more lesson content."]
+    assert len(problems) == 1 and problems[0].startswith("Too short: the video is 95.2 seconds long, under the 180–")
+    assert "Nothing was added to pad it" in problems[0] and "Add more lesson content" not in problems[0]
     series = project.series("example")
     out = series.episode_dir("ex01")
     out.mkdir(parents=True, exist_ok=True)
