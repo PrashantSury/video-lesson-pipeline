@@ -51,6 +51,15 @@ from vlp.dashboard.publish import (
     public_job as public_publish_job,
 )
 from vlp.dashboard.reasons import annotate_generation_job, explain_code
+from vlp.dashboard.series_setup import (
+    UPLOAD_KINDS,
+    SetupError,
+    catalog,
+    create_series,
+    series_files,
+    textbook_chapters,
+    textbook_destination,
+)
 from vlp.dashboard.snapshot import (
     IDENT,
     batch_view,
@@ -86,6 +95,7 @@ UI_FILES = {
     "/ui/js/review.js": "text/javascript",
     "/ui/js/views.js": "text/javascript",
     "/ui/js/planner.js": "text/javascript",
+    "/ui/js/setup.js": "text/javascript",
     "/ui/js/publish.js": "text/javascript",
     "/ui/js/app.js": "text/javascript",
     "/ui/js/theme.js": "text/javascript",
@@ -219,6 +229,18 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         "series": series, "sources": source_rows,
                         "rights_licence_no": licence[:120] if licence else None,
                     }).encode())
+                    return
+                if path == "/api/setup/catalog":
+                    self.send(200, "application/json", json.dumps(catalog(project)).encode())
+                    return
+                if path in ("/api/setup/chapters", "/api/setup/files"):
+                    key = query.get("series", [""])[0]
+                    chosen = series_or_none(project, key) if IDENT.fullmatch(key) else None
+                    if chosen is None:
+                        self.send(400, "application/json", b'{"error":"Select an existing series."}')
+                        return
+                    listing = textbook_chapters(chosen) if path == "/api/setup/chapters" else series_files(chosen)
+                    self.send(200, "application/json", json.dumps({"series": key, **listing}).encode())
                     return
                 if path.startswith("/api/jobs/"):
                     source_id = path.removeprefix("/api/jobs/")
@@ -397,6 +419,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             ):
                 self.reject_upload(415, b'{"error":"Upload one PDF as application/pdf."}')
                 return
+            book_dir: Path | None = None
             try:
                 max_bytes = upload_limit()
                 lengths = self.headers.get_all("Content-Length")
@@ -417,8 +440,15 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 kind = query.get("kind", [""])[0]
                 filename = safe_filename(query.get("filename", [""])[0])
                 series, mapping = source_mapping(project, series_key)
-                if kind not in {"syllabus", "books", "previous-papers", "answer-keys", "practice-papers", "notes"}:
-                    raise SourceError("INVALID_KIND", "Choose a supported source kind.")
+                if kind not in {*UPLOAD_KINDS, "books"}:
+                    raise SourceError("INVALID_KIND", "Choose what the file is.")
+                if kind == "textbook":
+                    try:
+                        book_dir = textbook_destination(series)
+                    except SetupError:
+                        book_dir = None
+                    if book_dir is None:
+                        kind = "books"  # the exam links no shared textbook: keep it with the exam's files
             except SourceError as exc:
                 status = 503 if exc.code == "INVALID_UPLOAD_LIMIT" else 400
                 self.send(status, "application/json", json.dumps({"error": str(exc), "code": exc.code}).encode())
@@ -427,6 +457,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.send(400, "application/json", b'{"error":"Invalid upload fields."}')
                 return
 
+            if kind == "textbook" and book_dir is not None:
+                self.upload_textbook(series, book_dir, filename, length)
+                return
             project_sources = project.root / "sources"
             inbox = project_sources / "inbox"
             stage_root = inbox / "dashboard"
@@ -542,6 +575,70 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     (destination / filename).unlink(missing_ok=True)
                     destination.rmdir()
                 self.send(503, "application/json", b'{"error":"PDF intake unavailable."}')
+
+        def upload_textbook(self, series: Series, book_dir: Path, filename: str, length: int) -> None:
+            """A textbook goes once into the shared sources/boards/... folder that the exam links to."""
+            from vlp.boards import boards_root
+            from vlp.util import sha256_file
+
+            boards = boards_root(series.sources_root)
+            temp_path: Path | None = None
+            try:
+                current = series.sources_root
+                unsafe = current.is_symlink()
+                for part in book_dir.relative_to(series.sources_root).parts:
+                    current = current / part
+                    unsafe = unsafe or current.is_symlink()
+                if unsafe or not book_dir.resolve().is_relative_to(boards.resolve()):
+                    raise SourceError("UNSAFE_DESTINATION", "The textbook folder is not safe to write to.")
+                book_dir.mkdir(parents=True, exist_ok=True)
+                temp_path = book_dir / (".upload-" + uuid.uuid4().hex + ".part")
+                hasher = hashlib.sha256()
+                remaining = length
+                with temp_path.open("xb") as stream:
+                    while remaining:
+                        try:
+                            chunk = self.rfile.read(min(1024 * 1024, remaining))
+                        except TimeoutError:
+                            chunk = b""
+                        if not chunk:
+                            raise SourceError("TRUNCATED_BODY", "The PDF upload ended before its declared length.")
+                        stream.write(chunk)
+                        hasher.update(chunk)
+                        remaining -= len(chunk)
+                pages, digest = validate_pdf(temp_path)
+                if digest != hasher.hexdigest():
+                    raise SourceError("UPLOAD_CHANGED", "The uploaded file changed while being checked.")
+                target = book_dir / filename
+                rel = target.relative_to(series.sources_root).as_posix()
+                project.output_dir.mkdir(parents=True, exist_ok=True)
+                with FileLock(str(project.output_dir / "dashboard-sources") + ".lock", timeout=5):
+                    if target.is_symlink():
+                        raise SourceError("UNSAFE_DESTINATION", "A file alias cannot be replaced.")
+                    if target.is_file():
+                        if sha256_file(target) != digest:
+                            raise SourceError("NAME_CONFLICT", "A different textbook with this name is already there.")
+                        temp_path.unlink(missing_ok=True)
+                        self.send(200, "application/json", json.dumps({
+                            "status": "already there", "name": filename, "path": rel, "pages": pages,
+                        }).encode())
+                        return
+                    os.replace(temp_path, target)
+                self.send(201, "application/json", json.dumps({
+                    "status": "saved", "name": filename, "path": rel, "pages": pages,
+                }).encode())
+            except SourceError as exc:
+                if temp_path is not None:
+                    temp_path.unlink(missing_ok=True)
+                status = 503 if exc.code == "PDF_ENGINE_UNAVAILABLE" else (
+                    413 if exc.code in {"TOO_MANY_PAGES", "TOO_LARGE"} else
+                    409 if exc.code == "NAME_CONFLICT" else 400
+                )
+                self.send(status, "application/json", json.dumps({"error": str(exc), "code": exc.code}).encode())
+            except (OSError, ValueError, Timeout):
+                if temp_path is not None:
+                    temp_path.unlink(missing_ok=True)
+                self.send(503, "application/json", b'{"error":"The textbook could not be saved. Try again."}')
 
         def json_reply(self, status: int, payload: dict) -> None:
             self.send(status, "application/json", json.dumps(payload).encode())
@@ -686,9 +783,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             source_process = path == "/api/sources/process" or (
                 retry_match is not None
             )
+            setup_request = path == "/api/setup/series"
 
             def control_error(status: int, message: str) -> None:
-                if planner_api or source_process or generation_request or publish_request:
+                if planner_api or source_process or generation_request or publish_request or setup_request:
                     self.send(status, "application/json", json.dumps({"error": message}).encode())
                 else:
                     self.send(status, "text/plain", message.encode())
@@ -701,7 +799,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.send(403, "application/json", json.dumps({"error": DISABLED_MESSAGE, "enabled": False}).encode())
                 return
             if (
-                not source_process and not generation_request and not publish_request
+                not source_process and not generation_request and not publish_request and not setup_request
                 and (not known_control or not valid_batch_path)
             ):
                 control_error(404, "Unknown control")
@@ -719,6 +817,26 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if publish_request:
                 self.publish_control(path, fields)
+                return
+            if setup_request:
+                wanted = {"token", "exam", "class", "paper", "subject", "language"}
+                if set(fields) != wanted:
+                    control_error(400, "Choose the exam, class, paper, subject and language.")
+                    return
+                try:
+                    key, created, note = create_series(
+                        project, fields["exam"][0], fields["class"][0], fields["paper"][0],
+                        fields["subject"][0], fields["language"][0],
+                    )
+                except SetupError as exc:
+                    control_error(400, str(exc))
+                    return
+                except OSError:
+                    control_error(503, "The series file could not be written. Check the project folder.")
+                    return
+                self.send(201 if created else 200, "application/json", json.dumps({
+                    "series": key, "created": created, "message": note,
+                }).encode())
                 return
             try:
                 if generation_request:

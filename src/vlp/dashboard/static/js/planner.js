@@ -1,5 +1,6 @@
 import { mediaKey, save, saved } from "./navigation.js";
 import { publishPanel } from "./publish.js";
+import { startHere } from "./setup.js";
 
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
@@ -199,6 +200,8 @@ export function startedMessage(result) {
 
 let requestId = 0;
 let selectedSeries = "";
+// After "Create series", open "Lessons from the textbook" for that series once.
+let openLessonsFor = "";
 let activeJobsPoll = null;
 let jobsPollListenersBound = false;
 
@@ -296,23 +299,34 @@ function sourceForm(series, id, action, useOcr, ocrLanguage) {
   }).then(responseData);
 }
 
+const PDF_KINDS = [
+  ["textbook", "Textbook"], ["syllabus", "Syllabus"], ["previous-papers", "Question paper"],
+  ["answer-keys", "Answer key"], ["practice-papers", "Practice paper"], ["notes", "Notes"],
+];
+const KIND_LABEL = Object.fromEntries([...PDF_KINDS, ["books", "Textbook"]]);
+const SOURCE_STATUS = {
+  uploaded: "waiting to be filed", processing: "being filed", ready: "ready", duplicate: "already added",
+  failed: "could not be filed",
+};
+
+// One clear "Add PDF": the series is selected, so only "what is this file?" is asked.
 function sourceManager(series) {
   const box = el("details", null, "planner-sources-box");
-  box.append(el("summary", "PDF sources (optional)"));
+  box.append(el("summary", "Add PDF"));
   const section = el("section", null, "planner-sources");
   box.append(section);
-  section.append(el("p", "You don't need PDFs to write a lesson yourself or to build one from a template file. "
-    + "Add PDFs only if you want to look things up while writing."));
+  section.append(el("p", "Choose what the file is, then choose the PDF. It is filed in the right folder for this "
+    + "series: textbooks go to the shared textbook folder, everything else to this exam's folder."));
   const rights = el("p", "Textbook reuse terms are your responsibility. Attribution is not permission.", "source-rights");
   section.append(rights);
-  const kindLabel = el("label", "Source kind");
+  const kindLabel = el("label", "What is this file?");
   kindLabel.htmlFor = "planner-source-kind";
   const kind = document.createElement("select");
   kind.id = "planner-source-kind";
   kind.className = "select";
   kind.name = "kind";
-  for (const value of ["previous-papers", "practice-papers", "syllabus", "books", "answer-keys", "notes"]) {
-    const option = el("option", value);
+  for (const [value, label] of PDF_KINDS) {
+    const option = el("option", label);
     option.value = value;
     kind.append(option);
   }
@@ -337,92 +351,107 @@ function sourceManager(series) {
     drop.classList.remove("dragging");
     if (event.dataTransfer?.files?.length) void uploadSelected(event.dataTransfer.files);
   });
-  const ocrLabel = el("label", "Use OCR for scanned pages (optional)");
-  const ocr = document.createElement("input");
-  ocr.type = "checkbox";
-  ocr.id = "planner-source-ocr";
-  const ocrControl = el("label", "OCR language");
-  ocrControl.htmlFor = "planner-source-ocr-lang";
-  const ocrLanguage = document.createElement("input");
-  ocrLanguage.id = "planner-source-ocr-lang";
-  ocrLanguage.value = "eng";
-  ocrLanguage.maxLength = 32;
-  ocrLanguage.pattern = "[A-Za-z+_-]{1,32}";
-  ocrControl.append(ocrLanguage);
-  ocrLabel.append(ocr);
-  const status = el("p", "Choose one or more PDFs to upload.", "planner-source-message");
+  const status = el("p", "Choose one or more PDFs to add.", "planner-source-message");
   status.setAttribute("role", "status");
   const list = el("div", null, "planner-source-list");
-  section.append(kindLabel, fileLabel, drop, ocrLabel, ocrControl, status, list);
-  section.append(el("p", "Figures cut from PDFs are prepared and checked outside the Planner."));
+  const used = el("div", null, "planner-series-files");
+  section.append(kindLabel, fileLabel, drop, status, list, used);
+
+  async function refreshUsed() {
+    try {
+      const data = await responseData(await fetch("/api/setup/files?series=" + encodeURIComponent(series)));
+      if (!section.isConnected && !box.parentNode) return;
+      used.replaceChildren(el("h3", "Files this series uses"));
+      const items = el("ul");
+      for (const book of data.textbooks || []) {
+        const names = book.files.length ? ": " + book.files.join(", ") : "";
+        items.append(el("li", book.found ? `Textbook · ${book.label} ✓${names}`
+          : `Textbook · ${book.label} ✗ not on this PC yet`));
+      }
+      for (const file of data.exam_files || []) items.append(el("li", `${file.kind} · ${file.name}`));
+      if (!items.children.length) items.append(el("li", data.problem || "No files yet.", "planner-empty"));
+      used.append(items);
+    } catch (error) {
+      used.replaceChildren(el("p", error.message || "The file list is unavailable.", "planner-empty"));
+    }
+  }
 
   async function refresh() {
     try {
       const response = await fetch("/api/sources?series=" + encodeURIComponent(series));
       const data = await responseData(response);
-      if (!section.isConnected) return;
+      if (!section.isConnected && !box.parentNode) return;
       rights.textContent = "Textbook reuse terms are your responsibility. Attribution is not permission."
         + (data.rights_licence_no ? ` Rights licence: ${data.rights_licence_no}.` : "");
       list.replaceChildren();
-      if (!data.sources.length) {
-        list.append(el("p", "No PDFs added for this series yet.", "planner-empty"));
-        return;
-      }
-      for (const source of data.sources) {
+      const rows = data.sources.filter(source => source.id);
+      if (rows.length) list.append(el("h3", "Added from this page"));
+      for (const source of rows) {
         const row = el("div", null, "planner-source-row");
         const detail = el("div", null, "planner-source-detail");
-        detail.append(el("strong", source.name), el("small", `${source.kind} · ${source.size} bytes · ${source.pages ?? "page count unavailable"}`));
-        row.append(detail, el("span", source.status, `pill pill-${source.status === "ready" ? "success" :
+        detail.append(el("strong", source.name), el("small", `${KIND_LABEL[source.kind] || source.kind} · ${source.pages ?? "?"} pages`));
+        row.append(detail, el("span", SOURCE_STATUS[source.status] || source.status, `pill pill-${source.status === "ready" ? "success" :
           source.status === "failed" ? "danger" : "warning"}`));
         if (source.status === "uploaded" || source.status === "failed") {
           const retry = source.status === "failed";
-          const button = el("button", retry ? "Retry processing" : "Process PDF", "btn");
+          const button = el("button", retry ? "Try again" : "File it now", "btn");
           button.type = "button";
           button.addEventListener("click", async () => {
             button.disabled = true;
-            status.textContent = retry ? "Retrying PDF processing…" : "Processing PDF…";
-            try {
-              await sourceForm(series, source.id, retry
-                ? `/api/sources/process/${encodeURIComponent(source.id)}/retry`
-                : "/api/sources/process", ocr.checked, ocrLanguage.value);
-              status.textContent = "PDF processing started.";
-              await refresh();
-            } catch (error) {
-              status.textContent = error.message || "PDF processing could not start.";
-              status.setAttribute("role", "alert");
-              button.disabled = false;
-            }
+            await processSource(source.id, retry);
           });
           row.append(button);
         }
-        if (source.error_code) row.append(el("small", `Action needed: ${source.error_code}`, "planner-source-error"));
+        if (source.status === "failed") row.append(el("small", "This file could not be filed. Press Try again.", "planner-source-error"));
         list.append(row);
       }
     } catch (error) {
-      if (section.isConnected) {
-        status.textContent = error.message || "PDF sources unavailable.";
+      if (section.isConnected || box.parentNode) {
+        status.textContent = error.message || "The PDF list is unavailable.";
         status.setAttribute("role", "alert");
       }
     }
+    void refreshUsed();
+  }
+
+  async function processSource(id, retry) {
+    status.textContent = "Filing the PDF…";
+    try {
+      await sourceForm(series, id, retry
+        ? `/api/sources/process/${encodeURIComponent(id)}/retry`
+        : "/api/sources/process", false, "eng");
+      status.textContent = "The PDF is being filed.";
+    } catch (error) {
+      status.textContent = error.message || "The PDF could not be filed.";
+      status.setAttribute("role", "alert");
+    }
+    await refresh();
   }
 
   async function uploadSelected(fileList) {
     const selected = Array.from(fileList);
     for (const file of selected) {
       if (!file.name.toLowerCase().endsWith(".pdf")) {
-        status.textContent = `${file.name}: select a PDF file.`;
+        status.textContent = `${file.name}: choose a PDF file.`;
         status.setAttribute("role", "alert");
         continue;
       }
-      status.textContent = `Uploading ${file.name}: 0%`;
+      status.textContent = `Adding ${file.name}: 0%`;
       status.setAttribute("role", "status");
       try {
         const result = await sourceUpload(file, series, kind.value, percent => {
-          status.textContent = `Uploading ${file.name}: ${percent}%`;
+          status.textContent = `Adding ${file.name}: ${percent}%`;
         });
-        status.textContent = `${result.name}: ${result.status}.`;
+        if (kind.value === "textbook" && !result.id) {
+          status.textContent = `${result.name}: ${result.status === "saved" ? "saved in the shared textbook folder" : "already there"}.`;
+        } else if (result.status === "uploaded" && result.id) {
+          await processSource(result.id, false);
+          continue;
+        } else {
+          status.textContent = `${result.name}: ${SOURCE_STATUS[result.status] || result.status}.`;
+        }
       } catch (error) {
-        status.textContent = `${file.name}: ${error.message || "upload failed."}`;
+        status.textContent = `${file.name}: ${error.message || "could not be added."}`;
         status.setAttribute("role", "alert");
       }
       await refresh();
@@ -449,9 +478,18 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
     renderPlanner(container, data, loadId, isCurrent);
   } catch (error) {
     if (loadId !== requestId || !container.isConnected || !isCurrent()) return;
-    const message = el("p", error.message || "Planner unavailable.", "planner-error");
+    const noSeries = /existing series/i.test(error.message || "");
+    const message = el("p", noSeries ? "There is no series yet. Press New series to create the first one."
+      : error.message || "Planner unavailable.", "planner-error");
     message.setAttribute("role", "alert");
-    container.replaceChildren(message);
+    const view = el("div", null, "planner-view");
+    view.append(message, startHere({onCreated: key => {
+      openLessonsFor = key;
+      selectedSeries = key;
+      save("planner-series", key);
+      void showPlanner(container, key, isCurrent);
+    }}));
+    container.replaceChildren(view);
   }
 }
 
@@ -482,6 +520,20 @@ function renderPlanner(container, data, viewId, isCurrent) {
   if (openRun && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(openRun)) {
     view.append(batchPanel(openRun, data.series, fields => change(fields)));
   } else batchPoll?.stop();
+  const openLessons = openLessonsFor === data.series;
+  openLessonsFor = "";
+  view.append(startHere({
+    series: data.series,
+    lessonCount: data.total_count,
+    openLessons,
+    onCreated: key => {
+      openLessonsFor = key;
+      selectedSeries = key;
+      save("planner-series", key);
+      void showPlanner(container, key, isCurrent);
+    },
+    onAdd: refs => change({action: "add_chapters", chapters: JSON.stringify(refs)}),
+  }));
   view.append(sourceManager(data.series));
 
   const start = document.createElement("form");

@@ -85,3 +85,12 @@ A recorded pass requires a passing report matching the manifest QA hash and a po
 Unknown episodes or invalid asset requests return 404. An unavailable snapshot shows an error instead of substituting sample rows. Refresh takes a new snapshot.
 
 The event and human-review summary endpoints above are read-only. PDF source intake is not publishing. No dashboard approval, signoff or figure verification endpoint exists; YouTube upload exists only as the opt-in 9E routes above.
+
+## Sprint 6 series setup
+
+- `GET /api/setup/catalog`: exams, classes, papers, subjects and linked textbooks (found or not).
+- `POST /api/setup/series` (form: `token`, `exam`, `class`, `paper`, `subject`, `language`): creates `content/series/<key>.yaml` or selects the existing series for that subject. 201 created, 200 existing, 400 invalid choice, 403 bad token or origin.
+- `GET /api/setup/chapters?series=KEY`: textbook chapters (`ref`, `number`, `title`, `pages`, `already`, `on_syllabus`), syllabus topics with no chapter, and a plain `problem`.
+- `POST /api/planner` action `add_chapters` (`chapters` = JSON list of refs): adds the chapters as lessons.
+- `GET /api/setup/files?series=KEY`: linked textbooks and exam-folder files.
+- `POST /api/sources/upload?kind=textbook`: saves the PDF into the linked `sources/boards/...` folder (201 saved, 200 already there, 409 a different file with that name).

@@ -1,0 +1,353 @@
+"""Create a series from the Planner, list the lessons in its textbook, and show which files it uses.
+
+Everything here reads the sources/ folder layout and the exam.yaml files by fixed rules. Nothing is downloaded and
+no AI is used. A series file is created only when none exists, and never overwritten.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml  # type: ignore[import-untyped]
+
+from vlp.boards import BoardError, boards_root, canonical_subject, read_exam_book_sources, slug
+from vlp.config import ConfigError, Project, Series
+from vlp.dashboard.media import IDENT
+from vlp.textbook import Contents, TextbookError, cached_contents, match_syllabus, syllabus_text
+
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+SKIP_TOP = {"boards", "inbox"}
+LANGUAGES = {"mr": "Marathi", "en": "English", "hi": "Hindi"}
+MEDIUM_LANGUAGE = {"marathi": "mr", "english": "en", "hindi": "hi"}
+OCR_LANGS = {"mr": "mar", "hi": "hin", "en": "eng"}
+EXAM_FILE_KINDS = {
+    "syllabus": "Syllabus", "previous-papers": "Question paper", "answer-keys": "Answer key",
+    "practice-papers": "Practice paper", "notes": "Notes", "books": "Textbook (in the exam folder)",
+}
+UPLOAD_KINDS = {"textbook": "Textbook", "syllabus": "Syllabus", "previous-papers": "Question paper",
+                "answer-keys": "Answer key", "practice-papers": "Practice paper", "notes": "Notes"}
+
+
+class SetupError(ValueError):
+    """A plain-language refusal, safe to show as is."""
+
+
+def nice(name: str) -> str:
+    """'class-4' -> 'Class 4', 'paper-1' -> 'Paper 1', 'single' -> 'Single paper', 'marathi' -> 'Marathi'."""
+    if name == "single":
+        return "Single paper"
+    return " ".join(part.capitalize() for part in name.split("-"))
+
+
+def _yaml(path: Path) -> dict[str, Any]:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _dirs(folder: Path) -> list[Path]:
+    if not folder.is_dir() or folder.is_symlink():
+        return []
+    return sorted(p for p in folder.iterdir() if p.is_dir() and not p.is_symlink() and SLUG.fullmatch(p.name))
+
+
+def _safe_class(value: str) -> str:
+    from vlp.boards import normalize_class
+
+    try:
+        return normalize_class(value)
+    except ValueError:
+        return slug(value)
+
+
+def expected_books(sources_root: Path, exam: str, klass: str, subject: str) -> list[dict[str, Any]]:
+    """The shared textbook folders exam.yaml links to for this class and subject, found on disk or not."""
+    try:
+        entries, exam_medium = read_exam_book_sources(sources_root, exam)
+    except (BoardError, OSError):
+        return []
+    want_class = _safe_class(klass)
+    want_subject = canonical_subject(subject)
+    out: dict[str, dict[str, Any]] = {}
+    root = boards_root(sources_root)
+    for e in entries:
+        classes = [_safe_class(c) for c in e["class"]]
+        if classes and not any(c in ("*", "all", "any") for c in e["class"]) and want_class not in classes:
+            continue
+        subjects = [canonical_subject(s) for s in e["subject"]]
+        mapped = e["subject_map"].get(want_subject)
+        if mapped is None and subjects and not any(s in ("*", "all", "any") for s in e["subject"]) \
+                and want_subject not in subjects:
+            continue
+        folders = mapped or [want_subject]
+        mediums = [slug(m) for m in e["medium"] if m.strip() not in ("*", "all", "any")] or (
+            [exam_medium] if exam_medium else [])
+        book_classes = [_safe_class(c) for c in e["book_class"]] or [want_class]
+        for bclass in book_classes:
+            for medium in mediums:
+                for folder in folders:
+                    parts = [e["board"], bclass, medium, folder]
+                    if not all(SLUG.fullmatch(p) for p in parts):
+                        continue
+                    path = root.joinpath(*parts)
+                    pdfs = sorted(p.name for p in path.glob("*.pdf")) if path.is_dir() and not path.is_symlink() else []
+                    rel = "/".join(["boards", *parts])
+                    label = f"{nice(e['board'])} {nice(bclass)} {nice(folder)}"
+                    if medium != folder:
+                        label += f" ({nice(medium)} medium)"
+                    out[rel] = {"label": label, "folder": rel, "found": bool(pdfs), "files": pdfs,
+                                "board": e["board"], "class": bclass, "medium": medium, "subject": folder}
+    return list(out.values())
+
+
+def catalog(project: Project) -> dict[str, Any]:
+    """Exams, classes, papers and subjects from sources/, with the linked textbooks for each subject."""
+    root = project.root / "sources"
+    exams = []
+    for exam_dir in _dirs(root):
+        if exam_dir.name in SKIP_TOP or not (exam_dir / "exam.yaml").is_file():
+            continue
+        data = _yaml(exam_dir / "exam.yaml")
+        medium = slug(str(data.get("medium") or "")) if data.get("medium") else ""
+        classes = []
+        for class_dir in _dirs(exam_dir):
+            papers = []
+            for paper_dir in _dirs(class_dir):
+                subjects = [{"key": s.name, "label": nice(s.name),
+                             "books": expected_books(root, exam_dir.name, class_dir.name, s.name)}
+                            for s in _dirs(paper_dir)]
+                if subjects:
+                    papers.append({"key": paper_dir.name, "label": nice(paper_dir.name), "subjects": subjects})
+            if papers:
+                classes.append({"key": class_dir.name, "label": nice(class_dir.name), "papers": papers})
+        if classes:
+            name = " ".join(str(data.get("name") or nice(exam_dir.name)).split())[:120]
+            exams.append({"key": exam_dir.name, "label": name, "language": MEDIUM_LANGUAGE.get(medium, "en"),
+                          "classes": classes})
+    return {"exams": exams, "languages": [{"key": k, "label": v} for k, v in LANGUAGES.items()]}
+
+
+def series_keys(project: Project) -> list[str]:
+    folder = project.root / "content" / "series"
+    return sorted(p.stem for p in folder.glob("*.yaml")
+                  if IDENT.fullmatch(p.stem) and not p.is_symlink() and p.resolve().parent == folder.resolve())
+
+
+def create_series(project: Project, exam: str, klass: str, paper: str, subject: str, language: str
+                  ) -> tuple[str, bool, str]:
+    """(series key, created, plain message). An existing series for the same subject is reused, never replaced."""
+    if language not in LANGUAGES:
+        raise SetupError("Choose a language.")
+    exam_entry = next((e for e in catalog(project)["exams"] if e["key"] == exam), None)
+    class_entry = next((c for c in (exam_entry or {}).get("classes", []) if c["key"] == klass), None)
+    paper_entry = next((p for p in (class_entry or {}).get("papers", []) if p["key"] == paper), None)
+    subject_entry = next((s for s in (paper_entry or {}).get("subjects", []) if s["key"] == subject), None)
+    if not (exam_entry and class_entry and paper_entry and subject_entry):
+        raise SetupError("Choose the exam, class, paper and subject from the lists.")
+    wanted = {"exam": exam, "class": klass, "paper": paper, "subject": subject}
+    for key in series_keys(project):
+        try:
+            data = project.series(key).data
+        except (ConfigError, OSError, ValueError):
+            continue
+        if isinstance(data.get("sources"), dict) and all(str(data["sources"].get(k)) == v for k, v in wanted.items()):
+            return key, False, f"You already have a series for this subject: {key}. It is now selected."
+    key = f"{exam}-{klass}-{subject}" if paper == "single" else f"{exam}-{klass}-{paper}-{subject}"
+    key = re.sub(r"-+", "-", key)[:100]
+    if not IDENT.fullmatch(key):
+        raise SetupError("This choice cannot be used as a series name.")
+    folder = project.root / "content" / "series"
+    if folder.is_symlink():
+        raise SetupError("The series folder is not safe to write to.")
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{key}.yaml"
+    data = {
+        "name": key,
+        "language": language,
+        "audience": f"{class_entry['label']} students preparing for {exam_entry['label']} ({subject_entry['label']})",
+        "style": {"qa": {"duration_min": 180, "duration_max": 420}},
+        "sources": wanted,
+        "episodes": [],
+    }
+    text = ("# Created from the Planner (New series). Lessons are added from the Planner.\n"
+            + yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+    try:
+        with path.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    except FileExistsError:
+        return key, False, f"The series {key} already exists. It is now selected."
+    return key, True, f"Series {key} created."
+
+
+# ---------------------------------------------------------------- the series' textbooks
+def series_mapping(series: Series) -> dict[str, str]:
+    src = series.data.get("sources")
+    if not isinstance(src, dict) or any(not isinstance(src.get(k), str) or not SLUG.fullmatch(src[k])
+                                        for k in ("exam", "class", "paper", "subject")):
+        raise SetupError("This series has no exam, class, paper and subject yet, so its textbook is unknown.")
+    return {k: str(src[k]) for k in ("exam", "class", "paper", "subject")}
+
+
+def series_books(series: Series) -> list[dict[str, Any]]:
+    m = series_mapping(series)
+    return expected_books(series.sources_root, m["exam"], m["class"], m["subject"])
+
+
+def textbook_pdfs(series: Series) -> list[tuple[dict[str, Any], Path]]:
+    root = series.sources_root.resolve()
+    out = []
+    for book in series_books(series):
+        folder = series.sources_root / book["folder"]
+        for name in book["files"]:
+            path = folder / name
+            if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root):
+                out.append((book, path))
+    return out
+
+
+def contents_cache(series: Series) -> Path:
+    if not IDENT.fullmatch(series.name) or not series.out_dir.resolve().is_relative_to(
+            series.project.output_dir.resolve()):
+        raise SetupError("This series has an unusual name, so its textbook can't be read here.")
+    return series.out_dir / "textbook-contents.json"
+
+
+def chapter_ref(contents: Contents, number: int) -> str:
+    return f"{contents.sha256[:12]}-{number}"
+
+
+def textbook_chapters(series: Series, *, allow_ocr: bool = True) -> dict[str, Any]:
+    """Chapters of the series' textbook(s) as tickable lessons, with syllabus marks when a syllabus exists."""
+    try:
+        books = series_books(series)
+    except SetupError as exc:
+        return {"books": [], "chapters": [], "problem": str(exc), "syllabus": None}
+    lang = OCR_LANGS.get(series.language, "eng")
+    existing = {_norm_topic(str(ep.get("topic", ""))) for ep in series.data.get("episodes", [])}
+    linked = {str((ep.get("textbook") or {}).get("ref")) for ep in series.data.get("episodes", [])
+              if isinstance(ep.get("textbook"), dict)}
+    chapters: list[dict[str, Any]] = []
+    problems: list[str] = []
+    all_parsed = []
+    for book, path in textbook_pdfs(series):
+        try:
+            contents = cached_contents(path, contents_cache(series), lang=lang, allow_ocr=allow_ocr)
+        except (TextbookError, SetupError, OSError) as exc:
+            problems.append(f"{book['label']}: {exc}")
+            continue
+        if contents.problem and not contents.chapters:
+            problems.append(f"{book['label']} ({path.name}): {contents.problem}")
+            continue
+        if contents.problem:
+            problems.append(contents.problem)
+        all_parsed.extend(contents.chapters)
+        for c in contents.chapters:
+            ref = chapter_ref(contents, c.number)
+            chapters.append({
+                "ref": ref, "number": c.number, "title": c.title, "pages": c.pages if c.pdf_start else None,
+                "book": book["label"], "file": f"{book['folder']}/{path.name}",
+                "already": ref in linked or _norm_topic(c.title) in existing
+                or _norm_topic(_core(c.title)) in existing,
+            })
+    syllabus = _syllabus(series, all_parsed, lang, allow_ocr)
+    problem: str | None
+    if syllabus and syllabus["on"]:
+        for item in chapters:
+            item["on_syllabus"] = syllabus["on"].get(item["number"])
+    if not books:
+        problem = "This exam has no textbook linked for this subject, so lessons can't be listed from a book."
+    elif not any(b["found"] for b in books):
+        problem = ("The textbook for this series isn't on this PC yet: " + ", ".join(b["label"] for b in books)
+                   + ". Add it with Add PDF → Textbook.")
+    elif not chapters:
+        problem = " ".join(problems) or "The textbook's contents page could not be read."
+    else:
+        problem = " ".join(dict.fromkeys(problems)) or None
+    return {"books": books, "chapters": chapters, "problem": problem,
+            "syllabus": {"files": syllabus["files"], "missing": syllabus["missing"]} if syllabus else None}
+
+
+def _syllabus(series: Series, chapters: list[Any], lang: str, allow_ocr: bool) -> dict[str, Any] | None:
+    folder = series.subject_dir / "syllabus"
+    if not folder.is_dir() or folder.is_symlink():
+        return None
+    files = sorted(p for p in folder.iterdir()
+                   if p.suffix.lower() in (".pdf", ".txt") and p.is_file() and not p.is_symlink())
+    if not files:
+        return None
+    text = ""
+    for path in files[:3]:
+        try:
+            text += "\n" + syllabus_text(path, lang=lang, allow_ocr=allow_ocr)
+        except (TextbookError, OSError):
+            continue
+    if not text.strip():
+        return {"files": [p.name for p in files], "on": {}, "missing": []}
+    on, missing = match_syllabus(chapters, text)
+    return {"files": [p.name for p in files], "on": on, "missing": missing}
+
+
+def _core(title: str) -> str:
+    return re.sub(r"\s*\([^)]*\)\s*$", "", title)
+
+
+def _norm_topic(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def chapter_records(series: Series, refs: list[str]) -> list[dict[str, Any]]:
+    """Episode fields for the chosen chapters, read again from the textbook (never from the browser)."""
+    if not isinstance(refs, list) or not 1 <= len(refs) <= 60 or any(
+            not isinstance(r, str) or not re.fullmatch(r"[0-9a-f]{12}-\d{1,3}", r) for r in refs):
+        raise SetupError("Tick at least one lesson from the list.")
+    lang = OCR_LANGS.get(series.language, "eng")
+    found: dict[str, dict[str, Any]] = {}
+    for book, path in textbook_pdfs(series):
+        try:
+            contents = cached_contents(path, contents_cache(series), lang=lang)
+        except (TextbookError, OSError) as exc:
+            raise SetupError(str(exc) if isinstance(exc, TextbookError) else "The textbook could not be read.") from exc
+        for c in contents.chapters:
+            ref = chapter_ref(contents, c.number)
+            if ref in refs:
+                info: dict[str, Any] = {"ref": ref, "file": f"{book['folder']}/{path.name}", "chapter": c.number}
+                if c.pdf_start and c.pdf_end:
+                    info.update({"pages": [c.page, c.end or c.page], "pdf_pages": [c.pdf_start, c.pdf_end]})
+                found[ref] = {"topic": c.title[:200], "textbook": info}
+    missing = [r for r in refs if r not in found]
+    if missing:
+        raise SetupError("The textbook changed since the list was shown. Press Find lessons in the textbook again.")
+    return [found[r] for r in refs]
+
+
+def series_files(series: Series) -> dict[str, Any]:
+    """'Files this series uses': linked shared textbooks plus the files in the series' exam folder."""
+    try:
+        books = series_books(series)
+    except SetupError as exc:
+        return {"textbooks": [], "exam_files": [], "problem": str(exc)}
+    exam_files = []
+    root = series.sources_root.resolve()
+    subject = series.subject_dir
+    if subject.is_dir() and not subject.is_symlink() and subject.resolve().is_relative_to(root):
+        for kind, label in EXAM_FILE_KINDS.items():
+            folder = subject / kind
+            if folder.is_dir() and not folder.is_symlink():
+                for path in sorted(folder.iterdir()):
+                    if path.is_file() and not path.is_symlink() and path.suffix.lower() in (".pdf", ".json", ".txt") \
+                            and path.name != "README.md":
+                        exam_files.append({"kind": label, "name": path.name})
+    return {"textbooks": books, "exam_files": exam_files, "problem": None}
+
+
+def textbook_destination(series: Series) -> Path | None:
+    """Where an uploaded textbook goes: the first linked shared-textbook folder, or None if the exam links none."""
+    books = series_books(series)
+    if not books:
+        return None
+    book = books[0]
+    return boards_root(series.sources_root) / book["board"] / book["class"] / book["medium"] / book["subject"]

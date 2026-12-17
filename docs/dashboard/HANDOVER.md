@@ -1,5 +1,17 @@
 # Dashboard handover
 
+## Sprint 6 — create a series and its lessons from the Planner (branch sprint-6-series-setup)
+
+Goal: the first step on the Planner is clear: New series, tick chapters from the textbook, then Make videos. No files to edit and no AI.
+
+- **Start here** at the top of the Planner, with three numbered steps and two buttons.
+- **New series**: pick exam, class, paper and subject (read from `sources/*/exam.yaml`, `class.yaml`, `paper.yaml` and the subject folders) and the video language. The panel lists the textbooks the exam links for that subject (`book_sources`) with “✓ found on this PC” or “✗ not on this PC yet”. **Create series** writes `content/series/<exam>-<class>-<paper>-<subject>.yaml` with exclusive create (never overwrites). If a series for the same exam, class, paper and subject already exists, that one is selected instead. `src/vlp/dashboard/series_setup.py`, `POST /api/setup/series` (CSRF token like other POSTs), `GET /api/setup/catalog`.
+- **Lessons from the textbook** (opens by itself after a new series): the linked textbook's contents page is read by fixed rules (`src/vlp/textbook.py`) and every chapter is listed with its pages, ticked unless it is already a lesson. **Add ticked lessons** adds episodes `lesson-01`… with `topic` = chapter title and `textbook: {ref, file, chapter, pages, pdf_pages}` (Sprint 7 uses the pages). Titles and pages are read again on the server; the browser only sends chapter refs. With a syllabus PDF or text in the series' `syllabus/` folder, chapters show “on the syllabus” / “not found in the syllabus” and syllabus topics with no chapter are listed. If the contents page can't be read the reason is shown and typed Add lesson still works. `GET /api/setup/chapters`, planner action `add_chapters`. Results are cached per PDF hash in `output/<series>/textbook-contents.json`.
+- Balbharati text layers are broken for Marathi (doubled vowel signs, replacement glyphs). `repair_text` undoes those fixed patterns; pages that are still damaged or have no text are read with Tesseract (`mar`) when it is installed (`VLP_TESSERACT`, PATH or `C:\Program Files\Tesseract-OCR`). On the Class 4 Marathi book the contents page and all 20 chapters with page ranges are read from the repaired text layer in about 6 seconds, without OCR.
+- **Add PDF** replaces “PDF sources (optional)”: only “What is this file?” (Textbook, Syllabus, Question paper, Answer key, Practice paper, Notes). Textbooks go straight into the shared `sources/boards/<board>/<class>/<medium>/<subject>/` folder the exam links (never a second copy); the rest go to the series' exam folder and are filed automatically. **Files this series uses** lists the linked textbooks and the exam-folder files (`GET /api/setup/files`). OCR settings and source-kind codes are gone from the page.
+
+Validation: `tests/test_textbook.py`, `tests/test_series_setup.py` (synthetic PDFs from `tests/textbook_fixtures.py`; no real book in tests) and the Start here / Add PDF block in `tests/dashboard_ui.mjs`.
+
 ## Sprint 5 — upload approved videos from the Planner (branch sprint-5-approved-upload)
 
 Goal: upload already-approved videos from the Planner in plain words, private or unlisted only, never automatically.

@@ -420,3 +420,24 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
 .planner-topic-form label { display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); flex: 1 1 220px; }
 .planner-topic-form input { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); padding: 6px 8px; font: inherit; }
 .planner-next-steps ol { margin: 4px 0 6px; padding-left: 20px; }
+/* Start here: New series and Lessons from the textbook (ChaiCode theme variables only). */
+.planner-setup { background: var(--bg-elevated); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: var(--radius); padding: 14px; }
+.planner-setup h2 { margin: 0 0 6px; font-size: 15px; }
+.planner-setup h3 { margin: 4px 0 8px; font-size: 14px; }
+.planner-setup-steps { margin: 0 0 10px; padding-left: 20px; color: var(--text-muted); }
+.planner-setup-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.planner-setup-panel:not(:empty) { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+.planner-new-series { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.planner-new-series h3, .planner-new-series .planner-setup-status, .planner-new-books-box { flex-basis: 100%; }
+.planner-new-series label { display: grid; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.planner-new-books { margin: 6px 0 0; padding-left: 18px; }
+.planner-book-found { color: var(--text); }
+.planner-book-missing { color: var(--text-muted); }
+.planner-chapter-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; max-height: 420px; overflow: auto; }
+.planner-chapter label { display: inline-flex; gap: 6px; align-items: center; }
+.planner-chapter-note, .planner-syllabus-note { color: var(--text-muted); }
+.planner-setup-problem { color: var(--text); border-left: 3px solid var(--accent); padding-left: 8px; }
+.planner-syllabus-missing ul { margin: 4px 0 10px; padding-left: 18px; }
+.planner-series-files h3, .planner-source-list h3 { font-size: 13px; margin: 10px 0 4px; }
+.planner-series-files ul { margin: 0; padding-left: 18px; }

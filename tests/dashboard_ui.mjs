@@ -81,6 +81,7 @@ let publishEnabled = false;
 let batchResponse = {status:404, data:{error:"That batch was not found."}};
 let publishJobs = [];
 const publishPosts = [];
+const setupPosts = [];
 let plannerData = {
   series:"example", series_options:["example"], revision:"r1", available_count:1, total_count:1,
   suggested_prefix:"ex", suggested_ids:Array.from({length:32}, (_,i)=>`ex${String(i+2).padStart(2,"0")}`),
@@ -155,6 +156,26 @@ globalThis.fetch = async (url, options = {}) => {
       nonce:"nonce-1", confirmation_phrase:"UPLOAD 1 VIDEO", expires_in:300
     };
   }
+  else if (url === "/api/setup/catalog") data = {
+    languages:[{key:"mr",label:"Marathi"},{key:"en",label:"English"}],
+    exams:[{key:"demo-exam",label:"Demo Scholarship",language:"mr",classes:[{key:"class-4",label:"Class 4",
+      papers:[{key:"paper-1",label:"Paper 1",subjects:[
+        {key:"marathi",label:"Marathi",books:[{label:"Balbharati Class 4 Marathi",found:true,files:["book.pdf"]}]},
+        {key:"maths",label:"Maths",books:[{label:"Balbharati Class 4 Maths",found:false,files:[]}]}]}]}]}]
+  };
+  else if (url.startsWith("/api/setup/chapters?")) data = {
+    problem:null, books:[], syllabus:{files:["syllabus.pdf"], missing:["<b>Grammar</b>"]},
+    chapters:[{ref:"a".repeat(12)+"-1",number:1,title:"<img src=x onerror=alert(2)>",pages:"1–2",already:true,on_syllabus:true},
+      {ref:"a".repeat(12)+"-3",number:3,title:"कौतुकाची थाप",pages:"8–13",already:false,on_syllabus:false}]
+  };
+  else if (url.startsWith("/api/setup/files?")) data = {
+    problem:null, textbooks:[{label:"Balbharati Class 4 Marathi",found:true,files:["book.pdf"]}],
+    exam_files:[{kind:"Syllabus",name:"syllabus.pdf"}]
+  };
+  else if (url === "/api/setup/series" && options.method === "POST") {
+    setupPosts.push(new URLSearchParams(options.body));
+    data = {series:"example", created:true, message:"Series example created."};
+  }
   else if (url.startsWith("/api/planner?")) data = plannerData;
   else if (url.startsWith("/api/batch?")) ({status, data} = batchResponse);
   else if (url === "/api/planner" && options.method === "POST") {
@@ -168,6 +189,8 @@ globalThis.fetch = async (url, options = {}) => {
           status:"Needs input",display_status:"Needs lesson",source_readiness:"ready",
           next_action:"Create or add a lesson",run_id:null,can_move_up:true,can_move_down:false}]};
       data = {plan:plannerData};
+    } else if (form.get("action") === "add_chapters") {
+      data = {plan:plannerData, result:{message:"Added 1 lesson from the textbook."}};
     } else if (form.get("action") === "pause") {
       data = {plan:plannerData};
     } else if (form.get("action") === "check_lesson") {
@@ -468,10 +491,46 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   await tick();
   assert.match($(".planner-generation-jobs").textContent, /No lesson has been created/);
 
-  // Sources are optional and folded away; no terminal commands for figures.
-  assert.equal($(".planner-sources-box summary").textContent, "PDF sources (optional)");
-  assert.equal($(".planner-sources-box").open, false);
+  // One clear Add PDF: only "what is this file?" is asked; no "optional" wording, no OCR settings.
+  assert.equal($(".planner-sources-box summary").textContent, "Add PDF");
+  assert.deepEqual([...$("#planner-source-kind").options].map(option => option.textContent),
+    ["Textbook", "Syllabus", "Question paper", "Answer key", "Practice paper", "Notes"]);
+  assert(!/optional|OCR/i.test($(".planner-sources-box").textContent));
+  assert.match($(".planner-series-files").textContent, /Files this series uses/);
+  assert.match($(".planner-series-files").textContent, /Balbharati Class 4 Marathi ✓: book\.pdf/);
+  assert.match($(".planner-series-files").textContent, /Syllabus · syllabus\.pdf/);
   assert(!$(".planner-view").textContent.includes("vlp sources"));
+
+  // Start here: New series, then Lessons from the textbook.
+  assert.equal($("#planner-setup h2").textContent, "Start here");
+  $("#planner-new-series").click();
+  await tick();
+  assert.equal($("#planner-new-exam").value, "demo-exam");
+  assert.equal($("#planner-new-language").value, "mr");
+  assert.match($(".planner-new-books").textContent, /Balbharati Class 4 Marathi ✓ found on this PC/);
+  change("#planner-new-subject", "maths");
+  assert.match($(".planner-new-books").textContent, /not on this PC yet/);
+  $("#planner-create-series").click();
+  await tick();
+  await tick();
+  assert.equal(setupPosts.length, 1);
+  assert.equal(setupPosts[0].get("token"), "test-token");
+  assert.equal(setupPosts[0].get("subject"), "maths");
+  await tick();
+  // The new series opens with "Lessons from the textbook" already showing.
+  assert($("#planner-textbook-lessons"));
+  assert.equal($$("#planner-textbook-lessons img").length, 0);
+  assert.match($("#planner-textbook-lessons").textContent, /already added/);
+  assert.match($("#planner-textbook-lessons").textContent, /pages 8–13 · not found in the syllabus/);
+  assert.match($(".planner-syllabus-missing").textContent, /<b>Grammar<\/b>/);
+  const ticks = $$("#planner-textbook-lessons input[data-ref]");
+  assert.deepEqual(ticks.map(input => [input.checked, input.disabled]), [[false, true], [true, false]]);
+  const before = plannerChanges.length;
+  $("#planner-add-chapters").click();
+  await tick();
+  assert.equal(plannerChanges[before].get("action"), "add_chapters");
+  assert.deepEqual(JSON.parse(plannerChanges[before].get("chapters")), ["a".repeat(12) + "-3"]);
+  assert.equal($(".planner-message").textContent, "Added 1 lesson from the textbook.");
   // No terminal commands anywhere on the Planner.
   assert(!/vlp (signoff|approve)|--by/.test($(".planner-view").textContent));
   // A lesson that was never rendered gets no preview link.

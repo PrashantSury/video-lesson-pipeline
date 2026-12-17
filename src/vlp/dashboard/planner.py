@@ -134,7 +134,7 @@ class Plan:
         self.topics = {ep["id"]: str(ep.get("topic", "")) for ep in s.data["episodes"]}
         self.reserved_ids = {str(e) for e in [*states, *self.topics]}
         self.reserved = {e.casefold() for e in self.reserved_ids}
-        self.suggested_prefix = suggest_prefix(list(self.topics), s.name)
+        self.suggested_prefix = suggest_prefix(list(self.topics), "lesson") if self.topics else "lesson-"
         try:
             source_rows = list_sources(
                 project, self.key,
@@ -602,6 +602,32 @@ class Plan:
                 for episode_id, topic in zip(ids, topics, strict=True)
             ]
             self._append_records(records)
+        elif action == "add_chapters":
+            # Lessons ticked in "Lessons from the textbook". Titles and pages are read again from the book.
+            from vlp.dashboard.series_setup import SetupError, chapter_records
+
+            try:
+                refs = json.loads(fields.get("chapters", ""))
+                picked = chapter_records(self.series, refs)
+            except (json.JSONDecodeError, SetupError) as exc:
+                raise PlanError(str(exc) if isinstance(exc, SetupError) else "Tick at least one lesson.") from exc
+            known_topics = {" ".join(topic.split()).casefold() for topic in self.topics.values()}
+            picked = [item for item in picked if " ".join(item["topic"].split()).casefold() not in known_topics]
+            if not picked:
+                raise PlanError("Those lessons are already in this series.")
+            prefix = self.suggested_prefix
+            reserved = set(self.reserved)
+            new_ids: list[str] = []
+            while len(new_ids) < len(picked):
+                new_ids += mint_episode_ids(prefix, min(32, len(picked) - len(new_ids)), reserved)
+            chapter_rows = [
+                {"id": episode_id, "topic": item["topic"],
+                 "lesson": f"content/lessons/{self.series.name}/{episode_id}.json", "textbook": item["textbook"]}
+                for episode_id, item in zip(new_ids, picked, strict=True)
+            ]
+            self._append_records(chapter_rows)
+            self.result = {"message": f"Added {len(chapter_rows)} lesson{'s' if len(chapter_rows) != 1 else ''} "
+                                      "from the textbook."}
         else:
             raise ValueError("Invalid queue action.")
         return ""
@@ -663,7 +689,7 @@ class Plan:
             note = " The lesson file is not changed; edit its title with Finish lesson if needed."
         self.result = {"episode": e, "topic": topic, "message": f"Topic of {e} saved.{note}"}
 
-    def _append_records(self, records: list[dict[str, str]]) -> None:
+    def _append_records(self, records: list[dict[str, Any]]) -> None:
         # Insert only new items. Preserve comments, quoting and unrelated YAML.
         text = self.source.decode("utf-8")
         root = yaml.compose(text)
