@@ -150,15 +150,38 @@ def test_build_template_by_title_and_missing_chapter(project, book_series):
     assert (failure.code, failure.action) == ("TEXTBOOK_CHAPTER_NOT_FOUND", "park")
 
 
+def no_tesseract(monkeypatch):
+    """Behave like a PC without Tesseract, whether or not it is installed."""
+    from vlp import textbook
+
+    monkeypatch.delenv("VLP_TESSERACT", raising=False)
+    real = textbook.shutil.which
+    monkeypatch.setattr(textbook.shutil, "which", lambda name, *a, **k: None if name == "tesseract" else real(name))
+    monkeypatch.setattr(textbook, "WINDOWS_TESSERACT", ())
+
+
 def test_damaged_pages_without_ocr_say_install_tesseract(project, book_series, monkeypatch):
     series = book_series
     episode = series.data["episodes"][0]["id"]
-    monkeypatch.setattr(textbook_lesson, "damage", lambda text: 1.0)
-    monkeypatch.setattr(textbook_lesson, "ocr_status", lambda lang: (False, "missing"))
+    no_tesseract(monkeypatch)
+    monkeypatch.setattr(textbook_lesson, "damage", lambda text: 1.0)  # as if the text layer were broken
     with pytest.raises(TextbookLessonError) as info:
         build_template(series, episode)
-    assert info.value.code == "TEXTBOOK_OCR_MISSING" and "Tesseract" in info.value.message
+    assert info.value.code == "TEXTBOOK_OCR_MISSING"
+    assert info.value.message == "Marathi OCR isn't installed on this PC — install Tesseract with Marathi once."
     assert not template_path(series, episode).exists()
+
+
+def test_readable_text_layer_needs_no_ocr_even_with_letterless_pages(project, book_series, monkeypatch):
+    """The synthetic chapter ends on pages that hold only a page number; without Tesseract it still builds."""
+    no_tesseract(monkeypatch)
+    series = book_series
+    episode = series.data["episodes"][0]["id"]
+    status = build_template(series, episode)
+    assert status["step"] == "ready" and status["method"] == "text layer"
+    assert build_template(project.series(series.name), episode)["step"] == "kept"
+    add_episode(series, "lesson-09", "पहिला धडा")
+    assert build_template(project.series(series.name), "lesson-09")["pages"] == "1–2"
 
 
 def test_no_textbook_on_this_pc(project, sources):  # noqa: F811

@@ -180,9 +180,23 @@ def find_chapter(series: Series, episode: str) -> tuple[dict[str, Any], Path, Ch
 
 
 # ---------------------------------------------------------------- 2. read the pages
+LETTERS = re.compile(r"[\u0900-\u097fA-Za-z]")
+
+
+def _page_kind(text: str) -> str:
+    """"text" (usable text layer), "blank" (no letters: a page number, a picture or an empty page) or "damaged"."""
+    if not LETTERS.search(text):
+        return "blank"
+    return "damaged" if damage(text) > 0.04 else "text"
+
+
 def read_pages(path: Path, chapter: Chapter, lang: str) -> tuple[list[str], str]:
-    """Each page's text. A damaged page needs OCR; an empty page (a picture) is read by OCR only when it is
-    installed. A book with no text at all needs OCR."""
+    """Each page's text.
+
+    A page whose text layer is damaged needs OCR. A page with no letters at all (only a page number, a picture,
+    or empty) is read by OCR only when it is installed; without OCR it is kept as it is, because chapters often
+    end on such a page. Only a chapter with no readable text at all needs OCR then.
+    """
     if not chapter.pdf_start or not chapter.pdf_end:
         raise TextbookLessonError("TEXTBOOK_UNREADABLE", "The chapter's pages are not known.")
     missing = TextbookLessonError("TEXTBOOK_OCR_MISSING", "Marathi OCR isn't installed on this PC — "
@@ -193,13 +207,14 @@ def read_pages(path: Path, chapter: Chapter, lang: str) -> tuple[list[str], str]
         texts, methods = [], set()
         for number in range(chapter.pdf_start, min(chapter.pdf_end, doc.page_count) + 1):
             text, how = page_text(doc, number, lang=lang, allow_ocr=False)
-            if text.strip() and damage(text) > 0.04 and not ready:
+            kind = _page_kind(text)
+            if kind == "damaged" and not ready:
                 raise missing
-            if (not text.strip() or damage(text) > 0.04) and ready:
+            if kind != "text" and ready:
                 text, how = page_text(doc, number, lang=lang, allow_ocr=True)
             texts.append(text)
             methods.add(how)
-        if not ready and not any(t.strip() for t in texts):
+        if not ready and not any(LETTERS.search(t) for t in texts):
             raise missing
         return texts, "OCR" if "ocr" in methods else "text layer"
     except OcrUnavailable as exc:
