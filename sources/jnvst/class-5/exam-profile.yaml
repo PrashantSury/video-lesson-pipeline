@@ -1,0 +1,50 @@
+version: 1
+id: jnvst-class-5
+exam: jnvst
+class: class-5
+name: "Jawahar Navodaya Vidyalaya Selection Test 2027 (admission to Class VI)"
+board: "Navodaya Vidyalaya Samiti"
+effective_year: 2027
+effective_year_source: "https://cbseitms.rcil.gov.in/nvs/assets/pdf/Final_Prospectus_2027.pdf"
+exam_date: "28 November 2026"
+exam_date_source: "https://cbseitms.rcil.gov.in/nvs/assets/pdf/Final_Prospectus_2027.pdf"
+medium: "chosen by the candidate; Maharashtra offers English, Hindi, Kannada, Marathi, Urdu, Telugu, Gujarati, Bengali"
+medium_source: "https://cbseitms.rcil.gov.in/nvs/assets/pdf/Final_Prospectus_2027.pdf"
+papers:
+  - id: single
+    name: "One test booklet with three sections"
+    questions: 80
+    marks: 100
+    marks_per_question: 1.25
+    duration_minutes: 120
+    options_per_question: 4
+    negative_marking: false
+    sections:
+      - {subject: mental-ability, label: "Mental Ability Test (non-verbal, figures only)", questions: 20, marks: 25}
+      - {subject: evs, label: "Environmental Studies (15 MCQs + one passage with 5 questions)", questions: 20, marks: 25}
+      - {subject: arithmetic, label: "Arithmetic Test", questions: 20, marks: 25}
+      - {subject: language, label: "Language Test (four passages, 5 questions each)", questions: 20, marks: 25}
+    source: "https://cbseitms.rcil.gov.in/nvs/assets/pdf/Final_Prospectus_2027.pdf"
+    note: "Mental Ability and EVS together: 60 minutes; Arithmetic 30; Language 30."
+question_types:
+  mental-ability:
+    observed_from: "Prospectus 2027, section 1 instructions"
+    source: "https://cbseitms.rcil.gov.in/nvs/assets/pdf/Final_Prospectus_2027.pdf"
+    types:
+      - {id: missing-part, label: "Find the missing part of a figure (Q1-4)"}
+      - {id: figure-series, label: "Figure series (Q5-8)"}
+      - {id: complete-figure, label: "Complete a geometrical figure (Q9-11)"}
+      - {id: mirror-image, label: "Mirror image (Q12-16)"}
+      - {id: embedded-figure, label: "Embedded figure (Q17-20)"}
+  language:
+    observed_from: "Prospectus 2027, section 3"
+    source: "https://cbseitms.rcil.gov.in/nvs/assets/pdf/Final_Prospectus_2027.pdf"
+    types:
+      - {id: passage, label: "Reading comprehension: four passages, 5 questions each", match: []}
+verified_questions: []
+verified_questions_note: "NVS publishes one past paper (PYQ_English_2026.pdf on cbseitms.rcil.gov.in) and sample questions in the prospectus, but no official answer key, so no verified questions are recorded."
+lesson_sections:
+  language: [hook, key_points, words_and_meanings, poem_notes, how_its_asked, practice_mcqs, quick_revision]
+  arithmetic: [hook, key_points, how_its_asked, practice_mcqs, quick_revision]
+  mental-ability: [hook, key_points, how_its_asked, practice_mcqs, quick_revision]
+  evs: [hook, key_points, words_and_meanings, how_its_asked, practice_mcqs, quick_revision]

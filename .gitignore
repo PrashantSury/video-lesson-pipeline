@@ -66,3 +66,6 @@ content/lessons/**/*.brief.md
 content/lessons/**/*.figures*.json
 content/lessons/**/*.slide-plan.md
 content/lessons/**/*.assets/
+# Sprint 8: exam profiles and subject profiles are committed; answer-key JSON stays local (repo policy)
+!sources/*/*/exam-profile.yaml
+!sources/subjects/*.yaml

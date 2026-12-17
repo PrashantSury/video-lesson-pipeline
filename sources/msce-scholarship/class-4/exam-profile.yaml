@@ -1,0 +1,66 @@
+# Exam profile (Sprint 8). Every value names the official source it was read from.
+# "unknown" means no official source we could read states it. Never guessed.
+version: 1
+id: msce-scholarship-class-4
+exam: msce-scholarship
+class: class-4
+name: "MSCE प्राथमिक शिष्यवृत्ती परीक्षा (PSE), इयत्ता 4 थी"
+board: "Maharashtra State Council of Examination, Pune"
+effective_year: 2026
+effective_year_source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Question_Papers/April_2026/4th_Paper-I/Marathi/0101_4th_MarathiI-P-1_26_A.pdf"
+medium: marathi
+medium_source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Question_Papers/April_2026/4th_Paper-I/Marathi/0101_4th_MarathiI-P-1_26_A.pdf"
+papers:
+  - id: paper-1
+    name: "पेपर क्र. १ : प्रथम भाषा व गणित (First Language & Math)"
+    questions: 75
+    marks: 150
+    marks_per_question: 2
+    duration_minutes: 90
+    options_per_question: 4
+    negative_marking: unknown
+    negative_marking_note: "The paper says wrongly marked answers get zero marks; it does not say whether marks are deducted."
+    sections:
+      - {subject: marathi, label: "विभाग - I मराठी (first language)", questions: 25, from_question: 1, to_question: 25}
+      - {subject: maths, label: "विभाग - II गणित", questions: 50, from_question: 26, to_question: 75}
+    source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Question_Papers/April_2026/4th_Paper-I/Marathi/0101_4th_MarathiI-P-1_26_A.pdf"
+  - id: paper-2
+    name: "पेपर क्र. २ : तृतीय भाषा व बुद्धिमत्ता चाचणी (Third Language & I.Q.)"
+    questions: 75
+    marks: unknown
+    marks_note: "Only the answer key was reachable; the Paper 2 question paper is not at a URL we could find."
+    duration_minutes: unknown
+    options_per_question: 4
+    negative_marking: unknown
+    sections:
+      - {subject: english, label: "third language", questions: unknown}
+      - {subject: intelligence, label: "बुद्धिमत्ता चाचणी (I.Q.)", questions: unknown}
+    source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Final_Answer_Key/FEB_2026/PSE_4th/PAPER_2/4_MARATHI_2.pdf"
+    questions_source: "final answer key lists questions 1-75"
+question_types:
+  marathi:
+    observed_from: "Paper 1 (April 2026, set A), questions 1-25"
+    source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Question_Papers/April_2026/4th_Paper-I/Marathi/0101_4th_MarathiI-P-1_26_A.pdf"
+    types:
+      - {id: word-meaning, label: "Meaning of an underlined word", match: [अर्थ, शब्दार्थ]}
+      - {id: one-word, label: "One word for a phrase", match: [योग्य शब्द]}
+      - {id: grammar, label: "Grammar: subject, verb, noun, tense, punctuation", match: [उद्देश्य, क्रियापद, नामांची, काळ, विरामचिन्हे]}
+      - {id: word-forms, label: "Word forms, pairs and dictionary order", match: [जोडशब्द, प्रत्यय, जोडी, क्रमानुसार, एकवचन]}
+      - {id: idiom-proverb, label: "Idioms, proverbs and collective words", match: [वाक्प्रचार, म्हण, समूहदर्शक, आलंकारिक]}
+      - {id: passage, label: "Questions on a passage", match: [उताऱ्या, उताऱ्यानुसार]}
+      - {id: poem, label: "Questions on a poem", match: [कवितेत, कविता वाचून]}
+verified_questions:
+  - key: msce-scholarship/class-4/paper-1/marathi/2026-A
+    questions_source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Question_Papers/April_2026/4th_Paper-I/Marathi/0101_4th_MarathiI-P-1_26_A.pdf"
+    key_source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Final_Answer_Key/FEB_2026/PSE_4th/PAPER_1/4_MARATHI_1.pdf"
+    note: "Final answer key, 26 April 2026 exam, Marathi medium, set A. Questions transcribed from the official paper (page images checked by eye)."
+    items:
+      - {q: 2, type: word-meaning, prompt: "खालील वाक्यातील अधोरेखित शब्दाचा योग्य अर्थ ओळखा. 'माळा आवरताना आईला खूप साऱ्या माळा सापडल्या.'", options: ["घराचा वरचा भाग", "गळ्यातील दागिना", "रान", "शेतजमीन"]}
+      - {q: 8, type: word-forms, prompt: "पुढीलपैकी विरुद्ध अर्थाच्या शब्दांची योग्य जोडीचा पर्याय निवडा.", options: ["कारुण्य – ममत्व", "नियंत्रण – संयम", "विलंब – घाई", "भान – लक्ष"]}
+      - {q: 18, type: poem, prompt: "कोकणची राणी कोणाला म्हटले आहे?", options: ["गाडी", "बाग", "मुलगी", "रेल्वे"]}
+      - {q: 20, type: poem, prompt: "'डोंगरची काळी मैना' अशी ओळख असणाऱ्या कोणत्या फळाचा उल्लेख कवितेत आला आहे?", options: ["रातांबा", "जांभूळ", "करवंद", "फणस"]}
+lesson_sections:
+  marathi: [hook, key_points, words_and_meanings, poem_notes, how_its_asked, practice_mcqs, quick_revision]
+  maths: [hook, key_points, how_its_asked, practice_mcqs, quick_revision]
+  english: [hook, key_points, words_and_meanings, poem_notes, how_its_asked, practice_mcqs, quick_revision]
+  intelligence: [hook, key_points, how_its_asked, practice_mcqs, quick_revision]

@@ -1,0 +1,48 @@
+# Exam profile (Sprint 8). Every value names the official source it was read from.
+# "unknown" means no official source we could read states it. Never guessed.
+version: 1
+id: msce-scholarship-class-7
+exam: msce-scholarship
+class: class-7
+name: "MSCE उच्च प्राथमिक शिष्यवृत्ती परीक्षा, इयत्ता 7 वी"
+board: "Maharashtra State Council of Examination, Pune"
+effective_year: 2026
+effective_year_source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Final_Answer_Key/FEB_2026/UPS_7th/PAPER_1/7_MARATHI_1.pdf"
+medium: marathi
+medium_source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Final_Answer_Key/FEB_2026/UPS_7th/PAPER_1/7_MARATHI_1.pdf"
+papers:
+  - id: paper-1
+    name: "पेपर क्र. १ : प्रथम भाषा व गणित (First Language & Math)"
+    questions: 75
+    marks: unknown
+    marks_note: "Only the answer key was reachable; the class 7 question paper is not at a URL we could find."
+    marks_per_question: unknown
+    duration_minutes: unknown
+    options_per_question: 4
+    negative_marking: unknown
+    sections:
+      - {subject: marathi, label: "first language", questions: unknown}
+      - {subject: maths, label: "maths", questions: unknown}
+    source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Final_Answer_Key/FEB_2026/UPS_7th/PAPER_1/7_MARATHI_1.pdf"
+    questions_source: "final answer key lists questions 1-75"
+  - id: paper-2
+    name: "पेपर क्र. २ : तृतीय भाषा व बुद्धिमत्ता चाचणी (Third Language & I.Q.)"
+    questions: 75
+    marks: unknown
+    marks_note: "Only the answer key was reachable; the Paper 2 question paper is not at a URL we could find."
+    duration_minutes: unknown
+    options_per_question: 4
+    negative_marking: unknown
+    sections:
+      - {subject: english, label: "third language", questions: unknown}
+      - {subject: intelligence, label: "बुद्धिमत्ता चाचणी (I.Q.)", questions: unknown}
+    source: "https://mscepuppss.s3.ap-south-1.amazonaws.com/Final_Answer_Key/FEB_2026/UPS_7th/PAPER_2/7_MARATHI_2.pdf"
+    questions_source: "final answer key lists questions 1-75"
+question_types: {}
+question_types_note: "unknown: the class 7 question papers were not reachable, so no question types are recorded."
+verified_questions: []
+lesson_sections:
+  marathi: [hook, key_points, words_and_meanings, poem_notes, how_its_asked, practice_mcqs, quick_revision]
+  maths: [hook, key_points, how_its_asked, practice_mcqs, quick_revision]
+  english: [hook, key_points, words_and_meanings, poem_notes, how_its_asked, practice_mcqs, quick_revision]
+  intelligence: [hook, key_points, how_its_asked, practice_mcqs, quick_revision]

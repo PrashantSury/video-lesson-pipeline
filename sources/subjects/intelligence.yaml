@@ -1,0 +1,6 @@
+version: 1
+id: intelligence
+sections: [hook, key_points, how_its_asked, practice_mcqs, quick_revision]
+poem_detection: never
+vocabulary: none
+mcq_templates: []

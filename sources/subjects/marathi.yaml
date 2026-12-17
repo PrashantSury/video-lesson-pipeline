@@ -1,0 +1,6 @@
+version: 1
+id: marathi
+sections: [hook, key_points, words_and_meanings, poem_notes, how_its_asked, practice_mcqs, quick_revision]
+poem_detection: title   # a title ending in (कविता), (प्रार्थना), (गीत) or (अभंग)
+vocabulary: book_word_list
+mcq_templates: [word_meaning]
