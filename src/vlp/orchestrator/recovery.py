@@ -12,11 +12,13 @@ from vlp.lesson import LessonError
 from vlp.manifest import StateError
 from vlp.script.contract import ProviderFailure
 from vlp.script.template import FigurePending, KeyReviewRequired
+from vlp.textbook_lesson import TextbookLessonError
 from vlp.tts import TTSError
 
 Action = Literal["park", "fail", "cancel", "reconcile", "retry", "wait", "fallback", "repair", "chunk"]
 SETUP = {"AUTH_REQUIRED", "NOT_CONFIGURED", "MODEL_MISSING", "BINARY_MISSING", "UNSUPPORTED", "UNREACHABLE"}
-PARK = {"KEY_MISSING", "KEY_CONFLICT", "DRAFT", "FIGURE_PENDING", "POLICY_DENIED"}
+TEXTBOOK = {"TEXTBOOK_MISSING", "TEXTBOOK_CHAPTER_NOT_FOUND", "TEXTBOOK_OCR_MISSING", "TEXTBOOK_UNREADABLE"}
+PARK = {"KEY_MISSING", "KEY_CONFLICT", "DRAFT", "FIGURE_PENDING", "POLICY_DENIED", *TEXTBOOK}
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,8 @@ def diagnostics(errors: Sequence[str]) -> Failure:
 
 
 def classify(stage: str, exc: Exception) -> Failure:
+    if isinstance(exc, TextbookLessonError):
+        return decide(exc.code if exc.code in TEXTBOOK else "TEXTBOOK_UNREADABLE")
     cause = exc.__cause__ if isinstance(exc, LessonError) and exc.__cause__ else exc
     if isinstance(cause, (ProviderFailure, KeyReviewRequired)):
         return decide(cause.code)

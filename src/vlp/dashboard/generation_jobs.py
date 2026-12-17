@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 _ID = re.compile(r"[0-9a-f]{32}")
-_PROVIDERS = {"manual", "template"}
+_PROVIDERS = {"manual", "template", "textbook"}
 _ACTIONS = {"script", "plan-only", "use-plan"}
 _TERMINAL = {"completed", "partial", "failed"}
 _RESULT_STATUSES = {"queued", "running", "generated", "draft", "plan_ready", "failed", "skipped"}

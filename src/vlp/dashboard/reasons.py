@@ -57,6 +57,14 @@ _MESSAGES = {
     "PROTECTED": "{episode} is approved or uploaded, so it is left unchanged.",
     "UNKNOWN": "Something unexpected stopped {episode}. Check the dashboard log.",
     "GENERATION_FAILED": "Lesson generation failed for {episode}.",
+    "TEXTBOOK_MISSING": "The textbook PDF for {episode} is not on this PC. Add it with Add PDF on the Planner, "
+                        "then try again.",
+    "TEXTBOOK_CHAPTER_NOT_FOUND": "The chapter for {episode} was not found in the textbook. Make the lesson's topic "
+                                  "match the chapter name in the book, then try again.",
+    "TEXTBOOK_OCR_MISSING": "Marathi OCR isn't installed on this PC — install Tesseract with Marathi once, "
+                            "then try again.",
+    "TEXTBOOK_UNREADABLE": "The textbook pages for {episode} could not be read. Check the PDF, or add a template "
+                           "file instead.",
 }
 
 
@@ -81,7 +89,10 @@ def _speech_errors(errors: list[str]) -> list[str]:
 def explain_generation_error(exc: BaseException, episode: str) -> tuple[str, str]:
     """Map a scripting exception to (code, plain message), keeping the real cause."""
     from vlp.script.template import FigurePending, KeyReviewRequired
+    from vlp.textbook_lesson import TextbookLessonError
 
+    if isinstance(exc, TextbookLessonError):
+        return exc.code, exc.message
     cause = exc.__cause__ if isinstance(exc, LessonError) and exc.__cause__ else exc
     if isinstance(cause, KeyReviewRequired) or isinstance(exc, KeyReviewRequired):
         error = cause if isinstance(cause, KeyReviewRequired) else exc
@@ -162,8 +173,10 @@ def retry_note(series: Series, episode: str, topic: str, provider: str, action: 
     lesson = series.lesson_path(episode)
     if action != "plan-only" and lesson.is_file():
         return f"{episode} now has a lesson file, so there is nothing to retry. Press Check lesson on its row."
-    if provider != "template":
+    if provider not in ("template", "textbook"):
         return None
+    if provider == "textbook" and not (series.subject_dir / "templates" / f"{episode}.json").is_file():
+        return None  # the template is built from the textbook on the next try
     try:
         blockers = template_blockers(series, episode, topic, lesson_checks=action != "plan-only")
     except (OSError, ValueError, TypeError, KeyError):
@@ -241,6 +254,15 @@ def read_qa_problems(ep_dir: Path) -> list[str]:
 def workflow_reason(code: str | None, episode: str, series: Series | None = None) -> str | None:
     """Explain a batch (workflow) reason code, adding real QA values when available."""
     message = explain_code(code, episode)
+    if code and code.startswith("TEXTBOOK_") and series is not None:
+        from vlp.textbook_lesson import read_status
+
+        try:
+            status = read_status(series, episode) or {}
+        except (OSError, ValueError):
+            status = {}
+        if status.get("code") == code and status.get("message"):
+            message = str(status["message"])
     if code == "QA_FAILED" and series is not None:
         problems = read_qa_problems(series.episode_dir(episode))
         if problems:

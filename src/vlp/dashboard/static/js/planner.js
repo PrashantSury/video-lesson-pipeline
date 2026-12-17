@@ -24,7 +24,9 @@ const RUN_STATUS = {
   partial: "some lessons need you", failed: "needs you",
 };
 
-const PROVIDER_LABEL = {manual: "I'll write it myself", template: "Build it from a template file"};
+const PROVIDER_LABEL = {
+  textbook: "From textbook (automatic)", manual: "I'll write it myself", template: "Build it from a template file",
+};
 const ACTION_LABEL = {script: "lesson", "plan-only": "slide plan only", "use-plan": "lesson from the saved slide plan"};
 const GENERATION_STATUS = {
   queued: "waiting", running: "working", completed: "done", failed: "failed", partial: "some failed",
@@ -32,11 +34,30 @@ const GENERATION_STATUS = {
   skipped: "skipped, nothing overwritten",
 };
 const PROVIDER_HELP = {
+  textbook: "Reads the chapter from the textbook PDF and builds the lesson by fixed rules: the story or poem, "
+    + "and the new words. Nothing is made up. You can view the text it read on each row.",
   manual: "Creates an empty draft for each selected lesson. Then press Finish lesson on its row, "
     + "fill in the form and save. No JSON editing and no terminal.",
   template: "Builds the lesson from the subject's template file (templates/<lesson id>.json). A missing "
     + "template file or answer key is named on the row before anything runs.",
 };
+function textbookLine(series, row) {
+  const info = row.textbook;
+  const where = [info.chapter, info.pages ? "pages " + info.pages : ""].filter(Boolean).join(", ");
+  const line = el("small", null, "planner-textbook");
+  line.append(el("span", ["Textbook: " + (info.label || ""), where].filter(Boolean).join(" — ")));
+  if (info.message) line.append(el("span", " " + info.message));
+  if (info.has_text) {
+    const link = document.createElement("a");
+    link.textContent = "View the text it read";
+    link.href = "/api/textbook-text?" + new URLSearchParams({series, episode: row.episode}).toString();
+    link.target = "_blank";
+    link.rel = "noopener";
+    line.append(" ", link);
+  }
+  return line;
+}
+
 export const FORM_FIELDS = [
   ["title", "Title on screen", "input"],
   ["hook", "Opening (what the video says first)", "textarea"],
@@ -653,7 +674,9 @@ function renderPlanner(container, data, viewId, isCurrent) {
   const provider = document.createElement("select");
   provider.className = "select";
   provider.id = "planner-generation-provider";
-  for (const [value, label] of [["manual", PROVIDER_LABEL.manual], ["template", PROVIDER_LABEL.template]]) {
+  const providers = [["manual", PROVIDER_LABEL.manual], ["template", PROVIDER_LABEL.template]];
+  if (data.textbook_available) providers.unshift(["textbook", PROVIDER_LABEL.textbook]);
+  for (const [value, label] of providers) {
     const option = el("option", label);
     option.value = value;
     provider.append(option);
@@ -676,7 +699,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
   const generationButton = el("button", "Create lesson for selected", "btn btn-primary");
   generationButton.type = "submit";
   generationButton.disabled = true;
-  const providerHelp = el("small", PROVIDER_HELP.manual, "planner-provider-help");
+  const providerHelp = el("small", PROVIDER_HELP[provider.value], "planner-provider-help");
   function syncProvider() {
     providerHelp.textContent = PROVIDER_HELP[provider.value];
     for (const option of generationAction.options) {
@@ -715,6 +738,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
     lesson.append(el("strong", row.topic), el("code", row.episode, "planner-episode"));
     if (row.next_action) lesson.append(el("small", row.next_action, "planner-next-action"));
     if (row.reason) lesson.append(el("small", row.reason, "planner-reason"));
+    if (row.textbook) lesson.append(textbookLine(data.series, row));
     const rowActions = el("div", null, "planner-row-actions");
     let formRow = null;
     if (row.form) {

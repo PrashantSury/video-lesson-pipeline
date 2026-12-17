@@ -1,5 +1,18 @@
 # Dashboard handover
 
+## Sprint 7 — lessons built from the textbook (branch sprint-7-textbook-lessons)
+
+Goal: a lesson added from the textbook needs no typing. Select it, press Make videos, and the lesson is built from its chapter by fixed rules. No AI, no downloads, nothing made up.
+
+- `src/vlp/textbook_lesson.py` finds the chapter (the pages stored by Sprint 6, else the contents page matched by title), reads its pages (repaired text layer; Tesseract `mar` only for damaged or empty pages), keeps the story or poem, the “नवीन शब्द शिकू या” word list and the book's own “विचार करा व सांगा” questions (read out, no answers), and drops titles, page numbers, teacher notes and exercises. It writes `templates/<lesson>.json` (reading and vocabulary records; never questions with answers, which still need an official key) and `templates/<lesson>.source.txt` (what it read). An existing template is never replaced (exclusive create). Digits are spelled as Marathi words (`src/vlp/marathi_numbers.py`). A chapter too long for one video is cut at a sentence and the row says so. A short poem is said a second time (“पुन्हा म्हणू या”).
+- Steps shown on the lesson row (from `output/<series>/<lesson>/textbook.json`): Finding chapter in textbook → Reading pages → Template ready, or a plain reason: textbook not on this PC, chapter not found (with the topic), Marathi OCR isn't installed, pages unreadable. Each is a parked batch reason (`TEXTBOOK_*` codes in recovery/reasons), so Continue retries after the fix.
+- Planner: a lesson with no lesson file and no template in a series whose textbook is on this PC shows **Ready (from textbook)** and can be started with Make videos. The batch script stage builds the template first. “How do you want to make the lesson?” offers **From textbook (automatic)** first when the series has a textbook (generation provider `textbook`, lesson only). Rows show “Textbook: Template ready — <chapter>, pages X–Y” and **View the text it read** (`GET /api/textbook-text`).
+- Real book check (Class 4 Marathi, kept out of git): chapter 3 कौतुकाची थाप (pages 8–13) was read from the text layer in a few seconds (no OCR): 12 reading slides, the book's 3 discussion questions and 6 words. The batch with the real voice passed QA at 197 s (silent preview estimate 172 s, which is below 180 s; the real voice is slower). Chapter 2 (a 12-line poem) reaches 105 s even with the repeat and 15 words, so QA flags it as too short.
+
+Windows: install Tesseract once with Marathi: `winget install UB-Mannheim.TesseractOCR`, and in the installer tick Marathi under “Additional language data” (or copy `mar.traineddata` into `C:\Program Files\Tesseract-OCR\tessdata`). `VLP_TESSERACT` can point at `tesseract.exe` if it is installed elsewhere. The Class 4 Marathi book does not need OCR, but other books may.
+
+Validation: `tests/test_textbook_lesson.py` (synthetic books only) and the Sprint 7 block in `tests/dashboard_ui.mjs`.
+
 ## Sprint 6 — create a series and its lessons from the Planner (branch sprint-6-series-setup)
 
 Goal: the first step on the Planner is clear: New series, tick chapters from the textbook, then Make videos. No files to edit and no AI.

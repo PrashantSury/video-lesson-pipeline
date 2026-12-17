@@ -164,7 +164,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .planner-table td strong, .planner-episode { display: block; overflow-wrap: anywhere; }
 .planner-episode { margin-top: 3px; color: var(--text-muted); font-size: 12px; }
 .planner-next-action { display: block; margin-top: 5px; color: var(--text-muted); font-size: 12px; }
-.planner-reason, .planner-voice-note { display: block; margin-top: 4px; font-size: 12px; }
+.planner-reason, .planner-voice-note, .planner-textbook { display: block; margin-top: 4px; font-size: 12px; }
 .planner-start h2 { flex-basis: 100%; margin: 0; font-size: 15px; }
 .planner-start .planner-voice-note { flex-basis: 100%; }
 .planner-generation-job .btn { justify-self: start; }

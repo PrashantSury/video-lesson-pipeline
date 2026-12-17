@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 from filelock import FileLock, Timeout
 
+from vlp import textbook_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
@@ -241,6 +242,21 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         return
                     listing = textbook_chapters(chosen) if path == "/api/setup/chapters" else series_files(chosen)
                     self.send(200, "application/json", json.dumps({"series": key, **listing}).encode())
+                    return
+                if path == "/api/textbook-text":
+                    key, episode = query.get("series", [""])[0], query.get("episode", [""])[0]
+                    chosen = series_or_none(project, key) if IDENT.fullmatch(key) else None
+                    known = {str(item.get("id")) for item in chosen.data.get("episodes", [])} if chosen else set()
+                    if chosen is None or not IDENT.fullmatch(episode) or episode not in known:
+                        self.send(400, "text/plain; charset=utf-8", b"Choose a lesson from this planner.")
+                        return
+                    try:
+                        text = textbook_lesson.source_text_path(chosen, episode).read_bytes()
+                    except (OSError, ValueError):  # LessonError (unsafe path) is a ValueError
+                        self.send(404, "text/plain; charset=utf-8",
+                                  b"The textbook text for this lesson has not been read yet.")
+                        return
+                    self.send(200, "text/plain; charset=utf-8", text)
                     return
                 if path.startswith("/api/jobs/"):
                     source_id = path.removeprefix("/api/jobs/")
@@ -847,8 +863,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     series_key = fields["series"][0]
                     provider = fields["provider"][0]
                     action = fields["action"][0]
-                    if provider not in {"manual", "template"} or action not in {"script", "plan-only", "use-plan"}:
-                        control_error(400, "Choose the manual or template provider and a supported script action")
+                    if provider not in {"manual", "template", "textbook"} or action not in {
+                        "script", "plan-only", "use-plan",
+                    }:
+                        control_error(400, "Choose how to make the lesson and a supported action")
                         return
                     if action != "script" and provider != "template":
                         control_error(400, "Plan actions require the local template provider")
@@ -910,7 +928,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     skipped_reasons: list[dict[str, str]] = []
                     for episode in existing:
                         reason = explain_code("PLAN_EXISTS" if action == "plan-only" else "LESSON_EXISTS", episode) or ""
-                        if action != "plan-only" and provider == "template":
+                        if action != "plan-only" and provider in ("template", "textbook"):
                             try:
                                 untouched = is_untouched_draft(json.loads(
                                     series.lesson_path(episode).read_text(encoding="utf-8")))

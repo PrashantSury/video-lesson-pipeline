@@ -93,6 +93,9 @@ Optional extras: `.[openai]` and `.[gemini]` add LLM script writers (keys go in 
 `.env.example`). `.[sources]` adds PDF extraction (PyMuPDF) and OCR (needs the Tesseract program;
 `winget install UB-Mannheim.TesseractOCR`, `brew install tesseract tesseract-lang`, or
 `apt install tesseract-ocr tesseract-ocr-mar`). `.[dev]` adds pytest, Ruff and mypy.
+On Windows, tick Marathi under “Additional language data” in the Tesseract installer (or copy
+`mar.traineddata` into `C:\Program Files\Tesseract-OCR\tessdata`); set `VLP_TESSERACT` if it is installed elsewhere.
+Lessons built from a textbook use OCR only for pages whose text layer is damaged or missing.
 
 ## Try the sample (no keys, no uploads)
 

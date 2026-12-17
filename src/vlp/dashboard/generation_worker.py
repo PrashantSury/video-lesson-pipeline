@@ -12,6 +12,7 @@ from pathlib import Path
 
 from filelock import FileLock, Timeout
 
+from vlp import textbook_lesson
 from vlp.config import ConfigError, Project
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.reasons import explain_code, explain_generation_error, template_blockers
@@ -45,7 +46,7 @@ def process(project: Project, job_id: str) -> None:
     row = store.get(job_id)
     if row is None:
         raise ValueError("unknown generation job")
-    accepted = {"manual", "template"}
+    accepted = {"manual", "template", "textbook"}
     actions = {"script", "plan-only", "use-plan"}
     if row["provider"] not in accepted or row["action"] not in actions:
         raise ValueError("invalid generation job")
@@ -83,7 +84,9 @@ def process(project: Project, job_id: str) -> None:
                         _skip(store, job_id, episode,
                               "PLAN_EXISTS" if row["action"] == "plan-only" else "LESSON_EXISTS", progress)
                         continue
-                    if row["provider"] == "template":
+                    if row["provider"] == "textbook" and textbook_lesson.can_build(series, episode):
+                        textbook_lesson.build_template(series, episode)  # never replaces an existing template
+                    if row["provider"] in ("template", "textbook"):
                         topic = str(series.episode(episode).get("topic", ""))
                         blockers = template_blockers(
                             series, episode, topic, lesson_checks=row["action"] != "plan-only",
@@ -105,7 +108,7 @@ def process(project: Project, job_id: str) -> None:
                             _fail(store, job_id, episode, "PLAN_MISSING", progress)
                             continue
                         pipeline.script(
-                            episode, row["provider"], offline=True,
+                            episode, "template" if row["provider"] == "textbook" else row["provider"], offline=True,
                             use_plan=row["action"] == "use-plan", create_only=True,
                         )
                         if not lesson_path.is_file():
@@ -122,6 +125,9 @@ def process(project: Project, job_id: str) -> None:
                     )
                 except FileExistsError:
                     _skip(store, job_id, episode, "LESSON_EXISTS", progress)
+                except textbook_lesson.TextbookLessonError as exc:
+                    log.error("textbook lesson failed for job %s episode %s (%s)", job_id, episode, exc.code)
+                    _fail(store, job_id, episode, exc.code, progress, exc.message)
                 except (ConfigError, LessonError, StateError, OSError, sqlite3.Error, ValueError, RuntimeError,
                         KeyError, TypeError, ImportError) as exc:
                     log.error("generation failed for job %s episode %s (%s)", job_id, episode, type(exc).__name__)

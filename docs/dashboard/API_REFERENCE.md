@@ -39,7 +39,7 @@ Source processing uses the existing ingest/index implementation, does not overwr
 
 | Method and path | Contract |
 |---|---|
-| POST `/api/generation` | Same-origin, token-protected URL-encoded form: `series`, JSON `episodes` (1–32 unique IDs), `provider` (`manual` or `template`) and `action` (`script`, `plan-only` or `use-plan`). Only local offline providers are accepted. Plan actions require the template provider. Existing lessons and conflicting plans are never overwritten. Returns 202 and a durable job ID. |
+| POST `/api/generation` | Same-origin, token-protected URL-encoded form: `series`, JSON `episodes` (1–32 unique IDs), `provider` (`manual`, `template`, or `textbook` for lessons only) and `action` (`script`, `plan-only` or `use-plan`). Only local offline providers are accepted. Plan actions require the template provider. Existing lessons and conflicting plans are never overwritten. Returns 202 and a durable job ID. |
 | GET `/api/jobs?series=KEY` | Includes recent generation jobs and existing pipeline workflow runs. The Planner refreshes every 30 seconds while visible, pauses when hidden, and exponentially backs off up to five minutes after errors. Refresh reads persisted records, so navigation and server restart do not erase status. |
 | GET `/api/jobs/{id}` | Returns the same persisted job shape for a generation or workflow run; source-index job responses remain compatible. |
 
@@ -93,4 +93,6 @@ The event and human-review summary endpoints above are read-only. PDF source int
 - `GET /api/setup/chapters?series=KEY`: textbook chapters (`ref`, `number`, `title`, `pages`, `already`, `on_syllabus`), syllabus topics with no chapter, and a plain `problem`.
 - `POST /api/planner` action `add_chapters` (`chapters` = JSON list of refs): adds the chapters as lessons.
 - `GET /api/setup/files?series=KEY`: linked textbooks and exam-folder files.
+- `GET /api/textbook-text?series=KEY&episode=ID`: the text read from the textbook for that lesson (`templates/<ID>.source.txt`) as UTF-8 plain text; 400 for an unknown series or lesson, 404 before it has been read.
+- `POST /api/generation` accepts `provider=textbook` with `action=script`: builds the template from the textbook when the lesson has none, then the lesson from it.
 - `POST /api/sources/upload?kind=textbook`: saves the PDF into the linked `sources/boards/...` folder (201 saved, 200 already there, 409 a different file with that name).

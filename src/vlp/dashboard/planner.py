@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
+from vlp import textbook_lesson
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.inputs import record_topic_edit, resume_selection, topic_edits, unchanged_since
@@ -167,6 +168,8 @@ class Plan:
         self.movable: dict[str, bool] = {}
         self.playable: dict[str, bool] = {}
         self.result: dict[str, Any] | None = None
+        self.textbooks: dict[str, dict[str, Any] | None] = {}
+        series_textbook: bool | None = None  # looked up once, only when a lesson needs it
         for e in self.ids:
             ep = states.get(e)
             run = ""
@@ -182,7 +185,12 @@ class Plan:
             )
             lesson_exists = s.lesson_path(e).is_file()
             template_exists = (s.subject_dir / "templates" / f"{e}.json").is_file()
-            lesson_available = lesson_exists or template_exists
+            textbook_ready = False
+            if not lesson_exists and not template_exists and IDENT.fullmatch(e):
+                if series_textbook is None:
+                    series_textbook = textbook_lesson.has_textbook(s)
+                textbook_ready = series_textbook
+            lesson_available = lesson_exists or template_exists or textbook_ready
             draft = False
             lesson_error = False
             untouched = False
@@ -285,6 +293,14 @@ class Plan:
                 ),
                 blocked=bool(blockers) and not lesson_exists,
             )
+            if textbook_ready and label == "Available" and not reason:
+                self.statuses[e] = {
+                    **self.statuses[e],
+                    "display_status": "Ready (from textbook)",
+                    "next_action": "Select it and press Make videos. The lesson is built from the textbook "
+                                   "automatically",
+                }
+            self.textbooks[e] = self._textbook_row(e) if IDENT.fullmatch(e) else None
             if draft and form is None and not continue_run:
                 self.statuses[e] = {
                     **self.statuses[e],
@@ -310,10 +326,10 @@ class Plan:
                 "state": ep, "draft": draft, "lesson_exists": lesson_exists, "lesson_error": lesson_error,
                 "template_exists": template_exists, "blockers": blockers, "generation_active": generation_active,
                 "workflow_status": workflow_status, "workflow_run": workflow_run, "parked": parked,
-                "preview_only": preview_only, "provenance": provenance,
+                "preview_only": preview_only, "provenance": provenance, "textbook_ready": textbook_ready,
             }
         self.rev = hashlib.sha256(
-            self.source + json.dumps([self.rows, self.statuses, self.reasons, self.continue_runs]).encode()
+            self.source + json.dumps([self.rows, self.statuses, self.reasons, self.continue_runs, self.textbooks]).encode()
         ).hexdigest()
 
     def readiness(self, e: str, *, validate: bool = True) -> str | None:
@@ -350,6 +366,8 @@ class Plan:
             return (f"Nothing changed since {e} last stopped, so it would stop the same way. "
                     f"{self.unchanged[e]} Fix that first, then try again.").replace("  ", " ")
         if not i["lesson_exists"]:
+            if not i["template_exists"] and i["textbook_ready"]:
+                return None  # the template is built from the textbook when the run starts
             if not i["template_exists"]:
                 return (f"Needs content: {e} has no lesson file and no template file yet. "
                         "Write the lesson or add its template file first.")
@@ -379,7 +397,10 @@ class Plan:
         problems: list[str] = []
         notes: list[str] = []
         if not i["lesson_exists"]:
-            if not i["template_exists"]:
+            if not i["template_exists"] and i["textbook_ready"]:
+                notes.append(f"{e} has no lesson yet. It will be built from the textbook when you select it "
+                             "and press Make videos.")
+            elif not i["template_exists"]:
                 problems.append(f"{e} has no lesson yet. Choose “I'll write it myself” or "
                                 "“Build it from a template file”.")
             else:
@@ -715,6 +736,21 @@ class Plan:
             raise ValueError("Unsupported YAML layout. Add the lesson manually.")
         atomic_write_bytes(self.series.path, updated.encode())
 
+    def _textbook_row(self, e: str) -> dict[str, Any] | None:
+        """What the textbook step did for this lesson, for its card (None when it never ran)."""
+        try:
+            status = textbook_lesson.read_status(self.series, e)
+            has_text = textbook_lesson.source_text_path(self.series, e).is_file()
+        except (OSError, ValueError):
+            return None
+        if not status:
+            return None
+        return {
+            "step": status.get("step"), "label": status.get("label"), "chapter": status.get("chapter"),
+            "pages": status.get("pages"), "book": status.get("book"), "message": status.get("message"),
+            "has_text": has_text,
+        }
+
     def snapshot(self) -> dict:
         rows = []
         for i, e in enumerate(self.ids):
@@ -736,6 +772,7 @@ class Plan:
                 "preview": self.playable[e],
                 "can_move_up": i > 0,
                 "can_move_down": i + 1 < len(self.ids),
+                "textbook": self.textbooks[e],
             })
         recent = list(dict.fromkeys(run for _, _, run in reversed(self.runs)))[:5]
         return {
@@ -748,6 +785,7 @@ class Plan:
             "source_readiness": self.source_readiness,
             "available_count": len(self.ready),
             "total_count": len(self.ids),
+            "textbook_available": textbook_lesson.has_textbook(self.series),
             "rows": rows,
             "recent_runs": recent,
         }

@@ -536,6 +536,13 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   // A lesson that was never rendered gets no preview link.
   assert.equal($$(".planner-table .planner-watch").length, 0);
 
+  // Sprint 7: lessons from the textbook. The textbook choice comes first; each row says what was read.
+  const plainPlanner = plannerData;
+  plannerData = {...plannerData, textbook_available:true, rows:[{...plannerData.rows[0],
+    display_status:"Ready (from textbook)", next_action:"Select it and press Make videos",
+    textbook:{step:"ready", label:"Template ready", chapter:"कौतुकाची थाप", pages:"8–13", book:"Balbharati",
+      message:null, has_text:true}}]};
+
   // Edit a topic in the Planner.
   $(".planner-edit-topic").click();
   const topicInput = $(".planner-topic-form input");
@@ -552,6 +559,15 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   assert.equal(plannerChanges.at(-1).get("episode"), "ex01");
   assert.equal(plannerChanges.at(-1).get("topic"), "New topic name");
   assert.match($(".planner-message").textContent, /Topic of ex01 saved/);
+  assert.deepEqual([...$("#planner-generation-provider").options].map(option => option.textContent),
+    ["From textbook (automatic)", "I'll write it myself", "Build it from a template file"]);
+  assert.equal($("#planner-generation-provider").value, "textbook");
+  assert.match($(".planner-provider-help").textContent, /Nothing is made up/);
+  assert.match($(".planner-textbook").textContent, /Template ready — कौतुकाची थाप, pages 8–13/);
+  assert.equal($(".planner-textbook a").textContent, "View the text it read");
+  assert.equal($(".planner-textbook a").getAttribute("href"), "/api/textbook-text?series=example&episode=ex01");
+  assert.match($(".planner-table").textContent, /Ready \(from textbook\)/);
+  plannerData = plainPlanner;
 
   // The batch page lives on the Planner: counts, filters, one row per lesson, history, Pause and Resume.
   batchResponse = {status:200, data:{

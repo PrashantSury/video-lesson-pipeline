@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from typing import Any, NotRequired, TypedDict
 
+from vlp import textbook_lesson
 from vlp.config import ConfigError
 from vlp.dashboard.status import validated_render_provenance
 from vlp.lesson import LessonError
@@ -115,6 +116,9 @@ def preview(pipe: Pipeline, name: str) -> None:
 def perform(pipe: Pipeline, state: State) -> dict[str, str]:
     name, stage = state["episode"], state["stage"]
     if stage == "script":
+        if textbook_lesson.can_build(pipe.series, name):
+            # No lesson and no template yet: build the template from the textbook chapter (fixed rules).
+            textbook_lesson.build_template(pipe.series, name)
         plan = pipe.series.lesson_path(name).with_suffix(".slide-plan.md")
         pipe.script(name, provider="template", offline=True, use_plan=plan.exists(), create_only=True)
     elif stage == "validate":
