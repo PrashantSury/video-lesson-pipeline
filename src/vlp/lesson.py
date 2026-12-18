@@ -36,7 +36,7 @@ _NON_RENDERED_SLIDE_KEYS = frozenset({
     "id", "chapter", "content_id", "provenance", "sources", "derived_from", "narration_kind",
     "section_id", "section_title", "answer_text", "thinking_seconds", "reveal_after_s",
     "estimated_seconds", "source_url", "related_urls", "narration_is_explanation",
-    "outline_slide_id", "entry_ids",
+    "outline_slide_id", "entry_ids", "parent_content_id",
 })
 _PREFIX = re.compile(r"^(?P<lang>[a-z]{2,3})?(?:\[(?P<opts>[^\]]*)\])?:\s*", re.IGNORECASE)
 STYLES = ("hook", "q", "ans", "ex", "n")
@@ -304,6 +304,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
         errors.append("at least one slide is required")
     chapters = 0
     seen_ids: set[str] = set()
+    seen_content_ids: set[str] = set()
     for i, slide in enumerate(d["slides"], 1):
         kind = slide.get("kind")
         if slide.get("id") is not None:
@@ -313,6 +314,13 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
             elif sid in seen_ids:
                 errors.append(f"slide {i}: id '{sid}' is used by another slide")
             seen_ids.add(sid)
+        if slide.get("content_id") is not None:
+            cid = str(slide["content_id"]).strip()
+            if not cid:
+                errors.append(f"slide {i}: content_id must be a non-empty string")
+            elif cid in seen_content_ids:
+                errors.append(f"slide {i}: duplicate content_id '{cid}' is used by another slide")
+            seen_content_ids.add(cid)
         if kind not in KINDS:
             errors.append(f"slide {i}: kind '{kind}' not in {KINDS}")
             continue

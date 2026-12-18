@@ -79,7 +79,11 @@ From Sprint 9 onward, textbook episodes linked to a valid exam profile and subje
 
 * Legacy v1 lesson JSON files (including files omitting `schema_version`) continue to load, validate, and render without changes.
 * Unsupported `schema_version` values fail validation clearly with `unsupported lesson schema version`.
-* Generated exam-prep lessons set `"schema_version": 2`, `"meta.generated_by": "exam_prep"`, and `"meta.lesson_origin": "auto_exam_prep"`.
+* Generated exam-prep lessons set `"schema_version": 2`, `"meta.generated_by": "exam_prep"`, and `"meta.lesson_origin": "auto_exam_prep"`, and omit hardcoded `"theme"` so `Pipeline.theme()` resolves `series -> style -> chai_hybrid` dynamically (visual theme changes re-render chunks without invalidating Lesson JSON).
+* Slide identifiers are cleanly separated:
+  * `id`: short renderer/chunk-compatible slide identifier (`<= 40` characters, sequential per rendered slide).
+  * `content_id`: authoritative Sprint 8.3 stable content identity (`item.slide_id` / `extra["content_id"]`), invariant when unrelated slides are inserted or reordered. If one outline item splits into multiple slides (e.g. `quick_revision`), each child receives a deterministic local `content_id` (`<parent_content_id>:part-<NN>-<hash8>`) and preserves `"parent_content_id"` pointing to the original outline item's stable `content_id`. Duplicate `content_id` values fail conversion and validation.
+  * `outline_slide_id`: positional outline item reference (`item.id`), preserved alongside `parent_content_id` (when split) for traceability.
 * Existing `manual`/`human`/`agent` authored lessons and `approved`/`uploaded`/`imported` episodes are preserved and never silently overwritten. Previous auto-generated drafts are backed up to `output/<series>/<ep>/previous-lesson.json` before atomic replacement.
 
 ### Synthetic Sprint 9 schema v2 example
@@ -91,7 +95,6 @@ From Sprint 9 onward, textbook episodes linked to a valid exam profile and subje
   "slug": "demo-01",
   "title": "Sample Chapter",
   "language": "mr",
-  "theme": "chai_hybrid",
   "header": {
     "primary": "MSCE Scholarship — Class 4",
     "secondary": "Sample Chapter",

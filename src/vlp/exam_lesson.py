@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from vlp import exam_outline, textbook, textbook_lesson
+from vlp import answer_keys, exam_outline, textbook, textbook_lesson
 from vlp.config import ConfigError, Series
 from vlp.exam_outline import (
     STATUS_CODES,
@@ -384,6 +384,46 @@ def _estimate_slide_seconds(slide: dict[str, Any], style: dict[str, Any]) -> flo
     return round(max(read_floor, total) + tail_pad, 2)
 
 
+def measured_duration_note(
+    measured: float,
+    *,
+    style: dict[str, Any],
+    usable: bool,
+    mcq_count: int,
+    has_vocab: bool = True,
+    poem: bool = False,
+    slide_count: int = 0,
+) -> tuple[str, str | None]:
+    """Return (plain-English duration_note, over_limit_warning) using measured seconds."""
+    qa_cfg = dict(style.get("qa") or {})
+    min_sec = float(qa_cfg.get("duration_min", DEFAULT_DURATION_MIN))
+    max_sec = float(qa_cfg.get("duration_max", DEFAULT_DURATION_MAX))
+    label = _format_duration_human(measured)
+
+    if measured < min_sec:
+        if not usable:
+            return (
+                f"{label} — Required source content is incomplete, so this lesson needs review.",
+                None,
+            )
+        if poem and mcq_count == 0 and not has_vocab:
+            reason = "This poem/prayer has no verified practice questions or word list in the textbook."
+        elif mcq_count == 0:
+            reason = "This chapter has no verified practice questions in the available source."
+        else:
+            reason = "Available source content is concise."
+        return f"{label} — {reason} Nothing was added just to increase the length.", None
+
+    if measured > max_sec:
+        warn = (
+            f"{label} — Lesson exceeds the {_format_duration_human(max_sec)} target because it retains "
+            f"{slide_count} source-backed slides and {mcq_count} practice MCQs."
+        )
+        return warn, warn
+
+    return f"{label} — Natural lesson duration within the 3–7 minute range.", None
+
+
 def duration_summary(
     estimated_seconds: float,
     *,
@@ -396,39 +436,21 @@ def duration_summary(
     """Return (note, short_justified, long_warning) using actual duration when available."""
     qa_cfg = dict(style.get("qa") or {})
     min_sec = float(qa_cfg.get("duration_min", DEFAULT_DURATION_MIN))
-    max_sec = float(qa_cfg.get("duration_max", DEFAULT_DURATION_MAX))
     measured = actual_seconds if actual_seconds is not None else estimated_seconds
-    label = _format_duration_human(measured)
     usable = bool(validation.get("usable"))
-
-    if measured < min_sec:
-        if not usable:
-            return (
-                f"{label} — Required source content is incomplete, so this lesson needs review.",
-                False,
-                None,
-            )
-        has_vocab = any(s.id == "words_and_meanings" and s.items for s in outline.sections)
-        if outline.poem and mcq_count == 0 and not has_vocab:
-            reason = "This poem/prayer has no verified practice questions or word list in the textbook."
-        elif mcq_count == 0:
-            reason = "This chapter has no verified practice questions in the available source."
-        else:
-            reason = "Available source content is concise."
-        return (
-            f"{label} — {reason} Nothing was added just to increase the length.",
-            True,
-            None,
-        )
-
-    if measured > max_sec:
-        warn = (
-            f"{label} — Lesson exceeds the {_format_duration_human(max_sec)} target because it retains "
-            f"{sum(len(s.items) for s in outline.sections)} source-backed slides and {mcq_count} practice MCQs."
-        )
-        return warn, False, warn
-
-    return f"{label} — Natural lesson duration within the 3–7 minute range.", False, None
+    has_vocab = any(s.id == "words_and_meanings" and s.items for s in outline.sections)
+    slide_count = sum(len(s.items) for s in outline.sections)
+    note, long_warn = measured_duration_note(
+        measured,
+        style=style,
+        usable=usable,
+        mcq_count=mcq_count,
+        has_vocab=has_vocab,
+        poem=bool(outline.poem),
+        slide_count=slide_count,
+    )
+    short_justified = bool(usable and measured < min_sec)
+    return note, short_justified, long_warn
 
 
 def _convert_vocab_slide(item: exam_outline.Item, language: str) -> dict[str, Any]:
@@ -645,19 +667,38 @@ def _convert_item(
             "say": [f"@b{idx} n:{_spoken(line, language)}|0.4" for idx, line in enumerate(body, 1)],
         }]
 
+    extra = item.extra if isinstance(item.extra, dict) else {}
+    parent_cid = str(item.slide_id or extra.get("content_id") or "").strip()
+    if not parent_cid:
+        fallback_payload = "\n".join([str(item.heading or ""), *(str(x) for x in item.lines)])
+        parent_cid = f"{section_id}:{hashlib.sha256(fallback_payload.encode('utf-8')).hexdigest()[:12]}"
+    outline_item_id = str(item.id or parent_cid).strip()
+
     out_slides: list[dict[str, Any]] = []
+    is_split = len(raw_slides) > 1
     for offset, sl in enumerate(raw_slides):
         sl["id"] = _safe_slide_id(section_id, start_idx + offset, used_ids)
-        sl["content_id"] = item.id
-        if item.slide_id:
-            sl["outline_slide_id"] = item.slide_id
+        if is_split:
+            child_payload = json.dumps({
+                "kind": sl.get("kind"),
+                "heading": sl.get("heading"),
+                "points": sl.get("points"),
+                "body": sl.get("body"),
+                "rows": sl.get("rows"),
+                "part": offset + 1,
+            }, sort_keys=True, ensure_ascii=False)
+            child_digest = hashlib.sha256(child_payload.encode("utf-8")).hexdigest()[:8]
+            sl["parent_content_id"] = parent_cid
+            sl["content_id"] = f"{parent_cid}:part-{offset + 1:02d}-{child_digest}"
+        else:
+            sl["content_id"] = parent_cid
+        sl["outline_slide_id"] = outline_item_id
         sl["section_id"] = section_id
         sl["section_title"] = section_title
         sl["narration_kind"] = item.narration_kind or "copied_slide_text"
         sl["narration_is_explanation"] = False
         sl["provenance"] = asdict(item.source)
 
-        extra = item.extra or {}
         if extra.get("sources"):
             sl["sources"] = list(extra["sources"])
         if extra.get("entry_ids"):
@@ -704,6 +745,7 @@ def outline_to_lesson(
 
     slides: list[dict[str, Any]] = []
     used_ids: set[str] = set()
+    seen_content_ids: set[str] = set()
     section_summaries: list[dict[str, Any]] = []
     slide_idx = 0
     mcq_count = 0
@@ -726,6 +768,15 @@ def outline_to_lesson(
             if errs:
                 raise TextbookLessonError("OUTLINE_NEEDS_REVIEW", " ".join(errs))
             for slide in built_slides:
+                cid = str(slide.get("content_id") or "").strip()
+                if not cid:
+                    raise TextbookLessonError("OUTLINE_NEEDS_REVIEW", "Slide is missing a stable content identifier.")
+                if cid in seen_content_ids:
+                    raise TextbookLessonError(
+                        "OUTLINE_NEEDS_REVIEW",
+                        f"Duplicate stable content identifier detected: {cid}.",
+                    )
+                seen_content_ids.add(cid)
                 slide_idx += 1
                 if slide.get("kind") in ("mcq", "practice"):
                     mcq_count += 1
@@ -758,7 +809,6 @@ def outline_to_lesson(
     yt_title = f"{clean_title} — {profile.exam_profile.name}"[:100]
     footer = f"{profile.exam_profile.name} • {profile.subject_profile.id.title()}"
     labels = _series_labels(series, profile.language)
-    theme = str(style.get("theme", "chai_hybrid"))
 
     # YouTube chapters only apply when >=3 unique chapters exist, which section markers provide automatically.
     intro = f"{clean_title} ({profile.exam_profile.name})"
@@ -770,7 +820,6 @@ def outline_to_lesson(
         "slug": episode,
         "title": clean_title,
         "language": profile.language,
-        "theme": theme,
         "header": {
             "primary": profile.exam_profile.name,
             "secondary": clean_title,
@@ -857,13 +906,36 @@ def _subject_profile_path(sources_root: Path, profile: ProfileSelection) -> Path
     return direct
 
 
+def _answer_keys_fingerprint(profile: ProfileSelection, sources_root: Path) -> list[dict[str, Any]]:
+    """Deterministic digest of official answer-key files referenced by the selected exam profile."""
+    refs = sorted({
+        str(group.get("key") or "").strip()
+        for group in profile.exam_profile.verified_questions()
+        if isinstance(group, dict) and group.get("key")
+    })
+    entries: list[dict[str, Any]] = []
+    for ref in refs:
+        try:
+            kpath = answer_keys.key_path(sources_root, ref)
+        except (answer_keys.AnswerKeyError, ValueError):
+            entries.append({"ref": ref, "invalid": True})
+            continue
+        exists = kpath.is_file()
+        entries.append({
+            "ref": ref,
+            "exists": exists,
+            "sha256": sha256_file(kpath) if exists else None,
+        })
+    return entries
+
+
 def compute_fast_digest(
     series: Series,
     episode: str,
     *,
     profile: ProfileSelection | None = None,
 ) -> str | None:
-    """Quick fingerprint of PDF + profile + topic + style without re-running OCR."""
+    """Quick fingerprint of PDF + profile + answer keys + topic + content settings without OCR."""
     try:
         sel = profile or resolve_profiles(series, episode)
         ep, pdf_path, _ = textbook_lesson.find_chapter(series, episode)
@@ -878,24 +950,29 @@ def compute_fast_digest(
         "schema_version": LESSON_SCHEMA_VERSION,
         "exam_profile": hashlib.sha256(exam_bytes).hexdigest(),
         "subject_profile": hashlib.sha256(subj_bytes).hexdigest(),
+        "answer_keys": _answer_keys_fingerprint(sel, series.sources_root),
         "subject": sel.subject,
         "language": sel.language,
         "pdf_checksum": sha256_file(pdf_path),
         "topic": str(ep.get("topic") or ""),
         "tb_ref": (ep.get("textbook") or {}).get("ref"),
+        "labels": _series_labels(series, sel.language),
+        "speech_rules": style.get("speech_rules") or {},
+        "translit": style.get("translit") or {},
         "qa": style.get("qa") or {},
         "exam_prep": style.get("exam_prep") or {},
+        "thinking_seconds": int((style.get("exam_prep") or {}).get("thinking_seconds", DEFAULT_THINKING_SECONDS)),
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def needs_regeneration(series: Series, episode: str) -> bool:
-    """True if an auto-generated lesson needs rebuilding because source/profile/rules changed."""
+    """True if an auto-generated lesson needs rebuilding because source/profile/keys/rules changed."""
     if _approved_or_protected(series, episode):
         return False
     path = series.lesson_path(episode)
     if not path.is_file():
-        return can_build_exam_lesson(series, episode)
+        return is_exam_prep_target(series, episode)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -904,7 +981,7 @@ def needs_regeneration(series: Series, episode: str) -> bool:
     if origin == "user_authored":
         return False
     if origin == "auto_legacy_template":
-        return textbook_lesson.has_textbook(series)
+        return is_exam_prep_target(series, episode)
     meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
     recorded = meta.get("fast_input_digest")
     current = compute_fast_digest(series, episode)
@@ -921,21 +998,27 @@ def compute_input_digest(
     canonical_title: str,
     style: dict[str, Any],
     sources_root: Path | None = None,
+    labels: dict[str, Any] | None = None,
 ) -> str:
     """Deterministic fingerprint of all inputs driving an exam-prep lesson build."""
+    root = sources_root or profile.exam_profile.path.parents[2]
     exam_bytes = profile.exam_profile.path.read_bytes() if profile.exam_profile.path.is_file() else b""
-    subj_path = _subject_profile_path(sources_root or profile.exam_profile.path.parents[2], profile)
+    subj_path = _subject_profile_path(root, profile)
     subj_bytes = subj_path.read_bytes() if subj_path.is_file() else b""
     payload = {
         "rules_version": OUTLINE_RULES_VERSION,
         "schema_version": LESSON_SCHEMA_VERSION,
         "exam_profile": hashlib.sha256(exam_bytes).hexdigest(),
         "subject_profile": hashlib.sha256(subj_bytes).hexdigest(),
+        "answer_keys": _answer_keys_fingerprint(profile, root),
         "subject": profile.subject,
         "language": profile.language,
         "pdf_checksum": pdf_checksum,
         "canonical_title": canonical_title,
         "extracted_text": hashlib.sha256(extracted_text.encode("utf-8")).hexdigest(),
+        "labels": labels or {},
+        "speech_rules": style.get("speech_rules") or {},
+        "translit": style.get("translit") or {},
         "qa": style.get("qa") or {},
         "exam_prep": style.get("exam_prep") or {},
         "thinking_seconds": int((style.get("exam_prep") or {}).get("thinking_seconds", DEFAULT_THINKING_SECONDS)),
@@ -1079,6 +1162,7 @@ def build_exam_lesson(
         canonical_title=canonical_title,
         style=series.style(),
         sources_root=series.sources_root,
+        labels=_series_labels(series, profile.language),
     )
 
     if not force and lesson_path.is_file():
@@ -1277,17 +1361,33 @@ def build_exam_lesson(
     }
 
 
-def can_build_exam_lesson(series: Series, episode: str) -> bool:
-    """True when an episode without a manual lesson can be built (or safely regenerated) from a textbook."""
+def is_exam_prep_target(series: Series, episode: str) -> bool:
+    """True when an episode expects exam-prep textbook generation (even if its PDF is currently missing)."""
+    try:
+        ep = series.episode(episode)
+    except (ConfigError, KeyError, ValueError):
+        return False
     path = series.lesson_path(episode)
     if path.is_file():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
-        origin = classify_lesson_origin(data)
-        if origin == "user_authored":
+        if classify_lesson_origin(data) == "user_authored":
             return False
+    if ep.get("textbook"):
+        return True
+    try:
+        resolve_profiles(series, episode)
+        return textbook_lesson.has_textbook(series)
+    except TextbookLessonError:
+        return False
+
+
+def can_build_exam_lesson(series: Series, episode: str) -> bool:
+    """True when an episode without a manual lesson can be built (or safely regenerated) from a textbook."""
+    if not is_exam_prep_target(series, episode):
+        return False
     return textbook_lesson.has_textbook(series)
 
 
@@ -1321,6 +1421,8 @@ def inspect_lesson_row(series: Series, episode: str) -> dict[str, Any]:
         if slides:
             info["slide_count"] = len(slides)
             info["mcq_count"] = sum(1 for s in slides if s.get("kind") in ("mcq", "practice"))
+            info["has_vocab"] = any(s.get("section_id") == "words_and_meanings" for s in slides)
+        info["poem"] = bool(meta.get("poem"))
         raw_stats = meta.get("stats")
         stats: dict[str, Any] = raw_stats if isinstance(raw_stats, dict) else {}
         if stats.get("estimated_seconds") is not None:
@@ -1343,24 +1445,27 @@ def inspect_lesson_row(series: Series, episode: str) -> dict[str, Any]:
             if isinstance(dur_check.get("value"), (int, float)):
                 actual = float(dur_check["value"])
                 info["actual_seconds"] = actual
-                qa_cfg = dict(series.style().get("qa") or {})
-                min_s = float(qa_cfg.get("duration_min", DEFAULT_DURATION_MIN))
-                max_s = float(qa_cfg.get("duration_max", DEFAULT_DURATION_MAX))
-                label = _format_duration_human(actual)
-                if actual < min_s:
-                    has_mcqs = (info.get("mcq_count") or 0) > 0
-                    reason = (
-                        "Available source content is concise."
-                        if has_mcqs else
-                        "This chapter has no verified practice questions in the available source."
-                    )
-                    info["duration_note"] = f"{label} — {reason} Nothing was added just to increase the length."
-                elif actual > max_s:
-                    info["duration_note"] = (
-                        f"{label} — Exceeds target length without removing source-backed slides."
-                    )
+                # Match the exact plain-English duration note written/validated by QA.
+                qa_note = next(
+                    (
+                        str(w["detail"])
+                        for w in (qa_data.get("_warnings") or [])
+                        if isinstance(w, dict) and w.get("check") == "duration_note" and w.get("detail")
+                    ),
+                    None,
+                )
+                if qa_note:
+                    info["duration_note"] = qa_note
                 else:
-                    info["duration_note"] = f"{label} — Measured duration within the 3–7 minute range."
+                    info["duration_note"], _ = measured_duration_note(
+                        actual,
+                        style=series.style(),
+                        usable=bool(info.get("quality_status_code") in {"ready", "ready_with_warnings", None}),
+                        mcq_count=int(info.get("mcq_count") or 0),
+                        has_vocab=info.get("has_vocab", True),
+                        poem=info.get("poem", False),
+                        slide_count=int(info.get("slide_count") or 0),
+                    )
         except (OSError, ValueError):
             pass
     return info
