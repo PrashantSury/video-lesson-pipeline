@@ -4,3 +4,6 @@ sections: [hook, key_points, words_and_meanings, poem_notes, how_its_asked, prac
 poem_detection: title   # a title ending in (कविता), (प्रार्थना), (गीत) or (अभंग)
 vocabulary: book_word_list
 mcq_templates: [word_meaning]
+vocabulary_max_entries: 3
+vocabulary_max_words: 25
+long_definition_words: 8

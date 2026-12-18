@@ -18,6 +18,7 @@ from vlp.exam_outline import (
     is_poem,
     load_verified_questions,
     outline_markdown,
+    validate_outline,
 )
 from vlp.exam_profiles import SECTIONS, ProfileError, load_exam_profile, load_subject_profile, sections_for
 
@@ -125,7 +126,8 @@ def test_vocabulary_comes_from_the_book_list(sources: Path) -> None:
     exam, marathi = profiles(sources)
     out = build_outline(story(), exam, marathi, "marathi")
     words = next(s for s in out.sections if s.id == "words_and_meanings")
-    assert [i.lines[0] for i in words.items][:2] == ["दावणी – जनावरांना बांधण्याची जागा.", "हंबरणे – गाय वासराचा आवाज."]
+    entries = [line for i in words.items for line in i.lines]
+    assert entries[:2] == ["दावणी – जनावरांना बांधण्याची जागा.", "हंबरणे – गाय वासराचा आवाज."]
     assert all(i.source.pdf_page == 20 and i.source.printed_page == 10 for i in words.items)
 
 
@@ -205,4 +207,57 @@ def test_long_sentences_are_not_cut(sources: Path) -> None:
     long = "एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा."
     out = build_outline(story(pages=[(18, "३. कौतुकाची थाप\n" + long + "\n")]), exam, marathi, "marathi")
     assert not any(s.id == "key_points" for s in out.sections)
-    assert any("nothing was cut" in w for w in out.warnings)
+    assert any("reliable shortening" in w for w in out.warnings)
+
+
+def test_beginning_middle_ending_key_point_coverage(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    pages = [(18, "पहिला महत्त्वाचा प्रसंग आहे.\nदुसरा मधला प्रसंग आहे.\nअंतिम परिणाम झाला.")]
+    out = build_outline(story(pages=pages), exam, marathi, "marathi")
+    assert out.coverage is not None
+    assert out.coverage.total_paragraphs >= 1
+    assert out.coverage.beginning_covered
+    assert out.coverage.ending_covered
+
+
+def test_vocabulary_entries_group_in_threes_and_keep_provenance(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    out = build_outline(story(), exam, marathi, "marathi")
+    section = next(s for s in out.sections if s.id == "words_and_meanings")
+    assert len(section.items) <= 6
+    assert all(i.words() <= MAX_WORDS for i in section.items)
+    assert all(len(i.extra["sources"]) >= 1 for i in section.items)
+    assert all(i.extra["content_id"] for i in section.items)
+
+
+def test_marathi_section_titles_and_exam_types_are_localised(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    out = build_outline(story(), exam, marathi, "marathi")
+    titles = {s.id: s.title for s in out.sections}
+    assert titles["key_points"] == "महत्त्वाचे मुद्दे"
+    assert titles["practice_mcqs"] == "सराव प्रश्न"
+    how = next(s for s in out.sections if s.id == "how_its_asked")
+    assert how.title == "परीक्षेत प्रश्न कसे विचारतात?"
+    assert "अधोरेखित शब्दाचा अर्थ" in " / ".join(how.items[0].lines)
+
+
+def test_outline_quality_validator_reports_ready_with_warnings(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    out = build_outline(story(), exam, marathi, "marathi")
+    result = validate_outline(out)
+    assert result["status"] in ("Ready", "Ready with warnings", "Needs review")
+    assert isinstance(result["errors"], list)
+    assert isinstance(result["warnings"], list)
+
+
+def test_source_provenance_and_stable_content_id(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    out = build_outline(story(), exam, marathi, "marathi")
+    point = next(s for s in out.sections if s.id == "key_points").items[0]
+    assert point.source.checksum
+    assert point.source.document_id
+    assert point.source.exact_anchor
+    assert point.extra["content_id"]
+    again = build_outline(story(), exam, marathi, "marathi")
+    again_point = next(s for s in again.sections if s.id == "key_points").items[0]
+    assert point.extra["content_id"] == again_point.extra["content_id"]

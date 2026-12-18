@@ -27,8 +27,26 @@ SECTION_TITLES = {
     "practice_mcqs": "Practice MCQs",
     "quick_revision": "Quick revision",
 }
+SECTION_TITLES_MR = {
+    "hook": "प्रास्ताविक",
+    "key_points": "महत्त्वाचे मुद्दे",
+    "words_and_meanings": "शब्द आणि अर्थ",
+    "poem_notes": "कवितेविषयी माहिती",
+    "how_its_asked": "परीक्षेत प्रश्न कसे विचारतात?",
+    "practice_mcqs": "सराव प्रश्न",
+    "quick_revision": "उजळणी",
+}
+QUESTION_TYPE_TITLES_MR = {
+    "word-meaning": "अधोरेखित शब्दाचा अर्थ",
+    "one-word": "शब्दसमूहाबद्दल एक शब्द",
+    "grammar": "व्याकरण",
+    "word-forms": "शब्द रूपे आणि जोडशब्द",
+    "idiom-proverb": "वाक्प्रचार आणि म्हणी",
+    "passage": "उताऱ्यावरील प्रश्न",
+    "poem": "कवितेवरील प्रश्न",
+}
 # Exam subject names that share a subject profile.
-SUBJECT_ALIASES = {"arithmetic": "maths", "mental-ability": "intelligence", "language": "marathi"}
+SUBJECT_ALIASES = {"arithmetic": "maths", "mental-ability": "intelligence"}
 UNKNOWN = "unknown"
 
 
@@ -87,6 +105,9 @@ class SubjectProfile:
     poem_detection: str = "title"
     vocabulary: str = "book_word_list"
     mcq_templates: list[str] = field(default_factory=list)
+    vocabulary_max_entries: int = 3
+    vocabulary_max_words: int = 25
+    long_definition_words: int = 8
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
@@ -141,6 +162,10 @@ def load_exam_profile(sources_root: Path, exam: str, class_: str) -> ExamProfile
             options = item.get("options") or []
             if len(options) < 2 or len(set(options)) != len(options):
                 raise ProfileError(f"{path.name}: question {item.get('q')} needs distinct options")
+            if item.get("answer") is not None:
+                answers = item["answer"] if isinstance(item["answer"], list) else [item["answer"]]
+                if any(not isinstance(a, int) or not 1 <= a <= len(options) for a in answers):
+                    raise ProfileError(f"{path.name}: question {item.get('q')} has an invalid answer index")
     return ExamProfile(str(data["id"]), exam, class_, str(data["name"]), data, path)
 
 
@@ -153,8 +178,18 @@ def load_subject_profile(sources_root: Path, subject: str) -> SubjectProfile:
     templates = data.get("mcq_templates") or []
     if not isinstance(templates, list) or any(t not in ("word_meaning", "arithmetic") for t in templates):
         raise ProfileError(f"{path.name}: mcq_templates may only use word_meaning and arithmetic")
+    vocab_max = data.get("vocabulary_max_entries", 3)
+    vocab_words = data.get("vocabulary_max_words", 25)
+    long_words = data.get("long_definition_words", 8)
+    if not isinstance(vocab_max, int) or isinstance(vocab_max, bool) or not 1 <= vocab_max <= 3:
+        raise ProfileError(f"{path.name}: vocabulary_max_entries must be an integer from 1 to 3")
+    if not isinstance(vocab_words, int) or isinstance(vocab_words, bool) or not 1 <= vocab_words <= 25:
+        raise ProfileError(f"{path.name}: vocabulary_max_words must be an integer from 1 to 25")
+    if not isinstance(long_words, int) or isinstance(long_words, bool) or long_words < 1:
+        raise ProfileError(f"{path.name}: long_definition_words must be a positive integer")
     return SubjectProfile(str(data.get("id", name)), sections, str(data.get("poem_detection", "title")),
-                          str(data.get("vocabulary", "book_word_list")), list(templates))
+                          str(data.get("vocabulary", "book_word_list")), list(templates),
+                          vocab_max, vocab_words, long_words)
 
 
 def sections_for(exam: ExamProfile, subject: SubjectProfile, subject_name: str) -> list[str]:

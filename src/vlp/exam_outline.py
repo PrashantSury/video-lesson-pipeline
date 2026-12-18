@@ -13,13 +13,21 @@ own word list (word -> meaning exactly as printed). The same input always gives 
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from vlp import answer_keys
-from vlp.exam_profiles import SECTION_TITLES, ExamProfile, SubjectProfile, sections_for
+from vlp.exam_profiles import (
+    QUESTION_TYPE_TITLES_MR,
+    SECTION_TITLES,
+    SECTION_TITLES_MR,
+    ExamProfile,
+    SubjectProfile,
+    sections_for,
+)
 from vlp.textbook import squash
 from vlp.textbook_lesson import ChapterText, clean_chapter
 
@@ -49,6 +57,28 @@ class Source:
     paragraph: int | None = None
     stanza: int | None = None
     note: str | None = None
+    document_id: str | None = None
+    source_path: str | None = None
+    checksum: str | None = None
+    exact_anchor: str | None = None
+    content_type: str | None = None
+    extraction_method: str | None = None
+    verification_status: str = "source_text"
+    derived_from: list[str] = field(default_factory=list)
+
+
+@dataclass
+class CoverageReport:
+    total_paragraphs: int
+    paragraphs_represented: int
+    important_anchors_represented: int
+    important_anchors_not_represented: list[str]
+    beginning_covered: bool
+    middle_covered: bool
+    ending_covered: bool
+    exercise_references: list[str]
+    extraction_warnings: list[str]
+    structural_only: bool = True
 
 
 @dataclass
@@ -77,6 +107,9 @@ class Chapter:
     pages: list[tuple[int, str]]  # (1-based PDF page, text)
     printed_offset: int | None = None  # printed page = pdf page - offset
     language: str = "mr"
+    source_document_id: str | None = None
+    source_path: str | None = None
+    extraction_method: str = "text layer"
 
 
 @dataclass
@@ -98,6 +131,7 @@ class Outline:
     poem: bool
     sections: list[Section]
     warnings: list[str]
+    coverage: CoverageReport | None = None
 
     @property
     def slide_count(self) -> int:
@@ -105,7 +139,8 @@ class Outline:
 
     def to_json(self) -> dict[str, Any]:
         return {"lesson_id": self.lesson_id, "exam_profile": self.exam_profile, "subject_profile": self.subject_profile,
-                "poem": self.poem, "sections": [asdict(s) for s in self.sections], "warnings": list(self.warnings)}
+                "poem": self.poem, "sections": [asdict(s) for s in self.sections], "warnings": list(self.warnings),
+                "coverage": asdict(self.coverage) if self.coverage else None}
 
 
 def visible_words(lines: list[str]) -> int:
@@ -162,7 +197,86 @@ def _locate(pieces: list[str], pages: list[tuple[int, str]]) -> list[int | None]
 
 def _source(chapter: Chapter, pdf_page: int | None, index: int | None, poem: bool, note: str | None = None) -> Source:
     printed = pdf_page - chapter.printed_offset if pdf_page is not None and chapter.printed_offset is not None else None
-    return Source(pdf_page, printed, None if poem else index, index if poem else None, note)
+    raw = "\n".join(text for _, text in chapter.pages)
+    checksum = hashlib.sha256(raw.encode("utf-8")).hexdigest() if raw else None
+    document_id = chapter.source_document_id or (chapter.source_path or chapter.lesson_id)
+    return Source(pdf_page, printed, None if poem else index, index if poem else None, note,
+                  document_id, chapter.source_path, checksum, None,
+                  "poem" if poem else "text", chapter.extraction_method)
+
+
+def _safe_clauses(text: str, max_words: int = MAX_WORDS) -> list[str]:
+    """Split on sentence and clear clause boundaries; never cut a word or fixed character range."""
+    parts = re.split(r"(?:[.!?।;]|(?:\sऔर\s)|(?:\sपण\s)|(?:\sम्हणून\s)|(?:\sत्यामुळे\s))", _norm(text))
+    clauses = []
+    for part in parts:
+        clause = _norm(part)
+        if clause and len(clause.split()) <= max_words:
+            clauses.append(clause)
+    if clauses:
+        return clauses
+    return []
+
+
+def _key_point_candidates(chapter: Chapter, text: ChapterText, units: list[str], unit_pages: list[int | None],
+                          poem: bool) -> tuple[list[tuple[int, str]], list[str], CoverageReport]:
+    candidates: list[tuple[int, str]] = []
+    extraction_warnings: list[str] = []
+    represented_paragraphs: set[int] = set()
+    anchors = []
+
+    if poem:
+        for i, unit in enumerate(units):
+            candidate = unit if len(unit.split()) <= MAX_KEY_POINT_WORDS else next(iter(_safe_clauses(unit)), "")
+            if candidate:
+                candidates.append((i, candidate))
+                represented_paragraphs.add(i)
+                anchors.append(f"stanza-{i + 1}")
+    else:
+        total = len(text.paragraphs)
+        positions = sorted(set([0, total // 2, total - 1])) if total else []
+        for i in positions:
+            if i >= len(text.paragraphs):
+                continue
+            sentences = [s.strip() for block in text.paragraphs[i:i + 1] for s in block if s.strip()]
+            for sentence in sentences:
+                if len(sentence.split()) <= MAX_KEY_POINT_WORDS:
+                    candidate = sentence
+                else:
+                    clauses = _safe_clauses(sentence, MAX_KEY_POINT_WORDS)
+                    candidate = clauses[0] if clauses else ""
+                if candidate and candidate not in [c for _, c in candidates]:
+                    candidates.append((i, candidate))
+                    represented_paragraphs.add(i)
+                    anchors.append(f"paragraph-{i + 1}")
+                    break
+            if i not in represented_paragraphs:
+                extraction_warnings.append(f"Paragraph {i + 1} has no reliable shortening at a safe boundary.")
+
+        if text.questions:
+            anchors.extend([f"exercise:{q}" for q in text.questions])
+
+    if len(candidates) > MAX_KEY_POINTS:
+        candidates = candidates[:MAX_KEY_POINTS]
+    represented = len(represented_paragraphs)
+    beginning = 0 in represented_paragraphs
+    middle = bool(total // 2 in represented_paragraphs) if not poem and len(text.paragraphs) else not poem
+    ending = bool((len(text.paragraphs) - 1) in represented_paragraphs) if not poem and len(text.paragraphs) else not poem
+    missing_anchors = [a for a in anchors if not a.startswith("exercise:") and not any(
+        a == f"paragraph-{i + 1}" or a == f"stanza-{i + 1}" for i, _ in candidates)]
+    coverage = CoverageReport(
+        total_paragraphs=len(text.paragraphs),
+        paragraphs_represented=represented,
+        important_anchors_represented=len(candidates),
+        important_anchors_not_represented=missing_anchors,
+        beginning_covered=beginning,
+        middle_covered=middle,
+        ending_covered=ending,
+        exercise_references=text.questions,
+        extraction_warnings=extraction_warnings,
+        structural_only=True,
+    )
+    return candidates, extraction_warnings, coverage
 
 
 def _split_stanzas(lines: list[str]) -> list[list[str]]:
@@ -237,7 +351,13 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
         if section_id in allowed and items:
             for n, item in enumerate(items, 1):
                 item.id = f"{chapter.lesson_id}-{section_id.replace('_', '-')}-{n:02d}"
-            sections.append(Section(section_id, SECTION_TITLES[section_id], items))
+                item.source.exact_anchor = item.source.exact_anchor or " / ".join(item.lines)
+                stable = hashlib.sha256((section_id + "\n" + " / ".join(item.lines)).encode("utf-8")).hexdigest()[:12]
+                item.extra.setdefault("content_id", f"{chapter.lesson_id}:{section_id}:{stable}")
+            sections.append(Section(section_id, section_title(section_id), items))
+
+    def section_title(section_id: str) -> str:
+        return SECTION_TITLES_MR[section_id] if lang == "mr" else SECTION_TITLES[section_id]
 
     # Hook
     if title:
@@ -245,31 +365,11 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
         add("hook", [Item("", lines, _source(chapter, first_page, None, poem, "chapter title"),
                           lab["hook_poem"] if poem else lab["hook_story"])])
 
-    # Key points: first complete short sentence of each paragraph, or the opening line of each stanza.
+    # Key points: beginning/middle/ending anchors, with safe clause boundaries for long source text.
     points: list[Item] = []
-    skipped_long = 0
-    candidates: list[tuple[int, str]] = []
-    for i, _unit in enumerate(units):
-        if poem:
-            candidate = stanzas[i][0]
-        else:
-            usable = [s.strip() for s in text.paragraphs[i]
-                      if _SENT_END.search(s.strip()) and len(s.split()) <= MAX_KEY_POINT_WORDS]
-            if not usable:
-                skipped_long += 1
-                continue
-            candidate = usable[0]
-        candidate = _norm(candidate)
-        if not candidate or len(candidate.split()) > MAX_KEY_POINT_WORDS:
-            skipped_long += 1
-            continue
-        if candidate in [c for _, c in candidates]:
-            continue  # a refrain repeated in every stanza
-        candidates.append((i, candidate))
-    if len(candidates) > MAX_KEY_POINTS:  # spread evenly over the chapter, keeping the first and last
-        last = len(candidates) - 1
-        picks = sorted({round(k * last / (MAX_KEY_POINTS - 1)) for k in range(MAX_KEY_POINTS)})
-        candidates = [candidates[k] for k in picks]
+    candidates, skipped_warnings, coverage = _key_point_candidates(chapter, text, units, unit_pages, poem)
+    for warning in skipped_warnings:
+        warnings.append(warning)
     for i, candidate in candidates:
         points.append(Item("", [candidate], _source(chapter, unit_pages[i], i + 1, poem)))
     if "key_points" in allowed and not points and units:
@@ -279,7 +379,22 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
     # Words and meanings: only the book's own word list.
     words = [(_norm(w), _norm(m)) for w, m in text.words] if subject.vocabulary == "book_word_list" else []
     vocab_page = _vocab_page(chapter) if words else None
-    word_items = [Item("", [f"{w} – {m}"], _source(chapter, vocab_page, None, poem, "book's word list")) for w, m in words]
+    word_items: list[Item] = []
+    index = 0
+    while index < len(words):
+        group_words: list[str] = []
+        while index < len(words) and len(group_words) < subject.vocabulary_max_entries:
+            w, m = words[index]
+            entry = f"{w} – {m}"
+            if len(m.split()) > subject.long_definition_words and group_words:
+                break
+            group_words.append(entry)
+            index += 1
+        heading = "शब्द आणि अर्थ" if lang == "mr" else "Words and meanings"
+        group_sources = [_source(chapter, vocab_page, None, poem, "book's word list") for _ in group_words]
+        word_items.append(Item("", group_words, group_sources[0] if group_sources else _source(
+            chapter, vocab_page, None, poem, "book's word list"), heading,
+            {"sources": [asdict(s) for s in group_sources]}))
     if "words_and_meanings" in allowed and units and not word_items:
         warnings.append("The book gives no word list for this chapter, so 'Words and meanings' is left out.")
     add("words_and_meanings", word_items)
@@ -300,6 +415,10 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
                 notes.append(Item("", [line], src))
             if refrain:
                 notes.append(Item("", [("ध्रुपद: " if lang == "mr" else "Refrain: ") + _norm(refrain)], src))
+        if not text.author and not stanzas:
+            warnings.append("No source-backed poem explanation could be derived; missing poem information is not invented.")
+        if not notes:
+            warnings.append("No verified poem explanation is available from the source.")
         add("poem_notes", notes)
 
     # How it's asked
@@ -308,16 +427,31 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
     chapter_words = set(_TOKEN.findall(" ".join(units)))
     matched = [v for v in (verified or []) if _matches(v, chapter_words, words)]
     if qtypes and qtypes.get("types"):
-        labels = [str(t.get("label", "")) for t in qtypes["types"] if t.get("label")]
+        labels = []
+        for t in qtypes["types"]:
+            if lang == "mr":
+                label = QUESTION_TYPE_TITLES_MR.get(str(t.get("id", "")))
+                if label:
+                    labels.append(label)
+                else:
+                    warnings.append(
+                        "No verified Marathi translation is available for examination type "
+                        f"'{t.get('id', 'unknown')}'."
+                    )
+            else:
+                label = str(t.get("label", ""))
+                if label:
+                    labels.append(label)
         src = Source(note=f"exam profile {exam.id}: {qtypes.get('source', '')}")
         group: list[str] = []
+        heading = "परीक्षेत प्रश्न कसे विचारतात?" if lang == "mr" else "Question types in this exam"
         for label in labels:
-            if group and not fits([*group, label], "Question types in this exam"):
-                how.append(Item("", group, src, "Question types in this exam"))
+            if group and not fits([*group, label], heading):
+                how.append(Item("", group, src, heading))
                 group = []
             group.append(label)
         if group:
-            how.append(Item("", group, src, "Question types in this exam"))
+            how.append(Item("", group, src, heading))
     elif "how_its_asked" in allowed:
         warnings.append(f"The exam profile has no verified question types for {subject_name}, so 'How it's asked' shows none.")
     for v in matched:
@@ -335,7 +469,11 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
                          {"answer": v.answer, "answer_text": [v.options[a - 1] for a in v.answer], "origin": "answer key"}))
     if "word_meaning" in subject.mcq_templates and len(words) >= 4:
         meanings = [m for _, m in words]
+        if len(set(squash(m) for m in meanings)) != len(meanings):
+            warnings.append("Some word meanings conflict or are equivalent, so ambiguous vocabulary MCQs are rejected.")
         for i, (w, m) in enumerate(words):
+            if sum(squash(m) == squash(other) for other in meanings) > 1:
+                continue
             if len(mcqs) >= MAX_MCQS:
                 break
             distractors: list[str] = []
@@ -360,7 +498,10 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
 
     # Quick revision
     revision: list[Item] = []
-    pool = [p.lines[0] for p in points] + [f"{w} – {m}" for w, m in words[:4]]
+    pool = [p.lines[0] for p in points]
+    pool += [n.lines[0] for s in sections if s.id in ("poem_notes",) for n in s.items]
+    pool += [f"{w} – {m}" for w, m in words[:4]]
+    pool = list(dict.fromkeys(pool))
     group = []
     for line in pool:
         if group and not fits([*group, line]):
@@ -371,10 +512,7 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
         revision.append(Item("", group, Source(note="from the sections above")))
     add("quick_revision", revision)
 
-    if skipped_long and not poem:
-        warnings.append(f"{skipped_long} paragraph(s) had no complete sentence of {MAX_KEY_POINT_WORDS} words or fewer; "
-                        "nothing was cut to fit.")
-    return Outline(chapter.lesson_id, exam.id, subject.id, poem, sections, warnings)
+    return Outline(chapter.lesson_id, exam.id, subject.id, poem, sections, warnings, coverage)
 
 
 def outline_markdown(outline: Outline) -> str:
@@ -404,3 +542,60 @@ def outline_markdown(outline: Outline) -> str:
         out.append("")
     out.append("Warnings: " + ("; ".join(outline.warnings) if outline.warnings else "none"))
     return "\n".join(out)
+
+
+def validate_outline(outline: Outline) -> dict[str, Any]:
+    """Reusable quality status: errors block use, warnings do not."""
+    errors: list[str] = []
+    warnings: list[str] = list(outline.warnings)
+    seen: set[str] = set()
+    for section in outline.sections:
+        if not section.items:
+            errors.append(f"Section '{section.id}' is empty.")
+        for item in section.items:
+            text = " ".join([item.heading or "", *item.lines]).strip()
+            if not text:
+                errors.append(f"{section.id} contains an empty item.")
+            elif item.words() > MAX_WORDS:
+                errors.append(f"{item.id} exceeds {MAX_WORDS} visible words.")
+            if text in seen:
+                warnings.append(f"Duplicate content appears in {item.id}.")
+            seen.add(text)
+            if not item.source.checksum and not item.source.note:
+                errors.append(f"{item.id} has no source provenance.")
+            answer = item.extra.get("answer")
+            if answer is not None:
+                if not isinstance(answer, list) or not answer:
+                    errors.append(f"{item.id} has an invalid answer index.")
+                else:
+                    option_count = len(item.lines) - 1
+                    if any(a < 1 or a > option_count for a in answer):
+                        errors.append(f"{item.id} has an answer outside the option range.")
+                    options = [line.split(") ", 1)[1] if ") " in line else line for line in item.lines[1:]]
+                    if len(options) != len(set(options)):
+                        errors.append(f"{item.id} has duplicate MCQ options.")
+
+    if not outline.sections:
+        errors.append("Outline has no sections.")
+    if outline.coverage:
+        if not outline.coverage.beginning_covered:
+            warnings.append("Beginning of the source is not represented.")
+        if not outline.coverage.middle_covered:
+            warnings.append("Middle of the source is not represented.")
+        if not outline.coverage.ending_covered:
+            warnings.append("Ending of the source is not represented.")
+        if outline.coverage.important_anchors_not_represented:
+            warnings.append("Important source anchors are not represented: "
+                            + ", ".join(outline.coverage.important_anchors_not_represented))
+
+    if errors:
+        status = (
+            "Insufficient source content"
+            if any("source" in e.lower() or "empty" in e.lower() for e in errors)
+            else "Needs review"
+        )
+    elif warnings:
+        status = "Ready with warnings"
+    else:
+        status = "Ready"
+    return {"status": status, "errors": list(dict.fromkeys(errors)), "warnings": list(dict.fromkeys(warnings))}
