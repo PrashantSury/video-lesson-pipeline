@@ -1,5 +1,13 @@
 # Progress
 
+## Sprint 9.1 fixed-scope integration corrections (2026-12-18)
+
+- [x] Reproduce all three reported integration defects against `d1eea94` in `tests/test_sprint9_1_fixes.py` (`9 failed` on baseline).
+- [x] Preserve authoritative Sprint 8.3 stable `content_id`s, `outline_slide_id`, deterministic split child/parent IDs, and duplicate `content_id` rejection across `exam_lesson.py`, `lesson.py`, and `TEMPLATES.md`.
+- [x] Complete generation & render-plan fingerprints (exam-scoped answer keys, `thinking_seconds`, dynamic `theme` + `render_key` in `reconcile()`, `TEXTBOOK_MISSING` guard without legacy template fallback).
+- [x] Evaluate `qa.gate()` short-duration eligibility from measured video duration + `_exam_prep_completeness()` and unify `qa.json` / Planner explanations via `measured_duration_note()`.
+- [x] Pass `tests/test_sprint9_1_fixes.py` (`9 passed`), full `pytest` (`1143 passed, 0 failed, 14 skipped`), `ruff`, `mypy`, `node --check`, verify all 3 Balbharati Class 4 Marathi real lessons + live Planner HTTP API, and publish [Sprint 9.1 integration corrections](sprint-9.1-integration-corrections.md).
+
 ## Sprint 9 exam-prep video generation (2026-12-18)
 
 - [x] Implement deterministic `exam_lesson` integration: automatic exam/subject profile selection, canonical contents-page title resolution, Sprint 8.3 `build_outline()` + `validate_outline()` quality gate, and atomic `schema_version: 2` Lesson JSON generation.

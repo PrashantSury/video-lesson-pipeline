@@ -1,5 +1,21 @@
 # Development handover
 
+## Sprint 9.1 — Fixed-scope integration corrections (2026-12-18)
+
+Completed Sprint 9.1 on `sprint-9.1-integration-corrections` (from `main` at `d1eea94`), reproducing and fixing all three independently reported integration defects without expanding scope or implementing Sprint 10:
+
+1. **Defect 1 — Stable slide content identities (`src/vlp/exam_lesson.py`, `src/vlp/lesson.py`, `docs/autopilot/TEMPLATES.md`):** Preserved Sprint 8.3 `item.slide_id` (`extra["content_id"]`) in `sl["content_id"]` while keeping positional `item.id` in `sl["outline_slide_id"]` and short `<= 40`-char renderer `sl["id"]`. Split revision slides preserve `parent_content_id` and receive deterministic non-global child hashes (`:part-NN-<hash8>`). Duplicate `content_id`s are rejected by `outline_to_lesson()` and `lesson.validate()`.
+2. **Defect 2 — Regeneration & artifact fingerprints (`src/vlp/exam_lesson.py`, `src/vlp/orchestrator/{graph,repairs}.py`, `src/vlp/dashboard/inputs.py`):** Added exam-scoped `_answer_keys_fingerprint()`, `labels`, `speech_rules`, `translit`, and `thinking_seconds` to fast/full digests and repair inputs; omitted hardcoded `"theme"` from generated Lesson JSON and checked `hashes.get("render") != pipe._plan(name)["key"]` in `reconcile()` so visual-theme and voice changes re-render without rewriting Lesson JSON; gated `perform(stage="script")` via `is_exam_prep_target()` so missing PDFs fail with `TEXTBOOK_MISSING` instead of stale Sprint 7 template fallback.
+3. **Defect 3 — Measured duration QA & Planner consistency (`src/vlp/qa.py`, `src/vlp/exam_lesson.py`):** Replaced estimate-driven short-duration justification in `qa.gate()` with `_exam_prep_completeness()` evaluated against measured `dur`, Slide `Speech`, MCQ reveal sequences, minimum rendered duration floor, `timeline.json`, and `chunks/manifest.json`. Shared `measured_duration_note()` keeps `qa.json` and Planner explanations identical while preserving legacy non-`exam_prep` QA unchanged.
+
+Validation on `sprint-9.1-integration-corrections`:
+- New Sprint 9.1 suite (`tests/test_sprint9_1_fixes.py`): `9 failed` against baseline `d1eea94` -> `9 passed` after fixes.
+- Full `pytest` (outside sandbox due to Windows `os.link` `WinError 5`): `1143 passed, 0 failed, 14 skipped` (environment skips: `tesseract`, Pillow `raqm`, Windows symlink privilege, `langgraph`, `google_auth_oauthlib`).
+- `ruff check src tests`: `All checks passed!`; `mypy src/vlp`: `Success: no issues found in 91 source files`; `node --check src/vlp/dashboard/static/js/planner.js`: passed; `.github/workflows/`: unchanged.
+- Real textbook acceptance (`401060001.pdf` in `output/sprint9-real-acceptance/`): `lesson-0101` (`55.7s`, `_pass: true`), `lesson-0201` (`211.8s`, 21/21 vocab, deterministic split recap child IDs, `_pass: true`), `lesson-0301` (`204.5s`, 6/6 vocab, rescue event, `_pass: true`); live `/api/planner` HTTP 200 payload verified matching `qa.json` duration notes (interactive Chrome screenshots blocked by unavailable `DevToolsActivePort`).
+
+Sprint 10 readiness: **GO** (awaiting user review and explicit approval before merging `sprint-9.1-integration-corrections` or starting Sprint 10). See [sprint-9.1-integration-corrections.md](sprint-9.1-integration-corrections.md).
+
 ## Sprint 9 — Exam-prep Lesson JSON and video generation (2026-12-18)
 
 Completed Sprint 9 on `sprint-9-exam-prep-video-generation` (from `main` at `200e830`). Connected the Sprint 8.3 exam/subject profiles, `build_outline()`, and structured `validate_outline()` quality gate end-to-end into Lesson JSON authoring, 4-phase MCQ rendering/timing, narration, natural duration checks, Planner/worker generation, and QA:
