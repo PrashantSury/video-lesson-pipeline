@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 
 from vlp import figure_quality
 from vlp.audio import integrated_loudness
-from vlp.lesson import DIGITS, Lesson, Speech
+from vlp.lesson import DIGITS, QUESTION_KINDS, Lesson, Pause, Speech
 from vlp.publish import limit_errors, tag_len, utf8_len
 from vlp.render.text import FontBook
 from vlp.speech import leftover_latin, resolve
@@ -23,6 +23,69 @@ def probe(path: Path) -> dict[str, Any]:
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration",
                         "-of", "json", str(path)], capture_output=True, text=True, timeout=120, check=True)
     return json.loads(r.stdout)
+
+
+def _exam_prep_completeness(
+    ep_dir: Path,
+    lesson: Lesson,
+    dur: float,
+    qg_block: dict[str, Any],
+    stats_block: dict[str, Any],
+) -> tuple[bool, list[str]]:
+    """Verify an exam-prep video has complete usable educational content and untruncated rendering."""
+    issues: list[str] = []
+    if qg_block.get("usable") is not True or qg_block.get("errors") or qg_block.get("error_categories"):
+        issues.append("outline did not pass usability check")
+    mc = qg_block.get("meaningful_content")
+    if isinstance(mc, dict) and (
+        not mc.get("has_meaningful_content", True) or mc.get("meaningful_items", len(lesson.slides)) == 0
+    ):
+        issues.append("no meaningful source-backed content")
+    if len(lesson.slides) < 2:
+        issues.append("missing educational slides beyond hook")
+    expected_count = stats_block.get("slide_count")
+    if isinstance(expected_count, int) and len(lesson.slides) < expected_count:
+        issues.append(f"rendered {len(lesson.slides)} slides, expected {expected_count}")
+    if dur < max(10.0, len(lesson.slides) * 1.5):
+        issues.append(f"video duration {dur:.1f}s is truncated for {len(lesson.slides)} slides")
+
+    for idx, slide in enumerate(lesson.slides, 1):
+        items = lesson.items(slide)
+        if not any(isinstance(it, Speech) and it.text.strip() for it in items):
+            issues.append(f"slide {idx} is missing spoken narration")
+        if slide.get("kind") in QUESTION_KINDS:
+            cues_seen = {c for it in items for c in it.cues}
+            ans_pos = next((j for j, it in enumerate(items) if isinstance(it, Speech) and "ans" in it.cues), None)
+            has_timer_before_ans = ans_pos is not None and any(
+                isinstance(it, Pause) and it.timer and it.duration > 0 for it in items[:ans_pos]
+            )
+            if "q" not in cues_seen or ans_pos is None or not has_timer_before_ans:
+                issues.append(f"slide {idx} is missing required MCQ phases or reveal")
+
+    tl_path = ep_dir / "work" / "timeline.json"
+    if tl_path.is_file():
+        try:
+            tl = json.loads(tl_path.read_text(encoding="utf-8"))
+            tl_slides = tl.get("slides") or []
+            if len(tl_slides) != len(lesson.slides):
+                issues.append("timeline slide count does not match lesson slides")
+            tl_end = max((float(s.get("end", 0.0)) for s in tl_slides), default=0.0)
+            if tl_end > dur + 1.5:
+                issues.append(f"rendered video ({dur:.1f}s) ended before timeline ({tl_end:.1f}s)")
+        except (OSError, ValueError, TypeError):
+            issues.append("timeline metadata could not be read")
+
+    manifest_path = ep_dir / "chunks" / "manifest.json"
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            chunk_recs = manifest.get("chunks") or []
+            if len(chunk_recs) != len(lesson.slides):
+                issues.append(f"chunk manifest has {len(chunk_recs)} chunks for {len(lesson.slides)} slides")
+        except (OSError, ValueError, TypeError):
+            issues.append("chunk manifest could not be read")
+
+    return not issues, issues
 
 
 def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, Any], mix_stats: dict[str, Any],
@@ -54,14 +117,15 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
     qg_block: dict[str, Any] = raw_qg if isinstance(raw_qg, dict) else {}
     raw_stats = meta_block.get("stats")
     stats_block: dict[str, Any] = raw_stats if isinstance(raw_stats, dict) else {}
-    short_justified = bool(
-        is_exam_prep
-        and dur < q["duration_min"]
-        and (meta_block.get("duration_short_justified") or stats_block.get("duration_short_justified"))
-        and qg_block.get("usable") is True
-    )
+    exam_complete = True
+    completeness_issues: list[str] = []
+    if is_exam_prep:
+        exam_complete, completeness_issues = _exam_prep_completeness(ep_dir, lesson, dur, qg_block, stats_block)
+    short_justified = bool(is_exam_prep and dur < q["duration_min"] and exam_complete)
     dur_ok = (dur <= q["duration_max"]) if short_justified else (q["duration_min"] <= dur <= q["duration_max"])
     chk(f"duration_{q['duration_min']}_{q['duration_max']}s", dur_ok, round(dur, 1))
+    if is_exam_prep and not exam_complete:
+        chk("exam_prep_completeness", False, completeness_issues)
     chk("audio_present", any(s["codec_type"] == "audio" for s in pr["streams"]), True)
     integrated, peak = integrated_loudness(video)
     target = style["loudness"]["integrated"]
@@ -98,8 +162,15 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
         f"{size} {thumbnail.stat().st_size}B")
     chk("glyphs_all_covered", not layout.get("missing_glyphs"), layout.get("missing_glyphs"))
     chk("no_text_overflow", not layout.get("overflow"), layout.get("overflow"))
-    res["_info"] = {"drawn_symbols": layout.get("drawn_symbols"), "fallback_font_chars": layout.get("fallback_font_chars"),
-                    "audio_mix": mix_stats}
+    info_block: dict[str, Any] = {
+        "drawn_symbols": layout.get("drawn_symbols"),
+        "fallback_font_chars": layout.get("fallback_font_chars"),
+        "audio_mix": mix_stats,
+        "actual_seconds": round(dur, 1),
+    }
+    if isinstance(stats_block.get("estimated_seconds"), (int, float)):
+        info_block["estimated_seconds"] = round(float(stats_block["estimated_seconds"]), 2)
+    res["_info"] = info_block
     warnings = list(figure_quality.advisories(
         lesson, style, theme or lesson.data.get("theme") or style["theme"], sources_root
     ))
@@ -108,17 +179,24 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
         if isinstance(w, str) and w and w not in existing_details:
             warnings.append({"check": "outline_warning", "detail": w})
             existing_details.add(w)
-    note = meta_block.get("duration_note") or stats_block.get("duration_note")
-    if short_justified and isinstance(note, str) and note and note not in existing_details:
-        warnings.append({"check": "duration_note", "detail": note})
-    elif is_exam_prep and dur > q["duration_max"]:
-        warnings.append({
-            "check": "duration_note",
-            "detail": (
-                f"Lesson duration ({round(dur, 1)}s) exceeds {q['duration_max']}s "
-                "because all source-backed slides were kept."
-            ),
-        })
+    if is_exam_prep:
+        from vlp.exam_lesson import measured_duration_note
+
+        mcq_count = sum(1 for s in lesson.slides if s.get("kind") in QUESTION_KINDS)
+        has_vocab = any(s.get("section_id") == "words_and_meanings" for s in lesson.slides)
+        note, long_warn = measured_duration_note(
+            dur,
+            style=style,
+            usable=exam_complete,
+            mcq_count=mcq_count,
+            has_vocab=has_vocab,
+            poem=bool(meta_block.get("poem")),
+            slide_count=len(lesson.slides),
+        )
+        if short_justified and note and note not in existing_details:
+            warnings.append({"check": "duration_note", "detail": note})
+        elif long_warn and long_warn not in existing_details:
+            warnings.append({"check": "duration_note", "detail": long_warn})
     res["_warnings"] = warnings
     res["_pass"] = ok
     return res
