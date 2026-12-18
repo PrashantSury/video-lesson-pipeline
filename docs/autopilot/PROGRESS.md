@@ -1,5 +1,12 @@
 # Progress
 
+## Sprint 9 exam-prep video generation (2026-12-18)
+
+- [x] Implement deterministic `exam_lesson` integration: automatic exam/subject profile selection, canonical contents-page title resolution, Sprint 8.3 `build_outline()` + `validate_outline()` quality gate, and atomic `schema_version: 2` Lesson JSON generation.
+- [x] Preserve legacy v1 compatibility (`LESSON_SCHEMA_VERSIONS = {1, 2}`), separate short `SLIDE_ID` vs stable `content_id` and Sprint 10 provenance metadata, enforce 4-phase MCQ timing & multi-answer support, and honor natural 3–7 minute duration rules without padding.
+- [x] Connect Planner, `generation_worker`, `Pipeline`, and orchestrator lifecycle (stale input regeneration, approved & user-authored protection, ChaiCode UI exam profile/quality/duration metadata).
+- [x] Verify end-to-end real textbook video rendering with Edge TTS on `401060001.pdf` (`lesson-0101` 55.7s, `lesson-0201` 211.8s, `lesson-0301` 204.5s — all `qa.json _pass: true`), full `pytest` (`1134 passed, 14 skipped`), `ruff`, `mypy`, and publish [Sprint 9 video generation report](sprint-9-video-generation.md).
+
 ## Sprint 8.3 final quality gate (2026-12-18)
 
 - [x] Reproduce the four baseline defects (`Insufficient source content` false readiness, shared `Source` objects in `poem_notes`, misleading single-paragraph full coverage, conflicting vocabulary MCQs) against `23363c4`.

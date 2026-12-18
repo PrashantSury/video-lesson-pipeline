@@ -101,6 +101,38 @@ def test_records_spell_digits_and_shorten_long_chapters(project, sources):  # no
 @pytest.fixture
 def book_series(project, sources):  # noqa: F811
     make_book(sources / "boards/balbharati/class-4/marathi/marathi/book.pdf", body=STORY)
+    # Add minimal versioned exam & subject profiles required by the Sprint 9 exam-prep workflow.
+    (sources / "demo-exam" / "class-4" / "exam-profile.yaml").write_text(
+        yaml.safe_dump({
+            "version": 1,
+            "id": "demo-exam-class-4",
+            "exam": "demo-exam",
+            "class": "class-4",
+            "name": "Demo Scholarship — Class 4",
+            "medium": "marathi",
+            "medium_source": "https://example.invalid/demo",
+            "papers": [{"id": "paper-1", "name": "Paper 1", "questions": 50, "marks": 100,
+                        "options_per_question": 4, "source": "https://example.invalid/demo"}],
+            "lesson_sections": {
+                "marathi": ["hook", "key_points", "words_and_meanings", "poem_notes",
+                            "how_its_asked", "practice_mcqs", "quick_revision"],
+            },
+        }, allow_unicode=True),
+        encoding="utf-8",
+    )
+    (sources / "subjects").mkdir(parents=True, exist_ok=True)
+    (sources / "subjects" / "marathi.yaml").write_text(
+        yaml.safe_dump({
+            "version": 1,
+            "id": "marathi",
+            "sections": ["hook", "key_points", "words_and_meanings", "poem_notes",
+                         "how_its_asked", "practice_mcqs", "quick_revision"],
+            "poem_detection": "title",
+            "vocabulary": "book_word_list",
+            "mcq_templates": ["word_meaning"],
+        }, allow_unicode=True),
+        encoding="utf-8",
+    )
     key, _, _ = create_series(project, "demo-exam", "class-4", "paper-1", "marathi", "mr")
     chapters = textbook_chapters(project.series(key), allow_ocr=False)["chapters"]
     plan = Plan(project, key)
@@ -246,7 +278,8 @@ def test_orchestrator_script_stage_builds_from_textbook(project, book_series):
 
     episode = book_series.data["episodes"][0]["id"]
     perform(Pipeline(book_series), {"episode": episode, "stage": "script"})
-    assert template_path(book_series, episode).is_file() and book_series.lesson_path(episode).is_file()
+    assert (book_series.episode_dir(episode) / "exam-outline.json").is_file()
+    assert book_series.lesson_path(episode).is_file()
 
 
 @pytest.fixture

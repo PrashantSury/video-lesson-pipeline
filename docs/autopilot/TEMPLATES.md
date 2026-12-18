@@ -68,3 +68,127 @@ vlp qa --series S EP
 ```
 
 Silent TTS is for offline testing. Use the intended voice for a production render and repeat QA. A short example may fall below the series duration minimum. Review script.md, contact-sheet.png, work/layout.json and qa.json. Human review and approval still apply.
+
+---
+
+## Sprint 9 exam-prep Lesson JSON (`schema_version: 2`)
+
+From Sprint 9 onward, textbook episodes linked to a valid exam profile and subject profile use `vlp.exam_lesson` automatically when **Make videos** is clicked on the Planner (or via `vlp script --series S EP --provider exam_prep`).
+
+### Backward compatibility (`schema_version: 1` and `2`)
+
+* Legacy v1 lesson JSON files (including files omitting `schema_version`) continue to load, validate, and render without changes.
+* Unsupported `schema_version` values fail validation clearly with `unsupported lesson schema version`.
+* Generated exam-prep lessons set `"schema_version": 2`, `"meta.generated_by": "exam_prep"`, and `"meta.lesson_origin": "auto_exam_prep"`.
+* Existing `manual`/`human`/`agent` authored lessons and `approved`/`uploaded`/`imported` episodes are preserved and never silently overwritten. Previous auto-generated drafts are backed up to `output/<series>/<ep>/previous-lesson.json` before atomic replacement.
+
+### Synthetic Sprint 9 schema v2 example
+
+```json
+{
+  "schema_version": 2,
+  "id": "demo-01",
+  "slug": "demo-01",
+  "title": "Sample Chapter",
+  "language": "mr",
+  "theme": "chai_hybrid",
+  "header": {
+    "primary": "MSCE Scholarship — Class 4",
+    "secondary": "Sample Chapter",
+    "footer": "MSCE Scholarship — Class 4 • Marathi"
+  },
+  "labels": {
+    "answer": "उत्तर",
+    "option": "पर्याय"
+  },
+  "slides": [
+    {
+      "id": "s01-hook",
+      "content_id": "demo-01:hook:1a2b3c4d5e6f",
+      "outline_slide_id": "demo-01-hook-01",
+      "section_id": "hook",
+      "section_title": "प्रास्ताविक",
+      "narration_kind": "copied_slide_text",
+      "narration_is_explanation": false,
+      "kind": "hook",
+      "title": "Sample Chapter",
+      "badge": "आजचा पाठ",
+      "chapter": "प्रास्ताविक",
+      "estimated_seconds": 6.4,
+      "provenance": {
+        "document_id": "sample-book",
+        "source_path": "sources/boards/example/sample.pdf",
+        "checksum": "sha256-of-pdf",
+        "pdf_page": 1,
+        "printed_page": 1,
+        "location_precision": "exact",
+        "verification_status": "source_text"
+      },
+      "say": [
+        "@title hook:Sample Chapter|0.4",
+        "@badge hook:आजचा पाठ|0.4"
+      ]
+    },
+    {
+      "id": "s02-mcq",
+      "content_id": "demo-01:practice_mcqs:9f8e7d6c5b4a",
+      "section_id": "practice_mcqs",
+      "section_title": "सराव प्रश्न",
+      "narration_kind": "copied_slide_text",
+      "narration_is_explanation": false,
+      "kind": "mcq",
+      "q": "'शब्द' या शब्दाचा अर्थ काय?",
+      "options": ["अर्थ १", "अर्थ २", "अर्थ ३", "अर्थ ४"],
+      "answer": 1,
+      "answer_text": ["अर्थ १"],
+      "origin": "book's word list",
+      "thinking_seconds": 6,
+      "chapter": "सराव प्रश्न",
+      "estimated_seconds": 19.2,
+      "provenance": {
+        "document_id": "sample-book",
+        "pdf_page": 2,
+        "printed_page": 2,
+        "location_precision": "exact",
+        "verification_status": "source_text",
+        "derived_from": ["demo-01:textbook-vocabulary:abcd1234"]
+      },
+      "say": [
+        "@q q:'शब्द' या शब्दाचा अर्थ काय?|0.55",
+        "@o1 n:पर्याय एक: अर्थ एक|0.3",
+        "@o2 n:पर्याय दोन: अर्थ दोन|0.3",
+        "@o3 n:पर्याय तीन: अर्थ तीन|0.3",
+        "@o4 n:पर्याय चार: अर्थ चार|0.3",
+        {"timer": 6},
+        "@ans ans:बरोबर उत्तर पर्याय एक, अर्थ एक.|0.5"
+      ]
+    }
+  ],
+  "meta": {
+    "schema_version": 2,
+    "generated_by": "exam_prep",
+    "lesson_origin": "auto_exam_prep",
+    "exam_profile_id": "msce-scholarship-class-4",
+    "exam_profile_version": 1,
+    "subject_profile_id": "marathi",
+    "learning_objectives": ["महत्त्वाचे मुद्दे ओळखणे"],
+    "quality_gate": {
+      "status": "Ready with warnings",
+      "status_code": "ready_with_warnings",
+      "usable": true,
+      "warnings": []
+    },
+    "stats": {
+      "slide_count": 2,
+      "mcq_count": 1,
+      "estimated_seconds": 25.6,
+      "duration_note": "26 sec — Available source content is concise. Nothing was added just to increase the length.",
+      "duration_short_justified": true,
+      "thinking_seconds": 6
+    },
+    "input_digest": "sha256-of-inputs"
+  }
+}
+```
+
+Verified official multiple-answer questions retain `"answer": [1, 3]` alongside `"question_ref": {"key": "<exam>/<class>/<paper>/<subject>/<YEAR>-<SET>", "q": 5}` and highlight all accepted options only after `@ans`.

@@ -1,5 +1,28 @@
 # Development handover
 
+## Sprint 9 — Exam-prep Lesson JSON and video generation (2026-12-18)
+
+Completed Sprint 9 on `sprint-9-exam-prep-video-generation` (from `main` at `200e830`). Connected the Sprint 8.3 exam/subject profiles, `build_outline()`, and structured `validate_outline()` quality gate end-to-end into Lesson JSON authoring, 4-phase MCQ rendering/timing, narration, natural duration checks, Planner/worker generation, and QA:
+
+1. **Profile & quality-gate enforcement:** Created `src/vlp/exam_lesson.py` (`resolve_profiles()`, `build_exam_lesson()`, `outline_to_lesson()`, `needs_regeneration()`, `inspect_lesson_row()`). Automatically selects versioned MSCE/JNVST exam profiles and subject profiles without guessing or falling back across exams/languages, uses canonical contents-page titles for poem detection, and blocks `Needs review` / `Insufficient source content` outlines cleanly before video generation.
+2. **Schema v2 & compatibility:** Extended `src/vlp/lesson.py` (`LESSON_SCHEMA_VERSIONS = {1, 2}`) while preserving v1 loading/rendering unchanged; stores stable `content_id`, renderer-safe short `id`, full provenance, coverage, quality-gate state, and checksums; classifies `user_authored` vs `auto_legacy_template` vs `auto_exam_prep` to protect manual and approved/uploaded lessons and safely back up prior auto drafts before atomic replacement.
+3. **4-phase MCQ timing, narration, and natural duration:** Enforced `@q -> @o1..@oN -> timer (6s) -> @ans (-> @why if supported)` across `lesson.py`, `render/layouts.py`, `answer_keys.py`, `script/hybrid.py`, and `publish.py` with full multi-answer support (`question_ref` verified); updated `qa.py` to keep justified short `exam_prep` lessons unpadded with honest plain-English duration notes in `_warnings`.
+4. **Planner, worker & UI:** Connected `generation_worker.py` (`provider="textbook"`), `pipeline.py`, `orchestrator/{graph,recovery,repairs}.py`, `dashboard/{planner,reasons,inputs}.py`, and `planner.js`/`base.css` so Planner rows show exam profile, content quality status/warnings, slide & MCQ counts, estimated vs actual duration, and plain-English progress without exposing tracebacks or terminal commands.
+
+Validation on `sprint-9-exam-prep-video-generation`:
+- Full `pytest` (outside sandbox due to Windows `os.link` `WinError 5` in sandbox): `1134 passed, 0 failed, 14 skipped` (environment skips: `tesseract`, Pillow `raqm`, Windows symlink privilege, optional `langgraph`).
+- Focused Sprint 9 suite (`tests/test_exam_lesson.py`): `10 passed`.
+- `ruff check src tests`: `All checks passed!`.
+- `mypy src/vlp`: `Success: no issues found in 91 source files`.
+- `node --check src/vlp/dashboard/static/js/planner.js`: passed; `git diff --check`: clean; `.github/workflows/`: unchanged.
+- Real textbook acceptance (`sources/boards/balbharati/class-4/marathi/marathi/401060001.pdf` in isolated `output/sprint9-real-acceptance/` with live Edge TTS + FFmpeg + `qa.gate()`):
+  - `lesson-0101` (`हीच अमुची प्रार्थना`): 11 slides, 0 MCQs, actual `55.7s`, `_pass: true` (short duration justified honestly).
+  - `lesson-0201` (`सरावन मईन्यात`): 24 slides (21/21 vocab preserved, 1 recap split to stay `<= 25` words), 6 MCQs, actual `211.8s` (`3m 32s`), `_pass: true`.
+  - `lesson-0301` (`कौतुकाची थाप`): 18 slides (6/6 vocab, rescue markers `वाचव`/`सुटका` represented), 6 MCQs, actual `204.5s` (`3m 24s`), `_pass: true`.
+- Limitation: Live Chrome Planner UI screenshots could not be captured because Chrome remote debugging (`DevToolsActivePort`) was unavailable on this host (live `/api/planner` HTTP 200 payload verified cleanly instead).
+
+Sprint 10 readiness: **GO** (awaiting user review and explicit approval before merging `sprint-9-exam-prep-video-generation` or starting Sprint 10). See [sprint-9-video-generation.md](sprint-9-video-generation.md).
+
 ## Sprint 8.3 final quality gate (2026-12-18)
 
 Completed Sprint 8.3 on `sprint-8.3-final-quality-gate` (from `main` at `23363c4`). Fixed the four remaining outline-builder defects in `src/vlp/exam_outline.py` and `src/vlp/textbook_lesson.py`:
