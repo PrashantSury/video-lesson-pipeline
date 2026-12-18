@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import unicodedata
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -40,8 +42,21 @@ STORY_PAGES = [
 
 @pytest.fixture
 def sources(tmp_path: Path) -> Path:
-    shutil.copytree(SOURCES, tmp_path / "sources")
-    key = tmp_path / "sources/msce-scholarship/class-4/paper-1/marathi/answer-keys/2026-A.json"
+    target = tmp_path / "sources"
+    required = [
+        "msce-scholarship/class-4/exam-profile.yaml",
+        "msce-scholarship/class-7/exam-profile.yaml",
+        "jnvst/class-5/exam-profile.yaml",
+        "subjects/marathi.yaml",
+        "subjects/english.yaml",
+        "subjects/maths.yaml",
+        "subjects/intelligence.yaml",
+    ]
+    for relative in required:
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SOURCES / relative, destination)
+    key = target / "msce-scholarship/class-4/paper-1/marathi/answer-keys/2026-A.json"
     key.parent.mkdir(parents=True, exist_ok=True)
     key.write_text(json.dumps({"exam": "x", "year": 2026, "set": "A", "source": "official",
                                "answers": {"2": 2, "8": 3}}), encoding="utf-8")
@@ -63,6 +78,10 @@ def test_all_three_exam_profiles_and_subject_profiles_load(sources: Path) -> Non
         assert profile.papers and all(p.get("source", "").startswith("https://") for p in profile.papers)
     for subject in ("marathi", "english", "maths", "intelligence", "arithmetic", "mental-ability"):
         assert load_subject_profile(sources, subject).sections
+    with pytest.raises(ProfileError, match="explicit supported lesson language"):
+        load_subject_profile(sources, "language")
+    assert load_subject_profile(sources, "language", language="en").id == "english"
+    assert load_subject_profile(sources, "language", language="mr").id == "marathi"
 
 
 def test_unknown_values_are_kept_and_listed(sources: Path) -> None:
@@ -79,6 +98,10 @@ def test_unknown_values_are_kept_and_listed(sources: Path) -> None:
     {"lesson_sections": {"marathi": ["hook", "hook"]}},
     {"exam": "other"},
     {"papers": [{"id": "paper-1"}]},
+    {"papers": [{"id": "paper-1", "source": "official", "questions": 0}]},
+    {"verified_questions": [{"key": "bad", "items": [None]}]},
+    {"question_types": {"marathi": {"source": "official", "types": [{"id": "x", "label": "X"},
+                                                                        {"id": "x", "label": "Duplicate"}]}}},
 ])
 def test_invalid_exam_profile_is_rejected(sources: Path, change: dict) -> None:
     path = sources / "msce-scholarship/class-4/exam-profile.yaml"
@@ -96,12 +119,24 @@ def test_missing_profile_is_rejected(sources: Path) -> None:
         load_subject_profile(sources, "history")
 
 
+def test_unsupported_math_generator_is_rejected(sources: Path) -> None:
+    path = sources / "subjects/maths.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["mcq_templates"] = ["unsupported-generator"]
+    path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(ProfileError, match="unsupported"):
+        load_subject_profile(sources, "maths")
+
+
 def test_sections_are_the_ones_both_profiles_allow(sources: Path) -> None:
     exam = load_exam_profile(sources, "msce-scholarship", "class-4")
     maths = load_subject_profile(sources, "maths")
     got = sections_for(exam, maths, "maths")
     assert "poem_notes" not in got and "words_and_meanings" not in got and got[0] == "hook"
     assert sections_for(exam, load_subject_profile(sources, "marathi"), "marathi") == list(SECTIONS)
+    jnv = load_exam_profile(sources, "jnvst", "class-5")
+    english = load_subject_profile(sources, "language", language="en")
+    assert sections_for(jnv, english, "language") == english.sections
 
 
 # ---------------------------------------------------------------- outline rules
@@ -120,6 +155,47 @@ def test_poem_sections_and_conditional_sections(sources: Path) -> None:
     prose = build_outline(story(), exam, marathi, "marathi")
     assert not prose.poem and "poem_notes" not in [s.id for s in prose.sections]
     assert ids == [s for s in SECTIONS if s in ids]
+
+
+def test_poem_key_points_use_each_stanza_opening_line(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    opening_lines = ["पहिले कडवे सुरू", "दुसरे कडवे सुरू", "तिसरे कडवे सुरू", "चौथे कडवे सुरू"]
+    long_line = " ".join(["पाऊस"] * 25)
+    endings = ["॥ ध्रु ॥", "॥१॥", "॥२॥", "॥३॥"]
+    poem_text = "१. पावसाची कविता\n" + "\n".join(
+        f"{opening}\n{long_line} {ending}" for opening, ending in zip(opening_lines, endings, strict=True)
+    )
+    chapter = Chapter("lesson-poem", "पावसाची कविता (कविता)", [(11, poem_text)], 10)
+
+    out = build_outline(chapter, exam, marathi, "marathi")
+
+    points = next(section for section in out.sections if section.id == "key_points").items
+    assert [point.lines[0] for point in points] == opening_lines
+    assert [point.source.stanza for point in points] == [1, 2, 3, 4]
+    assert all(point.words() <= MAX_WORDS for point in points)
+    assert out.coverage is not None
+    assert out.coverage.total_paragraphs == out.coverage.paragraphs_represented == 4
+    assert out.coverage.middle_covered
+
+
+def test_poem_coverage_does_not_claim_a_missing_middle_stanza(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    long_opening = " ".join(["पाऊस"] * 26)
+    poem_text = (
+        "१. पावसाची कविता\n"
+        "पहिले कडवे सुरू\nपहिल्या कडव्याची पुढची ओळ ॥ ध्रु ॥\n"
+        f"{long_opening}\nमधल्या कडव्याची पुढची ओळ ॥१॥\n"
+        "तिसरे कडवे सुरू\nतिसऱ्या कडव्याची पुढची ओळ ॥२॥"
+    )
+    chapter = Chapter("lesson-poem", "पावसाची कविता (कविता)", [(11, poem_text)], 10)
+
+    out = build_outline(chapter, exam, marathi, "marathi")
+
+    assert out.coverage is not None
+    assert out.coverage.total_paragraphs == 3
+    assert out.coverage.paragraphs_represented == 2
+    assert out.coverage.beginning_covered and out.coverage.ending_covered
+    assert not out.coverage.middle_covered
 
 
 def test_vocabulary_comes_from_the_book_list(sources: Path) -> None:
@@ -144,6 +220,7 @@ def test_word_meaning_mcqs_use_the_book_meaning_as_answer(sources: Path) -> None
         assert len(options) == 4 and len(set(options)) == 4
         assert options[m.extra["answer"][0] - 1] == book[word]
         assert m.extra["origin"] == "book's word list"
+        assert m.extra["derived_from"] == m.source.derived_from
 
 
 def test_verified_questions_need_the_official_key(sources: Path) -> None:
@@ -163,6 +240,7 @@ def test_past_question_used_only_when_it_matches_the_chapter(sources: Path) -> N
     out = build_outline(story(), exam, marathi, "marathi", [match, other])
     mcqs = next(s for s in out.sections if s.id == "practice_mcqs").items
     assert mcqs[0].extra["origin"] == "answer key" and mcqs[0].lines[0] == match.prompt
+    assert mcqs[0].extra["question_ref"] == {"key": "k", "q": 5}
     assert all(m.lines[0] != other.prompt for m in mcqs)
 
 
@@ -220,6 +298,21 @@ def test_beginning_middle_ending_key_point_coverage(sources: Path) -> None:
     assert out.coverage.ending_covered
 
 
+def test_source_event_markers_include_an_important_event_outside_even_sampling(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    pages = [(18, "३. कौतुकाची थाप\n"
+                   "पहिली घटना घडली.\n\n"
+                   "दुसरी घटना पुढे आली.\n\n"
+                   "मुलांनी वासराला संकटातून बाहेर काढले आणि त्याचा जीव वाचवला.\n\n"
+                   "पुढील प्रसंग सुरू झाला.\n\n"
+                   "आणखी एक घटना घडली.\n\n"
+                   "शेवटचा परिणाम दिसला.")]
+    out = build_outline(story(pages=pages), exam, marathi, "marathi")
+    points = [item.lines[0] for section in out.sections if section.id == "key_points" for item in section.items]
+    assert any("वाचव" in point for point in points)
+    assert out.coverage is not None and out.coverage.important_anchors_represented >= 1
+
+
 def test_vocabulary_entries_group_in_threes_and_keep_provenance(sources: Path) -> None:
     exam, marathi = profiles(sources)
     out = build_outline(story(), exam, marathi, "marathi")
@@ -254,10 +347,100 @@ def test_source_provenance_and_stable_content_id(sources: Path) -> None:
     exam, marathi = profiles(sources)
     out = build_outline(story(), exam, marathi, "marathi")
     point = next(s for s in out.sections if s.id == "key_points").items[0]
-    assert point.source.checksum
-    assert point.source.document_id
+    assert point.source.checksum is None
+    assert point.source.content_checksum
+    assert point.source.document_id is None
     assert point.source.exact_anchor
     assert point.extra["content_id"]
+    assert point.slide_id == point.extra["content_id"]
     again = build_outline(story(), exam, marathi, "marathi")
     again_point = next(s for s in again.sections if s.id == "key_points").items[0]
     assert point.extra["content_id"] == again_point.extra["content_id"]
+
+
+def test_source_file_checksum_and_page_provenance(sources: Path, tmp_path: Path) -> None:
+    exam, marathi = profiles(sources)
+    source_file = tmp_path / "synthetic-book.pdf"
+    source_bytes = b"synthetic source file"
+    source_file.write_bytes(source_bytes)
+    chapter = Chapter(
+        "lesson-0301", "कौतुकाची थाप", STORY_PAGES, 10,
+        source_document_id="synthetic-book", source_path=str(source_file),
+    )
+    out = build_outline(chapter, exam, marathi, "marathi")
+    point = next(s for s in out.sections if s.id == "key_points").items[0]
+    vocab = next(s for s in out.sections if s.id == "words_and_meanings").items[0]
+    assert point.source.checksum == hashlib.sha256(source_bytes).hexdigest()
+    assert point.source.pdf_page == 18
+    assert point.source.pdf_pages == [18]
+    assert vocab.source.pdf_page == 20
+    assert vocab.source.pdf_pages == [20]
+    assert point.source.content_checksum
+
+
+def test_paragraph_provenance_keeps_every_pdf_page(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    pages = [
+        (18, "३. कौतुकाची थाप\nपावसाळ्यात मुलांनी वासराला संकटातून बाहेर काढले"),
+        (19, "आणि त्याचा जीव वाचवला."),
+    ]
+    out = build_outline(story(pages=pages), exam, marathi, "marathi")
+    point = next(s for s in out.sections if s.id == "key_points").items[0]
+    assert point.source.pdf_page == 18
+    assert point.source.pdf_pages == [18, 19]
+
+
+def test_outline_schema_includes_title_language_objectives_and_narration(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    out = build_outline(Chapter("lesson-0301", "कौतुकाची थाप", STORY_PAGES, 10, "marathi"),
+                        exam, marathi, "marathi")
+    data = out.to_json()
+    assert data["schema_version"] == 1
+    assert data["title"] == "कौतुकाची थाप"
+    assert data["language"] == "mr"
+    assert data["learning_objectives"]
+    assert all(item["narration"] for section in data["sections"] for item in section["items"])
+    assert all(item["slide_id"] for section in data["sections"] for item in section["items"])
+
+
+def test_vocabulary_long_definitions_are_split_without_losing_words(sources: Path) -> None:
+    exam, marathi = profiles(sources)
+    subject = replace(marathi, vocabulary_max_words=12)
+    meaning = "एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा"
+    chapter = story(pages=[(18, "३. कौतुकाची थाप\nपावसाळा.\n"),
+                           (20, f"नवीन शब्द शिकू या.\nशब्द - {meaning}.\n")])
+    out = build_outline(chapter, exam, subject, "marathi")
+    section = next(s for s in out.sections if s.id == "words_and_meanings")
+    visible = " ".join(line for item in section.items for line in item.lines)
+    assert all(item.words() <= 12 for item in section.items)
+    assert all(token in visible for token in meaning.split())
+    assert len(section.items) > 1
+    assert any("split across slides" in warning for warning in out.warnings)
+
+
+def test_math_profile_warns_when_no_source_arithmetic_is_available(sources: Path) -> None:
+    exam = load_exam_profile(sources, "msce-scholarship", "class-4")
+    maths = load_subject_profile(sources, "maths")
+    assert maths.mcq_templates == ["arithmetic"]
+    out = build_outline(story(), exam, maths, "maths")
+    assert any("No source-backed practice MCQs could be made" in warning for warning in out.warnings)
+
+
+def test_arithmetic_mcqs_are_source_backed_and_programmatically_checked(sources: Path) -> None:
+    exam = load_exam_profile(sources, "msce-scholarship", "class-4")
+    maths = load_subject_profile(sources, "maths")
+    chapter = Chapter(
+        "lesson-math", "गणित सराव", [(32, "३ + ४ = ?\n५ - २ = ४\n")], 10, "mr"
+    )
+    out = build_outline(chapter, exam, maths, "maths")
+    mcqs = next(section for section in out.sections if section.id == "practice_mcqs").items
+    assert len(mcqs) == 1
+    question = mcqs[0]
+    options = [line.split(") ", 1)[1] for line in question.lines[1:]]
+    assert len(options) == 4 and len(set(options)) == 4
+    assert options[question.extra["answer"][0] - 1] == "7"
+    assert question.source.exact_anchor == "३ + ४ = ?"
+    assert question.source.pdf_page == 32
+    assert question.extra["origin"] == "deterministic arithmetic"
+    assert not any(character.isdigit() for line in question.narration for character in line)
+    assert any("conflicts with calculation" in warning for warning in out.warnings)

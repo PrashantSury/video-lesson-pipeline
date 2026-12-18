@@ -1,5 +1,29 @@
 # Development handover
 
+## Sprint 8 gap follow-up (2026-12-18)
+
+Working on `sprint-8-missed-requirements`; this is an outline-quality follow-up, separate from the dashboard phase
+tracker. The original Sprint 8 audit omissions are implemented and the real textbook check corrected the earlier
+claim that lessons 0101 and 0201 had no local source. The shared Balbharati PDF contains all three lessons.
+
+Real outline results: lesson-0101 has 11 slides and represents all four stanzas; lesson-0201 has 23 slides with
+all 21 vocabulary entries grouped into seven slides and six book-word-list MCQs; lesson-0301 has 18 slides with
+both configured event markers, six vocabulary entries grouped into two slides and six MCQs. All three are
+`Ready with warnings`: the configured April 2026 questions have no local verified answer key, and lesson-0101 has
+no printed vocabulary list. No video, review, QA, upload or approval was run.
+
+The real prayer exposed a poem bug: long stanza text could be omitted as a key point. Key points now use each
+stanza's first source line, and coverage counts stanzas and checks the actual midpoint. Added focused regression
+tests for complete stanza coverage and a missing midpoint.
+
+Validation: `python -m pytest -q -p no:cacheprovider --basetemp=C:\Users\PRASHA~1\AppData\Local\Temp\vlp-s8-e6a84585`
+passed the full suite (exit 0, with environment-dependent skips). The focused outline/textbook/board/eBalbharati
+tests passed; `python -m ruff check src tests`, `python -m mypy src/vlp`, and `git diff --check` passed. The
+pre-existing edit to `content/series/class4-scholarship-marathi.yaml` remains untouched. This branch is not pushed
+or merged.
+
+Next: hand the validated branch back without merging or publishing it; wait for explicit direction before either.
+
 ## Dashboard 6A started (2026-12-14)
 
 Phase 5 was fast-forwarded to main at 4b1e7a9. Phase 6A adds SVG navigation and refresh icons, focus indicators, badge contrast, loading feedback and retry controls. Dashboard suite gave 21 passed and 2 Windows symlink skips. Ruff, palette tests and simulated theme, player and retry checks passed. Next visually compare the four modes and keyboard focus in Chrome before accepting 6A. The separate feature/dashboard-phase-6a branch updates static/index.html, css/base.css, css/themes.css and js/app.js. tests/test_dashboard_design.py checks contrast and icon labels. Local port 8767 served all six updated assets. Browser connection was unavailable. Keep Phase 5A visual checks on the acceptance list.

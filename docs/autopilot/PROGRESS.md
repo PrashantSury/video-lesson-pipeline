@@ -1,5 +1,14 @@
 # Progress
 
+## Sprint 8 exam-outline follow-up (2026-12-18)
+
+- [x] Audit the original Sprint 8 requirements and implement missed outline, provenance, profile-validation,
+  vocabulary, arithmetic and language-selection behavior.
+- [x] Regenerate all three outlines from the local textbook; correct the source-availability report and preserve
+  all four stanza opening lines in lesson-0101.
+- [x] Add poem stanza coverage regressions. Focused outline/textbook/board/eBalbharati tests, Ruff and mypy passed.
+- [x] Complete the full pytest run and final handover review. Leave the follow-up branch unmerged/unpublished.
+
 ## Dashboard 6A started (2026-12-14)
 
 Phase 5 was fast-forwarded to main at 4b1e7a9. Phase 6A adds SVG navigation and refresh icons, focus indicators, badge contrast, loading feedback and retry controls. Dashboard suite gave 21 passed and 2 Windows symlink skips. Ruff, palette tests and simulated theme, player and retry checks passed. Next visually compare the four modes and keyboard focus in Chrome before accepting 6A.

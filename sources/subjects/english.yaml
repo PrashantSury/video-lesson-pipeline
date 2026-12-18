@@ -4,3 +4,4 @@ sections: [hook, key_points, words_and_meanings, poem_notes, how_its_asked, prac
 poem_detection: title
 vocabulary: book_word_list
 mcq_templates: [word_meaning]
+key_point_markers: [therefore, finally, helped, saved, solved, result, conclusion, answer]

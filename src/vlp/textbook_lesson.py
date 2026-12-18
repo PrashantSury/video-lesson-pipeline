@@ -78,6 +78,8 @@ class ChapterText:
     author: str | None = None
     poem: bool = False
     questions: list[str] = field(default_factory=list)  # the book's own "विचार करा व सांगा" questions (no answers)
+    paragraph_pages: list[list[int]] = field(default_factory=list)  # zero-based indexes into the input page list
+    word_pages: list[int | None] = field(default_factory=list)  # zero-based indexes into the input page list
 
 
 # ---------------------------------------------------------------- status shown on the lesson card
@@ -244,13 +246,13 @@ def clean_chapter(pages: list[str], title: str) -> ChapterText:
     mode = "story"
     title_seen = False
     block: list[str] = []
-    vocab_text: list[str] = []
-    raw_lines: list[tuple[str, bool]] = []  # (line, starts a new paragraph)
+    vocab_text: list[tuple[str, int]] = []
+    raw_lines: list[tuple[str, bool, int]] = []  # line, paragraph boundary, zero-based page index
     for page_index, page in enumerate(pages):
         for raw in page.splitlines():
             if not raw.strip() or _PAGE_ONLY.match(raw):
                 if raw_lines and not raw.strip():
-                    raw_lines.append(("", True))
+                    raw_lines.append(("", True, page_index))
                 continue
             indent = len(raw) - len(raw.lstrip(" "))
             text = raw.strip()
@@ -275,7 +277,7 @@ def clean_chapter(pages: list[str], title: str) -> ChapterText:
                 mode = "stop"
                 continue
             if mode == "vocab":
-                vocab_text.append(text)
+                vocab_text.append((text, page_index))
                 continue
             if mode != "story":
                 continue
@@ -283,37 +285,62 @@ def clean_chapter(pages: list[str], title: str) -> ChapterText:
             if author and len(author.group(1).split()) <= 6:
                 result.author = clean_line(author.group(1))
                 continue
-            raw_lines.append((text, indent >= 3))
+            raw_lines.append((text, indent >= 3, page_index))
     # paragraphs
-    for text, new in raw_lines:
+    block_pages: set[int] = set()
+    for text, new, page_index in raw_lines:
         if not text:
             if block:
                 result.paragraphs.append(block)
+                result.paragraph_pages.append(sorted(block_pages))
                 block = []
+                block_pages = set()
             continue
         line = clean_line(text)
         if not line:
             continue
         if poem:
             block.append(line)
+            block_pages.add(page_index)
             continue
         if new and block and re.search(r"[.?!।]$", block[-1]):
             result.paragraphs.append(block)
+            result.paragraph_pages.append(sorted(block_pages))
             block = []
+            block_pages = set()
         if block and block[-1].endswith(("-", "–")):
             block[-1] = block[-1][:-1] + line
         else:
             block.append(line)
+        block_pages.add(page_index)
     if block:
         result.paragraphs.append(block)
+        result.paragraph_pages.append(sorted(block_pages))
     if not poem:
-        result.paragraphs = [[s for s in _SENTENCE.split(" ".join(p)) if s.strip()] for p in result.paragraphs]
-    result.paragraphs = [p for p in result.paragraphs if p]
-    joined = " ".join(vocab_text)
-    for word, meaning in _WORD_MEANING.findall(joined):
+        split_paragraphs = [
+            ([s for s in _SENTENCE.split(" ".join(p)) if s.strip()], pages)
+            for p, pages in zip(result.paragraphs, result.paragraph_pages, strict=False)
+        ]
+        result.paragraphs = [paragraph for paragraph, _ in split_paragraphs if paragraph]
+        result.paragraph_pages = [pages for paragraph, pages in split_paragraphs if paragraph]
+    joined_parts: list[str] = []
+    page_ranges: list[tuple[int, int, int]] = []
+    for raw, page_index in vocab_text:
+        if joined_parts:
+            joined_parts.append(" ")
+        start = sum(len(part) for part in joined_parts)
+        joined_parts.append(raw)
+        page_ranges.append((start, start + len(raw), page_index))
+    joined = "".join(joined_parts)
+    for match in _WORD_MEANING.finditer(joined):
+        word, meaning = match.groups()
         word, meaning = clean_line(word), clean_line(meaning)
         if word and meaning and len(word.split()) <= 4 and (word, meaning) not in result.words:
             result.words.append((word, meaning + "."))
+            resolved_page_index = next(
+                (page for start, end, page in page_ranges if start <= match.start() < end), None
+            )
+            result.word_pages.append(resolved_page_index)
     return result
 
 

@@ -7,3 +7,4 @@ mcq_templates: [word_meaning]
 vocabulary_max_entries: 3
 vocabulary_max_words: 25
 long_definition_words: 8
+key_point_markers: [म्हणून, त्यामुळे, शेवटी, मदत, वाचव, सुटका, उपाय, परिणाम, सांगितले]

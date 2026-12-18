@@ -66,7 +66,9 @@ def test_clean_chapter_keeps_story_words_and_book_questions_only():
     text = clean_chapter(pages, "कौतुकाची थाप")
     assert not text.poem
     assert text.paragraphs == [["आज सुट्टी होती.", "आम्ही बागेत गेलो."], ["मीना हसली."]]
+    assert text.paragraph_pages == [[0], [0]]
     assert text.words == [("बाग", "फुलांची जागा."), ("सुट्टी", "शाळा बंद असते तो दिवस.")]
+    assert text.word_pages == [1, 1]
     assert text.questions == ["तुम्हांला बाग का आवडते ते सांगा."]
     flat = json.dumps(text.paragraphs, ensure_ascii=False)
     assert "आकृती" not in flat and "संवाद" not in flat and "8" not in flat
