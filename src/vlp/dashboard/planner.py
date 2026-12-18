@@ -362,6 +362,13 @@ class Plan:
                     **self.statuses[e],
                     "next_action": str(tb["label"]),
                 }
+            if lesson_exists and not lesson_error and isinstance(meta, dict) and meta.get("generated_by") == "exam_prep":
+                from vlp.image_mapping import panel
+
+                try:
+                    ex.update(panel(s, e, lesson_data))
+                except (ValueError, OSError, KeyError, TypeError):
+                    ex["image_warning"] = "Check the saved images and their source files."
             self.exam_info[e] = ex
             if draft and form is None and not continue_run:
                 self.statuses[e] = {

@@ -195,3 +195,32 @@ From Sprint 9 onward, textbook episodes linked to a valid exam profile and subje
 ```
 
 Verified official multiple-answer questions retain `"answer": [1, 3]` alongside `"question_ref": {"key": "<exam>/<class>/<paper>/<subject>/<YEAR>-<SET>", "q": 5}` and highlight all accepted options only after `@ans`.
+
+## Sprint 10 image assignments for exam-prep lessons
+
+The existing version 1 figure directive keeps its unique `id`, PNG `name`, source path,
+one-based PDF `page` and optional printed textbook label `printed_page`. A PDF
+`bbox` is [left, top, right, bottom] in displayed-page points (72 per inch),
+measured from the top left, with y increasing downwards. The adjacent PNG
+provenance records the measured box and SHA-256 of the source and PNG.
+When the source actually identifies a passage, a directive can also specify
+a positive integer `paragraph` or `stanza`, or a nonempty `region` string.
+Changing a directive changes the crop evidence. Keep the existing `slide`
+slug for compatibility with saved plans and verification history.
+
+For exam-prep lessons, `meta.image_assignments` is an optional object keyed
+by crop ID. Each record stores `mode` (auto, manual, removed), `target` (stable
+child content_id or empty), `method`, `reason`, `warning`, PNG `name` and fingerprints
+for slide content, source and evidence. A changed target stays recorded for
+review. Only eligible verified records generate slide `figure` and `mapped_crop`
+fields. These fields are derived on regeneration. Existing authored figures
+remain independent. No schema version change is required.
+
+In Planner, open Lesson images. Review the source, suggestion and preview.
+Use Assign to a slide or Move to another slide, choose the section and text,
+and save. Remove assignment keeps the image off slides until you choose
+another target or return to automatic matching. One image fits each supported
+slide. Resolve conflicts by moving an image. Draft previews are local and
+do not verify reuse rights. Direct crops lack a verifiable directive and
+remain preview-only. Follow [Textbook visuals](../TEXTBOOK_VISUALS.md)
+for human crop verification. Repeat review, QA and human approvals after rendering.

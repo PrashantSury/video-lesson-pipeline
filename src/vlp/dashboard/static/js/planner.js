@@ -49,6 +49,73 @@ function formatDurationLabel(seconds) {
   return secs ? `${mins} min ${secs} sec` : `${mins} min`;
 }
 
+function imagePanel(series, row) {
+  const panel = el("details");
+  panel.append(el("summary", "Lesson images (" + row.images.length + ")"));
+  for (const item of row.images) {
+    const box = el("div", null, "card");
+    const args = {series, episode: row.episode, crop: item.key};
+    const img = el("img");
+    const source = item.page ? "PDF page " + item.page : "Image source";
+    img.alt = "Crop from " + source;
+    img.loading = "lazy";
+    img.width = 160;
+    img.src = "/api/lesson-image?" + new URLSearchParams(args);
+    const current = row.image_slides.find(s => s.value === item.target);
+    box.append(img, el("p", source + (item.printed ? " / printed page " + item.printed : "")),
+      el("strong", item.status), el("p", current?.label || "Unassigned"), el("p", item.reason));
+    if (item.warning && item.warning !== item.reason) box.append(el("p", item.warning, "planner-reason"));
+    if (item.can_preview) {
+      const preview = el("details");
+      const frame = el("img");
+      frame.alt = "Draft slide with image";
+      frame.width = 320;
+      frame.loading = "lazy";
+      frame.addEventListener("error", () => frame.replaceWith(el("p",
+        "Could not preview this placement. Check the crop and make sure the text fits.", "planner-reason")));
+      frame.src = "/api/lesson-image?" + new URLSearchParams({...args, placement: "1"});
+      preview.append(el("summary", "Preview placement"), frame);
+      box.append(preview);
+    }
+    const error = el("p", "", "planner-reason");
+    async function saveImage(mode, target = "") {
+      const token = document.querySelector('meta[name="csrf-token"]')?.content;
+      try {
+        const result = await fetch("/api/lesson-image", {method: "POST",
+          body: new URLSearchParams({...args, token, mode, target, version: row.image_version})});
+        if (!result.ok) throw new Error((await result.json()).error);
+        location.reload();
+      } catch (e) {
+        error.textContent = e.message || "Could not save this change. Refresh and try again.";
+      }
+    }
+    const move = el("details");
+    move.append(el("summary", current ? "Move to another slide" : "Assign to a slide"));
+    const select = el("select");
+    select.setAttribute("aria-label", "Choose a slide");
+    select.append(new Option("Choose a slide", ""));
+    for (const slide of row.image_slides) {
+      const option = new Option(slide.label + (slide.disabled ? " (no image space)" : ""), slide.value);
+      option.disabled = slide.disabled;
+      select.append(option);
+    }
+    const action = (label, fn) => {
+      const button = el("button", label);
+      button.type = "button";
+      button.addEventListener("click", fn);
+      return button;
+    };
+    move.append(select, action("Save assignment", () => {
+      if (select.value) saveImage("manual", select.value);
+      else error.textContent = "Choose a slide first.";
+    }));
+    box.append(move, action("Remove assignment", () => saveImage("removed")),
+      action("Return to automatic matching", () => saveImage("auto")), error);
+    panel.append(box);
+  }
+  return panel;
+}
+
 function examPrepMeta(row) {
   const hasMeta = row.exam_profile || row.quality_status || row.slide_count != null
     || row.estimated_seconds != null || row.actual_seconds != null || row.duration_note;
@@ -772,6 +839,8 @@ function renderPlanner(container, data, viewId, isCurrent) {
     const lesson = document.createElement("td");
     lesson.append(el("strong", row.topic), el("code", row.episode, "planner-episode"));
     if (row.next_action) lesson.append(el("small", row.next_action, "planner-next-action"));
+    if (row.image_warning) lesson.append(el("small", row.image_warning, "planner-reason"));
+    if (row.images?.length) lesson.append(imagePanel(data.series, row));
     const metaBox = examPrepMeta(row);
     if (metaBox) lesson.append(metaBox);
     if (row.reason) lesson.append(el("small", row.reason, "planner-reason"));

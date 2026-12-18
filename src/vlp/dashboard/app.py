@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from filelock import FileLock, Timeout
 
-from vlp import textbook_lesson
+from vlp import image_mapping, textbook_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
@@ -243,12 +243,21 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     listing = textbook_chapters(chosen) if path == "/api/setup/chapters" else series_files(chosen)
                     self.send(200, "application/json", json.dumps({"series": key, **listing}).encode())
                     return
-                if path == "/api/textbook-text":
+                if path in ("/api/textbook-text", "/api/lesson-image"):
                     key, episode = query.get("series", [""])[0], query.get("episode", [""])[0]
                     chosen = series_or_none(project, key) if IDENT.fullmatch(key) else None
                     known = {str(item.get("id")) for item in chosen.data.get("episodes", [])} if chosen else set()
                     if chosen is None or not IDENT.fullmatch(episode) or episode not in known:
                         self.send(400, "text/plain; charset=utf-8", b"Choose a lesson from this planner.")
+                        return
+                    if path == "/api/lesson-image":
+                        try:
+                            show = image_mapping.placement if query.get("placement") == ["1"] else image_mapping.preview
+                            png = show(chosen, episode, query.get("crop", [""])[0])
+                        except (OSError, ValueError, KeyError, TypeError):
+                            self.send(404, "text/plain", b"Image preview unavailable. Check the crop and slide layout.")
+                        else:
+                            self.send(200, "image/png", png)
                         return
                     try:
                         text = textbook_lesson.source_text_path(chosen, episode).read_bytes()
@@ -792,7 +801,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.send(403, "text/plain", b"Local origin required")
                 return
             path = urlsplit(self.path).path
-            planner_api = path == "/api/planner"
+            planner_api = path in {"/api/planner", "/api/lesson-image"}
             generation_request = path == "/api/generation"
             publish_request = path in publish_paths
             retry_match = re.fullmatch(r"/api/sources/process/([0-9a-f]{32})/retry", path)
@@ -809,8 +818,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
 
             run_id = parse_qs(urlsplit(self.path).query).get("run", [default_run])[0]
             planner_paths = {"/plan", "/api/planner"}
-            known_control = path in {"/pause", "/resume", *planner_paths}
-            valid_batch_path = path in planner_paths or bool(IDENT.fullmatch(run_id))
+            known_control = planner_api or path in {"/pause", "/resume", *planner_paths}
+            valid_batch_path = planner_api or path in planner_paths or bool(IDENT.fullmatch(run_id))
             if publish_request and not enable_publish:
                 self.send(403, "application/json", json.dumps({"error": DISABLED_MESSAGE, "enabled": False}).encode())
                 return
@@ -830,6 +839,21 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     raise ValueError
             except ValueError:
                 control_error(403, "Invalid control request")
+                return
+            if path == "/api/lesson-image":
+                try:
+                    key, episode = fields["series"][0], fields["episode"][0]
+                    chosen = series_or_none(project, key) if IDENT.fullmatch(key) else None
+                    if (not chosen or not IDENT.fullmatch(episode)
+                            or episode not in {e["id"] for e in chosen.data["episodes"]}):
+                        raise ValueError
+                    edit = (fields["crop"][0], fields["mode"][0], fields.get("target", [""])[0])
+                    with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
+                        image_mapping.update(chosen, episode, edit, fields["version"][0])
+                except (Timeout, KeyError, ValueError, OSError, TypeError):
+                    control_error(409, "Cannot change this image. Check for a busy, protected or changed lesson.")
+                    return
+                self.send(200, "application/json", b'{"ok":true}')
                 return
             if publish_request:
                 self.publish_control(path, fields)

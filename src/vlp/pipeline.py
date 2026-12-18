@@ -581,6 +581,7 @@ class Pipeline:
         import numpy as np
 
         from vlp.audio import build_timeline, produce_audio
+        from vlp.image_mapping import check_current
         from vlp.render.compositor import Compositor
         from vlp.render.text import FontBook, RenderReport
         from vlp.render.thumbnail import render_thumbnail
@@ -588,6 +589,7 @@ class Pipeline:
 
         t_start = time.monotonic()
         plan = self._plan(ep_id)
+        check_current(self.series, ep_id, plan["lesson"])
         lesson, style, theme, cdir = plan["lesson"], plan["style"], plan["theme"], plan["cdir"]
         infos, customs, hashes, manifest = plan["infos"], plan["customs"], plan["hashes"], plan["manifest"]
         provenance = self._tts_provenance(style, self.tts_provider)

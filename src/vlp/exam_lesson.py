@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from vlp import answer_keys, exam_outline, textbook, textbook_lesson
+from vlp import answer_keys, exam_outline, image_mapping, textbook, textbook_lesson
 from vlp.config import ConfigError, Series
 from vlp.exam_outline import (
     STATUS_CODES,
@@ -991,7 +991,7 @@ def needs_regeneration(series: Series, episode: str) -> bool:
     current = compute_fast_digest(series, episode)
     if current is None:
         return True
-    return recorded != current
+    return recorded != current or image_mapping.refresh(series, episode, data, data)
 
 
 def compute_input_digest(
@@ -1100,6 +1100,7 @@ def build_exam_lesson(
     force: bool = False,
 ) -> dict[str, Any]:
     """Generate and validate an exam-prep Lesson JSON from the series textbook chapter."""
+    existing_data: dict[str, Any] = {}
     protected = _approved_or_protected(series, episode)
     lesson_path = series.lesson_path(episode)
     if protected and lesson_path.is_file():
@@ -1174,13 +1175,15 @@ def build_exam_lesson(
             existing_data = json.loads(lesson_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             existing_data = {}
-        existing_meta = existing_data.get("meta") if isinstance(existing_data.get("meta"), dict) else {}
+        existing_meta = existing_data["meta"] if isinstance(existing_data.get("meta"), dict) else {}
         if (
             classify_lesson_origin(existing_data) == "auto_exam_prep"
             and existing_meta.get("input_digest") == input_digest
             and (existing_meta.get("quality_gate") or {}).get("usable")
         ):
             Lesson.load(lesson_path)
+            if image_mapping.refresh(series, episode, existing_data, existing_data):
+                _write_json_atomic(lesson_path, existing_data)
             stats = existing_meta.get("stats") or {}
             textbook_lesson.write_status(
                 series,
@@ -1330,6 +1333,7 @@ def build_exam_lesson(
         with contextlib.suppress(OSError, ValueError):
             _write_json_atomic(backup, json.loads(lesson_path.read_text(encoding="utf-8")))
 
+    image_mapping.refresh(series, episode, lesson_data, existing_data)
     _write_json_atomic(lesson_path, lesson_data)
 
     stats = lesson_data["meta"]["stats"]

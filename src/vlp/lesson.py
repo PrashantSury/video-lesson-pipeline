@@ -36,7 +36,7 @@ _NON_RENDERED_SLIDE_KEYS = frozenset({
     "id", "chapter", "content_id", "provenance", "sources", "derived_from", "narration_kind",
     "section_id", "section_title", "answer_text", "thinking_seconds", "reveal_after_s",
     "estimated_seconds", "source_url", "related_urls", "narration_is_explanation",
-    "outline_slide_id", "entry_ids", "parent_content_id",
+    "outline_slide_id", "entry_ids", "parent_content_id", "mapped_crop",
 })
 _PREFIX = re.compile(r"^(?P<lang>[a-z]{2,3})?(?:\[(?P<opts>[^\]]*)\])?:\s*", re.IGNORECASE)
 STYLES = ("hook", "q", "ans", "ex", "n")

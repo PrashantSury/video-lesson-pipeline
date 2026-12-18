@@ -19,7 +19,7 @@ CHOICES = {
 }
 FIELDS = set(CHOICES) | set(
     ["id", "slide", "source", "type", "page", "printed_page", "anchor_from", "anchor_to", "occurrence",
-     "bbox", "name", "notes"]
+     "bbox", "name", "notes", "paragraph", "stanza", "region"]
 )
 SourceType = Literal["pdf", "image", "text"]
 SOURCE_EXTENSIONS: dict[str, SourceType] = {
@@ -200,6 +200,11 @@ def validate(data: Any, root: Path) -> Directives:
         for key, choices in CHOICES.items():
             if d.get(key, "left") not in choices:
                 raise LessonError(f"{key} must be one of {choices}")
+        for field in ("paragraph", "stanza"):
+            if field in d and (type(d[field]) is not int or d[field] < 1):
+                raise LessonError(f"{field} must be a positive integer")
+        if "region" in d and (not isinstance(d["region"], str) or not d["region"].strip()):
+            raise LessonError("region must be a nonempty string")
         validate_crop(d, root)
         for key in ("id", "name"):
             value = d[key].casefold()

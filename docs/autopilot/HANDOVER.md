@@ -1,5 +1,18 @@
 # Development handover
 
+## Sprint 10 image placement (2026-12-18)
+
+Started from 55b9f5d. The [implementation report](sprint-10-image-mapping.md)
+covers the new image_mapping module, exam generation, Planner, figure metadata,
+render checks and the 25-case regression suite. The focused suites and static
+checks passed. Full pytest passed 1,168 with 6 skips before the last 10 cases
+were added. Final focused tests passed 86 with 1 skip.
+All three silent Marathi previews passed QA after resuming the
+same batch following a stale workflow lease. See output/s10-local for evidence.
+Review the draft placements and printed text. Browser click-through, human
+crop verification and four-environment remote CI are outstanding. Preserve
+the existing PyMuPDF bound and human gates. Await independent review before Sprint 11.
+
 ## Sprint 9.1 — Final stabilization (2026-12-18)
 
 Resolved the two remaining post-merge issues on `main` after Sprint 9.1 without changing `.github/workflows/` or starting Sprint 10:

@@ -1,5 +1,15 @@
 # Progress
 
+## Sprint 10 image placement (2026-12-18)
+
+- [x] Add rule-based source matching, stable manual choices, warnings and the existing figure projection.
+- [x] Add Planner assignment controls, PNG and placement previews, regeneration and stale-render checks.
+- [x] Pass 25 Sprint 10 cases, earlier focused suites, Ruff, MyPy and JavaScript syntax checks.
+- [x] Full pytest run passed 1,168 with 6 skips. Final expanded focused run passed 86 with 1 skip.
+- [x] Exercise three isolated Marathi lessons via Planner HTTP and inspect the QA reports and contact sheets.
+- [ ] Verify browser interactions and production placement after human crop verification. Confirm remote CI after push.
+- [ ] Await independent Sprint 10 review. See the [report](sprint-10-image-mapping.md).
+
 ## Sprint 9.1 final stabilization (2026-12-18)
 
 - [x] Fix QA/Planner mismatch (`src/vlp/qa.py`, `src/vlp/exam_lesson.py`): record authoritative incomplete-render `duration_note` (`"... — The rendered video is incomplete and needs review."`) and honor completeness/duration failures on older `qa.json` files without claiming concise textbook content.
