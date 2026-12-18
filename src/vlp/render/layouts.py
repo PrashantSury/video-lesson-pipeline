@@ -280,7 +280,12 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     q_text = slide.get("q", "") + ("\n" + slide["q2"] if slide.get("q2") else "")
     els.append(_block(ctx, "q", "q", q_text, 235, 230, size=62, colour="black", centre=True))
     options = slide.get("options", [])
-    answer = slide.get("answer")
+    raw_answer = slide.get("answer")
+    answers = (
+        [raw_answer] if type(raw_answer) is int
+        else ([a for a in raw_answer if type(a) is int] if isinstance(raw_answer, list) else [])
+    )
+    answer_set = set(answers)
     with_figure = "figure" in slide
     cols = 1 if with_figure else (2 if len(options) > 2 else len(options))
     rows = (len(options) + cols - 1) // cols
@@ -293,7 +298,7 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
 
         def variant(t: float, cues: dict[str, float], i: int = i) -> int:
             if cues.get("ans", 1e9) <= t:
-                return 2 if i == answer else 3
+                return 2 if i in answer_set else 3
             if any(a <= t for a in cues.get("_timers", [])):
                 return 0
             return 1 if latest(cues, t, "o") == f"o{i}" else 0
@@ -319,8 +324,17 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             return im
         gp = fx_pad(th)
         els.append(Element(f"o{i}", f"o{i}", x - gp, y - gp, dr, variant=variant))
-    if answer:
-        ans_text = f"✓ {labels['answer']}: {labels['option']} ({answer})  {options[answer - 1] if options else ''}"
+    if answers:
+        if len(answers) == 1:
+            ans_text = (
+                f"✓ {labels['answer']}: {labels['option']} ({answers[0]})  "
+                f"{options[answers[0] - 1] if 1 <= answers[0] <= len(options) else ''}"
+            )
+        else:
+            chosen = ", ".join(
+                f"({a}) {options[a - 1]}" for a in answers if 1 <= a <= len(options)
+            )
+            ans_text = f"✓ {labels['answer']}: {chosen}"
         why = slide.get("why", "")
         els.append(_block(ctx, "ans", "ans", ans_text, 790, 100, size=54, colour="green", centre=True))
         if why:

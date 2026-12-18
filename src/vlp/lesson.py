@@ -26,10 +26,18 @@ from vlp.util import read_json, sha256_json
 
 FIGURE_NAME = re.compile(r"[a-zA-Z0-9_-]+\.png")
 SLIDE_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
+LESSON_SCHEMA_VERSIONS = {1, 2}
 KINDS = ("hook", "steps", "flow", "mcq", "practice", "recap", "text")
 QUESTION_KINDS = ("mcq", "practice")
 OVERRIDE_KEYS = ("rate", "pitch", "volume", "voice")
 DIGITS = re.compile(r"[0-9०-९%]")
+_NON_RENDERED_SLIDE_KEYS = frozenset({
+    "say", "kind", "color", "icon", "question_ref", "research_refs", "origin", "answer",
+    "id", "chapter", "content_id", "provenance", "sources", "derived_from", "narration_kind",
+    "section_id", "section_title", "answer_text", "thinking_seconds", "reveal_after_s",
+    "estimated_seconds", "source_url", "related_urls", "narration_is_explanation",
+    "outline_slide_id", "entry_ids",
+})
 _PREFIX = re.compile(r"^(?P<lang>[a-z]{2,3})?(?:\[(?P<opts>[^\]]*)\])?:\s*", re.IGNORECASE)
 STYLES = ("hook", "q", "ans", "ex", "n")
 _STYLE_PREFIX = re.compile(r"^(?P<style>hook|q|ans|ex|n)(?:\[(?P<opts>[^\]]*)\])?:\s*")
@@ -171,6 +179,10 @@ class Lesson:
             data = read_json(path)
         except ValueError as exc:
             raise LessonError(f"{path}: invalid JSON ({exc})") from exc
+        if "schema_version" in data:
+            ver = data["schema_version"]
+            if type(ver) is not int or ver not in LESSON_SCHEMA_VERSIONS:
+                raise LessonError(f"Unsupported lesson schema version: {ver!r}")
         return cls(Path(path), data)
 
     @property
@@ -223,7 +235,7 @@ class Lesson:
                 for k, v in value.items():
                     if k in ("figure_marks", "figure_mark_mode", "figure_layout"):
                         continue
-                    if k not in ("say", "kind", "color", "icon", "question_ref", "research_refs", "origin", "answer"):
+                    if k not in _NON_RENDERED_SLIDE_KEYS:
                         walk(f"{where}.{k}", v)
 
         for i, slide in enumerate(self.slides, 1):
@@ -256,6 +268,15 @@ def _layout_cues(slide: dict[str, Any]) -> set[str]:
     return extra | {f"{prefix}{k}" for k in range(1, n[kind] + 1)}
 
 
+def accepted_answers(slide: dict[str, Any]) -> list[int]:
+    raw = slide.get("answer")
+    if type(raw) is int:
+        return [raw]
+    if isinstance(raw, list) and raw and all(type(item) is int for item in raw):
+        return list(raw)
+    return []
+
+
 def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any],
              style: dict[str, Any] | None = None, *, theme: str | None = None) -> list[str]:
     """Deterministic structural checks. Returns error strings (empty = valid).
@@ -267,6 +288,10 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
     words = lesson.data.get("translit") or {}
     d = lesson.data
     errors: list[str] = []
+    if "schema_version" in d:
+        ver = d["schema_version"]
+        if type(ver) is not int or ver not in LESSON_SCHEMA_VERSIONS:
+            errors.append(f"unsupported lesson schema version: {ver!r}")
     for key in ("id", "title", "slides", "youtube"):
         if key not in d:
             errors.append(f"missing top-level '{key}'")
@@ -357,17 +382,39 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
                           f"{sorted(known_cues(slide))}")
         if kind in QUESTION_KINDS:
             options = slide.get("options")
+            ans_list = accepted_answers(slide)
             if not isinstance(options, list) or len(options) < 2:
                 errors.append(f"slide {i}: needs a list of options")
-            elif not isinstance(slide.get("answer"), int) or not 1 <= slide["answer"] <= len(options):
+            elif (
+                not ans_list
+                or len(set(ans_list)) != len(ans_list)
+                or any(not 1 <= a <= len(options) for a in ans_list)
+            ):
                 errors.append(f"slide {i}: answer must be an option number 1..{len(options)}")
             elif len({str(o).strip().lower() for o in options}) != len(options):
                 errors.append(f"slide {i}: options must be distinct")
+            elif len(ans_list) > 1 and (
+                not isinstance(slide.get("question_ref"), dict)
+                or not slide["question_ref"].get("key")
+                or type(slide["question_ref"].get("q")) is not int
+            ):
+                errors.append(f"slide {i}: multiple answers require a verified official question_ref")
             cues = {c for it in items for c in it.cues}
             if "ans" not in cues:
                 errors.append(f"slide {i}: say must contain an @ans cue where the answer is revealed")
-            if not any(isinstance(it, Pause) and it.timer for it in items):
+            timer_indexes = [idx for idx, it in enumerate(items) if isinstance(it, Pause) and it.timer and it.duration > 0]
+            if not timer_indexes:
                 errors.append(f"slide {i}: add a thinking timer (e.g. \"~5t\") before the answer")
+            else:
+                ans_indexes = [idx for idx, it in enumerate(items) if "ans" in it.cues or "why" in it.cues]
+                option_indexes = [
+                    idx for idx, it in enumerate(items)
+                    if any(c == "q" or (c.startswith("o") and c[1:].isdigit()) for c in it.cues)
+                ]
+                if ans_indexes and min(timer_indexes) >= min(ans_indexes):
+                    errors.append(f"slide {i}: thinking timer must appear before @ans reveal")
+                if option_indexes and max(timer_indexes) <= max(option_indexes):
+                    errors.append(f"slide {i}: thinking timer must follow question and option narration")
             ref = slide.get("question_ref")
             if ref is not None and (not isinstance(ref, dict) or "key" not in ref or "q" not in ref):
                 errors.append(f"slide {i}: question_ref must be {{'key': 'exam/class/paper/subject/YEAR-SET', 'q': N}}")

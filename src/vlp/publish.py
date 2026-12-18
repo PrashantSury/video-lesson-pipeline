@@ -33,9 +33,9 @@ def tag_len(tags: list[str]) -> int:
 
 def chapters(lesson: dict[str, Any], timeline: dict[str, Any]) -> list[tuple[float, str]]:
     out: list[tuple[float, str]] = []
-    # Template lessons and lessons started from the manual scaffold get a chapter on every slide.
+    # Template and exam-prep lessons get a chapter on every section.
     # Short slides share the previous chapter instead of failing QA. Other markers stay untouched.
-    template = (lesson.get("meta") or {}).get("generated_by") in ("template", "manual")
+    template = (lesson.get("meta") or {}).get("generated_by") in ("template", "manual", "exam_prep")
     for slide, t in zip(lesson["slides"], timeline["slides"], strict=True):
         if slide.get("chapter"):
             if template and out and t["start"] - out[-1][0] < 10:
@@ -204,8 +204,10 @@ def script_md(lesson: dict[str, Any], timeline: dict[str, Any] | None, items_by_
             if slide.get("tag"):
                 lines.append(f"**{slide['tag']}**  ")
             lines.append(f"**Q:** {slide.get('q', '')} {slide.get('q2', '')}  ")
+            ans = slide.get("answer")
+            ans_set = set(ans) if isinstance(ans, list) else {ans}
             for j, o in enumerate(slide.get("options", []), 1):
-                lines.append(f"({j}) {o}{'  ✅' if j == slide.get('answer') else ''}  ")
+                lines.append(f"({j}) {o}{'  ✅' if j in ans_set else ''}  ")
             if slide.get("why"):
                 lines.append(f"**Why:** {slide['why']}  ")
         lines.append("")

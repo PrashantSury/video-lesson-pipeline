@@ -1,0 +1,1366 @@
+"""Build source-backed exam-prep lesson JSON from Sprint 8.3 outlines. Deterministic, no AI."""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import re
+import unicodedata
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from vlp import exam_outline, textbook, textbook_lesson
+from vlp.config import ConfigError, Series
+from vlp.exam_outline import (
+    STATUS_CODES,
+    STATUS_INSUFFICIENT_SOURCE,
+    Outline,
+    build_outline,
+    load_verified_questions,
+    validate_outline,
+)
+from vlp.exam_profiles import (
+    SECTION_TITLES,
+    SECTION_TITLES_MR,
+    ExamProfile,
+    ProfileError,
+    SubjectProfile,
+    load_exam_profile,
+    load_subject_profile,
+    sections_for,
+)
+from vlp.lesson import Lesson
+from vlp.lesson import validate as validate_lesson
+from vlp.marathi_numbers import number_words, spell_digits
+from vlp.textbook_lesson import TextbookLessonError
+from vlp.util import sha256_file
+
+LESSON_SCHEMA_VERSION = 2
+OUTLINE_RULES_VERSION = "sprint-9.1"
+DEFAULT_THINKING_SECONDS = 6
+DEFAULT_DURATION_MIN = 180.0
+DEFAULT_DURATION_MAX = 420.0
+
+_LANG_TO_NAME = {
+    "mr": "marathi",
+    "marathi": "marathi",
+    "en": "english",
+    "english": "english",
+    "hi": "hindi",
+    "hindi": "hindi",
+}
+_LANG_TO_CODE = {v: k for k, v in (("mr", "marathi"), ("en", "english"), ("hi", "hindi"))}
+_OCR_LANG = {"mr": "mar", "en": "eng", "hi": "hin"}
+_OPTION_PREFIX = re.compile(r"^\(\d+\)\s*")
+
+PROGRESS_MESSAGES = {
+    "reading": "Reading textbook",
+    "preparing": "Preparing exam-focused lesson",
+    "checking": "Checking lesson content",
+    "slides": "Building slides",
+    "narration": "Preparing narration",
+    "rendering": "Making video",
+    "ready": "Ready for review",
+    "kept": "Ready for review",
+    "needs_review": "Needs review",
+    "insufficient_source_content": "Not enough source content",
+    "blocked": "Needs review",
+}
+
+
+@dataclass(frozen=True)
+class ProfileSelection:
+    exam: str
+    class_: str
+    subject: str
+    language: str
+    exam_profile: ExamProfile
+    subject_profile: SubjectProfile
+    allowed_sections: list[str]
+
+    @property
+    def label(self) -> str:
+        return self.exam_profile.name
+
+    @property
+    def version(self) -> Any:
+        return self.exam_profile.data.get("version", 1)
+
+
+def _norm_lang_code(language: str) -> str:
+    raw = language.strip().casefold()
+    if raw in _LANG_TO_CODE:
+        return _LANG_TO_CODE[raw]
+    if raw in _LANG_TO_NAME:
+        return _LANG_TO_CODE.get(_LANG_TO_NAME[raw], raw)
+    return raw
+
+
+def _language_matches(target: str, configured: Any) -> bool:
+    code = _norm_lang_code(target)
+    name = _LANG_TO_NAME.get(code, code)
+    values = configured if isinstance(configured, list) else [configured]
+    for item in values:
+        text = str(item or "").strip().casefold()
+        if not text:
+            continue
+        if text in {code, name} or _norm_lang_code(text) == code:
+            return True
+        tokens = set(re.findall(r"[a-z]+", text))
+        if name in tokens:
+            return True
+    return False
+
+
+def resolve_profiles(series: Series, episode: str | None = None) -> ProfileSelection:
+    """Resolve and validate exam profile, subject profile, and lesson language without guessing."""
+    ep = series.episode(episode) if episode else {}
+    src = dict(series.data.get("sources") or {})
+    exam = str(ep.get("exam") or series.data.get("exam") or src.get("exam") or "").strip()
+    class_ = str(ep.get("class") or series.data.get("class") or src.get("class") or "").strip()
+    subject = str(ep.get("subject") or series.data.get("subject") or src.get("subject") or "").strip()
+    raw_lang = ep.get("language") or series.data.get("language")
+    language = _norm_lang_code(str(raw_lang)) if raw_lang else ""
+
+    missing = [
+        name for name, val in (("exam", exam), ("class", class_), ("subject", subject), ("language", language))
+        if not val
+    ]
+    if missing:
+        raise TextbookLessonError(
+            "PROFILE_MISSING",
+            f"Series metadata is incomplete: missing {', '.join(missing)}. Set the exam, class, subject, and language.",
+        )
+
+    try:
+        exam_profile = load_exam_profile(series.sources_root, exam, class_)
+    except ProfileError as exc:
+        code = "PROFILE_MISSING" if "Profile not found" in str(exc) else "PROFILE_UNSUPPORTED"
+        raise TextbookLessonError(
+            code,
+            f"Exam profile for {exam} ({class_}) is unavailable: {exc}",
+        ) from exc
+
+    supported = exam_profile.data.get("supported_languages")
+    if supported and not _language_matches(language, supported):
+        raise TextbookLessonError(
+            "PROFILE_UNSUPPORTED",
+            f"Language '{raw_lang}' is not supported by {exam_profile.name}.",
+        )
+    medium = exam_profile.data.get("medium")
+    is_subject_lang_match = (
+        subject.casefold() in {"marathi", "english", "hindi"}
+        and language == _norm_lang_code(subject)
+        and bool(exam_profile.sections_for(subject))
+    )
+    if (
+        (not supported)
+        and medium
+        and str(medium).casefold() != "unknown"
+        and not _language_matches(language, medium)
+        and not is_subject_lang_match
+    ):
+        raise TextbookLessonError(
+            "PROFILE_UNSUPPORTED",
+            f"Language '{raw_lang}' does not match {exam_profile.name} medium ({medium}).",
+        )
+
+    # Reject language mismatches on single-language subject profiles (never default to Marathi).
+    if subject.casefold() in {"marathi", "english", "hindi"}:
+        expected = _norm_lang_code(subject)
+        if language != expected:
+            raise TextbookLessonError(
+                "PROFILE_UNSUPPORTED",
+                f"Subject '{subject}' does not match lesson language '{raw_lang}'.",
+            )
+
+    try:
+        subject_profile = load_subject_profile(series.sources_root, subject, language=language)
+    except ProfileError as exc:
+        code = "PROFILE_MISSING" if "Profile not found" in str(exc) else "PROFILE_UNSUPPORTED"
+        raise TextbookLessonError(
+            code,
+            f"Subject profile for '{subject}' ({language}) is unavailable: {exc}",
+        ) from exc
+
+    if not exam_profile.sections_for(subject):
+        raise TextbookLessonError(
+            "PROFILE_UNSUPPORTED",
+            f"Subject '{subject}' is not configured in {exam_profile.name}.",
+        )
+
+    allowed = sections_for(exam_profile, subject_profile, subject)
+    if not allowed:
+        raise TextbookLessonError(
+            "PROFILE_UNSUPPORTED",
+            f"No shared lesson sections are configured for {subject} in {exam_profile.name}.",
+        )
+
+    return ProfileSelection(
+        exam=exam,
+        class_=class_,
+        subject=subject,
+        language=language,
+        exam_profile=exam_profile,
+        subject_profile=subject_profile,
+        allowed_sections=allowed,
+    )
+
+
+def canonical_chapter_title(series: Series, pdf_path: Path, chapter: textbook.Chapter, lang: str = "mar") -> str:
+    """Resolve the canonical contents-page chapter title so poem markers like (कविता)/(प्रार्थना) stay intact."""
+    cache = series.out_dir / "textbook-contents.json"
+    try:
+        contents = textbook.cached_contents(pdf_path, cache, lang=lang, allow_ocr=False)
+    except (OSError, ValueError, textbook.TextbookError):
+        return chapter.title
+
+    for entry in contents.chapters:
+        if chapter.pdf_start is not None and entry.pdf_start == chapter.pdf_start:
+            return entry.title
+    target_core = textbook.squash(textbook.title_core(chapter.title))
+    for entry in contents.chapters:
+        if entry.number == chapter.number and (
+            not target_core or textbook.squash(textbook.title_core(entry.title)) == target_core
+        ):
+            return entry.title
+    for entry in contents.chapters:
+        if target_core and textbook.squash(textbook.title_core(entry.title)) == target_core:
+            return entry.title
+    return chapter.title
+
+
+def _spoken(text: str, language: str) -> str:
+    cleaned = unicodedata.normalize("NFC", " ".join(str(text or "").split()))
+    if not cleaned:
+        return ""
+    if language == "mr":
+        cleaned = spell_digits(cleaned)
+    return cleaned
+
+
+def _spoken_number(n: int, language: str) -> str:
+    return number_words(n) if language == "mr" else str(n)
+
+
+def _strip_end_punct(text: str) -> str:
+    return text.strip().rstrip("।.!?")
+
+
+def _safe_slide_id(section_id: str, index: int, used: set[str]) -> str:
+    short_map = {
+        "hook": "hook",
+        "key_points": "kp",
+        "words_and_meanings": "vocab",
+        "poem_notes": "poem",
+        "how_its_asked": "asked",
+        "practice_mcqs": "mcq",
+        "quick_revision": "recap",
+    }
+    stem = short_map.get(section_id, re.sub(r"[^a-z0-9]+", "-", section_id.casefold()).strip("-") or "slide")
+    candidate = f"s{index:02d}-{stem}"[:32].rstrip("-")
+    if candidate not in used:
+        used.add(candidate)
+        return candidate
+    suffix = 2
+    while f"{candidate[:28]}-{suffix}" in used:
+        suffix += 1
+    unique = f"{candidate[:28]}-{suffix}"
+    used.add(unique)
+    return unique
+
+
+def _localized_section_title(section_id: str, language: str) -> str:
+    if language == "mr":
+        return SECTION_TITLES_MR.get(section_id, SECTION_TITLES.get(section_id, section_id))
+    return SECTION_TITLES.get(section_id, section_id)
+
+
+def _series_labels(series: Series, language: str) -> dict[str, Any]:
+    defaults: dict[str, Any]
+    if language == "mr":
+        defaults = {
+            "answer": "उत्तर",
+            "option": "पर्याय",
+            "kinds": {
+                "hook": SECTION_TITLES_MR["hook"],
+                "steps": SECTION_TITLES_MR["words_and_meanings"],
+                "flow": "पायऱ्या",
+                "mcq": SECTION_TITLES_MR["practice_mcqs"],
+                "practice": "सराव",
+                "recap": SECTION_TITLES_MR["quick_revision"],
+                "text": "माहिती",
+            },
+        }
+    else:
+        defaults = {
+            "answer": "Answer",
+            "option": "Option",
+            "kinds": {
+                "hook": "Hook",
+                "steps": "Words and meanings",
+                "flow": "Steps",
+                "mcq": "Practice MCQ",
+                "practice": "Practice",
+                "recap": "Quick revision",
+                "text": "Notes",
+            },
+        }
+    custom = series.data.get("labels") or {}
+    merged = dict(defaults)
+    for k, v in custom.items():
+        if k == "kinds" and isinstance(v, dict):
+            merged["kinds"] = {**defaults["kinds"], **v}
+        else:
+            merged[k] = v
+    return merged
+
+
+def _format_duration_human(seconds: float) -> str:
+    total = max(0, int(round(seconds)))
+    mins, secs = divmod(total, 60)
+    if mins == 0:
+        return f"{secs} sec"
+    if secs == 0:
+        return f"{mins} min"
+    return f"{mins} min {secs} sec"
+
+
+def _estimate_slide_seconds(slide: dict[str, Any], style: dict[str, Any]) -> float:
+    tail_pad = float((style.get("render") or {}).get("tail_pad", 1.2))
+    total = 0.4
+    visible_words = 0
+    for key in ("title", "subtitle", "badge", "heading", "tag", "q", "q2", "tip", "next"):
+        if slide.get(key):
+            visible_words += len(str(slide[key]).split())
+    for key in ("body", "points", "options"):
+        for item in slide.get(key) or []:
+            visible_words += len(str(item).split())
+    for row in slide.get("rows") or []:
+        if isinstance(row, dict):
+            if row.get("pair"):
+                visible_words += sum(len(str(p).split()) for p in row["pair"])
+            elif row.get("t"):
+                visible_words += len(str(row["t"]).split())
+
+    for item in slide.get("say") or []:
+        if isinstance(item, dict):
+            if "timer" in item:
+                total += float(item["timer"]) + 0.5
+                continue
+            if "pause" in item:
+                total += float(item["pause"])
+                continue
+            text = str(item.get("text") or "")
+            pause = float(item.get("pause_after", 0.35))
+        else:
+            raw = str(item).strip()
+            if raw.startswith("~") and raw.endswith("t"):
+                total += float(raw[1:-1]) + 0.5
+                continue
+            if raw.startswith("~"):
+                total += float(raw[1:])
+                continue
+            pause = 0.35
+            if "|" in raw:
+                head, tail = raw.rsplit("|", 1)
+                try:
+                    pause = float(tail)
+                    raw = head
+                except ValueError:
+                    pass
+            # Drop cue tokens (@q, @o1, etc.) and style prefixes when estimating word count.
+            tokens = [t for t in raw.split() if not t.startswith("@")]
+            text = " ".join(tokens)
+            text = re.sub(r"^(?:[a-z]{2,3}:|hook:|q:|ans:|ex:|n:)", "", text, flags=re.IGNORECASE).strip()
+        words = len(text.split())
+        # Spoken TTS averages ~2.15 words/sec for Marathi/English pedagogical pacing.
+        total += (words / 2.15 if words else 0.0) + pause
+
+    read_floor = max(4.0, visible_words * 0.42)
+    return round(max(read_floor, total) + tail_pad, 2)
+
+
+def duration_summary(
+    estimated_seconds: float,
+    *,
+    actual_seconds: float | None,
+    style: dict[str, Any],
+    outline: Outline,
+    validation: dict[str, Any],
+    mcq_count: int,
+) -> tuple[str, bool, str | None]:
+    """Return (note, short_justified, long_warning) using actual duration when available."""
+    qa_cfg = dict(style.get("qa") or {})
+    min_sec = float(qa_cfg.get("duration_min", DEFAULT_DURATION_MIN))
+    max_sec = float(qa_cfg.get("duration_max", DEFAULT_DURATION_MAX))
+    measured = actual_seconds if actual_seconds is not None else estimated_seconds
+    label = _format_duration_human(measured)
+    usable = bool(validation.get("usable"))
+
+    if measured < min_sec:
+        if not usable:
+            return (
+                f"{label} — Required source content is incomplete, so this lesson needs review.",
+                False,
+                None,
+            )
+        has_vocab = any(s.id == "words_and_meanings" and s.items for s in outline.sections)
+        if outline.poem and mcq_count == 0 and not has_vocab:
+            reason = "This poem/prayer has no verified practice questions or word list in the textbook."
+        elif mcq_count == 0:
+            reason = "This chapter has no verified practice questions in the available source."
+        else:
+            reason = "Available source content is concise."
+        return (
+            f"{label} — {reason} Nothing was added just to increase the length.",
+            True,
+            None,
+        )
+
+    if measured > max_sec:
+        warn = (
+            f"{label} — Lesson exceeds the {_format_duration_human(max_sec)} target because it retains "
+            f"{sum(len(s.items) for s in outline.sections)} source-backed slides and {mcq_count} practice MCQs."
+        )
+        return warn, False, warn
+
+    return f"{label} — Natural lesson duration within the 3–7 minute range.", False, None
+
+
+def _convert_vocab_slide(item: exam_outline.Item, language: str) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = []
+    say: list[Any] = []
+    for idx, line in enumerate(item.lines, 1):
+        clean_line = str(line).strip()
+        if " – " in clean_line:
+            word, meaning = clean_line.split(" – ", 1)
+        elif " - " in clean_line:
+            word, meaning = clean_line.split(" - ", 1)
+        else:
+            rows.append({"t": clean_line, "color": "blue"})
+            say.append(f"@r{idx} ex:{_spoken(clean_line, language)}|0.4")
+            continue
+        word_c, meaning_c = word.strip(), meaning.strip()
+        rows.append({"pair": [word_c, meaning_c], "color": "blue"})
+        connector = "म्हणजे" if language == "mr" else "means"
+        w_sp = _spoken(_strip_end_punct(word_c), language)
+        m_sp = _spoken(_strip_end_punct(meaning_c), language)
+        spoken_pair = f"{w_sp} {connector} {m_sp}."
+        say.append(f"@r{idx} ex:{spoken_pair}|0.45")
+    return {
+        "kind": "steps",
+        "heading": item.heading or _localized_section_title("words_and_meanings", language),
+        "rows": rows,
+        "say": say,
+    }
+
+
+def _convert_mcq_slide(
+    item: exam_outline.Item,
+    language: str,
+    thinking_seconds: int,
+) -> tuple[dict[str, Any], list[str]]:
+    errors: list[str] = []
+    extra = dict(item.extra or {})
+    prompt = str(item.lines[0]).strip() if item.lines else ""
+    options = [_OPTION_PREFIX.sub("", str(line)).strip() for line in item.lines[1:]]
+    raw_answers = extra.get("answer")
+    if isinstance(raw_answers, int) and not isinstance(raw_answers, bool):
+        answers = [raw_answers]
+    elif isinstance(raw_answers, list):
+        answers = [a for a in raw_answers if type(a) is int]
+    else:
+        answers = []
+
+    if not prompt or len(options) < 2:
+        errors.append("Practice MCQ is missing prompt or options.")
+        return {}, errors
+    if not answers or len(answers) != (len(raw_answers) if isinstance(raw_answers, list) else 1):
+        errors.append("Practice MCQ has invalid answer index metadata.")
+        return {}, errors
+    if any(not 1 <= a <= len(options) for a in answers):
+        errors.append("Practice MCQ answer index is out of range.")
+        return {}, errors
+
+    origin = str(extra.get("origin") or item.source.note or "source_text")
+    qref = extra.get("question_ref")
+    if len(answers) > 1 and not (isinstance(qref, dict) and qref.get("key") and qref.get("q")):
+        errors.append("Multiple-answer MCQ must cite a verified official question reference.")
+        return {}, errors
+
+    # Verify stored answer_text matches the selected options if present.
+    expected_texts = [options[a - 1] for a in answers]
+    if extra.get("answer_text") is not None:
+        raw_texts = extra["answer_text"]
+        text_list = raw_texts if isinstance(raw_texts, list) else [raw_texts]
+        recorded_texts = [str(x).strip() for x in text_list]
+        if len(recorded_texts) != len(expected_texts) or any(
+            unicodedata.normalize("NFC", " ".join(r.split())) != unicodedata.normalize("NFC", " ".join(e.split()))
+            for r, e in zip(recorded_texts, expected_texts, strict=True)
+        ):
+            errors.append("Practice MCQ answer text does not match the selected options.")
+            return {}, errors
+
+    say: list[Any] = [f"@q q:{_spoken(prompt, language)}|0.55"]
+    for i, opt in enumerate(options, 1):
+        opt_label = f"पर्याय {_spoken_number(i, language)}" if language == "mr" else f"Option {i}"
+        say.append(f"@o{i} n:{opt_label}: {_spoken(opt, language)}|0.3")
+    say.append({"timer": int(thinking_seconds)})
+
+    if len(answers) == 1:
+        ans_idx = answers[0]
+        opt_spoken = _spoken(options[ans_idx - 1], language)
+        if language == "mr":
+            ans_line = f"@ans ans:बरोबर उत्तर पर्याय {_spoken_number(ans_idx, language)}, {opt_spoken}."
+        else:
+            ans_line = f"@ans ans:The correct answer is option {ans_idx}, {opt_spoken}."
+        say.append(f"{ans_line}|0.5")
+    else:
+        if language == "mr":
+            chosen = " आणि ".join(
+                f"पर्याय {_spoken_number(a, language)} ({_spoken(options[a - 1], language)})"
+                for a in answers
+            )
+            ans_line = f"@ans ans:बरोबर उत्तरे {chosen} आहेत."
+        else:
+            chosen = " and ".join(f"option {a} ({_spoken(options[a - 1], language)})" for a in answers)
+            ans_line = f"@ans ans:The accepted answers are {chosen}."
+        say.append(f"{ans_line}|0.5")
+
+    why_text = str(extra.get("why") or extra.get("explanation") or "").strip()
+    if why_text:
+        say.append(f"@why ex:{_spoken(why_text, language)}|0.5")
+
+    slide: dict[str, Any] = {
+        "kind": "mcq",
+        "q": prompt,
+        "options": options,
+        "answer": answers[0] if len(answers) == 1 else list(answers),
+        "answer_text": expected_texts,
+        "origin": origin,
+        "thinking_seconds": int(thinking_seconds),
+        "say": say,
+    }
+    if item.heading:
+        slide["tag"] = item.heading
+    elif len(answers) > 1:
+        slide["tag"] = "एकापेक्षा जास्त योग्य उत्तरे" if language == "mr" else "Multiple correct answers"
+    if isinstance(qref, dict) and qref.get("key") and qref.get("q"):
+        slide["question_ref"] = {"key": str(qref["key"]), "q": int(qref["q"])}
+    if why_text:
+        slide["why"] = why_text
+    return slide, errors
+
+
+def _convert_revision_slides(item: exam_outline.Item, language: str) -> list[dict[str, Any]]:
+    heading = item.heading or _localized_section_title("quick_revision", language)
+    points = [str(line).strip() for line in item.lines if str(line).strip()]
+    heading_words = len(heading.split())
+    groups: list[list[str]] = []
+    current: list[str] = []
+    current_words = heading_words
+    for pt in points:
+        pt_words = len(pt.split())
+        if current and current_words + pt_words > exam_outline.MAX_WORDS:
+            groups.append(current)
+            current = [pt]
+            current_words = heading_words + pt_words
+        else:
+            current.append(pt)
+            current_words += pt_words
+    if current:
+        groups.append(current)
+
+    built: list[dict[str, Any]] = []
+    for group in groups or [[]]:
+        say: list[Any] = []
+        for idx, pt in enumerate(group, 1):
+            if " – " in pt:
+                w, m = pt.split(" – ", 1)
+                conn = "म्हणजे" if language == "mr" else "means"
+                spoken_pt = f"{_spoken(_strip_end_punct(w), language)} {conn} {_spoken(_strip_end_punct(m), language)}."
+            else:
+                spoken_pt = _spoken(pt, language)
+            say.append(f"@p{idx} ex:{spoken_pt}|0.35")
+        built.append({
+            "kind": "recap",
+            "heading": heading,
+            "points": group,
+            "say": say,
+        })
+    return built
+
+
+def _convert_item(
+    section_id: str,
+    item: exam_outline.Item,
+    start_idx: int,
+    used_ids: set[str],
+    *,
+    language: str,
+    first_in_section: bool,
+    thinking_seconds: int,
+    style: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    errors: list[str] = []
+    section_title = _localized_section_title(section_id, language)
+
+    if section_id == "hook":
+        title = str(item.lines[0]).strip() if item.lines else ""
+        subtitle = str(item.lines[1]).strip() if len(item.lines) > 1 else ""
+        badge = str(item.heading or section_title).strip()
+        say: list[Any] = [f"@title hook:{_spoken(title, language)}|0.4"]
+        if subtitle:
+            say.append(f"hook:{_spoken(subtitle, language)}|0.35")
+        say.append(f"@badge hook:{_spoken(badge, language)}|0.4")
+        slide: dict[str, Any] = {
+            "kind": "hook",
+            "title": title,
+            "badge": badge,
+            "say": say,
+        }
+        if subtitle:
+            slide["subtitle"] = subtitle
+        raw_slides = [slide]
+    elif section_id == "words_and_meanings":
+        raw_slides = [_convert_vocab_slide(item, language)]
+    elif section_id == "practice_mcqs":
+        mcq_slide, errors = _convert_mcq_slide(item, language, thinking_seconds)
+        if errors:
+            return [], errors
+        raw_slides = [mcq_slide]
+    elif section_id == "quick_revision":
+        raw_slides = _convert_revision_slides(item, language)
+    else:
+        body = [str(line).strip() for line in item.lines if str(line).strip()]
+        heading = item.heading or section_title
+        raw_slides = [{
+            "kind": "text",
+            "heading": heading,
+            "body": body,
+            "say": [f"@b{idx} n:{_spoken(line, language)}|0.4" for idx, line in enumerate(body, 1)],
+        }]
+
+    out_slides: list[dict[str, Any]] = []
+    for offset, sl in enumerate(raw_slides):
+        sl["id"] = _safe_slide_id(section_id, start_idx + offset, used_ids)
+        sl["content_id"] = item.id
+        if item.slide_id:
+            sl["outline_slide_id"] = item.slide_id
+        sl["section_id"] = section_id
+        sl["section_title"] = section_title
+        sl["narration_kind"] = item.narration_kind or "copied_slide_text"
+        sl["narration_is_explanation"] = False
+        sl["provenance"] = asdict(item.source)
+
+        extra = item.extra or {}
+        if extra.get("sources"):
+            sl["sources"] = list(extra["sources"])
+        if extra.get("entry_ids"):
+            sl["entry_ids"] = list(extra["entry_ids"])
+        if extra.get("derived_from"):
+            sl["derived_from"] = list(extra["derived_from"])
+        if item.source.derived_from and "derived_from" not in sl:
+            sl["derived_from"] = list(item.source.derived_from)
+        if item.source.source_url:
+            sl["source_url"] = item.source.source_url
+        if item.source.related_urls:
+            sl["related_urls"] = list(item.source.related_urls)
+        if first_in_section and offset == 0:
+            sl["chapter"] = section_title
+        sl["estimated_seconds"] = _estimate_slide_seconds(sl, style)
+        out_slides.append(sl)
+    return out_slides, errors
+
+
+def outline_to_lesson(
+    outline: Outline,
+    validation: dict[str, Any],
+    profile: ProfileSelection,
+    *,
+    chapter_title: str,
+    source_meta: dict[str, Any],
+    series: Series,
+    input_digest: str,
+    episode: str,
+) -> dict[str, Any]:
+    """Convert a validated Sprint 8.3 Outline into an automatic exam-prep Lesson JSON (schema_version=2)."""
+    if not validation.get("usable"):
+        code = (
+            "INSUFFICIENT_SOURCE_CONTENT"
+            if validation.get("status_code") == STATUS_CODES[STATUS_INSUFFICIENT_SOURCE]
+            else "OUTLINE_NEEDS_REVIEW"
+        )
+        issues = validation.get("errors") or validation.get("warnings") or ["Lesson outline failed quality validation."]
+        raise TextbookLessonError(code, " ".join(str(x) for x in issues[:3]))
+
+    style = series.style()
+    exam_cfg = dict(style.get("exam_prep") or {})
+    thinking_seconds = int(exam_cfg.get("thinking_seconds", DEFAULT_THINKING_SECONDS))
+
+    slides: list[dict[str, Any]] = []
+    used_ids: set[str] = set()
+    section_summaries: list[dict[str, Any]] = []
+    slide_idx = 0
+    mcq_count = 0
+
+    for section in outline.sections:
+        if section.id not in profile.allowed_sections or not section.items:
+            continue
+        created_in_section = 0
+        for item in section.items:
+            built_slides, errs = _convert_item(
+                section.id,
+                item,
+                slide_idx + 1,
+                used_ids,
+                language=profile.language,
+                first_in_section=(created_in_section == 0),
+                thinking_seconds=thinking_seconds,
+                style=style,
+            )
+            if errs:
+                raise TextbookLessonError("OUTLINE_NEEDS_REVIEW", " ".join(errs))
+            for slide in built_slides:
+                slide_idx += 1
+                if slide.get("kind") in ("mcq", "practice"):
+                    mcq_count += 1
+                slides.append(slide)
+                created_in_section += 1
+        if created_in_section:
+            section_summaries.append({
+                "id": section.id,
+                "title": _localized_section_title(section.id, profile.language),
+                "slide_count": created_in_section,
+            })
+
+    if not slides:
+        raise TextbookLessonError("INSUFFICIENT_SOURCE_CONTENT", "No educational slides could be retained from this outline.")
+
+    estimated_seconds = round(sum(float(s.get("estimated_seconds") or 0.0) for s in slides), 2)
+    duration_note, short_justified, long_warn = duration_summary(
+        estimated_seconds,
+        actual_seconds=None,
+        style=style,
+        outline=outline,
+        validation=validation,
+        mcq_count=mcq_count,
+    )
+    warnings = list(validation.get("warnings") or [])
+    if long_warn and long_warn not in warnings:
+        warnings.append(long_warn)
+
+    clean_title = outline.title or chapter_title
+    yt_title = f"{clean_title} — {profile.exam_profile.name}"[:100]
+    footer = f"{profile.exam_profile.name} • {profile.subject_profile.id.title()}"
+    labels = _series_labels(series, profile.language)
+    theme = str(style.get("theme", "chai_hybrid"))
+
+    # YouTube chapters only apply when >=3 unique chapters exist, which section markers provide automatically.
+    intro = f"{clean_title} ({profile.exam_profile.name})"
+    sources_note = source_meta.get("path") or ""
+
+    lesson_data: dict[str, Any] = {
+        "schema_version": LESSON_SCHEMA_VERSION,
+        "id": episode,
+        "slug": episode,
+        "title": clean_title,
+        "language": profile.language,
+        "theme": theme,
+        "header": {
+            "primary": profile.exam_profile.name,
+            "secondary": clean_title,
+            "footer": footer,
+        },
+        "labels": labels,
+        "slides": slides,
+        "thumb": {
+            "primary": clean_title,
+            "secondary": profile.exam_profile.name,
+            "badge": _localized_section_title("hook", profile.language) if profile.language == "mr" else "Exam Prep",
+        },
+        "youtube": {
+            "title": yt_title,
+            "intro": intro,
+            "tags": [profile.exam_profile.exam, profile.class_, profile.subject, clean_title],
+            "hashtags": [],
+            "sources_note": sources_note,
+        },
+        "meta": {
+            "schema_version": LESSON_SCHEMA_VERSION,
+            "generated_by": "exam_prep",
+            "lesson_origin": "auto_exam_prep",
+            "exam": profile.exam,
+            "class": profile.class_,
+            "subject": profile.subject,
+            "exam_profile_id": profile.exam_profile.id,
+            "exam_profile_name": profile.exam_profile.name,
+            "exam_profile_version": profile.version,
+            "subject_profile_id": profile.subject_profile.id,
+            "learning_objectives": list(outline.learning_objectives),
+            "poem": bool(outline.poem),
+            "sections": section_summaries,
+            "quality_gate": {
+                "status": validation["status"],
+                "status_code": validation["status_code"],
+                "usable": bool(validation["usable"]),
+                "errors": list(validation.get("errors") or []),
+                "warnings": warnings,
+                "error_categories": list(validation.get("error_categories") or []),
+                "warning_categories": list(validation.get("warning_categories") or []),
+                "meaningful_content": dict(validation.get("meaningful_content") or {}),
+            },
+            "coverage": asdict(outline.coverage) if outline.coverage else None,
+            "source": dict(source_meta),
+            "stats": {
+                "slide_count": len(slides),
+                "mcq_count": mcq_count,
+                "estimated_seconds": estimated_seconds,
+                "duration_note": duration_note,
+                "duration_short_justified": short_justified,
+                "thinking_seconds": thinking_seconds,
+            },
+            "input_digest": input_digest,
+            "fast_input_digest": compute_fast_digest(series, episode, profile=profile),
+        },
+    }
+
+    lesson_obj = Lesson(series.lesson_path(episode), lesson_data)
+    probs = validate_lesson(
+        lesson_obj,
+        dict(style.get("speech_rules") or {}),
+        dict(style.get("voices") or {}),
+        style=style,
+    )
+    if probs:
+        raise TextbookLessonError(
+            "OUTLINE_NEEDS_REVIEW",
+            "Generated exam-prep lesson failed validation: " + "; ".join(probs[:3]),
+        )
+    cov_dict = asdict(outline.coverage) if outline.coverage else None
+    lesson_data["meta"]["coverage"] = cov_dict
+    return lesson_data
+
+
+def _subject_profile_path(sources_root: Path, profile: ProfileSelection) -> Path:
+    direct = sources_root / "subjects" / f"{profile.subject_profile.id}.yaml"
+    if direct.is_file():
+        return direct
+    for parent in profile.exam_profile.path.parents:
+        cand = parent / "subjects" / f"{profile.subject_profile.id}.yaml"
+        if cand.is_file():
+            return cand
+    return direct
+
+
+def compute_fast_digest(
+    series: Series,
+    episode: str,
+    *,
+    profile: ProfileSelection | None = None,
+) -> str | None:
+    """Quick fingerprint of PDF + profile + topic + style without re-running OCR."""
+    try:
+        sel = profile or resolve_profiles(series, episode)
+        ep, pdf_path, _ = textbook_lesson.find_chapter(series, episode)
+    except (TextbookLessonError, ConfigError, KeyError, ValueError):
+        return None
+    exam_bytes = sel.exam_profile.path.read_bytes() if sel.exam_profile.path.is_file() else b""
+    subj_path = _subject_profile_path(series.sources_root, sel)
+    subj_bytes = subj_path.read_bytes() if subj_path.is_file() else b""
+    style = series.style()
+    payload = {
+        "rules_version": OUTLINE_RULES_VERSION,
+        "schema_version": LESSON_SCHEMA_VERSION,
+        "exam_profile": hashlib.sha256(exam_bytes).hexdigest(),
+        "subject_profile": hashlib.sha256(subj_bytes).hexdigest(),
+        "subject": sel.subject,
+        "language": sel.language,
+        "pdf_checksum": sha256_file(pdf_path),
+        "topic": str(ep.get("topic") or ""),
+        "tb_ref": (ep.get("textbook") or {}).get("ref"),
+        "qa": style.get("qa") or {},
+        "exam_prep": style.get("exam_prep") or {},
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def needs_regeneration(series: Series, episode: str) -> bool:
+    """True if an auto-generated lesson needs rebuilding because source/profile/rules changed."""
+    if _approved_or_protected(series, episode):
+        return False
+    path = series.lesson_path(episode)
+    if not path.is_file():
+        return can_build_exam_lesson(series, episode)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    origin = classify_lesson_origin(data)
+    if origin == "user_authored":
+        return False
+    if origin == "auto_legacy_template":
+        return textbook_lesson.has_textbook(series)
+    meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    recorded = meta.get("fast_input_digest")
+    current = compute_fast_digest(series, episode)
+    if current is None:
+        return True
+    return recorded != current
+
+
+def compute_input_digest(
+    *,
+    profile: ProfileSelection,
+    pdf_checksum: str,
+    extracted_text: str,
+    canonical_title: str,
+    style: dict[str, Any],
+    sources_root: Path | None = None,
+) -> str:
+    """Deterministic fingerprint of all inputs driving an exam-prep lesson build."""
+    exam_bytes = profile.exam_profile.path.read_bytes() if profile.exam_profile.path.is_file() else b""
+    subj_path = _subject_profile_path(sources_root or profile.exam_profile.path.parents[2], profile)
+    subj_bytes = subj_path.read_bytes() if subj_path.is_file() else b""
+    payload = {
+        "rules_version": OUTLINE_RULES_VERSION,
+        "schema_version": LESSON_SCHEMA_VERSION,
+        "exam_profile": hashlib.sha256(exam_bytes).hexdigest(),
+        "subject_profile": hashlib.sha256(subj_bytes).hexdigest(),
+        "subject": profile.subject,
+        "language": profile.language,
+        "pdf_checksum": pdf_checksum,
+        "canonical_title": canonical_title,
+        "extracted_text": hashlib.sha256(extracted_text.encode("utf-8")).hexdigest(),
+        "qa": style.get("qa") or {},
+        "exam_prep": style.get("exam_prep") or {},
+        "thinking_seconds": int((style.get("exam_prep") or {}).get("thinking_seconds", DEFAULT_THINKING_SECONDS)),
+    }
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def classify_lesson_origin(data: dict[str, Any]) -> str:
+    """Track user_authored, auto_legacy_template, vs auto_exam_prep lessons safely."""
+    raw_meta = data.get("meta")
+    meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
+    if meta.get("lesson_origin") == "auto_exam_prep" or meta.get("generated_by") == "exam_prep":
+        return "auto_exam_prep"
+    if meta.get("generated_by") == "template":
+        return "auto_legacy_template"
+    return "user_authored"
+
+
+def _write_json_atomic(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    encoded = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    try:
+        tmp.write_text(encoded, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+
+
+def _approved_or_protected(series: Series, episode: str) -> str | None:
+    """Return protective state name if episode is already approved/uploaded/imported, else None."""
+    state_file = series.out_dir / "state.json"
+    if not state_file.is_file():
+        return None
+    try:
+        raw = json.loads(state_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ep_state = (raw.get("episodes") or {}).get(episode) or {}
+    state = str(ep_state.get("state") or "")
+    if ep_state.get("imported"):
+        return "imported"
+    if state in {"approved", "uploaded"}:
+        return state
+    return None
+
+
+def _write_outline_artifacts(
+    series: Series,
+    episode: str,
+    outline: Outline,
+    validation: dict[str, Any],
+    chapter_text_dump: str,
+) -> None:
+    out_dir = series.episode_dir(episode)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _write_json_atomic(out_dir / "exam-outline.json", {**outline.to_json(), "validation": validation})
+    txt = textbook_lesson.source_text_path(series, episode)
+    txt.parent.mkdir(parents=True, exist_ok=True)
+    tmp_txt = txt.with_suffix(".txt.tmp")
+    try:
+        tmp_txt.write_text(chapter_text_dump, encoding="utf-8")
+        os.replace(tmp_txt, txt)
+    finally:
+        if tmp_txt.exists():
+            tmp_txt.unlink(missing_ok=True)
+
+
+def build_exam_lesson(
+    series: Series,
+    episode: str,
+    *,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Generate and validate an exam-prep Lesson JSON from the series textbook chapter."""
+    protected = _approved_or_protected(series, episode)
+    lesson_path = series.lesson_path(episode)
+    if protected and lesson_path.is_file():
+        textbook_lesson.write_status(
+            series,
+            episode,
+            "kept",
+            label=f"Kept existing {protected} lesson",
+            message=f"Existing {protected} lesson for {episode} was preserved and not overwritten.",
+        )
+        return {
+            "step": "kept",
+            "label": PROGRESS_MESSAGES["kept"],
+            "kept_reason": f"Existing {protected} lesson preserved.",
+            "episode": episode,
+        }
+
+    if lesson_path.is_file():
+        try:
+            existing_data = json.loads(lesson_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing_data = {}
+        origin = classify_lesson_origin(existing_data)
+        if origin == "user_authored":
+            raise TextbookLessonError(
+                "DRAFT" if (existing_data.get("meta") or {}).get("status") == "draft" else "APPROVED_PROTECTED",
+                f"Existing user-authored lesson for {episode} was preserved. Move or remove it before generating automatically.",
+            )
+
+    textbook_lesson.write_status(series, episode, "finding", message=PROGRESS_MESSAGES["reading"])
+    try:
+        profile = resolve_profiles(series, episode)
+    except TextbookLessonError as exc:
+        textbook_lesson.write_status(series, episode, "failed", code=exc.code, message=exc.message)
+        raise
+
+    textbook_lesson.write_status(
+        series,
+        episode,
+        "reading",
+        label=PROGRESS_MESSAGES["reading"],
+        exam_profile=profile.exam_profile.name,
+        message=PROGRESS_MESSAGES["reading"],
+    )
+    try:
+        ep, pdf_path, chapter = textbook_lesson.find_chapter(series, episode)
+        ocr_lang = _OCR_LANG.get(profile.language, "mar")
+        pages, method = textbook_lesson.read_pages(pdf_path, chapter, ocr_lang)
+    except TextbookLessonError as exc:
+        textbook_lesson.write_status(series, episode, "failed", code=exc.code, message=exc.message)
+        raise
+
+    canonical_title = canonical_chapter_title(series, pdf_path, chapter, ocr_lang)
+    start_pdf = chapter.pdf_start or 1
+    indexed_pages = [(start_pdf + idx, page_txt) for idx, page_txt in enumerate(pages)]
+    printed_offset = (start_pdf - chapter.page) if (chapter.pdf_start and chapter.page) else None
+
+    pdf_checksum = sha256_file(pdf_path)
+    extracted_dump = "\n".join(f"--- PDF page {p} ---\n{txt}" for p, txt in indexed_pages)
+    input_digest = compute_input_digest(
+        profile=profile,
+        pdf_checksum=pdf_checksum,
+        extracted_text=extracted_dump,
+        canonical_title=canonical_title,
+        style=series.style(),
+        sources_root=series.sources_root,
+    )
+
+    if not force and lesson_path.is_file():
+        try:
+            existing_data = json.loads(lesson_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing_data = {}
+        existing_meta = existing_data.get("meta") if isinstance(existing_data.get("meta"), dict) else {}
+        if (
+            classify_lesson_origin(existing_data) == "auto_exam_prep"
+            and existing_meta.get("input_digest") == input_digest
+            and (existing_meta.get("quality_gate") or {}).get("usable")
+        ):
+            Lesson.load(lesson_path)
+            stats = existing_meta.get("stats") or {}
+            textbook_lesson.write_status(
+                series,
+                episode,
+                "ready",
+                chapter=canonical_title,
+                pages=chapter.pages,
+                method=method,
+                exam_profile=profile.exam_profile.name,
+                quality_status=(existing_meta.get("quality_gate") or {}).get("status"),
+                warnings=(existing_meta.get("quality_gate") or {}).get("warnings") or [],
+                slide_count=stats.get("slide_count", 0),
+                mcq_count=stats.get("mcq_count", 0),
+                estimated_seconds=stats.get("estimated_seconds", 0.0),
+                duration_note=stats.get("duration_note", ""),
+                message="Reused unchanged exam-prep lesson.",
+            )
+            return {"step": "kept", "label": PROGRESS_MESSAGES["kept"], "lesson": str(lesson_path)}
+
+    textbook_lesson.write_status(
+        series,
+        episode,
+        "preparing",
+        chapter=canonical_title,
+        pages=chapter.pages,
+        method=method,
+        exam_profile=profile.exam_profile.name,
+        message=PROGRESS_MESSAGES["preparing"],
+    )
+
+    try:
+        rel_pdf = pdf_path.relative_to(series.project.root).as_posix()
+    except ValueError:
+        rel_pdf = pdf_path.name
+    doc_id = (ep.get("textbook") or {}).get("book") or pdf_path.stem
+
+    outline_chapter = exam_outline.Chapter(
+        lesson_id=episode,
+        title=canonical_title,
+        pages=indexed_pages,
+        printed_offset=printed_offset,
+        language=profile.language,
+        source_document_id=str(doc_id),
+        source_path=rel_pdf,
+        extraction_method=method,
+        source_checksum=pdf_checksum,
+    )
+    verified, q_warnings = load_verified_questions(profile.exam_profile, series.sources_root)
+    outline = build_outline(
+        outline_chapter,
+        profile.exam_profile,
+        profile.subject_profile,
+        profile.subject,
+        verified=verified,
+        extra_warnings=q_warnings,
+    )
+    validation = validate_outline(outline)
+
+    textbook_lesson.write_status(
+        series,
+        episode,
+        "checking",
+        chapter=canonical_title,
+        pages=chapter.pages,
+        method=method,
+        exam_profile=profile.exam_profile.name,
+        quality_status=validation["status"],
+        warnings=list(validation.get("warnings") or []),
+        message=PROGRESS_MESSAGES["checking"],
+    )
+
+    header_txt = "\n".join([
+        f"Chapter: {canonical_title}",
+        f"Exam profile: {profile.exam_profile.name}",
+        f"Pages: {chapter.pages} ({method})",
+        f"Quality: {validation['status']}",
+        "",
+        "== Text as read from the pages ==",
+        extracted_dump,
+        "",
+    ])
+    _write_outline_artifacts(series, episode, outline, validation, header_txt)
+
+    if not validation["usable"]:
+        code = (
+            "INSUFFICIENT_SOURCE_CONTENT"
+            if validation["status_code"] == STATUS_CODES[STATUS_INSUFFICIENT_SOURCE]
+            else "OUTLINE_NEEDS_REVIEW"
+        )
+        reasons = validation.get("errors") or validation.get("warnings") or ["Lesson quality check blocked generation."]
+        msg = " ".join(str(r) for r in reasons[:3])
+        textbook_lesson.write_status(
+            series,
+            episode,
+            "failed",
+            code=code,
+            chapter=canonical_title,
+            pages=chapter.pages,
+            method=method,
+            exam_profile=profile.exam_profile.name,
+            quality_status=validation["status"],
+            warnings=list(validation.get("warnings") or []),
+            errors=list(validation.get("errors") or []),
+            message=msg,
+        )
+        raise TextbookLessonError(code, msg)
+
+    source_meta = {
+        "document_id": str(doc_id),
+        "path": rel_pdf,
+        "checksum": pdf_checksum,
+        "content_checksum": hashlib.sha256(extracted_dump.encode("utf-8")).hexdigest(),
+        "chapter_title": canonical_title,
+        "pdf_pages": [p for p, _ in indexed_pages],
+        "printed_pages": chapter.pages,
+        "extraction_method": method,
+    }
+    try:
+        lesson_data = outline_to_lesson(
+            outline,
+            validation,
+            profile,
+            chapter_title=canonical_title,
+            source_meta=source_meta,
+            series=series,
+            input_digest=input_digest,
+            episode=episode,
+        )
+    except TextbookLessonError as exc:
+        textbook_lesson.write_status(
+            series,
+            episode,
+            "failed",
+            code=exc.code,
+            chapter=canonical_title,
+            pages=chapter.pages,
+            method=method,
+            exam_profile=profile.exam_profile.name,
+            quality_status=validation["status"],
+            message=exc.message,
+        )
+        raise
+
+    if lesson_path.is_file():
+        backup = series.episode_dir(episode) / "previous-lesson.json"
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(OSError, ValueError):
+            _write_json_atomic(backup, json.loads(lesson_path.read_text(encoding="utf-8")))
+
+    _write_json_atomic(lesson_path, lesson_data)
+
+    stats = lesson_data["meta"]["stats"]
+    textbook_lesson.write_status(
+        series,
+        episode,
+        "ready",
+        chapter=canonical_title,
+        pages=chapter.pages,
+        method=method,
+        book=str(pdf_path.name),
+        exam_profile=profile.exam_profile.name,
+        quality_status=validation["status"],
+        warnings=list(lesson_data["meta"]["quality_gate"]["warnings"]),
+        slide_count=stats["slide_count"],
+        mcq_count=stats["mcq_count"],
+        estimated_seconds=stats["estimated_seconds"],
+        duration_note=stats["duration_note"],
+        message=PROGRESS_MESSAGES["slides"],
+    )
+    return {
+        "step": "ready",
+        "label": PROGRESS_MESSAGES["slides"],
+        "chapter": canonical_title,
+        "pages": chapter.pages,
+        "method": method,
+        "exam_profile": profile.exam_profile.name,
+        "quality_status": validation["status"],
+        "slide_count": stats["slide_count"],
+        "mcq_count": stats["mcq_count"],
+        "estimated_seconds": stats["estimated_seconds"],
+        "duration_note": stats["duration_note"],
+    }
+
+
+def can_build_exam_lesson(series: Series, episode: str) -> bool:
+    """True when an episode without a manual lesson can be built (or safely regenerated) from a textbook."""
+    path = series.lesson_path(episode)
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        origin = classify_lesson_origin(data)
+        if origin == "user_authored":
+            return False
+    return textbook_lesson.has_textbook(series)
+
+
+def inspect_lesson_row(series: Series, episode: str) -> dict[str, Any]:
+    """Read exam-prep lesson metadata & quality info for Planner rows without throwing."""
+    info: dict[str, Any] = {}
+    try:
+        sel = resolve_profiles(series, episode)
+        info["exam_profile"] = sel.label
+        info["exam_profile_id"] = sel.exam_profile.id
+    except TextbookLessonError as exc:
+        info["profile_error"] = exc.message
+
+    path = series.lesson_path(episode)
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        raw_meta = data.get("meta")
+        meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
+        if meta.get("exam_profile_name"):
+            info["exam_profile"] = meta["exam_profile_name"]
+        raw_qg = meta.get("quality_gate")
+        qg: dict[str, Any] = raw_qg if isinstance(raw_qg, dict) else {}
+        if qg.get("status"):
+            info["quality_status"] = qg["status"]
+            info["quality_status_code"] = qg.get("status_code")
+            info["quality_warnings"] = list(qg.get("warnings") or [])
+        slides = data.get("slides") or []
+        if slides:
+            info["slide_count"] = len(slides)
+            info["mcq_count"] = sum(1 for s in slides if s.get("kind") in ("mcq", "practice"))
+        raw_stats = meta.get("stats")
+        stats: dict[str, Any] = raw_stats if isinstance(raw_stats, dict) else {}
+        if stats.get("estimated_seconds") is not None:
+            info["estimated_seconds"] = stats["estimated_seconds"]
+        if stats.get("duration_note"):
+            info["duration_note"] = stats["duration_note"]
+
+    qa_file = series.episode_dir(episode) / "qa.json"
+    if qa_file.is_file():
+        try:
+            qa_data = json.loads(qa_file.read_text(encoding="utf-8"))
+            checks_map = qa_data.get("checks") if isinstance(qa_data.get("checks"), dict) else qa_data
+            dur_check = next(
+                (
+                    val for k, val in checks_map.items()
+                    if isinstance(val, dict) and k.startswith("duration_") and "value" in val
+                ),
+                {},
+            )
+            if isinstance(dur_check.get("value"), (int, float)):
+                actual = float(dur_check["value"])
+                info["actual_seconds"] = actual
+                qa_cfg = dict(series.style().get("qa") or {})
+                min_s = float(qa_cfg.get("duration_min", DEFAULT_DURATION_MIN))
+                max_s = float(qa_cfg.get("duration_max", DEFAULT_DURATION_MAX))
+                label = _format_duration_human(actual)
+                if actual < min_s:
+                    has_mcqs = (info.get("mcq_count") or 0) > 0
+                    reason = (
+                        "Available source content is concise."
+                        if has_mcqs else
+                        "This chapter has no verified practice questions in the available source."
+                    )
+                    info["duration_note"] = f"{label} — {reason} Nothing was added just to increase the length."
+                elif actual > max_s:
+                    info["duration_note"] = (
+                        f"{label} — Exceeds target length without removing source-backed slides."
+                    )
+                else:
+                    info["duration_note"] = f"{label} — Measured duration within the 3–7 minute range."
+        except (OSError, ValueError):
+            pass
+    return info

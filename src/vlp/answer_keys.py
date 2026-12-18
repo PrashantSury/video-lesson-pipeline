@@ -63,9 +63,13 @@ def check_slide(sources_root: Path, slide: dict[str, Any]) -> KeyCheck:
     ok = accepted(key["answers"], ref["q"])
     if ok is None:
         return KeyCheck("no_question", f"Q{ref['q']} is not in key {ref['key']}")
-    if slide.get("answer") in ok:
+    ans = slide.get("answer")
+    if isinstance(ans, list):
+        if ans and all(type(a) is int for a in ans) and sorted(set(ans)) == sorted(ok):
+            return KeyCheck("match", f"Q{ref['q']} = {ok} per {ref['key']}", ok)
+    elif ans in ok:
         return KeyCheck("match", f"Q{ref['q']} = {ok} per {ref['key']}", ok)
-    return KeyCheck("mismatch", f"slide answer {slide.get('answer')} but key {ref['key']} Q{ref['q']} = {ok}", ok)
+    return KeyCheck("mismatch", f"slide answer {ans} but key {ref['key']} Q{ref['q']} = {ok}", ok)
 
 
 _PAIR = re.compile(r"(\d+)\s*[:=]\s*(\d+(?:\s*(?:/|or|,)\s*\d+)*)")

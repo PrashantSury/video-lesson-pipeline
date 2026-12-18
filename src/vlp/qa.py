@@ -43,7 +43,25 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
     got = (vs[0]["width"], vs[0]["height"]) if vs else (0, 0)
     chk(f"resolution_{want[0]}x{want[1]}", got == want, f"{got[0]}x{got[1]}")
     dur = float(pr["format"]["duration"])
-    chk(f"duration_{q['duration_min']}_{q['duration_max']}s", q["duration_min"] <= dur <= q["duration_max"], round(dur, 1))
+    raw_meta = lesson.data.get("meta")
+    meta_block: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
+    is_exam_prep = (
+        meta_block.get("generation_mode") == "exam_prep"
+        or meta_block.get("generated_by") == "exam_prep"
+        or meta_block.get("lesson_origin") == "auto_exam_prep"
+    )
+    raw_qg = meta_block.get("quality_gate")
+    qg_block: dict[str, Any] = raw_qg if isinstance(raw_qg, dict) else {}
+    raw_stats = meta_block.get("stats")
+    stats_block: dict[str, Any] = raw_stats if isinstance(raw_stats, dict) else {}
+    short_justified = bool(
+        is_exam_prep
+        and dur < q["duration_min"]
+        and (meta_block.get("duration_short_justified") or stats_block.get("duration_short_justified"))
+        and qg_block.get("usable") is True
+    )
+    dur_ok = (dur <= q["duration_max"]) if short_justified else (q["duration_min"] <= dur <= q["duration_max"])
+    chk(f"duration_{q['duration_min']}_{q['duration_max']}s", dur_ok, round(dur, 1))
     chk("audio_present", any(s["codec_type"] == "audio" for s in pr["streams"]), True)
     integrated, peak = integrated_loudness(video)
     target = style["loudness"]["integrated"]
@@ -82,9 +100,26 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
     chk("no_text_overflow", not layout.get("overflow"), layout.get("overflow"))
     res["_info"] = {"drawn_symbols": layout.get("drawn_symbols"), "fallback_font_chars": layout.get("fallback_font_chars"),
                     "audio_mix": mix_stats}
-    res["_warnings"] = figure_quality.advisories(
+    warnings = list(figure_quality.advisories(
         lesson, style, theme or lesson.data.get("theme") or style["theme"], sources_root
-    )
+    ))
+    existing_details = {str(item.get("detail") or "") for item in warnings if isinstance(item, dict)}
+    for w in qg_block.get("warnings") or []:
+        if isinstance(w, str) and w and w not in existing_details:
+            warnings.append({"check": "outline_warning", "detail": w})
+            existing_details.add(w)
+    note = meta_block.get("duration_note") or stats_block.get("duration_note")
+    if short_justified and isinstance(note, str) and note and note not in existing_details:
+        warnings.append({"check": "duration_note", "detail": note})
+    elif is_exam_prep and dur > q["duration_max"]:
+        warnings.append({
+            "check": "duration_note",
+            "detail": (
+                f"Lesson duration ({round(dur, 1)}s) exceeds {q['duration_max']}s "
+                "because all source-backed slides were kept."
+            ),
+        })
+    res["_warnings"] = warnings
     res["_pass"] = ok
     return res
 

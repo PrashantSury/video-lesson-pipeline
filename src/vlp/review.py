@@ -95,6 +95,13 @@ def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str
         res.items.append(_item("template_script", "template-script",
                                "check supplied text, printed option order and narration against the sources",
                                lesson.sha256()))
+    elif by == "exam_prep":
+        qg = (lesson.data.get("meta") or {}).get("quality_gate") or {}
+        qg_warnings = qg.get("warnings") if isinstance(qg, dict) else []
+        detail = "check generated exam-prep outline, source provenance and MCQ answers against the textbook"
+        if isinstance(qg_warnings, list) and qg_warnings:
+            detail += f" ({len(qg_warnings)} outline warning(s))"
+        res.items.append(_item("exam_prep_script", "exam-prep-script", detail, lesson.sha256()))
     elif by not in ("manual", "human"):
         res.items.append(_item("llm_script", "llm-script", f"script written by {by}; check every fact and answer",
                                lesson.sha256()))

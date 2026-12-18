@@ -10,7 +10,7 @@ from vlp.script.codex import Codex
 from vlp.script.contract import FailureCode, Patch, Phrase, ProviderFailure, Request, check_current, enrich
 from vlp.script.ollama import Ollama
 from vlp.script.providers import PLAN_SPEC, ScriptProvider, TemplateProvider
-from vlp.script.template import KeyReviewRequired, Question, resolve_answer
+from vlp.script.template import AnswerResolution, KeyReviewRequired, Question, resolve_answer
 from vlp.util import sha256_json
 
 TASKS = ("creative_explanation", "marathi_narration")
@@ -190,6 +190,9 @@ class DirectProvider(ScriptProvider):
 
 
 def check_keys(lesson: Lesson, root: Path) -> None:
+    from vlp import answer_keys
+    from vlp.lesson import accepted_answers
+
     for i, slide in lesson.questions():
         items = lesson.items(slide)
         reveal = next((j for j, item in enumerate(items) if "ans" in item.cues), 0)
@@ -198,12 +201,21 @@ def check_keys(lesson: Lesson, root: Path) -> None:
         ref = slide.get("question_ref")
         if ref is None:
             continue
+        ans_list = accepted_answers(slide)
         if (not isinstance(ref, dict) or not isinstance(ref.get("key"), str)
                 or not re.fullmatch(r"(?:[\w-]+/){4}[0-9]{4}-[\w-]+", ref["key"])
-                or type(ref.get("q")) is not int or ref["q"] < 1 or type(slide.get("answer")) is not int):
+                or type(ref.get("q")) is not int or ref["q"] < 1 or not ans_list):
             raise LessonError(f"invalid question reference on slide {i}")
-        question = Question(slide.get("id", ""), ref["key"], ref["q"], slide.get("q", ""),
-                            tuple(slide["options"]), lesson.language)
-        result = resolve_answer(root, question)
-        if result.answer != slide["answer"]:
-            raise KeyReviewRequired(f"needs_review: slide {i} requires an unambiguous official key match", result)
+        if len(ans_list) == 1:
+            question = Question(slide.get("id", ""), ref["key"], ref["q"], slide.get("q", ""),
+                                tuple(slide["options"]), lesson.language)
+            result = resolve_answer(root, question)
+            if result.answer != ans_list[0]:
+                raise KeyReviewRequired(f"needs_review: slide {i} requires an unambiguous official key match", result)
+        else:
+            check = answer_keys.check_slide(root, slide)
+            if check.status != "match":
+                q_obj = Question(slide.get("id", ""), ref["key"], ref["q"], slide.get("q", ""),
+                                 tuple(slide["options"]), lesson.language)
+                res = AnswerResolution(q_obj, None, check.detail)
+                raise KeyReviewRequired(f"needs_review: slide {i} requires an unambiguous official key match", res)
