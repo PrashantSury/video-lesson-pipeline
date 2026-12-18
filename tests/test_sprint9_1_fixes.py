@@ -536,3 +536,82 @@ def test_defect3_planner_and_qa_duration_explanation_consistent(s91_project: Pro
     assert row["estimated_seconds"] == pytest.approx(195.0)
     assert row["actual_seconds"] == pytest.approx(170.0)
     assert row["duration_note"] == qa_note
+
+
+def test_fix1_incomplete_render_planner_and_qa_match_and_legacy_qa_compat(
+    s91_project: Project, monkeypatch: pytest.MonkeyPatch,
+):
+    series = _make_series(s91_project)
+    ep = series.data["episodes"][0]["id"]
+    lesson_data = _valid_short_exam_prep_data(195.0, include_mcq=True)
+    lesson_data["id"] = ep
+    lesson_data["meta"]["quality_gate"]["status"] = "Ready"
+    lesson_data["meta"]["quality_gate"]["status_code"] = "ready"
+    lpath = series.lesson_path(ep)
+    lpath.parent.mkdir(parents=True, exist_ok=True)
+    lpath.write_text(json.dumps(lesson_data, ensure_ascii=False), encoding="utf-8")
+
+    ep_dir = series.episode_dir(ep)
+    ep_dir.mkdir(parents=True, exist_ok=True)
+    (ep_dir / "final.mp4").write_bytes(b"fake-mp4")
+    thumb = ep_dir / "thumbnail.png"
+    Image.new("RGB", (1280, 720), (30, 30, 30)).save(thumb)
+    (ep_dir / "work").mkdir(parents=True, exist_ok=True)
+    # Truncated render: timeline ends at 195s while actual MP4 is 170s.
+    tl = {"slides": [{"start": 0.0, "end": 40.0}, {"start": 40.0, "end": 85.0},
+                     {"start": 85.0, "end": 140.0}, {"start": 140.0, "end": 195.0}]}
+    (ep_dir / "work/timeline.json").write_text(json.dumps(tl), encoding="utf-8")
+
+    style = series.style()
+    style["music"]["enabled"] = False
+    monkeypatch.setattr(qa, "probe", lambda p: {
+        "streams": [{"codec_type": "video", "width": 1920, "height": 1080}, {"codec_type": "audio"}],
+        "format": {"duration": "170.0"},
+    })
+    monkeypatch.setattr(qa, "integrated_loudness", lambda p: (-14.0, -3.0))
+    qa_report = qa.gate(
+        ep_dir, Lesson(lpath, lesson_data),
+        {"title": lesson_data["youtube"]["title"], "description": "d", "tags": ["mr"],
+         "chapters": [(0.0, "a"), (12.0, "b"), (25.0, "c")]},
+        {"missing_glyphs": {}, "overflow": []}, {}, style, thumb,
+    )
+    assert qa_report["_pass"] is False
+    assert qa_report["exam_prep_completeness"]["pass"] is False
+    assert qa_report["duration_180_420s"]["pass"] is False
+    qa_note = next(w["detail"] for w in qa_report["_warnings"] if w.get("check") == "duration_note")
+    assert qa_note == "2 min 50 sec — The rendered video is incomplete and needs review."
+    assert "concise" not in qa_note
+
+    (ep_dir / "qa.json").write_text(json.dumps(qa_report, ensure_ascii=False), encoding="utf-8")
+    row = next(r for r in Plan(s91_project, series.name).snapshot()["rows"] if r["episode"] == ep)
+    assert row["duration_note"] == qa_note
+
+    # Legacy QA report without duration_note warning must ALSO honor completeness failure!
+    legacy_failed_qa = {
+        "duration_180_420s": {"pass": False, "value": 170.0},
+        "exam_prep_completeness": {"pass": False, "value": ["rendered video ended before timeline"]},
+        "_warnings": [],
+        "_pass": False,
+    }
+    (ep_dir / "qa.json").write_text(json.dumps(legacy_failed_qa), encoding="utf-8")
+    row_legacy = exam_lesson.inspect_lesson_row(series, ep)
+    assert row_legacy["duration_note"] == "2 min 50 sec — The rendered video is incomplete and needs review."
+
+
+def test_fix2_marathi_pdf_extraction_preserves_conjuncts(tmp_path: Path):
+    import pymupdf
+
+    sample = "इयत्ता ४ थी शिष्यवृत्ती परीक्षा मराठी अभ्यासक्रम"
+    pdf_path = tmp_path / "marathi.pdf"
+    font = Path(__file__).resolve().parents[1] / "src/vlp/assets/fonts/Mukta-Regular.ttf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_font(fontname="mukta", fontfile=str(font))
+    page.insert_text((72, 72), sample, fontname="mukta", fontsize=16)
+    doc.save(pdf_path)
+    doc.close()
+
+    with pymupdf.open(pdf_path) as opened:
+        extracted = opened[0].get_text(sort=True)
+    for word in ("इयत्ता", "शिष्यवृत्ती", "परीक्षा", "अभ्यासक्रम"):
+        assert word in extracted

@@ -1,5 +1,11 @@
 # Progress
 
+## Sprint 9.1 final stabilization (2026-12-18)
+
+- [x] Fix QA/Planner mismatch (`src/vlp/qa.py`, `src/vlp/exam_lesson.py`): record authoritative incomplete-render `duration_note` (`"... — The rendered video is incomplete and needs review."`) and honor completeness/duration failures on older `qa.json` files without claiming concise textbook content.
+- [x] Reproduce CI run `50275757891` failures (`test_exam_lesson.py` 6, `test_ingest.py` 2, `test_textbook_lesson.py` 2) under isolated `pymupdf==2.3` (`page.get_text(sort=True)` dropping Devanagari virama/vowel signs on synthetic & real PDFs) and constrain `pyproject.toml` `sources` extra to `pymupdf>=1.24,<2.3`.
+- [x] Add Sprint 9.1 stabilization regression tests (`tests/test_sprint9_1_fixes.py`), re-verify `lesson-0101`/`lesson-0201`/`lesson-0301`, and pass focused suites (`78 passed`), full `pytest` (`1145 passed, 0 failed, 14 skipped`), `ruff`, `mypy`, and `.github/workflows/` unchanged check.
+
 ## Sprint 9.1 fixed-scope integration corrections (2026-12-18)
 
 - [x] Reproduce all three reported integration defects against `d1eea94` in `tests/test_sprint9_1_fixes.py` (`9 failed` on baseline).

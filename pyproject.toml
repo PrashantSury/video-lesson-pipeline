@@ -40,7 +40,8 @@ youtube = [
 ]
 openai = ["openai>=1.55,<3"]
 gemini = ["google-genai>=1.0,<3"]
-sources = ["pymupdf>=1.24,<3", "pytesseract>=0.3.10,<1"]
+# PyMuPDF 2.3 drops Devanagari virama/vowel signs in page.get_text(sort=True).
+sources = ["pymupdf>=1.24,<2.3", "pytesseract>=0.3.10,<1"]
 dev = ["pytest>=8,<10", "ruff>=0.8", "mypy>=1.13,<2"]
 all = ["video-lesson-pipeline[youtube,openai,gemini,sources,orchestration]"]
 

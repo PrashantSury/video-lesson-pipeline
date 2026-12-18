@@ -1,5 +1,24 @@
 # Development handover
 
+## Sprint 9.1 — Final stabilization (2026-12-18)
+
+Resolved the two remaining post-merge issues on `main` after Sprint 9.1 without changing `.github/workflows/` or starting Sprint 10:
+
+1. **Fix 1 — Authoritative QA completeness for Planner duration explanations (`src/vlp/qa.py`, `src/vlp/exam_lesson.py`):**
+   - `qa.gate()` previously omitted `duration_note` in `_warnings` when an `exam_prep` render was `< 180s` and failed completeness, causing `inspect_lesson_row()` to fall back to `usable=True` outline status and report `"Available source content is concise."` instead of flagging the incomplete render.
+   - Added `render_complete: bool = True` to `measured_duration_note()`, wrote `_info["exam_prep_complete"]` and authoritative `duration_note` in `qa.gate()` whenever `dur < duration_min` or `not exam_complete` (`"<label> — The rendered video is incomplete and needs review."`), and made `inspect_lesson_row()` check `exam_prep_completeness` / `exam_prep_complete` / failing `duration_*` / `_pass` even on older `qa.json` reports lacking `_warnings` `duration_note`.
+2. **Fix 2 — PyMuPDF 2.3 Devanagari text-extraction regression (`pyproject.toml`):**
+   - Reproduced all 10 GitHub Actions run `50275757891` failures (`tests/test_exam_lesson.py`: 6, `tests/test_ingest.py`: 2, `tests/test_textbook_lesson.py`: 2) directly under isolated `pymupdf==2.3` (`pymupdf4llm==2.3`, `pymupdf_layout==2.3`).
+   - Verified empirically that `pymupdf 2.3`'s `page.get_text(sort=True)` drops Devanagari virama (`्`) and vowel signs (`ृ`, `ु`, `ं`) on both synthetic Marathi PDFs (`इयत्ता` → `इयतता`, `शिष्यवृत्ती` → `शिषयवतती`) and the real Balbharati PDF `401060001.pdf`, whereas `pymupdf 2.2` extracts them intact. Constrained `pyproject.toml` `[project.optional-dependencies].sources` to `pymupdf>=1.24,<2.3` with inline rationale.
+
+Validation after Sprint 9.1 stabilization fixes:
+- Verified against `pymupdf==2.2` (with regression test `test_fix2_marathi_pdf_extraction_preserves_conjuncts` and `test_fix1_incomplete_render_planner_and_qa_match_and_legacy_qa_compat`):
+  - Focused Sprint 9 / Sprint 9.1 / ingest / textbook suites (`test_sprint9_1_fixes.py`, `test_exam_lesson.py`, `test_ingest.py`, `test_textbook_lesson.py`): `78 passed, 0 failed`.
+  - Full `pytest` suite (`tests/`): `1145 passed, 0 failed, 14 skipped` (environment skips: `tesseract`, Pillow `raqm`, Windows symlink privilege x4, `langgraph` x7, `google_auth_oauthlib`).
+  - `ruff check src tests`: `All checks passed!`; `mypy src/vlp`: `Success: no issues found in 91 source files`; `.github/workflows/`: unchanged.
+- Re-verified `lesson-0101` (`55.7s`, `_pass: true`), `lesson-0201` (`211.8s`, `_pass: true`), and `lesson-0301` (`204.5s`, `_pass: true`) in `output/sprint9-real-acceptance/`: unique stable `content_id`s, provenance, MCQ timings, and matching QA/Planner `duration_note`s confirmed.
+- Remote CI (`50275757891` successor) awaits push/run confirmation after user review. Sprint 10 readiness: **GO** (stopped after stabilization fixes pending explicit user approval).
+
 ## Sprint 9.1 — Fixed-scope integration corrections (2026-12-18)
 
 Completed Sprint 9.1 on `sprint-9.1-integration-corrections` (from `main` at `d1eea94`), reproducing and fixing all three independently reported integration defects without expanding scope or implementing Sprint 10:

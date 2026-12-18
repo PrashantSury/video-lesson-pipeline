@@ -168,6 +168,8 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
         "audio_mix": mix_stats,
         "actual_seconds": round(dur, 1),
     }
+    if is_exam_prep:
+        info_block["exam_prep_complete"] = exam_complete
     if isinstance(stats_block.get("estimated_seconds"), (int, float)):
         info_block["estimated_seconds"] = round(float(stats_block["estimated_seconds"]), 2)
     res["_info"] = info_block
@@ -187,13 +189,14 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
         note, long_warn = measured_duration_note(
             dur,
             style=style,
-            usable=exam_complete,
+            usable=True if qg_block.get("usable") is None else bool(qg_block.get("usable")),
+            render_complete=exam_complete,
             mcq_count=mcq_count,
             has_vocab=has_vocab,
             poem=bool(meta_block.get("poem")),
             slide_count=len(lesson.slides),
         )
-        if short_justified and note and note not in existing_details:
+        if (dur < q["duration_min"] or not exam_complete) and note and note not in existing_details:
             warnings.append({"check": "duration_note", "detail": note})
         elif long_warn and long_warn not in existing_details:
             warnings.append({"check": "duration_note", "detail": long_warn})

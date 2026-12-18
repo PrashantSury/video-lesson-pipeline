@@ -389,6 +389,7 @@ def measured_duration_note(
     *,
     style: dict[str, Any],
     usable: bool,
+    render_complete: bool = True,
     mcq_count: int,
     has_vocab: bool = True,
     poem: bool = False,
@@ -399,6 +400,9 @@ def measured_duration_note(
     min_sec = float(qa_cfg.get("duration_min", DEFAULT_DURATION_MIN))
     max_sec = float(qa_cfg.get("duration_max", DEFAULT_DURATION_MAX))
     label = _format_duration_human(measured)
+
+    if not render_complete:
+        return f"{label} — The rendered video is incomplete and needs review.", None
 
     if measured < min_sec:
         if not usable:
@@ -1457,10 +1461,22 @@ def inspect_lesson_row(series: Series, episode: str) -> dict[str, Any]:
                 if qa_note:
                     info["duration_note"] = qa_note
                 else:
+                    raw_info = qa_data.get("_info")
+                    qa_info = raw_info if isinstance(raw_info, dict) else {}
+                    comp_check = checks_map.get("exam_prep_completeness")
+                    style = series.style()
+                    min_sec = float((style.get("qa") or {}).get("duration_min", DEFAULT_DURATION_MIN))
+                    render_complete = not (
+                        (isinstance(comp_check, dict) and comp_check.get("pass") is False)
+                        or qa_info.get("exam_prep_complete") is False
+                        or (isinstance(dur_check.get("pass"), bool) and not dur_check["pass"] and actual <= min_sec)
+                        or (qa_data.get("_pass") is False and actual < min_sec)
+                    )
                     info["duration_note"], _ = measured_duration_note(
                         actual,
-                        style=series.style(),
+                        style=style,
                         usable=bool(info.get("quality_status_code") in {"ready", "ready_with_warnings", None}),
+                        render_complete=render_complete,
                         mcq_count=int(info.get("mcq_count") or 0),
                         has_vocab=info.get("has_vocab", True),
                         poem=info.get("poem", False),
