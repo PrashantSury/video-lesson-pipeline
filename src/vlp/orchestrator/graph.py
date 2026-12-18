@@ -69,6 +69,13 @@ def reconcile(pipe: Pipeline, name: str) -> State:
             provenance = validated_render_provenance(ep.data.get("render_provenance"))
             if provenance is None or provenance["preview_only"]:
                 ep.rollback("reviewed", "re-render with a real voice")
+        if not ep.imported and ep.at_least("rendered") and hashes.get("render"):
+            try:
+                render_key = pipe._plan(name)["key"]
+            except (ConfigError, LessonError, StateError):
+                render_key = None
+            if render_key and hashes.get("render") != render_key:
+                ep.rollback("reviewed", "render configuration changed")
         if ep.at_least("rendered"):
             video = out / "final.mp4"
             if not video.is_file() or sha256_file(video) != hashes.get("video"):
@@ -123,7 +130,7 @@ def perform(pipe: Pipeline, state: State) -> dict[str, str]:
     if stage == "script":
         from vlp import exam_lesson
 
-        if exam_lesson.can_build_exam_lesson(pipe.series, name):
+        if exam_lesson.is_exam_prep_target(pipe.series, name):
             exam_lesson.build_exam_lesson(pipe.series, name)
         else:
             plan = pipe.series.lesson_path(name).with_suffix(".slide-plan.md")

@@ -86,7 +86,20 @@ def inputs_changed_at(series: Series, episode: str, edits: Mapping[str, float] |
     class_ = str(series.data.get("class") or src.get("class") or "").strip()
     subj_name = str(series.data.get("subject") or src.get("subject") or "").strip()
     if exam and class_:
-        latest = max(latest, _mtime(series.sources_root / exam / class_ / "exam-profile.yaml"))
+        ep_prof_path = series.sources_root / exam / class_ / "exam-profile.yaml"
+        latest = max(latest, _mtime(ep_prof_path))
+        if ep_prof_path.is_file():
+            try:
+                from vlp import answer_keys
+                from vlp.exam_profiles import load_exam_profile
+
+                ep_prof = load_exam_profile(series.sources_root, exam, class_)
+                for group in ep_prof.verified_questions():
+                    ref = str(group.get("key") or "").strip()
+                    if ref:
+                        latest = max(latest, _mtime(answer_keys.key_path(series.sources_root, ref)))
+            except Exception:
+                pass
     if subj_name:
         latest = max(latest, _mtime(series.sources_root / "subjects" / f"{subj_name}.yaml"))
     try:

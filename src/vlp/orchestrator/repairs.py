@@ -27,7 +27,19 @@ def inputs(pipe: "Pipeline", name: str) -> str:
     class_ = str(series.data.get("class") or src.get("class") or "").strip()
     subject = str(series.data.get("subject") or src.get("subject") or "").strip()
     if exam and class_:
-        files.append(series.sources_root / exam / class_ / "exam-profile.yaml")
+        exam_profile_path = series.sources_root / exam / class_ / "exam-profile.yaml"
+        files.append(exam_profile_path)
+        if exam_profile_path.is_file():
+            try:
+                from vlp.exam_profiles import load_exam_profile
+
+                ep_prof = load_exam_profile(series.sources_root, exam, class_)
+                for group in ep_prof.verified_questions():
+                    ref = str(group.get("key") or "").strip()
+                    if ref:
+                        files.append(answer_keys.key_path(series.sources_root, ref))
+            except Exception:
+                pass
     if subject:
         files.append(series.sources_root / "subjects" / f"{subject}.yaml")
     from vlp import textbook_lesson
