@@ -1,5 +1,12 @@
 # Progress
 
+## Sprint 8.3 final quality gate (2026-12-18)
+
+- [x] Reproduce the four baseline defects (`Insufficient source content` false readiness, shared `Source` objects in `poem_notes`, misleading single-paragraph full coverage, conflicting vocabulary MCQs) against `23363c4`.
+- [x] Fix structured quality validation, independent source provenance, coverage/safe-clause shortening, MCQ/official-matching validation, and Sprint 8 safety checks in `exam_outline.py` and `textbook_lesson.py`.
+- [x] Verify all three real Balbharati Class 4 Marathi outlines (`lesson-0101`, `lesson-0201`, `lesson-0301`) from `401060001.pdf` and pass full `pytest` (1,132 passed, 6 skipped), `ruff check src tests`, `mypy src/vlp`, and `git diff --check`.
+- [x] Publish [Sprint 8.3 final quality gate](sprint-8.3-final-quality-gate.md) with Sprint 9 readiness assessment (`GO`).
+
 ## Sprint 8 exam-outline follow-up (2026-12-18)
 
 - [x] Audit the original Sprint 8 requirements and implement missed outline, provenance, profile-validation,

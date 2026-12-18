@@ -80,6 +80,9 @@ class ChapterText:
     questions: list[str] = field(default_factory=list)  # the book's own "विचार करा व सांगा" questions (no answers)
     paragraph_pages: list[list[int]] = field(default_factory=list)  # zero-based indexes into the input page list
     word_pages: list[int | None] = field(default_factory=list)  # zero-based indexes into the input page list
+    author_page: int | None = None  # zero-based page index where author was matched
+    title_page: int | None = None  # zero-based page index where chapter title was matched
+    paragraph_line_pages: list[list[int]] = field(default_factory=list)  # per-line zero-based page indexes for poems
 
 
 # ---------------------------------------------------------------- status shown on the lesson card
@@ -246,6 +249,7 @@ def clean_chapter(pages: list[str], title: str) -> ChapterText:
     mode = "story"
     title_seen = False
     block: list[str] = []
+    block_line_pages: list[int] = []
     vocab_text: list[tuple[str, int]] = []
     raw_lines: list[tuple[str, bool, int]] = []  # line, paragraph boundary, zero-based page index
     for page_index, page in enumerate(pages):
@@ -259,6 +263,7 @@ def clean_chapter(pages: list[str], title: str) -> ChapterText:
             heading = squash(re.sub(r"^[\s0-9०-९.)]+", "", text))
             if page_index == 0 and not title_seen and want and heading.startswith(want) and len(heading) <= len(want) + 6:
                 title_seen = True
+                result.title_page = page_index
                 continue  # the chapter title
             if _marker(text, _VOCAB):
                 mode = "vocab"
@@ -284,6 +289,7 @@ def clean_chapter(pages: list[str], title: str) -> ChapterText:
             author = re.match(r"^[-–]\s*(\S.{1,60})$", text)
             if author and len(author.group(1).split()) <= 6:
                 result.author = clean_line(author.group(1))
+                result.author_page = page_index
                 continue
             raw_lines.append((text, indent >= 3, page_index))
     # paragraphs
@@ -293,7 +299,9 @@ def clean_chapter(pages: list[str], title: str) -> ChapterText:
             if block:
                 result.paragraphs.append(block)
                 result.paragraph_pages.append(sorted(block_pages))
+                result.paragraph_line_pages.append(block_line_pages)
                 block = []
+                block_line_pages = []
                 block_pages = set()
             continue
         line = clean_line(text)
@@ -301,21 +309,26 @@ def clean_chapter(pages: list[str], title: str) -> ChapterText:
             continue
         if poem:
             block.append(line)
+            block_line_pages.append(page_index)
             block_pages.add(page_index)
             continue
         if new and block and re.search(r"[.?!।]$", block[-1]):
             result.paragraphs.append(block)
             result.paragraph_pages.append(sorted(block_pages))
+            result.paragraph_line_pages.append(block_line_pages)
             block = []
+            block_line_pages = []
             block_pages = set()
         if block and block[-1].endswith(("-", "–")):
             block[-1] = block[-1][:-1] + line
         else:
             block.append(line)
+            block_line_pages.append(page_index)
         block_pages.add(page_index)
     if block:
         result.paragraphs.append(block)
         result.paragraph_pages.append(sorted(block_pages))
+        result.paragraph_line_pages.append(block_line_pages)
     if not poem:
         split_paragraphs = [
             ([s for s in _SENTENCE.split(" ".join(p)) if s.strip()], pages)

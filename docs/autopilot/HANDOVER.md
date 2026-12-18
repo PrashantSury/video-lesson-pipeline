@@ -1,5 +1,24 @@
 # Development handover
 
+## Sprint 8.3 final quality gate (2026-12-18)
+
+Completed Sprint 8.3 on `sprint-8.3-final-quality-gate` (from `main` at `23363c4`). Fixed the four remaining outline-builder defects in `src/vlp/exam_outline.py` and `src/vlp/textbook_lesson.py`:
+
+1. **Structured quality validator:** Replaced error-text scraping (`"source"`/`"empty"`) with explicit issue categories, meaningful-content checks (rejecting empty, page-number-only, title-only, hook+profile-only, and author-only outlines as `Insufficient source content`), and crash-safe MCQ/metadata checks.
+2. **Independent source provenance:** Every item in every section owns an independent `Source` object with `location_precision` (`exact`, `derived`, `approximate`, `unresolved`); `ChapterText` tracks `author_page`, `title_page`, and `paragraph_line_pages` for multi-page poems; stanza-count slides carry `"derived"` metadata and `derived_from` IDs without fabricated verbatim anchors; and unknown author locations stay `"unresolved"`.
+3. **Honest coverage & safe shortening:** Coverage is computed from final retained `key_points` slides (with `recalculate_coverage()`), checks sentence-level coverage for single-paragraph chapters, preserves chronological event order, distinguishes `found_and_represented` / `found_but_omitted` / `not_found` / `unresolved` markers, and refuses to strip negations/conditions/contrast in `_safe_clauses()`.
+4. **MCQ & matching safety:** Conflicting word definitions are preserved in `words_and_meanings` and excluded from context-free MCQs with plain-English warnings; identical definitions are deduplicated; distractors and validator options use `_norm_vocab_key()`; `answer_text` and duplicate/conflicting MCQ prompts are validated; official past-question matching uses prompt content tokens only; and `add()` reports word-limit exclusions instead of dropping items silently.
+
+Validation on `sprint-8.3-final-quality-gate`:
+- Focused outline + quality-gate tests: `66 passed` (`tests/test_exam_outline.py` + `tests/test_exam_outline_quality_gate.py`).
+- Full `pytest` (outside sandbox due to Windows `os.link` `WinError 5` in sandbox): `1132 passed, 0 failed, 6 skipped` (Tesseract unavailable, Windows symlink privilege unavailable x3, Pillow without `raqm`).
+- `ruff check src tests`: `All checks passed!`.
+- `mypy src/vlp`: `Success: no issues found in 90 source files`.
+- `git diff --check`: clean.
+- Real textbook verification on `sources/boards/balbharati/class-4/marathi/marathi/401060001.pdf`: `lesson-0101` (11 slides, 4/4 stanzas, max 22 words), `lesson-0201` (23 slides, 21/21 vocabulary entries in 7 slides, 6 MCQs, max 25 words), `lesson-0301` (18 slides, 5/9 paragraphs in chronological order including storm, calf struggle, rescue, and outcome, 6/6 vocabulary entries, 6 MCQs, max 24 words), all `Ready with warnings` with 100% unique `Source` objects.
+
+Sprint 9 readiness: **GO** (awaiting explicit approval before merging `sprint-8.3-final-quality-gate` or starting Sprint 9).
+
 ## Sprint 8 gap follow-up (2026-12-18)
 
 Working on `sprint-8-missed-requirements`; this is an outline-quality follow-up, separate from the dashboard phase
