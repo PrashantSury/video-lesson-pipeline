@@ -12,7 +12,7 @@ from pathlib import Path
 
 from filelock import FileLock, Timeout
 
-from vlp import textbook_lesson
+from vlp import exam_lesson, textbook_lesson
 from vlp.config import ConfigError, Project
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.reasons import explain_code, explain_generation_error, template_blockers
@@ -76,17 +76,21 @@ def process(project: Project, job_id: str) -> None:
                     plan_path = lesson_path.with_suffix(".slide-plan.md")
                     with StateStore(series.out_dir).open(read_only=True) as states:
                         state = states.episode(episode)
-                        if state.state == "uploaded" or state.imported:
+                        if state.state in {"approved", "uploaded"} or state.imported:
                             _fail(store, job_id, episode, "EPISODE_FROZEN", progress)
                             continue
+                    is_textbook_job = row["provider"] in ("textbook", "exam_prep")
                     existing = plan_path if row["action"] == "plan-only" else lesson_path
                     if existing.exists():
-                        _skip(store, job_id, episode,
-                              "PLAN_EXISTS" if row["action"] == "plan-only" else "LESSON_EXISTS", progress)
-                        continue
-                    if row["provider"] == "textbook" and textbook_lesson.can_build(series, episode):
-                        textbook_lesson.build_template(series, episode)  # never replaces an existing template
-                    if row["provider"] in ("template", "textbook"):
+                        if is_textbook_job and row["action"] == "script" and exam_lesson.needs_regeneration(series, episode):
+                            pass
+                        else:
+                            _skip(store, job_id, episode,
+                                  "PLAN_EXISTS" if row["action"] == "plan-only" else "LESSON_EXISTS", progress)
+                            continue
+                    if is_textbook_job:
+                        exam_lesson.build_exam_lesson(series, episode)
+                    elif row["provider"] == "template":
                         topic = str(series.episode(episode).get("topic", ""))
                         blockers = template_blockers(
                             series, episode, topic, lesson_checks=row["action"] != "plan-only",
@@ -107,10 +111,11 @@ def process(project: Project, job_id: str) -> None:
                         ):
                             _fail(store, job_id, episode, "PLAN_MISSING", progress)
                             continue
-                        pipeline.script(
-                            episode, "template" if row["provider"] == "textbook" else row["provider"], offline=True,
-                            use_plan=row["action"] == "use-plan", create_only=True,
-                        )
+                        if not is_textbook_job:
+                            pipeline.script(
+                                episode, row["provider"], offline=True,
+                                use_plan=row["action"] == "use-plan", create_only=True,
+                            )
                         if not lesson_path.is_file():
                             _fail(store, job_id, episode, "LESSON_NOT_CREATED", progress)
                             continue

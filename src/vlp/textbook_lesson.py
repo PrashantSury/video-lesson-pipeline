@@ -34,9 +34,14 @@ from vlp.textbook import (
 
 STEPS = {
     "finding": "Finding chapter in textbook",
-    "reading": "Reading pages",
-    "ready": "Template ready",
-    "kept": "Template ready",
+    "reading": "Reading textbook",
+    "preparing": "Preparing exam-focused lesson",
+    "checking": "Checking lesson content",
+    "slides": "Building slides",
+    "narration": "Preparing narration",
+    "rendering": "Making video",
+    "ready": "Ready for review",
+    "kept": "Ready for review",
     "failed": "Could not build from the textbook",
 }
 _STOP = tuple(squash(s) for s in (

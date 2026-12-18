@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
-from vlp import textbook_lesson
+from vlp import exam_lesson, textbook_lesson
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.inputs import record_topic_edit, resume_selection, topic_edits, unchanged_since
@@ -176,6 +176,7 @@ class Plan:
         self.playable: dict[str, bool] = {}
         self.result: dict[str, Any] | None = None
         self.textbooks: dict[str, dict[str, Any] | None] = {}
+        self.exam_info: dict[str, dict[str, Any]] = {}
         series_textbook: bool | None = None  # looked up once, only when a lesson needs it
         for e in self.ids:
             ep = states.get(e)
@@ -321,6 +322,47 @@ class Plan:
                                    "automatically",
                 }
             self.textbooks[e] = self._textbook_row(e) if IDENT.fullmatch(e) else None
+            ex: dict[str, Any] = exam_lesson.inspect_lesson_row(s, e) if (
+                IDENT.fullmatch(e) and (s.data.get("sources") or s.data.get("exam") or lesson_exists)
+            ) else {}
+            tb = self.textbooks[e]
+            if tb:
+                for k in ("exam_profile", "quality_status", "slide_count", "mcq_count",
+                          "estimated_seconds", "duration_note"):
+                    if ex.get(k) is None and tb.get(k) is not None:
+                        ex[k] = tb[k]
+                if not ex.get("quality_warnings") and tb.get("warnings"):
+                    ex["quality_warnings"] = list(tb["warnings"])
+            fail_code = (
+                generation_result.get("error_code") if generation_failed and not lesson_exists
+                else (workflow_code if (parked or latest_jobs.get(e) == "failed") else None)
+            )
+            if fail_code == "INSUFFICIENT_SOURCE_CONTENT":
+                self.statuses[e] = {
+                    **self.statuses[e],
+                    "display_status": "Not enough source content",
+                    "next_action": "Add readable textbook source pages for this chapter before making a video.",
+                }
+                ex.setdefault("quality_status", "Insufficient source content")
+            elif fail_code == "OUTLINE_NEEDS_REVIEW":
+                self.statuses[e] = {
+                    **self.statuses[e],
+                    "display_status": "Needs review",
+                    "next_action": "Review the source content and practice questions, then try again.",
+                }
+                ex.setdefault("quality_status", "Needs review")
+            elif fail_code in {"PROFILE_MISSING", "PROFILE_UNSUPPORTED"}:
+                self.statuses[e] = {
+                    **self.statuses[e],
+                    "display_status": "Needs attention",
+                    "next_action": "Check the series exam profile, subject, and language settings.",
+                }
+            elif generation_active and tb and tb.get("label"):
+                self.statuses[e] = {
+                    **self.statuses[e],
+                    "next_action": str(tb["label"]),
+                }
+            self.exam_info[e] = ex
             if draft and form is None and not continue_run:
                 self.statuses[e] = {
                     **self.statuses[e],
@@ -782,6 +824,13 @@ class Plan:
             "step": status.get("step"), "label": status.get("label"), "chapter": status.get("chapter"),
             "pages": status.get("pages"), "book": status.get("book"), "message": status.get("message"),
             "has_text": has_text,
+            "exam_profile": status.get("exam_profile"),
+            "quality_status": status.get("quality_status"),
+            "warnings": status.get("warnings"),
+            "slide_count": status.get("slide_count"),
+            "mcq_count": status.get("mcq_count"),
+            "estimated_seconds": status.get("estimated_seconds"),
+            "duration_note": status.get("duration_note"),
         }
 
     def snapshot(self) -> dict:
@@ -806,6 +855,7 @@ class Plan:
                 "can_move_up": i > 0,
                 "can_move_down": i + 1 < len(self.ids),
                 "textbook": self.textbooks[e],
+                **self.exam_info.get(e, {}),
             })
         recent = list(dict.fromkeys(run for _, _, run in reversed(self.runs)))[:5]
         return {

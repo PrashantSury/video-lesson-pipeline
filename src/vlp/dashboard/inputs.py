@@ -24,7 +24,8 @@ if TYPE_CHECKING:
 INPUT_CODES = frozenset({
     "DRAFT", "MISSING_LESSON", "TEMPLATE_MISSING", "TEMPLATE_INVALID", "KEY_MISSING", "KEY_CONFLICT", "SPEECH",
     "OVERFLOW", "INVALID_OUTPUT", "FIGURE_PENDING", "QA_FAILED", "LESSON_NOT_CREATED", "PLAN_NOT_CREATED",
-    "PLAN_MISSING", "GENERATION_FAILED",
+    "PLAN_MISSING", "GENERATION_FAILED", "PROFILE_MISSING", "PROFILE_UNSUPPORTED", "OUTLINE_NEEDS_REVIEW",
+    "INSUFFICIENT_SOURCE_CONTENT", "APPROVED_PROTECTED",
 })
 TOPIC_EDITS = "topic-edits.json"
 _KEY_LIMIT = 500
@@ -80,6 +81,21 @@ def inputs_changed_at(series: Series, episode: str, edits: Mapping[str, float] |
         latest = max(latest, _mtime(lesson), _mtime(lesson.with_suffix(".slide-plan.md")))
     subject = series.subject_dir
     latest = max(latest, _mtime(subject / "templates" / f"{episode}.json"))
+    src = dict(series.data.get("sources") or {})
+    exam = str(series.data.get("exam") or src.get("exam") or "").strip()
+    class_ = str(series.data.get("class") or src.get("class") or "").strip()
+    subj_name = str(series.data.get("subject") or src.get("subject") or "").strip()
+    if exam and class_:
+        latest = max(latest, _mtime(series.sources_root / exam / class_ / "exam-profile.yaml"))
+    if subj_name:
+        latest = max(latest, _mtime(series.sources_root / "subjects" / f"{subj_name}.yaml"))
+    try:
+        from vlp import textbook_lesson
+
+        _, pdf_path, _ = textbook_lesson.find_chapter(series, episode)
+        latest = max(latest, _mtime(pdf_path))
+    except Exception:
+        pass
     # Project style holds the quality-check limits (for example the minimum video length).
     latest = max(latest, _mtime(series.project.root / "config" / "style.yaml"))
     keys = subject / "answer-keys"

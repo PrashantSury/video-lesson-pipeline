@@ -22,10 +22,28 @@ def inputs(pipe: "Pipeline", name: str) -> str:
     path = series.lesson_path(name)
     template = safe_path(series.subject_dir, f"templates/{name}.json")
     files = [series.path, template, path.with_suffix(".slide-plan.md"), path.with_suffix(".figures.json")]
+    src = dict(series.data.get("sources") or {})
+    exam = str(series.data.get("exam") or src.get("exam") or "").strip()
+    class_ = str(series.data.get("class") or src.get("class") or "").strip()
+    subject = str(series.data.get("subject") or src.get("subject") or "").strip()
+    if exam and class_:
+        files.append(series.sources_root / exam / class_ / "exam-profile.yaml")
+    if subject:
+        files.append(series.sources_root / "subjects" / f"{subject}.yaml")
+    from vlp import textbook_lesson
+
+    try:
+        _, pdf_path, _ = textbook_lesson.find_chapter(series, name)
+        files.append(pdf_path)
+    except (textbook_lesson.TextbookLessonError, KeyError, ValueError, OSError):
+        pass
     if template.is_file():
-        for record in parse_records(read_json(template)).values():
-            if isinstance(record, Question):
-                files.append(answer_keys.key_path(series.sources_root, record.key))
+        from vlp import exam_lesson
+
+        if not exam_lesson.can_build_exam_lesson(series, name):
+            for record in parse_records(read_json(template)).values():
+                if isinstance(record, Question):
+                    files.append(answer_keys.key_path(series.sources_root, record.key))
     return sha256_json([sha256_file(p) if p.is_file() else None for p in files])
 
 

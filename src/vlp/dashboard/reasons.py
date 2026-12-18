@@ -65,6 +65,12 @@ _MESSAGES = {
                             "then try again.",
     "TEXTBOOK_UNREADABLE": "The textbook pages for {episode} could not be read. Check the PDF, or add a template "
                            "file instead.",
+    "PROFILE_MISSING": "The exam or subject profile for {episode} is missing. Check the series exam, class, "
+                       "subject, and language settings.",
+    "PROFILE_UNSUPPORTED": "The selected exam profile does not support {episode}'s subject or language.",
+    "OUTLINE_NEEDS_REVIEW": "The exam-prep outline for {episode} needs review before a video can be made.",
+    "INSUFFICIENT_SOURCE_CONTENT": "There is not enough readable source content in {episode} to generate a valid lesson.",
+    "APPROVED_PROTECTED": "Existing approved or user-authored content for {episode} was protected and not overwritten.",
 }
 
 
@@ -265,7 +271,16 @@ def read_qa_problems(ep_dir: Path) -> list[str]:
 def workflow_reason(code: str | None, episode: str, series: Series | None = None) -> str | None:
     """Explain a batch (workflow) reason code, adding real QA values when available."""
     message = explain_code(code, episode)
-    if code and code.startswith("TEXTBOOK_") and series is not None:
+    if code and (
+        code.startswith("TEXTBOOK_")
+        or code in {
+            "PROFILE_MISSING",
+            "PROFILE_UNSUPPORTED",
+            "OUTLINE_NEEDS_REVIEW",
+            "INSUFFICIENT_SOURCE_CONTENT",
+            "APPROVED_PROTECTED",
+        }
+    ) and series is not None:
         from vlp.textbook_lesson import read_status
 
         try:

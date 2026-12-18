@@ -311,6 +311,11 @@ class Pipeline:
         path = self.series.lesson_path(ep_id)
         plan_path = path.with_suffix(".slide-plan.md")
         name = provider or self.project.llm()["provider"]
+        if name == "exam_prep":
+            from vlp import exam_lesson
+
+            result = exam_lesson.build_exam_lesson(self.series, ep_id)
+            return f"{ep_id}: exam-prep lesson ({result.get('step')}) at {path}"
         structured = name in ("template", "hybrid")
         model = name in ("hybrid", "codex", "ollama")
         if plan_only and use_plan:

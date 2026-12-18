@@ -10,8 +10,8 @@ const el = (tag, text, cls) => {
 };
 
 const STAGE_LABEL = {
-  reconcile: "Waiting to start", script: "Building the lesson", validate: "Checking the lesson",
-  review: "Reviewing", render: "Rendering the video", qa: "Quality check", preview: "Preparing the preview",
+  reconcile: "Checking lesson content", script: "Preparing exam-focused lesson", validate: "Checking lesson content",
+  review: "Preparing narration", render: "Making video", qa: "Checking video quality", preview: "Ready for review",
   stop: "Stopped",
 };
 const LESSON_STATUS = {
@@ -41,6 +41,41 @@ const PROVIDER_HELP = {
   template: "Builds the lesson from the subject's template file (templates/<lesson id>.json). A missing "
     + "template file or answer key is named on the row before anything runs.",
 };
+function formatDurationLabel(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  if (!mins) return `${secs} sec`;
+  return secs ? `${mins} min ${secs} sec` : `${mins} min`;
+}
+
+function examPrepMeta(row) {
+  const hasMeta = row.exam_profile || row.quality_status || row.slide_count != null
+    || row.estimated_seconds != null || row.actual_seconds != null || row.duration_note;
+  if (!hasMeta) return null;
+  const wrap = el("div", null, "planner-exam-meta");
+  const badges = [];
+  if (row.exam_profile) badges.push(`Profile: ${row.exam_profile}`);
+  if (row.quality_status) badges.push(`Content: ${row.quality_status}`);
+  if (row.slide_count != null) {
+    const mcqs = row.mcq_count != null ? `${row.mcq_count} practice MCQ${row.mcq_count === 1 ? "" : "s"}` : null;
+    badges.push([`${row.slide_count} slides`, mcqs].filter(Boolean).join(" · "));
+  }
+  if (row.actual_seconds != null) {
+    badges.push(`Actual: ${formatDurationLabel(row.actual_seconds)}`);
+  } else if (row.estimated_seconds != null) {
+    badges.push(`Estimated: ${formatDurationLabel(row.estimated_seconds)}`);
+  }
+  if (badges.length) wrap.append(el("small", badges.join(" · "), "planner-exam-summary"));
+  if (row.duration_note && (row.actual_seconds == null || row.actual_seconds < 180 || row.actual_seconds > 420)) {
+    wrap.append(el("small", row.duration_note, "planner-duration-note"));
+  }
+  if (Array.isArray(row.quality_warnings) && row.quality_warnings.length) {
+    wrap.append(el("small", "Note: " + row.quality_warnings.slice(0, 2).join(" "), "planner-quality-warning"));
+  }
+  return wrap;
+}
+
 function textbookLine(series, row) {
   const info = row.textbook;
   const where = [info.chapter, info.pages ? "pages " + info.pages : ""].filter(Boolean).join(", ");
@@ -737,6 +772,8 @@ function renderPlanner(container, data, viewId, isCurrent) {
     const lesson = document.createElement("td");
     lesson.append(el("strong", row.topic), el("code", row.episode, "planner-episode"));
     if (row.next_action) lesson.append(el("small", row.next_action, "planner-next-action"));
+    const metaBox = examPrepMeta(row);
+    if (metaBox) lesson.append(metaBox);
     if (row.reason) lesson.append(el("small", row.reason, "planner-reason"));
     if (row.textbook) lesson.append(textbookLine(data.series, row));
     const rowActions = el("div", null, "planner-row-actions");

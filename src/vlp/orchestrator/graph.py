@@ -3,7 +3,6 @@
 from collections.abc import Callable
 from typing import Any, NotRequired, TypedDict
 
-from vlp import textbook_lesson
 from vlp.config import ConfigError
 from vlp.dashboard.status import validated_render_provenance
 from vlp.lesson import LessonError
@@ -40,6 +39,8 @@ def reconcile(pipe: Pipeline, name: str) -> State:
         if ep.at_least("approved") or ep.data.get("upload"):
             return choice("stop", "skipped", "PROTECTED")
         if not ep.imported:
+            from vlp import exam_lesson
+
             path = pipe.series.lesson_path(name)
             if not path.is_file():
                 if ep.state != "planned":
@@ -48,6 +49,10 @@ def reconcile(pipe: Pipeline, name: str) -> State:
             lesson = pipe.lesson(name)
             if (lesson.data.get("meta") or {}).get("status") == "draft":
                 return choice("script", "needs_input", "DRAFT")
+            if exam_lesson.needs_regeneration(pipe.series, name):
+                if ep.state != "planned":
+                    ep.rollback("planned", "textbook or profile changed")
+                return choice("script")
             if ep.state == "planned":
                 return choice("validate")
         pipe.sync(ep)
@@ -116,11 +121,13 @@ def preview(pipe: Pipeline, name: str) -> None:
 def perform(pipe: Pipeline, state: State) -> dict[str, str]:
     name, stage = state["episode"], state["stage"]
     if stage == "script":
-        if textbook_lesson.can_build(pipe.series, name):
-            # No lesson and no template yet: build the template from the textbook chapter (fixed rules).
-            textbook_lesson.build_template(pipe.series, name)
-        plan = pipe.series.lesson_path(name).with_suffix(".slide-plan.md")
-        pipe.script(name, provider="template", offline=True, use_plan=plan.exists(), create_only=True)
+        from vlp import exam_lesson
+
+        if exam_lesson.can_build_exam_lesson(pipe.series, name):
+            exam_lesson.build_exam_lesson(pipe.series, name)
+        else:
+            plan = pipe.series.lesson_path(name).with_suffix(".slide-plan.md")
+            pipe.script(name, provider="template", offline=True, use_plan=plan.exists(), create_only=True)
     elif stage == "validate":
         pipe.script(name, provider="manual", offline=True)
     elif stage == "review":
