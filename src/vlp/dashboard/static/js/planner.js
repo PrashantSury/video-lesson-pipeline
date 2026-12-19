@@ -1,3 +1,4 @@
+import { distinctMessages, listControls, listState, selectionMap } from "./list-controls.js";
 import { mediaKey, save, saved } from "./navigation.js";
 import { publishPanel } from "./publish.js";
 import { startHere } from "./setup.js";
@@ -136,9 +137,6 @@ function examPrepMeta(row) {
   if (badges.length) wrap.append(el("small", badges.join(" · "), "planner-exam-summary"));
   if (row.duration_note && (row.actual_seconds == null || row.actual_seconds < 180 || row.actual_seconds > 420)) {
     wrap.append(el("small", row.duration_note, "planner-duration-note"));
-  }
-  if (Array.isArray(row.quality_warnings) && row.quality_warnings.length) {
-    wrap.append(el("small", "Note: " + row.quality_warnings.slice(0, 2).join(" "), "planner-quality-warning"));
   }
   return wrap;
 }
@@ -587,18 +585,23 @@ function sourceManager(series) {
   return box;
 }
 
+const sorts = {position: "Production position", topic: "Topic", episode: "Lesson ID", status: "Status"};
+const pageKey = series => "planner-list." + series;
+const expandedBySeries = new Map();
+
 export async function showPlanner(container, preferredSeries = "", isCurrent = () => true) {
   const loadId = ++requestId;
   const query = new URLSearchParams(location.search);
   const series = preferredSeries || selectedSeries || query.get("series") || saved("planner-series");
   container.textContent = "Loading planner…";
   try {
-    const response = await fetch("/api/planner?series=" + encodeURIComponent(series));
+    const state = listState(pageKey(series), sorts);
+    const response = await fetch("/api/planner?" + new URLSearchParams({series, ...state}));
     const data = await responseData(response);
     if (loadId !== requestId || !container.isConnected || !isCurrent()) return;
     selectedSeries = data.series;
     save("planner-series", data.series);
-    renderPlanner(container, data, loadId, isCurrent);
+    renderPlanner(container, data, loadId, isCurrent, state);
   } catch (error) {
     if (loadId !== requestId || !container.isConnected || !isCurrent()) return;
     const noSeries = /existing series/i.test(error.message || "");
@@ -616,7 +619,15 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
   }
 }
 
-function renderPlanner(container, data, viewId, isCurrent) {
+function renderPlanner(container, data, viewId, isCurrent, state) {
+  const summary = data.summary || data.rows;
+  const selectable = row => row.display_status !== "Uploaded" && row.status !== "uploaded";
+  const eligible = summary.filter(selectable).map(row => row.episode);
+  const selection = selectionMap("planner-selection." + data.series, eligible);
+  const expanded = expandedBySeries.get(data.series) || new Set();
+  expandedBySeries.set(data.series, expanded);
+  let pageRequest = 0;
+  let saving = false;
   const view = el("div", null, "planner-view");
   const toolbar = el("section", null, "planner-toolbar");
   const seriesLabel = el("label", "Series");
@@ -633,7 +644,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
   seriesLabel.append(series);
   series.addEventListener("change", () => {
     save("planner-series", series.value);
-    showPlanner(container, series.value);
+    showPlanner(container, series.value, isCurrent);
   });
   toolbar.append(seriesLabel, el(
     "p", `${data.available_count} available · ${data.total_count} lessons`, "planner-summary",
@@ -824,27 +835,42 @@ function renderPlanner(container, data, viewId, isCurrent) {
   for (const label of ["Select", "#", "Lesson", "Status", "Move"]) header.append(el("th", label));
   head.append(header);
   const body = document.createElement("tbody");
-  for (const row of data.rows) {
+  function lessonRow(row) {
     const tr = document.createElement("tr");
     const selectCell = document.createElement("td");
     const selectEpisode = document.createElement("input");
     selectEpisode.type = "checkbox";
     selectEpisode.dataset.episode = row.episode;
     selectEpisode.setAttribute("aria-label", `Select ${row.topic} (${row.episode})`);
-    selectEpisode.disabled = row.display_status === "Uploaded" || row.status === "uploaded";
-    selectEpisode.addEventListener("change", updateGenerateButton);
+    selectEpisode.disabled = !selectable(row);
+    selectEpisode.checked = selection.selected.has(row.episode);
+    selectEpisode.addEventListener("change", () => {
+      selection.toggle(row.episode, selectEpisode.checked);
+      updateGenerateButton();
+    });
     selectCell.append(selectEpisode);
     tr.append(selectCell);
     tr.append(el("td", String(row.position)));
     const lesson = document.createElement("td");
     lesson.append(el("strong", row.topic), el("code", row.episode, "planner-episode"));
     if (row.next_action) lesson.append(el("small", row.next_action, "planner-next-action"));
-    if (row.image_warning) lesson.append(el("small", row.image_warning, "planner-reason"));
-    if (row.images?.length) lesson.append(imagePanel(data.series, row));
+    const warnings = distinctMessages([row.image_warning, row.reason, ...(row.quality_warnings || [])])
+      .filter(text => text !== row.next_action);
+    const details = el("details", null, "lesson-details");
+    const title = el("summary", "Lesson details" + (warnings.length ? " (" + warnings.length + " alerts)" : ""));
+    details.append(title);
+    details.open = expanded.has(row.episode);
+    details.addEventListener("toggle", () => {
+      if (!details.isConnected) return;
+      if (details.open) expanded.add(row.episode);
+      else expanded.delete(row.episode);
+    });
+    for (const warning of warnings) details.append(el("small", warning, "planner-reason"));
+    if (row.images?.length) details.append(imagePanel(data.series, row));
     const metaBox = examPrepMeta(row);
-    if (metaBox) lesson.append(metaBox);
-    if (row.reason) lesson.append(el("small", row.reason, "planner-reason"));
-    if (row.textbook) lesson.append(textbookLine(data.series, row));
+    if (metaBox) details.append(metaBox);
+    if (row.textbook) details.append(textbookLine(data.series, row));
+    lesson.append(details);
     const rowActions = el("div", null, "planner-row-actions");
     let formRow = null;
     if (row.form) {
@@ -915,7 +941,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
       watch.href = "#approval/" + mediaKey({series: data.series, id: row.episode});
       rowActions.append(watch);
     }
-    lesson.append(rowActions);
+    details.append(rowActions);
     const state = el("td", row.display_status || row.status, "planner-state");
     if (row.continue_run) {
       state.append(document.createElement("br"));
@@ -934,24 +960,101 @@ function renderPlanner(container, data, viewId, isCurrent) {
     tr.append(lesson, state);
     const actions = document.createElement("td");
     for (const [action, label, disabled] of [
-      ["up", "↑ Up", !row.can_move_up],
-      ["down", "↓ Down", !row.can_move_down],
+      ["up", "Earlier", !row.can_move_up],
+      ["down", "Later", !row.can_move_down],
     ]) {
       const button = el("button", label, "btn");
       button.type = "button";
       button.disabled = disabled;
-      button.setAttribute("aria-label", `${label.replace(/[↑↓]/g, "").trim()} ${row.episode}`);
+      button.setAttribute("aria-label", "Move " + row.episode + " " + label.toLowerCase() + " in production");
       button.addEventListener("click", () => change({action, episode: row.episode}));
       actions.append(button);
     }
     tr.append(actions);
-    body.append(tr);
+    return tr;
   }
   table.append(head, body);
   const tableWrapper = el("div", null, "table-wrapper");
   tableWrapper.append(table);
   const queue = el("section", null, "planner-queue");
-  queue.append(queueHeading, tableWrapper);
+  const controls = el("div");
+  const selectionBar = el("div", null, "list-actions");
+  const selectedCount = el("span");
+  selectedCount.setAttribute("aria-live", "polite");
+  const clear = el("button", "Clear selection", "btn");
+  clear.type = "button";
+  clear.addEventListener("click", () => {
+    selection.clear();
+    for (const input of body.querySelectorAll("input[data-episode]")) input.checked = false;
+    updateGenerateButton();
+  });
+  const selectedList = el("details", null, "list-selected");
+  const selectedIds = el("p");
+  selectedList.append(el("summary", "Review IDs"), selectedIds);
+  selectionBar.append(selectedCount, selectedList, clear);
+  for (const open of [true, false]) {
+    const button = el("button", open ? "Expand all" : "Collapse all", "btn");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      expanded.clear();
+      if (open) for (const row of summary) expanded.add(row.episode);
+      for (const detail of body.querySelectorAll(".lesson-details")) detail.open = open;
+    });
+    selectionBar.append(button);
+  }
+  const feedback = el("p", null, "planner-summary");
+  feedback.setAttribute("role", "status");
+  queue.append(queueHeading, controls, selectionBar, feedback, tableWrapper);
+  let currentPage = data;
+  function drawControls() {
+    controls.replaceChildren(listControls({
+      key: pageKey(data.series), state, sorts, result: currentPage, onChange: loadPage,
+      statuses: summary.map(row => row.display_status),
+    }));
+  }
+  function drawPage(result) {
+    currentPage = result;
+    state.page = result.page ?? 0;
+    drawControls();
+    body.replaceChildren(...result.rows.map(lessonRow));
+    feedback.textContent = result.rows.length
+      ? "Earlier and Later change production order, even when sorted or filtered."
+      : "No lessons match. Reset the filters or add lessons.";
+  }
+  async function loadPage(next) {
+    if (saving) return;
+    const current = ++pageRequest;
+    function editing() {
+      if (!body.querySelector(".planner-lesson-form, .planner-topic-form")) return false;
+      drawControls();
+      feedback.textContent = "Save or cancel the open editor before changing the list.";
+      return true;
+    }
+    if (editing()) return;
+    const active = () => current === pageRequest && viewId === requestId && container.isConnected && isCurrent();
+    const focus = document.activeElement?.name;
+    feedback.textContent = "Loading lessons...";
+    try {
+      const result = await responseData(await fetch("/api/planner?" +
+        new URLSearchParams({series: data.series, ...next})));
+      if (!active()) return;
+      if (editing()) return;
+      if (result.revision !== data.revision) {
+        renderPlanner(container, result, ++requestId, isCurrent, next);
+        return;
+      }
+      state = next;
+      drawPage(result);
+      const form = controls.querySelector("form");
+      (form.elements.namedItem(focus || "search") || form.querySelector("input")).focus({preventScroll: true});
+    } catch (error) {
+      if (active()) {
+        drawControls();
+        feedback.textContent = error.message || "Could not load lessons. Try again.";
+      }
+    }
+  }
+  drawPage(data);
   const recent = el("p", null, "planner-recent");
   if (data.recent_runs.length) {
     recent.append(document.createTextNode("Recent batches: "));
@@ -966,23 +1069,29 @@ function renderPlanner(container, data, viewId, isCurrent) {
   checkResult.setAttribute("aria-live", "polite");
   checkResult.hidden = true;
   view.append(start, add, generationForm, generationStatus, generationJobs, message, checkResult, queue, recent,
-    approvalGuide(data.series, data.rows), publishPanel(data.series, selectedEpisodeIds));
+    approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
   container.replaceChildren(view);
 
   function selectedEpisodeIds() {
-    return Array.from(container.querySelectorAll(".planner-table input[data-episode]:checked"))
-      .map(input => input.dataset.episode).filter(Boolean);
+    return eligible.filter(id => selection.selected.has(id));
   }
 
   function updateGenerateButton() {
-    const count = selectedEpisodeIds().length;
+    const count = selection.selected.size;
+    selectedCount.textContent = count + " selected across all pages";
+    selectedList.hidden = !count;
+    selectedIds.textContent = selectedEpisodeIds().join(", ");
+    startButton.textContent = count ? "Make videos for selected lessons (" + count + ")" : "Make videos for selected lessons";
+    generationButton.textContent = count ? "Create lesson for selected (" + count + ")" : "Create lesson for selected";
+    clear.disabled = !count;
     generationButton.disabled = count === 0;
     startButton.disabled = count === 0;
   }
 
+  updateGenerateButton();
   let progressFilter = "all";
   let lastJobs = [];
-  const topicOf = new Map(data.rows.map(row => [row.episode, row.topic]));
+  const topicOf = new Map(summary.map(row => [row.episode, row.topic]));
 
   function renderGenerationJobs(jobs) {
     lastJobs = jobs;
@@ -1135,6 +1244,10 @@ function renderPlanner(container, data, viewId, isCurrent) {
   );
 
   async function change(fields) {
+    if (saving) return;
+    saving = true;
+    ++pageRequest;
+    controls.inert = true;
     message.textContent = "Saving planner changes…";
     message.removeAttribute("role");
     try {
@@ -1146,7 +1259,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
         rev: data.revision,
         ...fields,
       });
-      const response = await fetch("/api/planner", {
+      const response = await fetch("/api/planner?" + new URLSearchParams(state), {
         method: "POST",
         headers: {"Content-Type": "application/x-www-form-urlencoded"},
         body: payload,
@@ -1155,7 +1268,7 @@ function renderPlanner(container, data, viewId, isCurrent) {
       if (viewId !== requestId || !container.isConnected || !isCurrent()) return;
       if (result.plan) {
         const nextViewId = ++requestId;
-        renderPlanner(container, result.plan, nextViewId, isCurrent);
+        renderPlanner(container, result.plan, nextViewId, isCurrent, state);
         const status = container.querySelector(".planner-message");
         status.textContent = result.result?.message || (result.result ? "Checked." : "Queue updated.");
         showResult(container.querySelector(".planner-check-result"), result.result);
@@ -1168,6 +1281,9 @@ function renderPlanner(container, data, viewId, isCurrent) {
       if (viewId !== requestId || !container.isConnected || !isCurrent()) return;
       message.textContent = error.message || "Planner change failed.";
       message.setAttribute("role", "alert");
+    } finally {
+      saving = false;
+      controls.inert = false;
     }
   }
 
@@ -1220,7 +1336,7 @@ export function showResult(box, result) {
   ];
   if (items.length) {
     const list = el("ul");
-    for (const item of items) list.append(el("li", item));
+    for (const item of distinctMessages(items)) list.append(el("li", item));
     box.append(list);
   }
   for (const note of result.notes || []) box.append(el("p", note));

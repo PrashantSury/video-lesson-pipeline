@@ -176,9 +176,9 @@ globalThis.fetch = async (url, options = {}) => {
     setupPosts.push(new URLSearchParams(options.body));
     data = {series:"example", created:true, message:"Series example created."};
   }
-  else if (url.startsWith("/api/planner?")) data = plannerData;
+  else if (url.startsWith("/api/planner?") && options.method !== "POST") data = plannerData;
   else if (url.startsWith("/api/batch?")) ({status, data} = batchResponse);
-  else if (url === "/api/planner" && options.method === "POST") {
+  else if (url.startsWith("/api/planner?") && options.method === "POST") {
     const form = new URLSearchParams(options.body);
     plannerChanges.push(form);
     if (form.get("action") === "add_many") {
@@ -288,6 +288,73 @@ key("6");
 await tick();
 assert($(".planner-view"));
 assert($("#planner-source-files"));
+
+// Simulate two backend pages. A remount must recover state without hidden DOM inputs.
+{
+  const {showPlanner} = await import("../src/vlp/dashboard/static/js/planner.js");
+  const {selectionMap, listState} = await import("../src/vlp/dashboard/static/js/list-controls.js");
+  const a = selectionMap("test.first", ["same", "gone"]);
+  a.toggle("same", true);
+  a.toggle("gone", true);
+  assert.equal(selectionMap("test.second", ["same"]).selected.size, 0);
+  assert.deepEqual([...selectionMap("test.first", ["same"]).selected.keys()], ["same"]);
+  localStorage.setItem("vlp.ui.test.corrupt", "{");
+  assert.equal(listState("test.corrupt", {position:"Position"}).size, 10);
+  const original = plannerData;
+  const all = Array.from({length: 12}, (_, i) => ({
+    ...original.rows[0], episode: "lesson-" + (i + 1), position: i + 1,
+    quality_warnings: ["Missing source", "Missing source", "Wrong page", "Wrong answer"],
+  }));
+  const setPage = page => {
+    plannerData = {...original, rows: all.slice(page * 10, page * 10 + 10), summary: all,
+      page, size: 10, totalElements: 12, totalPages: 2, total_count: 12};
+  };
+  const host = document.querySelector(".planner-view").parentElement;
+  const click = label => $$(".planner-queue button").find(b => b.textContent === label).click();
+  setPage(0);
+  await showPlanner(host, "example");
+  assert.equal($$(".lesson-details[open]").length, 0);
+  assert.equal($(".lesson-details").querySelectorAll(".planner-reason").length, 3);
+  click("Expand all");
+  assert.equal($$(".lesson-details[open]").length, 10);
+  $('.planner-table input[data-episode="lesson-10"]').click();
+  $(".planner-edit-topic").click();
+  click("Next");
+  await tick();
+  assert($(".planner-topic-form"));
+  assert.match($(".planner-queue").textContent, /Save or cancel/);
+  $(".planner-edit-topic").click();
+  setPage(1);
+  click("Next");
+  await tick();
+  assert(paths.some(path => path.includes("/api/planner?") && path.includes("page=1")));
+  assert.equal($$(".lesson-details[open]").length, 2);
+  $('.planner-table input[data-episode="lesson-11"]').click();
+  await showPlanner(host, "example");
+  assert.match($(".list-actions").textContent, /2 selected/);
+  assert.equal($(".list-selected p").textContent, "lesson-10, lesson-11");
+  assert($('.planner-table input[data-episode="lesson-11"]').checked);
+  click("Collapse all");
+  setPage(0);
+  click("Previous");
+  await tick();
+  assert($('.planner-table input[data-episode="lesson-10"]').checked);
+  assert.equal($$(".lesson-details[open]").length, 0);
+  const sort = $('.list-controls select[name="sort"]');
+  sort.value = "topic";
+  sort.dispatchEvent(new Event("change"));
+  await tick();
+  assert(paths.some(path => path.includes("sort=topic")));
+  assert.equal(listState("planner-list.example", {position:"Position", topic:"Topic"}).sort, "topic");
+  assert.match($(".list-actions").textContent, /2 selected/);
+  click("Reset");
+  await tick();
+  click("Clear selection");
+  assert.equal($$(".planner-table input:checked").length, 0);
+  plannerData = original;
+  await showPlanner(host, "example");
+  await tick();
+}
 assert($(".planner-source-row").textContent.includes("paper.pdf"));
 assert($(".source-rights").textContent.includes("Sample rights"));
 assert.equal($$(".planner-table img, .planner-table script").length,0);
@@ -328,8 +395,8 @@ assert.equal(runChange.get("voice"),"edge");
 assert.match($(".planner-message").textContent,/run-123 started/);
 assert.match($(".planner-message").textContent,/Not started: Needs content: ex09/);
 assert(!$(".planner-generation-job").textContent.includes("Silent preview only"));
-assert.match($('.planner-progress-row[data-episode="ex01"]').textContent,/Video · Rendering the video · working/);
-assert.match($('.planner-progress-row[data-episode="ex02"]').textContent,/Video · Building the lesson · needs you/);
+assert.match($('.planner-progress-row[data-episode="ex01"]').textContent,/Video · Making video · working/);
+assert.match($('.planner-progress-row[data-episode="ex02"]').textContent,/Video · Preparing exam-focused lesson · needs you/);
 assert.match($('.planner-progress-row[data-episode="ex02"]').textContent,/Needs content: ex02/);
 assert(!$(".planner-progress-list").textContent.includes("DRAFT"));
 assert.equal($(".planner-generation-job a").getAttribute("href"),"/ui/?series=example&run=run-123#planner");
@@ -596,7 +663,7 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   assert.equal(panel.querySelectorAll("b, img, script").length, 0);
   assert.equal(panel.querySelectorAll(".planner-watch").length, 1);
   assert.equal(panel.querySelector(".planner-watch").getAttribute("href"), "#approval/example/ex01");
-  assert.match(panel.querySelector(".progress-history").textContent, /History \(1 older\).*Batch old12345.*Quality check · needs you/s);
+  assert.match(panel.querySelector(".progress-history").textContent, /History \(1 older\).*Batch old12345.*Checking video quality · needs you/s);
   assert.match(panel.textContent, /Nothing changed yet since it stopped/);
   assert.equal(panel.querySelector(".planner-batch-pause").disabled, true);
   assert.equal(panel.querySelector(".planner-batch-resume").disabled, false);

@@ -34,7 +34,7 @@ from vlp.dashboard.generation_jobs import GenerationStore, public_job
 from vlp.dashboard.inputs import resume_selection
 from vlp.dashboard.lesson_form import is_untouched_draft
 from vlp.dashboard.media import serve_media
-from vlp.dashboard.planner import Plan, PlanError
+from vlp.dashboard.planner import PageError, Plan, PlanError, PlannerPage
 from vlp.dashboard.publish import (
     DISABLED_MESSAGE,
     Confirmations,
@@ -96,6 +96,7 @@ UI_FILES = {
     "/ui/js/review.js": "text/javascript",
     "/ui/js/views.js": "text/javascript",
     "/ui/js/planner.js": "text/javascript",
+    "/ui/js/list-controls.js": "text/javascript",
     "/ui/js/setup.js": "text/javascript",
     "/ui/js/publish.js": "text/javascript",
     "/ui/js/app.js": "text/javascript",
@@ -198,9 +199,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             now = time.time()
             try:
                 if path == "/api/planner":
+                    page = PlannerPage.parse(query)
                     self.send(
                         200, "application/json",
-                        json.dumps(Plan(project, query.get("series", [""])[0]).snapshot()).encode(),
+                        json.dumps(Plan(project, query.get("series", [""])[0]).snapshot(page)).encode(),
                     )
                     return
                 if path == "/api/batch":
@@ -381,6 +383,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.send(200, kind, data_bytes)
                 else:
                     self.send(404, "text/plain", b"Not found")
+            except PageError as exc:
+                self.send(400, "application/json", json.dumps({"error": str(exc)}).encode())
             except ValueError as exc:
                 if path == "/api/planner":
                     self.send(404, "application/json", json.dumps({"error": str(exc)}).encode())
@@ -1065,6 +1069,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.send(202, "application/json", json.dumps({"id": source_id, "status": "processing"}).encode())
                     return
                 if path in planner_paths:
+                    page = PlannerPage.parse(parse_qs(urlsplit(self.path).query))
                     if child is not None and child.poll() is None:
                         control_error(409, "Worker active. Wait for it to finish.")
                         return
@@ -1074,7 +1079,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         run_id = plan.change({k: v[0] for k, v in fields.items()})
                     if not run_id:
                         if planner_api:
-                            fresh = Plan(project, plan.key).snapshot()
+                            fresh = Plan(project, plan.key).snapshot(page)
                             self.send(200, "application/json", json.dumps({
                                 "plan": fresh, "result": plan.result,
                             }).encode())
@@ -1114,6 +1119,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                                              stdin=subprocess.DEVNULL)
             except Timeout:
                 control_error(409, "Another batch is running.")
+                return
+            except PageError as exc:
+                control_error(400, str(exc))
                 return
             except PlanError as exc:
                 control_error(409, str(exc))

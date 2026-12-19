@@ -445,3 +445,19 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
 .planner-syllabus-missing ul { margin: 4px 0 10px; padding-left: 18px; }
 .planner-series-files h3, .planner-source-list h3 { font-size: 13px; margin: 10px 0 4px; }
 .planner-series-files ul { margin: 0; padding-left: 18px; }
+
+.list-controls, .list-actions, .list-pager {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px;
+}
+.list-controls { align-items: end; }
+.list-controls label { display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); max-width: 100%; }
+.list-controls input, .list-controls select {
+  max-width: 100%; min-width: 0; font: inherit; padding: 8px; color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+}
+.list-pager { margin: 0 0 0 auto; }
+.list-pager, .list-actions { font-size: 13px; }
+.lesson-details > summary { cursor: pointer; margin-top: 5px; font-weight: 600; }
+.lesson-details > .planner-reason { display: block; overflow-wrap: anywhere; }
+.list-selected summary { cursor: pointer; }
+.list-selected p { max-height: 8rem; overflow: auto; overflow-wrap: anywhere; }

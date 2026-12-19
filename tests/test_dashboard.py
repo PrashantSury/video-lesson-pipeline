@@ -445,3 +445,57 @@ def test_dashboard_board(project):
                 assert get("/ui/../app.py")[0].status == 404
         finally:
             server.shutdown()
+
+
+def test_planner_page_stable_filter_sort_and_bounds():
+    from vlp.dashboard.planner import PageError, PlannerPage
+
+    rows = [dict(episode=f"id{i}", position=i, topic="Same" if i % 2 else "Other",
+                 display_status="Ready" if i < 24 else "Uploaded", status="ready", preview=False)
+            for i in range(1, 30)]
+    result = PlannerPage(page=99, search="SAME", status="ready", sort="topic", direction="desc").project(rows)
+    assert (result["page"], result["totalPages"], result["totalElements"]) == (1, 2, 12)
+    assert [r["position"] for r in result["rows"]] == [21, 23]
+    assert len(result["summary"]) == 29
+    empty = PlannerPage(search="missing").project(rows)
+    assert empty["rows"] == [] and empty["first"] and empty["last"] and empty["totalPages"] == 0
+    for size in (10, 25, 50, 100):
+        assert PlannerPage.parse({"size": [str(size)]}) == PlannerPage(size=size)
+    for bad in ({"page": ["-1"]}, {"sort": ["path"]}, {"direction": ["up"]}, {"size": ["10", "25"]}):
+        with pytest.raises(PageError):
+            PlannerPage.parse(bad)
+
+
+def test_planner_cross_page_http(project):
+    for i in range(4, 13):
+        plan = Plan(project, "example")
+        plan.change(dict(action="add", rev=plan.rev, episode=f"ex{i:02}", topic=f"Topic {i}"))
+    with create_server(project, "", 0, ZoneInfo("UTC")) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            origin = f"http://127.0.0.1:{server.server_port}"
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+            conn.request("GET", "/ui/")
+            token = re.search(r'name="csrf-token" content="([^"]+)"', conn.getresponse().read().decode()).group(1)
+            headers = {"Origin": origin, "Content-Type": "application/x-www-form-urlencoded"}
+            url = "/api/planner?series=example&size=10&page="
+            conn.request("GET", url + "0")
+            first = json.loads(conn.getresponse().read())
+            assert len(first["rows"]) == 10 and first["total_count"] == 12
+            assert first["rows"][-1]["can_move_down"]
+            body = urlencode(dict(token=token, series="example", rev=first["revision"],
+                                  action="down", episode="ex10"))
+            conn.request("POST", url + "-1", body, headers)
+            response = conn.getresponse()
+            assert response.status == 400 and json.loads(response.read())["error"]
+            conn.request("POST", url + "0", body, headers)
+            updated = json.loads(conn.getresponse().read())["plan"]
+            assert updated["page"] == 0 and updated["rows"][-1]["episode"] == "ex11"
+            conn.request("GET", url + "1")
+            second = json.loads(conn.getresponse().read())
+            assert second["rows"][0]["position"] == 11 and second["rows"][0]["episode"] == "ex10"
+            conn.request("POST", url + "0", body, headers)
+            assert conn.getresponse().status == 409
+            conn.close()
+        finally:
+            server.shutdown()

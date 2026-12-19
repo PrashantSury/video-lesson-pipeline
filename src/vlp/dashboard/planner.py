@@ -6,6 +6,7 @@ import re
 import sqlite3
 import time
 from contextlib import closing
+from dataclasses import dataclass
 from typing import Any
 
 import yaml  # type: ignore[import-untyped]
@@ -37,6 +38,64 @@ from vlp.util import atomic_write_bytes, atomic_write_json
 # Codes that mean "a person must add or finish the lesson". Continue can only help once that is done.
 _CONTENT_CODES = ("DRAFT", "MISSING_LESSON")
 _VOICES = ("silent", "edge")
+
+
+class PageError(ValueError):
+    """Invalid list controls, distinct from a missing series."""
+
+
+@dataclass(frozen=True)
+class PlannerPage:
+    page: int = 0
+    size: int = 10
+    search: str = ""
+    status: str = ""
+    sort: str = "position"
+    direction: str = "asc"
+
+    @classmethod
+    def parse(cls, query: dict[str, list[str]]) -> "PlannerPage | None":
+        names = ("page", "size", "search", "status", "sort", "direction")
+        if not any(name in query for name in names):
+            return None  # Existing callers expect every row.
+        if any(len(query[name]) != 1 for name in names if name in query):
+            raise PageError("Duplicate planner parameter.")
+        values = {name: query[name][0] for name in names if name in query}
+        page, size = values.get("page", "0"), values.get("size", "10")
+        if not re.fullmatch(r"[0-9]{1,9}", page) or size not in ("10", "25", "50", "100"):
+            raise PageError("Use a non-negative page and a size of 10, 25, 50 or 100.")
+        sort, direction = values.get("sort", "position"), values.get("direction", "asc")
+        if sort not in ("position", "topic", "episode", "status") or direction not in ("asc", "desc"):
+            raise PageError("Invalid planner sort or direction.")
+        search, status = values.get("search", "").strip(), values.get("status", "").strip()
+        if len(search) > 200 or len(status) > 100:
+            raise PageError("Planner filter too long.")
+        return cls(int(page), int(size), search, status, sort, direction)
+
+    def project(self, rows: list[dict[str, Any]]) -> dict[str, Any]:
+        # Keep compact series-wide data for approvals, job labels and selection reconciliation.
+        summary = [
+            {key: row[key] for key in ("episode", "topic", "display_status", "preview", "status")}
+            for row in rows
+        ]
+        term = self.search.casefold()
+        matches = [
+            row for row in rows
+            if (not self.status or self.status.casefold() == row["display_status"].casefold())
+            and (term in row["episode"].casefold() or term in row["topic"].casefold())
+        ]
+        key = "display_status" if self.sort == "status" else self.sort
+        # Python's stable sort retains production order for equal values in either direction.
+        matches.sort(key=lambda row: row[key] if key == "position" else row[key].casefold(),
+                     reverse=self.direction == "desc")
+        pages = (len(matches) + self.size - 1) // self.size
+        page = min(self.page, max(0, pages - 1))
+        start = page * self.size
+        return {
+            "rows": matches[start:start + self.size], "summary": summary,
+            "page": page, "size": self.size, "totalElements": len(matches), "totalPages": pages,
+            "first": page == 0, "last": page + 1 >= pages,
+        }
 
 
 def _series_has_textbook(series: Any) -> bool:
@@ -840,7 +899,7 @@ class Plan:
             "duration_note": status.get("duration_note"),
         }
 
-    def snapshot(self) -> dict:
+    def snapshot(self, page: PlannerPage | None = None) -> dict:
         rows = []
         for i, e in enumerate(self.ids):
             label, run = self.rows[e]
@@ -876,6 +935,6 @@ class Plan:
             "available_count": len(self.ready),
             "total_count": len(self.ids),
             "textbook_available": textbook_lesson.has_textbook(self.series),
-            "rows": rows,
+            **(page.project(rows) if page else {"rows": rows}),
             "recent_runs": recent,
         }
