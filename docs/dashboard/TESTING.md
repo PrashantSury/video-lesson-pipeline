@@ -19,3 +19,13 @@ Run the full pytest suite before release. Verify package contents from a clean w
 3. Check all five views, Refresh, planner, keyboard focus, theme persistence, reduced motion, narrow and wide layouts. Confirm missing data stays unavailable and approval controls remain disabled.
 4. Exercise full, open, suffix, invalid and out-of-bounds ranges, HEAD, missing assets, path escapes, cancelled transfers and concurrent status reads. Compare manifest bytes before and after reads.
 5. Record OS, browser, commands, counts, skips, limitations and next action in HANDOVER.md. Keep screenshots and videos outside version control.
+
+## R-10.1A Planner regression
+
+The optional Node DOM harness uses happy-dom under ignored output/phase6-checks. Run with the following commands from the repository root when the package is available.
+
+```powershell
+node --experimental-default-type=module tests/dashboard_ui.mjs
+```
+
+For a browser walkthrough, use a disposable series of at least 12 editable lessons. Select positions 10 and 11 across two pages of 10, filter and sort by topic, then check Review IDs. Reset, move 10 Later and verify 11 replaces it on page one. Refresh the same origin and verify the same IDs remain selected. Move back from page two, test another series, open an editor and try switching pages. Check individual and bulk expansion, unique alerts, small screens and keyboard controls. Never start a real production or upload job for this check.

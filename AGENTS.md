@@ -237,3 +237,7 @@ Read [Textbook visuals](docs/TEXTBOOK_VISUALS.md). Check review warnings and qa.
 For development read this entire file, [README](README.md), [roadmap](docs/ROADMAP.md), active sprint [specification](docs/autopilot/sprint-10/REQUIREMENTS.md), [progress](docs/autopilot/sprint-10/PROGRESS.md) and [only active task](docs/autopilot/sprint-10/NEXT_TASK.md). Follow its architecture, decision and handover links. Reconcile branch, HEAD, working tree, code and tests with documented evidence. Preserve unrelated work. Prior chats are unnecessary.
 
 Identify the next approved incomplete task. Explain the business need and walk through the existing flow. Use [Learn by Building](docs/engineering-learning/README.md). Let the owner attempt the design before presenting alternatives and a focused proposal. Wait for owner approval before implementing. Never silently expand scope or decide open architecture. Run relevant tests, explain failures and report actual results. Update the active ledger, decisions, issues, learning notes, handover and next task. Require evidence for completion. Preserve every human-only gate.
+
+## Sprint 10 branch workflow
+
+Reuse the single `sprint-10` branch for every Sprint 10 part. Do not create per-part branches. For each completed part, check the diff and test results, commit only the intended changes, push the shared branch and integrate the completed work into `main`. Push and verify both remote refs. Keep working on `sprint-10`. Reconcile any divergence without force-pushing. Preserve unrelated edits and the design approval process.

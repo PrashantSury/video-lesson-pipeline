@@ -6,8 +6,8 @@ Initial values for every row until updated individually. No implementation commi
 
 |Requirement|Depends on|Status|Open question|
 |---|---|---|---|
-|R-10.0|Baseline audit|Review required|[Validation](VALIDATION.md) awaits owner acceptance|
-|[R-10.1A](REQUIREMENTS.md#101a--shared-dashboard-components)|10.0|Planned|Stable ordering ties?|
+|R-10.0|Baseline audit|Committed d59e0a6|[Validation](VALIDATION.md) recorded, owner requested 10.1A|
+|[R-10.1A](REQUIREMENTS.md#101a--shared-dashboard-components)|10.0|Implemented ef3f119|Owner approved design. Stable ties follow production order. [Evidence](../../dashboard/HANDOVER.md#sprint-101a) and [learning](../../engineering-learning/sprint-notes/R-10.1A.md). [S10-04](../KNOWN_ISSUES.md#s10-04-windows-pdf-rejection-can-abort-the-connection) tracked separately.|
 |[R-10.1B](REQUIREMENTS.md#101b--activity-and-upload-queue)|10.1A|Planned|Unknown remote outcome?|
 |[R-10.1C](REQUIREMENTS.md#101c--theme-management-and-re-rendering)|10.1B|Planned|Lesson override precedence?|
 |[R-10.1D](REQUIREMENTS.md#101d--audio-generation-and-workspace-import)|10.1C|Planned|Voice cache invalidation?|

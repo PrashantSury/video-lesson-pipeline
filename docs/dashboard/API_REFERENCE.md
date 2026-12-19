@@ -96,3 +96,22 @@ The event and human-review summary endpoints above are read-only. PDF source int
 - `GET /api/textbook-text?series=KEY&episode=ID`: the text read from the textbook for that lesson (`templates/<ID>.source.txt`) as UTF-8 plain text; 400 for an unknown series or lesson, 404 before it has been read.
 - `POST /api/generation` accepts `provider=textbook` with `action=script`: builds the template from the textbook when the lesson has none, then the lesson from it.
 - `POST /api/sources/upload?kind=textbook`: saves the PDF into the linked `sources/boards/...` folder (201 saved, 200 already there, 409 a different file with that name).
+
+## Planner list controls (R-10.1A)
+
+GET /api/planner?series=example&page=0&size=10&sort=position&direction=asc
+
+Omit all list parameters for the legacy full snapshot. Any list parameter opts into paging. The same query parameters on POST /api/planner shape the returned plan. Keep the existing origin, form token, series, rev and action fields. Invalid list controls return 400 before mutation. A stale reorder returns 409. Refresh before retrying.
+
+|Parameter|Meaning|
+|---|---|
+|page|Zero-based integer, default 0. Excess pages clamp to the final available page.|
+|size|10 (default), 25, 50 or 100|
+|search|Case-insensitive substring of topic or episode ID, up to 200 characters|
+|status|Case-insensitive exact display status, up to 100 characters|
+|sort|position (default), topic, episode or status|
+|direction|asc (default) or desc. Equal values retain ascending production order.|
+
+Filtering and stable sorting precede slicing. The existing rows field carries detailed page content. page, size, totalElements, totalPages, first and last describe the filtered result. With no matches page is 0, totalPages is 0 and both boundary flags are true. total_count remains series-wide. summary carries episode, topic, status, display_status and preview for every lesson in production order so that approval guidance and selection reconciliation still span pages.
+
+Earlier and Later submit up and down against the episode ID in the complete production order. A hidden neighbor can move. The viewed page stays fixed even when the moved lesson leaves it. Sorting by topic can keep the lesson visually stationary while its position changes.

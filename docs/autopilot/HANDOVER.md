@@ -2,7 +2,9 @@
 
 [Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
-2026-12-19 · Sprint 10.0 documentation review only. See [audit](../autopilot/sprint-10/DOCUMENTATION_AUDIT.md) and [validation](../autopilot/sprint-10/VALIDATION.md). Original crop mapping remains subject to review. No new implementation authorized. Earlier entries below are historical.
+Sprint 10.1A implemented in ef3f119 on the shared sprint-10 branch. See [dashboard evidence](../dashboard/HANDOVER.md#sprint-101a) and [active task](sprint-10/NEXT_TASK.md). Synthetic Chrome checks passed. See S10-04 for the intermittent upload failure.
+
+Historical entry of 2026-12-19 · Sprint 10.0 documentation review only. See [audit](../autopilot/sprint-10/DOCUMENTATION_AUDIT.md) and [validation](../autopilot/sprint-10/VALIDATION.md). Original crop mapping remains subject to review. No new implementation authorized. Earlier entries below are historical.
 
 ## Sprint 10 image placement (2026-12-18)
 

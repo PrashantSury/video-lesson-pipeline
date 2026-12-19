@@ -24,3 +24,9 @@ artifacts.py joins episode records and rendered artifacts. snapshot.py also repo
 Today source_jobs.py joins direct subject PDFs with index hashes and upload records. sources_worker.py checks series mapping before processing. Planner filters browser rows. A card preview does not establish the theme of a saved render.
 
 Proposed [dashboard and library requirements](../autopilot/sprint-10/REQUIREMENTS.md) retain the English ChaiCode-inspired shell and existing loopback security. Derive counts and ordering before slicing pages. Keep selection by stable ID, reconcile it on refresh, and validate each mutation server-side. Show selected versus rendered theme and partial failures. Read catalog projections across applicable scopes while keeping staging, index freshness, rights, human verification and publishing eligibility distinct. Preserve old contracts until migration tests pass.
+
+## Implemented Planner list behavior (10.1A)
+
+PlannerPage in planner.py projects the existing snapshot through the [list contract](API_REFERENCE.md#planner-list-controls-r-101a). Plan still computes full series metadata. Paging reduces detailed row transfer and browser rendering but summary, reserved IDs and snapshot preparation scale with series size.
+
+list-controls.js supplies reusable controls, validated preferences and an ID selection Map. Persist selected IDs and list settings per series in browser localStorage for the same origin. An in-memory fallback supports restricted storage within the tab. Expansion starts collapsed on a fresh load. Keep alerts distinct after trimming repeated text. Page requests ignore late responses and refuse to replace open lesson or topic editors. Selection spans filters. Review IDs and Clear selection expose hidden choices. Reconcile deleted and uploaded lessons when mounting the Planner. Backend actions remain responsible for eligibility and revision checks.

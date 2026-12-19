@@ -13,3 +13,11 @@
 - S10-01 · Owner reports missing resources. [Static audit](sprint-10/DOCUMENTATION_AUDIT.md) identifies distinct scopes and tracking. Reproduce per resource in R-10.2A before assigning cause.
 - S10-02 · Owner reports invisible crops. R-10.5 must compare the selected slide ID, permission record and actual output frame. Historical silent previews cannot close this.
 - S10-03 · Original mapping browser walkthrough, human checks and remote CI evidence outstanding. P6-04 remains unchecked in historical progress. Reconcile scheduling separately before claiming startup support.
+
+### S10-04 Windows PDF rejection can abort the connection
+
+**Open.** Investigate in R-10.2A and target a fix in R-10.2F. Escalate earlier if this repeatedly blocks CI.
+
+On Windows with Python 3.13, run `pytest -q tests/test_dashboard_sources.py::test_upload_auth_validation_duplicate_conflict_and_read_only_get` repeatedly in isolated fixtures. The synthetic CON.pdf request should return HTTP 400. The client intermittently receives WinError 10053 before the response arrives. The root cause is unknown. The same failure occurred on unchanged main at d59e0a6. See [reproduction evidence](../dashboard/HANDOVER.md#sprint-101a).
+
+Close after repeated Windows runs confirm reliable HTTP 400 responses, no file creation for rejected uploads, and passing source upload regression checks. Preserve filename validation and authorization.
