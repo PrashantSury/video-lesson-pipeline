@@ -230,3 +230,10 @@ If something fails, the message says what to do. The full log is `output/vlp.log
 ## Check reading assets before handoff
 
 Read [Textbook visuals](docs/TEXTBOOK_VISUALS.md). Check review warnings and qa.json _warnings against actual frames. Confirm printed pages, generated citations and any series rights.licence_no with the person. Keep an authored youtube.sources_note intact. Attribution is not permission. Textbook reuse terms are the user's responsibility.
+
+
+## Engineering continuation through Sprint 11
+
+For development read this entire file, [README](README.md), [roadmap](docs/ROADMAP.md), active sprint [specification](docs/autopilot/sprint-10/REQUIREMENTS.md), [progress](docs/autopilot/sprint-10/PROGRESS.md) and [only active task](docs/autopilot/sprint-10/NEXT_TASK.md). Follow its architecture, decision and handover links. Reconcile branch, HEAD, working tree, code and tests with documented evidence. Preserve unrelated work. Prior chats are unnecessary.
+
+Identify the next approved incomplete task. Explain the business need and walk through the existing flow. Use [Learn by Building](docs/engineering-learning/README.md). Let the owner attempt the design before presenting alternatives and a focused proposal. Wait for owner approval before implementing. Never silently expand scope or decide open architecture. Run relevant tests, explain failures and report actual results. Update the active ledger, decisions, issues, learning notes, handover and next task. Require evidence for completion. Preserve every human-only gate.

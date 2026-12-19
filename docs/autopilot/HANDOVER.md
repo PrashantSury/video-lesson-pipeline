@@ -1,5 +1,9 @@
 # Development handover
 
+[Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
+
+2026-12-19 · Sprint 10.0 documentation review only. See [audit](../autopilot/sprint-10/DOCUMENTATION_AUDIT.md) and [validation](../autopilot/sprint-10/VALIDATION.md). Original crop mapping remains subject to review. No new implementation authorized. Earlier entries below are historical.
+
 ## Sprint 10 image placement (2026-12-18)
 
 Started from 55b9f5d. The [implementation report](sprint-10-image-mapping.md)

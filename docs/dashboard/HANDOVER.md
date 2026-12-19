@@ -1,5 +1,9 @@
 # Dashboard handover
 
+[Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
+
+2026-12-19 · Sprint 10.0 documentation review only. See [audit](../autopilot/sprint-10/DOCUMENTATION_AUDIT.md) and [validation](../autopilot/sprint-10/VALIDATION.md). Reconcile source visibility with worker and index scope. Browser placement checks remain open. Earlier entries below are historical.
+
 ## Sprint 7 — lessons built from the textbook (branch sprint-7-textbook-lessons)
 
 Goal: a lesson added from the textbook needs no typing. Select it, press Make videos, and the lesson is built from its chapter by fixed rules. No AI, no downloads, nothing made up.

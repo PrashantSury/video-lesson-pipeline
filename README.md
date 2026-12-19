@@ -360,3 +360,8 @@ the SIL Open Font License 1.1 (`src/vlp/assets/fonts/OFL-*.txt`).
 ### Checking textbook readings
 
 Follow the [worked examples](docs/TEXTBOOK_VISUALS.md#four-synthetic-examples) to check line highlights, review effective text height and preview source credits. Manual PNGs remain supported. The user is responsible for textbook reuse terms. Attribution is not permission.
+
+
+## Engineering navigation
+
+Start with the [roadmap](docs/ROADMAP.md) and [active task](docs/autopilot/sprint-10/NEXT_TASK.md). Follow [agent instructions](AGENTS.md), [Sprint 10](docs/autopilot/sprint-10/README.md), [All Exams & Polish](docs/autopilot/sprint-11/README.md) and [Learn by Building](docs/engineering-learning/README.md).

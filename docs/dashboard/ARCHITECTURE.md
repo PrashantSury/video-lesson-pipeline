@@ -17,3 +17,10 @@ A browser view owns its requests and media. A single local snapshot poller backs
 ## Extension points
 
 artifacts.py joins episode records and rendered artifacts. snapshot.py also reports usage, diagnostics and bounded workflow events. The review endpoint summarizes saved evidence without making decisions. views.js handles the details drawer, chunk inspector and quota view. Keep JSON contracts small. Split JS by view as it grows and register each new asset in app.py and pyproject.toml. Prefer a single reader per artifact format. Derive data using existing pipeline functions without triggering generation. Keep settings browser-local unless explicitly authorized.
+
+
+## Sprint 10 boundary
+
+Today source_jobs.py joins direct subject PDFs with index hashes and upload records. sources_worker.py checks series mapping before processing. Planner filters browser rows. A card preview does not establish the theme of a saved render.
+
+Proposed [dashboard and library requirements](../autopilot/sprint-10/REQUIREMENTS.md) retain the English ChaiCode-inspired shell and existing loopback security. Derive counts and ordering before slicing pages. Keep selection by stable ID, reconcile it on refresh, and validate each mutation server-side. Show selected versus rendered theme and partial failures. Read catalog projections across applicable scopes while keeping staging, index freshness, rights, human verification and publishing eligibility distinct. Preserve old contracts until migration tests pass.

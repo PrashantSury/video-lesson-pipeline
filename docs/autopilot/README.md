@@ -1,5 +1,7 @@
 # Autopilot development guide
 
+[Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
+
 Use [offline templates](TEMPLATES.md) for deterministic lessons and the [provider guide](PROVIDERS.md) for Codex, Ollama and hybrid mode. Read the [adapter contract](contracts/PROVIDER_INTERFACE.md) before changing provider behavior.
 
 ## Start a session
@@ -18,6 +20,6 @@ Use [offline templates](TEMPLATES.md) for deterministic lessons and the [provide
 
 ## Prompt for a new agent
 
-> Read AGENTS.md and docs/autopilot/README.md. Follow the session checklist. Reconcile the handover with the working tree. Continue the next authorized task, test it and update both tracking files. Report blockers and untested behavior.
+> Read AGENTS.md and docs/ROADMAP.md. Follow the active next-task pointer, verify the current repository state and continue the next approved task using the documented Learn by Building methodology.
 
 An agent on another machine needs the same repository revision and pending changes. Transfer reviewed code and docs only. Keep secrets, lesson outputs and source materials local.

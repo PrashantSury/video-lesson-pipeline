@@ -1,0 +1,31 @@
+# Sprint 10 evidence ledger
+
+[Specifications](REQUIREMENTS.md) · [Active task](../sprint-10/NEXT_TASK.md)
+
+Initial values for every row until updated individually. No implementation commit or test evidence for expanded scope. Review pending, learning unassessed, defects unknown except [reported issues](../KNOWN_ISSUES.md). After dependencies and owner authorization, attempt the linked design exercise. Record commit, commands, environment, results, manual evidence, reviewer, issue and decision IDs on change. Preserve prior results.
+
+|Requirement|Depends on|Status|Open question|
+|---|---|---|---|
+|R-10.0|Baseline audit|Review required|[Validation](VALIDATION.md) awaits owner acceptance|
+|[R-10.1A](REQUIREMENTS.md#101a--shared-dashboard-components)|10.0|Planned|Stable ordering ties?|
+|[R-10.1B](REQUIREMENTS.md#101b--activity-and-upload-queue)|10.1A|Planned|Unknown remote outcome?|
+|[R-10.1C](REQUIREMENTS.md#101c--theme-management-and-re-rendering)|10.1B|Planned|Lesson override precedence?|
+|[R-10.1D](REQUIREMENTS.md#101d--audio-generation-and-workspace-import)|10.1C|Planned|Voice cache invalidation?|
+|[R-10.1E](REQUIREMENTS.md#101e--dashboard-stabilization)|10.1D|Planned|Collection size budget?|
+|[R-10.2A](REQUIREMENTS.md#102a--official-examination-pattern-and-existing-configuration-audit)|10.1E|Planned|Which dated authority governs each level?|
+|[R-10.2B](REQUIREMENTS.md#102b--universal-examination-schema)|10.2A|Planned|Defaults for missing stages?|
+|[R-10.2C](REQUIREMENTS.md#102c--source-master-directory-and-destination-resolver)|10.2B|Planned|Shared board ownership?|
+|[R-10.2D](REQUIREMENTS.md#102d--unified-source-catalog-and-resource-relationships)|10.2C|Planned|JSON versus SQLite crash recovery?|
+|[R-10.2E](REQUIREMENTS.md#102e--vlp-fetch-discovery-and-classification-improvements)|10.2D|Planned|Provider rate limits?|
+|[R-10.2F](REQUIREMENTS.md#102f--manual-pdf-upload-and-bulk-import-integration)|10.2E|Planned|Partial batch cancellation?|
+|[R-10.2G](REQUIREMENTS.md#102g--official-answer-keys-practice-answers-and-marking-schemes)|10.2F|Planned|Revised versus disputed key policy?|
+|[R-10.2H](REQUIREMENTS.md#102h--unified-indexing-text-extraction-and-visual-asset-extraction)|10.2G|Planned|OCR confidence threshold?|
+|[R-10.2I](REQUIREMENTS.md#102i--sources-dashboard-redesign)|10.2H|Planned|Readiness denominator?|
+|[R-10.2J](REQUIREMENTS.md#102j--backward-compatible-migration-and-regression-testing)|10.2I|Planned|Rollback after partial write?|
+|[R-10.2K](REQUIREMENTS.md#102k--end-to-end-validation-across-all-examinations)|10.2J|Planned|Which live providers are accessible?|
+|[R-10.3](REQUIREMENTS.md#103--syllabus-driven-educational-content-engine)|10.2K|Planned|Weightage when unspecified?|
+|[R-10.4](REQUIREMENTS.md#104--contextual-educational-slide-designs)|10.3|Planned|Storyboard approval?|
+|[R-10.5](REQUIREMENTS.md#105--educational-visual-assets)|10.4|Planned|Fallback for missing rights?|
+|[R-10.6](REQUIREMENTS.md#106--automatic-educational-video-generation)|10.5|Planned|Duration exception policy?|
+|[R-10.7](REQUIREMENTS.md#107--competitive-examination-practice)|10.6|Planned|Rubric authority?|
+|[R-10.8](REQUIREMENTS.md#108--educational-quality-assurance-and-stabilization)|10.7|Planned|Blocking severity?|

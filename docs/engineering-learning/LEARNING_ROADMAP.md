@@ -1,0 +1,32 @@
+# Engineering practice by sprint
+
+[Learning process](README.md) · [Java analogies](JAVA_SPRING_BOOT_MAPPING.md)
+
+
+| Sprint | Engineering learning focus |
+|---|---|
+| 10.0 | Documentation, requirements and engineering handover |
+| 10.1 | REST APIs, state management and reusable components |
+| 10.2A | Requirement analysis and domain modelling |
+| 10.2B | Abstraction and configuration-driven architecture |
+| 10.2C | SOLID, Strategy, Factory and safe path resolution |
+| 10.2D | Data modelling, idempotency and consistency |
+| 10.2E | HTTP, retries, provider adapters and rate limiting |
+| 10.2F | File security, validation and asynchronous processing |
+| 10.2G | Resource relationships and business rules |
+| 10.2H | Processing pipelines, extraction and caching |
+| 10.2I | REST APIs, filtering and pagination |
+| 10.2J | Migration and backward compatibility |
+| 10.2K | Integration testing and reliability |
+| 10.3 | Domain mapping and data processing |
+| 10.4 | Component design and extensibility |
+| 10.5 | Asset management and caching |
+| 10.6 | Workflow orchestration and asynchronous processing |
+| 10.7 | Business rules and data correctness |
+| 10.8 | Quality engineering and system validation |
+| 11.1–11.4 | Cross-domain validation and integration testing |
+| 11.5–11.6 | Product quality and usability |
+| 11.7 | Performance and reliability engineering |
+| 11.8 | Security and publishing safeguards |
+| 11.9 | Acceptance testing and release validation |
+| 11.10 | Release management and operational handover |

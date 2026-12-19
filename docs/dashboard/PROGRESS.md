@@ -1,5 +1,9 @@
 # Dashboard progress
 
+[Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
+
+Historical checklist follows. Use the current ledger for expanded scope.
+
 ## Phase 9 Part 3 — 9E guarded publishing
 
 9E is complete on `feature/vlp-studio-phase9e` (not pushed or merged). Publishing is off unless the server starts with `vlp autopilot dashboard --enable-publish`; while off every `/api/publish/*` route returns 403 and the Planner panel is disabled with instructions. A shared, read-only eligibility function (`dashboard/publish.py`) requires terminal approval, matching lesson, video and bundle hashes via `require_uploadable`, a publishable (non-silent) voice, valid metadata, no prior or unfinished upload and remaining quota. Preview is a dry run that returns a single-use, 5-minute confirmation bound to exact episodes, hashes, privacy and channel; start needs the typed `UPLOAD N VIDEOS` phrase. Uploads run in a child (`dashboard/publish_worker.py`) under the project lock and the one child slot, through `Pipeline.upload`, never interactively signing in. Private or unlisted only; retry offers failed or interrupted episodes only; every request and outcome is appended to `output/dashboard-publish-audit.jsonl`.

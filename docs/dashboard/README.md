@@ -1,5 +1,7 @@
 # VLP dashboard development
 
+[Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
+
 Start with [project rules](../../AGENTS.md), [master plan](MASTER_PLAN.md), [progress](PROGRESS.md) and [handover](HANDOVER.md). Dashboard phase numbers are independent of [Autopilot](../autopilot/README.md).
 
 ## Run locally

@@ -12,3 +12,25 @@ Phase 0 proposals dated 2026-12-14. Append superseding decisions with rationale,
 | D06 | Start with one local worker and one render. | Simplifies recovery and avoids duplicate writes. Revisit after contention tests. |
 | D07 | Hybrid planning stays deterministic. Limit rewriting to explanations and eligible Marathi narration. | Preserve official wording, options and answer reveals. Direct authoring remains an explicit separate choice. |
 | D08 | Require HTTPS for remote Ollama and native Codex account authentication. | Avoid plaintext remote prompts and accidental fallback to an API key. Local loopback HTTP is supported. |
+
+
+## Sprint 10 register
+
+Required denotes an owner constraint for future work. Proposed entries require design review. Earlier D01–08 remain historical. The final column gives acceptance evidence to collect.
+
+|ID and title|Status|Context|Decision|Alternative|Rationale|Consequence|Risk|Validation|
+|---|---|---|---|---|---|---|---|---|
+|D09 Runtime|Required|Existing CLI|Keep Python and local storage|Java rewrite or hosted service|Protect installed workflows|Maintain local backups|Disk loss|Restore synthetic project offline|
+|D10 Authoring|Required|Restricted sources|Keep deterministic manual/template paths|Mandatory LLM|Control disclosure|Opt in per provider|Limited enrichment|Generate fixture without model|
+|D11 Registry|Required|Levels vary|Evolve existing YAML|Parallel registry|Preserve references|Optional dimensions|Ambiguous defaults|Legacy and staged fixtures|
+|D12 Intake|Proposed|Split job records|One ingestion policy for Fetch, upload and import|Per-channel rules|Consistent outcomes|Adapt workers|Lock contention|Race same input|
+|D13 Identity|Proposed|Paths change|Stable IDs and SHA-256 deduplication with separate provenance|Path keys|Retain references|Reconcile bytes and catalog|Orphans|Interrupt and replay|
+|D14 Scope|Proposed|Combined papers and shared books|One file with multiple associations|Physical copies|Avoid drift|Scope-aware lookup|Wrong subject|Inspect two views and one digest|
+|D15 Migration|Required|Legacy paths in lessons|Preserve paths and preview changes|Bulk relocation|Protect user data|Compatibility reads|Stale indexes|Dry run, restore and repeat|
+|D16 Presentation|Required|Mixed teaching intents|Separate layout from theme|One template per combination|Reuse pedagogy|Storyboard review|Clipping|Compare reveals across themes|
+|D17 Evidence|Required|Conflicting keys|Record provenance and require human verification|Trust filenames|Avoid false answers|Park disputes|Wrong version|Reject mismatched set|
+|D18 Rights|Required|Textbook reuse|Check permission and human crop verification|Attribution alone|Protect restricted material|Block unverified reuse|Stale crop|Change PNG and check invalidation|
+|D19 Duration|Required target|Long lessons|Default 3–6 minutes and split by objective|Truncate content|Keep essential teaching|Review exceptions|Fragmentation|Time voiced segments and check coverage|
+|D20 Authority|Required|Material changes|Human-only verification, signoff and approval, explicit publishing authorization|Auto-publish after QA|Protect channel|Reapproval on change|Stale approval|Mock deny after artifact edit|
+
+D13 storage remains open. Existing records minimize migration but require joins. JSON simplifies inspection but needs locking and recovery. SQLite supports transactional relationships but cannot atomically commit independent file writes. Compare crash recovery, concurrent ingestion and backup restore before selecting.

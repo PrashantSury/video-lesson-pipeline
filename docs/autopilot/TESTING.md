@@ -23,3 +23,14 @@ For a fresh environment see [setup](../../AGENTS.md). Match the [CI matrix](../.
 ## Documentation checks
 
 Inspect untracked files as well as git diff. Resolve local Markdown links relative to each document. Compare phase task headings with PROGRESS.md for missing, repeated or out-of-order IDs. Check proposed commands are clearly distinguished from shipped ones.
+
+
+## Future acceptance by requirement
+
+Follow [CI](../../.github/workflows/ci.yml) on Ubuntu and Windows with Python 3.11 and 3.12, FFmpeg and ffprobe. Run ruff check src tests, mypy src/vlp and pytest -q in the prepared environment. Record skips and failures. Preserve workflows.
+
+1. Unit-test classification, pagination, association and stale hashes. Contract-test old YAML, lesson JSON, API errors and optional fields.
+2. Integrate synthetic Fetch, upload and import through indexed lookup. Include scanned Marathi and English pages, extraction failure, malicious paths, invalid files and restricted redirects. Check page and question references manually.
+3. Regress legacy CLI and dashboard against disposable copies. Dry-run migration, interrupt writes, restore, compare hashes and rerun. Measure cold and warm elapsed time, peak memory and duplicates under concurrent load.
+4. Walk desktop and mobile through refresh, failed jobs and recovery. Run a fixture end to end through QA and mocked publishing denial. Inspect actual frames, timing, glyphs, complete stanzas, audio, rights and answer evidence using [visual guidance](../TEXTBOOK_VISUALS.md).
+5. In the sprint ledger attach requirement → decision → component → actual commit → command and result → manual evidence → reviewer finding → issue and retest. Separate fixtures, configuration checks, authorized provider trials, real PDFs and educational review. No implied pass from a test filename.

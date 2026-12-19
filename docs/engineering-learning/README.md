@@ -1,0 +1,11 @@
+# Learn by Building
+
+Use the [roadmap](LEARNING_ROADMAP.md) and [Java analogies](JAVA_SPRING_BOOT_MAPPING.md) for each future implementation group. Python remains the production runtime.
+
+1. Describe the operator problem, constraints and acceptance evidence. Trace a request through existing Python, UI, storage and tests. Identify the relevant engineering concepts.
+2. Give the [design exercise](DESIGN_EXERCISE_TEMPLATE.md) and pause for the owner's attempt. Then review it, compare alternatives under identical failure cases and agree on architecture.
+3. Write a focused implementation prompt with scope, exclusions, files, risks and tests. Obtain owner approval before implementing only that scope.
+4. Explain significant changes and walk through execution. Run tests, investigate failures, retest and conduct [code review](CODE_REVIEW_TEMPLATE.md).
+5. Prepare [interview questions](INTERVIEW_PREPARATION.md). Save [notes](SPRINT_LEARNING_TEMPLATE.md) under sprint-notes/R-ID.md when attempted. Update project docs, ledger and handover, then prepare the next task.
+
+Track learning independently as unassessed, attempted, explained or revisit. Require the owner to explain business value, architecture, alternatives, flow, failures, tests, performance, security and a Spring Boot equivalent. A green build cannot answer those questions.

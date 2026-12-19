@@ -1,5 +1,9 @@
 # Progress
 
+[Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
+
+Historical checklist follows. Use the current ledger for expanded scope.
+
 ## Sprint 10 image placement (2026-12-18)
 
 - [x] Add rule-based source matching, stable manual choices, warnings and the existing figure projection.
