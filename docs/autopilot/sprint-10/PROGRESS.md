@@ -12,7 +12,7 @@ Initial values for every row until updated individually. No implementation commi
 |[R-10.1C](REQUIREMENTS.md#101c--theme-management-and-re-rendering)|10.1B|Planned|Lesson override precedence?|
 |[R-10.1D](REQUIREMENTS.md#101d--audio-generation-and-workspace-import)|10.1C|Planned|Voice cache invalidation?|
 |[R-10.1E](REQUIREMENTS.md#101e--dashboard-stabilization)|10.1D|Planned|Collection size budget?|
-|[R-10.2A](REQUIREMENTS.md#102a--official-examination-pattern-and-existing-configuration-audit)|10.1E|Planned|Which dated authority governs each level?|
+|[R-10.2A](REQUIREMENTS.md#102a--official-examination-pattern-and-existing-configuration-audit)|10.1E originally, audit prioritized by owner|In review|[Local and official evidence](10.2A-exam-audit.md). 64 passed, one skipped. Current pattern evidence incomplete. Owner modelling exercise pending.|
 |[R-10.2B](REQUIREMENTS.md#102b--universal-examination-schema)|10.2A|Planned|Defaults for missing stages?|
 |[R-10.2C](REQUIREMENTS.md#102c--source-master-directory-and-destination-resolver)|10.2B|Planned|Shared board ownership?|
 |[R-10.2D](REQUIREMENTS.md#102d--unified-source-catalog-and-resource-relationships)|10.2C|Planned|JSON versus SQLite crash recovery?|

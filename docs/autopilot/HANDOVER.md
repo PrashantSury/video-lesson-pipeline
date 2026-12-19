@@ -2,6 +2,8 @@
 
 [Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
+Sprint 10.2A prioritized by owner. [Source audit](sprint-10/10.2A-exam-audit.md) reproduces a shared textbook hit with zero Sources rows and a combined paper left in the inbox. Synthetic Fetch, engine and upload tests passed 64 with one symlink skip. Current authority evidence is partial. Next is the owner domain modelling exercise.
+
 Sprint 10.1A implemented in ef3f119 on the shared sprint-10 branch. See [dashboard evidence](../dashboard/HANDOVER.md#sprint-101a) and [active task](sprint-10/NEXT_TASK.md). Synthetic Chrome checks passed. See S10-04 for the intermittent upload failure.
 
 Historical entry of 2026-12-19 · Sprint 10.0 documentation review only. See [audit](../autopilot/sprint-10/DOCUMENTATION_AUDIT.md) and [validation](../autopilot/sprint-10/VALIDATION.md). Original crop mapping remains subject to review. No new implementation authorized. Earlier entries below are historical.

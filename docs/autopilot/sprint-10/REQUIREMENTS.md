@@ -112,7 +112,7 @@ The existing Fetch and manual upload mechanisms must be audited before redesign.
 
 ## 10.2A — Official examination pattern and existing configuration audit
 
-**R-10.2A** · Planned · Depends on 10.1E · Learn Requirement analysis and domain modelling.
+**R-10.2A** · Audit prioritized ahead of 10.1B-E by owner. See [findings](10.2A-exam-audit.md) · Learn Requirement analysis and domain modelling.
 
 Expected resources appear absent. fetch.py and source_jobs.py expose different inventories. **Proposed approach** — Trace each configured paper from provider to screen.
 
