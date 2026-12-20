@@ -551,3 +551,257 @@ def test_shared_board_folder_without_pdf_or_link_is_still_a_gap(tmp_path):
     root2 = make_root(tmp_path / "b")
     _link_shared_book(root2, pdf=True, link=False)  # book exists, but exam.yaml has no book_sources:
     assert [t.hit for t in F.build_targets(root2, scope, F.load_sources(root2, EXAM))] == [False]
+
+
+# ---------------------------------------------------------------- 10. R-10.2E discovery, sets, catalog & retries
+def _make_set_root(tmp_path: Path, sets: tuple[str, ...] = ("A", "B")) -> Path:
+    root = make_root(tmp_path)
+    paper_yaml = root / EXAM / KLASS / "paper-1" / "paper.yaml"
+    data = yaml.safe_load(paper_yaml.read_text(encoding="utf-8"))
+    data["sets"] = list(sets)
+    paper_yaml.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    return root
+
+
+def test_absent_set_b_reported_despite_set_a_and_medium_mismatch_not_masked(tmp_path):
+    root = _make_set_root(tmp_path, ("A", "B"))
+    papers_dir = root / EXAM / KLASS / "paper-1" / "marathi" / "previous-papers"
+    (papers_dir / "2026-A-marathi.pdf").write_bytes(b"%PDF-1.4 set A marathi")
+    # An English Set B paper must NOT satisfy a Marathi-medium request.
+    (papers_dir / "2026-B-english.pdf").write_bytes(b"%PDF-1.4 set B english")
+    pages = {f"{HOST}/catalog.html": '<a href="/f/q2026a.pdf">Class 4 Marathi question paper 2026 Set A Marathi medium</a>'}
+    client = FakeClient(pages, {f"{HOST}/f/q2026a.pdf": pdf_bytes(tmp_path, "Class 4 Marathi 2026 Set A")})
+    scope = F.Scope(EXAM, KLASS, "marathi", subjects=["marathi"], kinds=["previous-papers"], years=[2026])
+    res = F.fetch(root, scope, client=client)
+
+    by_set = {t.set_id: t for t in res.targets}
+    assert by_set["A"].hit is True
+    assert by_set["B"].hit is False
+    missing = res.missing_targets()
+    assert len(missing) == 1 and missing[0].set_id == "B"
+    out: list[str] = []
+    F.report(res, root, printer=out.append)
+    assert any("MISSING" in line and "set B" in line for line in out)
+
+
+def test_fetch_all_and_set_filter_deduplicate_via_catalog(tmp_path):
+    from vlp.source_catalog import SourceCatalog
+
+    root = _make_set_root(tmp_path, ("A", "B"))
+    catalog = SourceCatalog(tmp_path / "output" / "source-catalog.sqlite", root)
+    data_a = pdf_bytes(tmp_path, "Class 4 Marathi question paper 2026 Set A")
+    data_b = pdf_bytes(tmp_path, "Class 4 Marathi question paper 2026 Set B")
+    (root / EXAM / KLASS / "paper-1" / "marathi" / "previous-papers" / "2026-A-marathi.pdf").write_bytes(data_a)
+    pages = {
+        f"{HOST}/catalog.html": (
+            '<a href="/f/a.pdf">Class 4 Marathi question paper 2026 Set A Marathi medium</a>'
+            '<a href="/f/b.pdf">Class 4 Marathi question paper 2026 Set B Marathi medium</a>'
+        )
+    }
+    client = FakeClient(pages, {f"{HOST}/f/a.pdf": data_a, f"{HOST}/f/b.pdf": data_b})
+    # Set-specific fetch targets only Set B and marks Set B out-of-scope for Set A links.
+    res_b = F.fetch(
+        root,
+        F.Scope(EXAM, KLASS, "marathi", subjects=["marathi"], kinds=["previous-papers"], years=[2026], sets=["B"]),
+        client=client,
+        catalog=catalog,
+    )
+    assert statuses(res_b) == {"b.pdf": "filed"}
+    assert any("other set (A)" in o["reason"] for o in res_b.run.out_of_scope)
+    # Fetch All checks local targets again but keeps SHA-256 deduplication intact.
+    res_all = F.fetch(
+        root,
+        F.Scope(EXAM, KLASS, "marathi", subjects=["marathi"], kinds=["previous-papers"], years=[2026], fetch_all=True),
+        client=client,
+        catalog=catalog,
+    )
+    assert statuses(res_all)["b.pdf"] == "duplicate"
+
+
+def test_combined_paper_and_cross_channel_duplicate_with_catalog(tmp_path):
+    from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+
+    root = make_root(tmp_path)
+    catalog = SourceCatalog(tmp_path / "output" / "source-catalog.sqlite", root)
+    combo_bytes = pdf_bytes(tmp_path, "Class 4 Marathi and Maths 2025 Set A")
+    syl_bytes = pdf_bytes(tmp_path, "Class 4 Marathi syllabus")
+
+    # Pre-register syl.pdf as if uploaded from dashboard earlier.
+    existing_syl = root / EXAM / KLASS / "paper-1" / "marathi" / "syllabus" / "dash_syl.pdf"
+    existing_syl.write_bytes(syl_bytes)
+    dash_res = catalog.register_existing(
+        f"{EXAM}/{KLASS}/paper-1/marathi/syllabus/dash_syl.pdf",
+        original_filename="dash_syl.pdf",
+        primary_scope=ScopeSpec(
+            scope="subject", resource_type="syllabus", exam=EXAM, level=KLASS, paper="paper-1", subject="marathi",
+        ),
+        provenance=ProvenanceInput(ingestion_method="dashboard_upload", source_authority="user_upload", channel_ref="dash-1"),
+    )
+
+    pages = {
+        f"{HOST}/catalog.html": (
+            '<a href="/f/combo.pdf">Class 4 question paper 2025 Set A Marathi and Maths</a>'
+            '<a href="/f/syl.pdf">Class 4 Marathi syllabus</a>'
+        )
+    }
+    client = FakeClient(pages, {f"{HOST}/f/combo.pdf": combo_bytes, f"{HOST}/f/syl.pdf": syl_bytes})
+    # No single-subject restriction + fetch_all -> combined paper routes once at paper scope and syl.pdf deduplicates.
+    res = F.fetch(
+        root,
+        F.Scope(EXAM, KLASS, "marathi", kinds=["previous-papers", "syllabus"], years=[2025], fetch_all=True),
+        client=client,
+        catalog=catalog,
+    )
+    assert statuses(res) == {"combo.pdf": "filed", "syl.pdf": "duplicate"}
+    combo_item = next(i for i in res.run.items if i.url.endswith("combo.pdf"))
+    assert combo_item.destination.startswith(f"{EXAM}/{KLASS}/paper-1/previous-papers/")
+    combo_rec = catalog.get(combo_item.source_id)
+    assert combo_rec is not None and combo_rec["subjects"] == ["marathi", "maths"]
+
+    # Dashboard + Fetch provenance events both live on the same source_id with one physical file.
+    syl_rec = catalog.get(dash_res.source_id)
+    assert syl_rec is not None
+    assert {ev["ingestion_method"] for ev in syl_rec["provenance"]} == {"dashboard_upload", "fetch"}
+
+
+def test_supplementary_authority_and_provisional_revised_keys(tmp_path):
+    from vlp.source_catalog import SourceCatalog
+
+    sup = source_cfg(
+        id="sup",
+        authority="supplementary_approved",
+        allowed_domains=["sup.example.org"],
+        document_types=["answer-keys", "practice-papers", "practice-answers", "marking-schemes", "model-solutions"],
+        entry_urls=[{"url": "https://sup.example.org/c.html"}],
+    )
+    official = source_cfg(
+        id="official",
+        authority="exam_authority",
+        allowed_domains=[HOST.removeprefix("https://")],
+        document_types=["answer-keys", "marking-schemes"],
+        entry_urls=[{"url": f"{HOST}/keys.html"}],
+    )
+    root = make_root(tmp_path, [sup, official])
+    catalog = SourceCatalog(tmp_path / "output" / "source-catalog.sqlite", root)
+    pages = {
+        "https://sup.example.org/c.html": (
+            '<a href="/pa.pdf">Class 4 Marathi practice answers 2026</a>'
+            '<a href="/badkey.pdf">Answer key 2026 Set A Class 4 Marathi</a>'
+        ),
+        f"{HOST}/keys.html": (
+            '<a href="/prov.pdf">Answer key 2026 Set A Provisional Class 4 Marathi</a>'
+            '<a href="/rev.pdf">Answer key 2026 Set A Revised Class 4 Marathi</a>'
+        ),
+    }
+    pdfs = {
+        "https://sup.example.org/pa.pdf": pdf_bytes(tmp_path, "Practice answers Marathi 2026"),
+        "https://sup.example.org/badkey.pdf": pdf_bytes(tmp_path, "Unofficial key"),
+        f"{HOST}/prov.pdf": pdf_bytes(tmp_path, "Provisional key 2026 Set A"),
+        f"{HOST}/rev.pdf": pdf_bytes(tmp_path, "Revised key 2026 Set A"),
+    }
+    res = F.fetch(
+        root,
+        F.Scope(EXAM, KLASS, "marathi", subjects=["marathi"], kinds=["answer-keys", "practice-answers"], years=[2026]),
+        client=FakeClient(pages, pdfs),
+        catalog=catalog,
+    )
+    st = statuses(res)
+    assert st["pa.pdf"] == "filed"
+    assert st["badkey.pdf"] == "staged"
+    assert st["prov.pdf"] == "filed" and st["rev.pdf"] == "filed"
+    prov_item = next(i for i in res.run.items if i.url.endswith("prov.pdf"))
+    rev_item = next(i for i in res.run.items if i.url.endswith("rev.pdf"))
+    assert "version-provisional" in prov_item.destination and "version-revised" in rev_item.destination
+    assert catalog.get(prov_item.source_id)["verification_status"] == "unverified"
+
+
+def test_rate_limit_retries_timeout_and_resume_reconciliation(tmp_path):
+    from vlp.source_catalog import SourceCatalog
+
+    slept: list[float] = []
+    now = [0.0]
+
+    def fake_sleep(sec: float) -> None:
+        slept.append(sec)
+        now[0] += sec
+
+    class FlakyClient(F.UrllibClient):
+        def __init__(self):
+            super().__init__(
+                delay=0.5, respect_robots=False, max_retries=2, max_retry_delay=3.0,
+                sleep=fake_sleep, monotonic=lambda: now[0],
+            )
+            self.attempts: dict[str, int] = {}
+
+        def _open(self, url, method, allow, limit):
+            self.attempts[url] = self.attempts.get(url, 0) + 1
+            n = self.attempts[url]
+            if url.endswith("flaky.pdf") and n == 1:
+                return F.Response(url, 429, "", b"", retry_after=2.0)
+            if url.endswith("flaky.pdf") and n == 2:
+                raise F.TransportError("timeout")
+            if url.endswith("always429.pdf"):
+                return F.Response(url, 429, "", b"", retry_after=1.0)
+            return F.Response(url, 200, "application/pdf", b"%PDF-1.4 ok")
+
+    c = FlakyClient()
+    src = F.parse_sources({"official_sources": [source_cfg()]})[0]
+    fetcher = F.Fetcher(c, src)
+    resp = fetcher.get(f"{HOST}/flaky.pdf")
+    assert resp.status == 200 and c.attempts[f"{HOST}/flaky.pdf"] == 3
+    assert 2.0 in slept  # honoured Retry-After=2.0
+    with pytest.raises(F.TransportError, match="rate_limited_429"):
+        fetcher.get(f"{HOST}/always429.pdf")
+
+    # Resume after simulated timeout reconciles SourceCatalog before continuing.
+    root = make_root(tmp_path)
+    catalog = SourceCatalog(tmp_path / "output" / "source-catalog.sqlite", root)
+    pages = {f"{HOST}/catalog.html": '<a href="/f/syl.pdf">Class 4 Marathi syllabus</a><a href="/f/p.pdf">Class 4 Marathi question paper 2026 Set A Marathi medium</a>'}
+    pdfs = {
+        f"{HOST}/f/syl.pdf": pdf_bytes(tmp_path, "Class 4 Marathi syllabus"),
+        f"{HOST}/f/p.pdf": pdf_bytes(tmp_path, "Class 4 Marathi 2026 Set A"),
+    }
+
+    class TimeoutOnSecond(FakeClient):
+        def request(self, url, *, method="GET", allow=None):
+            if url.endswith("p.pdf") and not getattr(self, "allow_p", False):
+                raise F.TransportError("timeout")
+            return super().request(url, method=method, allow=allow)
+
+    tc = TimeoutOnSecond(pages, pdfs)
+    scope = F.Scope(EXAM, KLASS, "marathi", subjects=["marathi"], kinds=["syllabus", "previous-papers"])
+    res1 = F.fetch(root, scope, client=tc, catalog=catalog)
+    assert statuses(res1) == {"syl.pdf": "filed", "p.pdf": "failed"}
+    assert next(i for i in res1.run.items if i.url.endswith("p.pdf")).reason == "timeout"
+    tc.allow_p = True
+    tc.calls.clear()
+    res2 = F.fetch(root, scope, client=tc, resume=res1.run.run_id, catalog=catalog, index=True)
+    assert f"{HOST}/f/syl.pdf" not in tc.downloads()
+    assert statuses(res2) == {"syl.pdf": "filed", "p.pdf": "filed"}
+    assert (root / EXAM / KLASS / "paper-1" / "marathi" / "index.json").is_file()
+
+
+def test_cli_automatic_indexing_and_no_index_flag(project, monkeypatch, capsys, world):
+    import shutil
+
+    root, client, _ = world
+    proj_sources = project.root / "sources"
+    shutil.copytree(root, proj_sources, dirs_exist_ok=True)
+    monkeypatch.setattr(F, "default_client", lambda delay=1.0: client)
+    rc_no = main([
+        "--root", str(project.root), "sources", "fetch", "--exam", EXAM, "--class", KLASS,
+        "--medium", "marathi", "--subject", "marathi", "--kind", "syllabus", "--no-index",
+    ])
+    capsys.readouterr()
+    assert rc_no == 0
+    assert not (proj_sources / EXAM / KLASS / "paper-1" / "marathi" / "index.json").exists()
+    # Removing syllabus triggers automatic indexing without needing --index.
+    (proj_sources / EXAM / KLASS / "paper-1" / "marathi" / "syllabus" / "syl.pdf").unlink()
+    rc_auto = main([
+        "--root", str(project.root), "sources", "fetch", "--exam", EXAM, "--class", KLASS,
+        "--medium", "marathi", "--subject", "marathi", "--kind", "syllabus",
+    ])
+    out = capsys.readouterr().out
+    assert rc_auto == 0 and "indexed" in out
+    assert (proj_sources / EXAM / KLASS / "paper-1" / "marathi" / "index.json").is_file()
+    assert (project.output_dir / "source-catalog.sqlite").is_file()

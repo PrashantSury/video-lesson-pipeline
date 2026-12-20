@@ -1,14 +1,19 @@
 """Read-only PDF routing. A plan never reserves, creates or replaces a file."""
 
+from __future__ import annotations
+
 import re
 import stat
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from .exam_registry import Level
 from .sources import FOLDERS
 from .util import is_windows_reserved, sha256_file
+
+if TYPE_CHECKING:
+    from .exam_registry import Level
 
 PAPER_KINDS = {
     "previous-papers",

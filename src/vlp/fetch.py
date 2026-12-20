@@ -43,7 +43,7 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import yaml
 
@@ -57,6 +57,13 @@ from vlp.ingest import (
     normalize,
     say,
 )
+from vlp.source_catalog import (
+    CatalogConflict,
+    ProvenanceInput,
+    ScopeSpec,
+    SourceCatalog,
+)
+from vlp.source_destinations import resolve_destination
 from vlp.sources import FOLDERS, build_index, init_tree
 from vlp.util import (
     atomic_write_bytes,
@@ -69,14 +76,34 @@ from vlp.util import (
     windows_safe_name,
 )
 
-AUTHORITIES = ("exam_authority", "textbook_board")
-YEAR_KINDS = ("previous-papers", "answer-keys")
+if TYPE_CHECKING:
+    from vlp.exam_registry import Level
+
+AUTHORITIES = ("exam_authority", "textbook_board", "supplementary_approved")
+FETCH_KINDS = (
+    "syllabus",
+    "books",
+    "previous-papers",
+    "answer-keys",
+    "practice-papers",
+    "practice-answers",
+    "marking-schemes",
+    "practical-guides",
+    "model-solutions",
+    "educational-references",
+    "notes",
+)
+YEAR_KINDS = ("previous-papers", "answer-keys", "practice-papers", "practice-answers", "marking-schemes")
+SET_KINDS = ("previous-papers", "answer-keys")
+AUTHORITY_RESTRICTED_KINDS = {"answer-keys", "marking-schemes"}
+MEDIUM_SENSITIVE_KINDS = {"previous-papers", "practice-papers", "books", "syllabus", "notes"}
 DEFAULT_NEXT_PAGE = r"next|पुढील|page="
 DEFAULT_MAX_PAGES = 5
 USER_AGENT = "vlp-sources-fetch/0.1 (personal study tool; rate-limited)"
 OTHER_DOC_EXT = (".zip", ".rar", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx")
 LOCAL_IGNORED = {"readme.md", ".gitkeep", "desktop.ini", "thumbs.db"}
 MAX_PDF_BYTES = 200 * 1024 * 1024
+TRANSIENT_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 # item statuses; resume skips DONE ones and continues the rest
 DONE = ("filed", "duplicate", "link_only")
@@ -184,9 +211,9 @@ def parse_sources(data: dict[str, Any]) -> list[Source]:
         if adapter not in ADAPTERS:
             raise FetchError(f"exam.yaml: {where}.adapter {adapter!r} is not available (known: {', '.join(sorted(ADAPTERS))})")
         types = _strs(s.get("document_types"), f"{where}.document_types")
-        bad = [t for t in types if t not in FOLDERS]
+        bad = [t for t in types if t not in FETCH_KINDS]
         if bad:
-            raise FetchError(f"exam.yaml: {where}.document_types has unknown {bad}; use {', '.join(FOLDERS)}")
+            raise FetchError(f"exam.yaml: {where}.document_types has unknown {bad}; use {', '.join(FETCH_KINDS)}")
         entries: list[Entry] = []
         for e in s.get("entry_urls") or []:
             e = {"url": e} if isinstance(e, str) else e
@@ -251,6 +278,9 @@ def validate_scope(scope: Scope) -> None:
         check_slug(p, "--paper")
     for s in scope.subjects:
         check_slug(s, "--subject")
+    for st in scope.sets:
+        if not isinstance(st, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,16}", st):
+            raise FetchError(f"--set {st!r} is not a valid set identifier")
 
 
 def load_sources(root: Path, exam: str) -> list[Source]:
@@ -268,6 +298,7 @@ class Response:
     status: int
     content_type: str
     body: bytes
+    retry_after: float | None = None
 
 
 class HttpClient(Protocol):
@@ -285,20 +316,53 @@ class _Guard(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-class UrllibClient:
-    """Polite stdlib client: rate limit, robots.txt, redirect guard, size caps. `_open` is the only network call."""
+def _parse_retry_after(value: str | None) -> float | None:
+    if not value:
+        return None
+    stripped = value.strip()
+    if stripped.isdigit():
+        return float(stripped)
+    return None
 
-    def __init__(self, *, delay: float = 1.0, timeout: float = 30.0, user_agent: str = USER_AGENT,
-                 respect_robots: bool = True):
-        self.delay, self.timeout, self.user_agent, self.respect_robots = delay, timeout, user_agent, respect_robots
+
+class UrllibClient:
+    """Polite stdlib client: per-host rate limit, robots.txt, redirect guard, size caps, bounded transient retries."""
+
+    def __init__(
+        self,
+        *,
+        delay: float = 1.0,
+        timeout: float = 30.0,
+        user_agent: str = USER_AGENT,
+        respect_robots: bool = True,
+        max_retries: int = 2,
+        max_retry_delay: float = 5.0,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
+    ):
+        self.delay = delay
+        self.timeout = timeout
+        self.user_agent = user_agent
+        self.respect_robots = respect_robots
+        self.max_retries = max(0, max_retries)
+        self.max_retry_delay = max(0.0, max_retry_delay)
+        self._sleep = sleep
+        self._monotonic = monotonic
         self._last = 0.0
+        self._last_by_host: dict[str, float] = {}
         self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
 
-    def _pause(self) -> None:
-        wait = self._last + self.delay - time.monotonic()
+    def _pause(self, host: str = "") -> None:
+        key = host.lower()
+        last = self._last_by_host.get(key, 0.0) if key else self._last
+        now = self._monotonic()
+        wait = last + self.delay - now
         if wait > 0:
-            time.sleep(wait)
-        self._last = time.monotonic()
+            self._sleep(wait)
+        stamp = self._monotonic()
+        self._last = stamp
+        if key:
+            self._last_by_host[key] = stamp
 
     def _open(self, url: str, method: str, allow: Callable[[str], bool] | None, limit: int,
               data: bytes | None = None, headers: dict[str, str] | None = None) -> Response:
@@ -312,12 +376,24 @@ class UrllibClient:
                 body = r.read(limit + 1) if method != "HEAD" else b""
                 if len(body) > limit:
                     raise TransportError("too_large")
-                return Response(r.geturl(), r.status, r.headers.get("Content-Type", ""), body)
+                return Response(
+                    r.geturl(),
+                    r.status,
+                    r.headers.get("Content-Type", ""),
+                    body,
+                    _parse_retry_after(r.headers.get("Retry-After")),
+                )
         except urllib.error.HTTPError as exc:
-            return Response(url, exc.code, "", b"")
+            hdrs = getattr(exc, "headers", None)
+            retry_after = _parse_retry_after(hdrs.get("Retry-After") if hdrs else None)
+            return Response(url, exc.code, "", b"", retry_after)
+        except TimeoutError as exc:
+            raise TransportError("timeout") from exc
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, TransportError):
                 raise exc.reason from exc
+            if isinstance(exc.reason, TimeoutError):
+                raise TransportError("timeout") from exc
             raise TransportError(f"network_error: {exc.reason}") from exc
 
     def _robots_ok(self, url: str, allow: Callable[[str], bool] | None = None) -> bool:
@@ -329,7 +405,7 @@ class UrllibClient:
         if origin not in self._robots:
             rp: urllib.robotparser.RobotFileParser | None = urllib.robotparser.RobotFileParser()
             try:
-                self._pause()
+                self._pause(host)
                 r = self._open(origin + "/robots.txt", "GET", robots_allow, 512 * 1024)
                 if r.status >= 400:
                     rp = None  # no robots.txt: allowed
@@ -341,14 +417,33 @@ class UrllibClient:
         rp = self._robots[origin]
         return rp is None or rp.can_fetch(self.user_agent, url)
 
+    def _do_open(self, url: str, method: str, allow: Callable[[str], bool] | None,
+                 data: bytes | None = None, headers: dict[str, str] | None = None) -> Response:
+        if data is None and not headers:
+            return self._open(url, method, allow, MAX_PDF_BYTES)
+        return self._open(url, method, allow, MAX_PDF_BYTES, data, headers)
+
     def request(self, url: str, *, method: str = "GET", allow: Callable[[str], bool] | None = None,
                 data: bytes | None = None, headers: dict[str, str] | None = None) -> Response:
         if self.respect_robots and not self._robots_ok(url, allow):
             raise TransportError("disallowed_by_robots_txt")
-        self._pause()
-        if data is None and not headers:
-            return self._open(url, method, allow, MAX_PDF_BYTES)
-        return self._open(url, method, allow, MAX_PDF_BYTES, data, headers)
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+        for attempt in range(self.max_retries + 1):
+            self._pause(host)
+            try:
+                resp = self._do_open(url, method, allow, data, headers)
+            except TransportError as exc:
+                is_transient = exc.reason == "timeout" or exc.reason.startswith("network_error:")
+                if not is_transient or attempt >= self.max_retries:
+                    raise
+                self._sleep(min(self.max_retry_delay, 0.5 * (2**attempt)))
+                continue
+            if resp.status in TRANSIENT_HTTP_STATUSES and attempt < self.max_retries:
+                backoff = resp.retry_after if resp.retry_after is not None else 0.5 * (2**attempt)
+                self._sleep(min(self.max_retry_delay, max(0.0, backoff)))
+                continue
+            return resp
+        raise AssertionError("unreachable")
 
 
 def default_client(delay: float = 1.0) -> HttpClient:
@@ -376,10 +471,14 @@ class Fetcher:
             resp = self.client.request(url, method=method, allow=self.source.allows, **extra)
         except TransportError:
             raise
+        except TimeoutError as exc:
+            raise TransportError("timeout") from exc
         except OSError as exc:
             raise TransportError(f"network_error: {exc}") from exc
         if not self.source.allows(resp.url):
             raise TransportError("redirect_outside_allowed_domains")
+        if resp.status == 429:
+            raise TransportError("rate_limited_429")
         if resp.status >= 400:
             raise TransportError(f"http_{resp.status}")
         return resp
@@ -549,6 +648,8 @@ class Scope:
     subjects: list[str] = field(default_factory=list)
     years: list[int] = field(default_factory=list)
     kinds: list[str] = field(default_factory=list)
+    sets: list[str] = field(default_factory=list)
+    fetch_all: bool = False
 
 
 @dataclass
@@ -559,9 +660,17 @@ class Target:
     year: int | None
     hit: bool
     evidence: str = ""
+    set_id: str | None = None
+    medium: str | None = None
 
     def label(self) -> str:
-        return f"{self.paper}/{self.subject}/{self.kind}" + (f" [{self.year}]" if self.year else "")
+        details: list[str] = []
+        if self.year is not None:
+            details.append(str(self.year))
+        if self.set_id is not None:
+            details.append(f"set {self.set_id}")
+        suffix = f" [{', '.join(details)}]" if details else ""
+        return f"{self.paper}/{self.subject}/{self.kind}{suffix}"
 
 
 def subject_dir(root: Path, scope: Scope, paper: str, subject: str) -> Path:
@@ -573,6 +682,15 @@ def _content_files(folder: Path) -> list[Path]:
         return []
     return sorted(p for p in folder.rglob("*")
                   if p.is_file() and not p.name.startswith(".") and p.name.lower() not in LOCAL_IGNORED)
+
+
+def _load_level_optional(root: Path, exam: str, klass: str) -> Level | None:
+    from vlp.exam_registry import RegistryError, load_level
+
+    try:
+        return load_level(root, exam, klass)
+    except (RegistryError, FetchError, OSError, ValueError):
+        return None
 
 
 def _paper_subjects(root: Path, scope: Scope) -> list[tuple[str, str]]:
@@ -598,18 +716,99 @@ def _paper_subjects(root: Path, scope: Scope) -> list[tuple[str, str]]:
     return pairs
 
 
-def _year_hit(files: list[Path], year: int) -> list[Path]:
-    pat = re.compile(rf"(?<!\d){year}(?!\d)")
-    return [p for p in files if pat.search(normalize(p.stem))]
+def _path_tag(path: Path, prefix: str) -> str | None:
+    for part in path.parts[:-1]:
+        if part.startswith(prefix) and len(part) > len(prefix):
+            return part[len(prefix):]
+    return None
 
 
-def build_targets(root: Path, scope: Scope, sources: list[Source]) -> list[Target]:
+def _matching_local_files(
+    files: list[Path],
+    *,
+    year: int | None,
+    medium: str | None,
+    set_id: str | None,
+    kind: str,
+    subject: str | None,
+) -> list[Path]:
+    matched: list[Path] = []
+    year_pat = re.compile(rf"(?<!\d){year}(?!\d)") if year is not None else None
+    for path in files:
+        if year_pat is not None:
+            dir_year = _path_tag(path, "year-")
+            if dir_year != str(year) and not year_pat.search(normalize(path.stem)):
+                continue
+        if set_id is not None:
+            dir_set = _path_tag(path, "set-")
+            file_set = detect_set(path.stem)
+            if dir_set != set_id and file_set != set_id:
+                continue
+        if kind in MEDIUM_SENSITIVE_KINDS and medium:
+            dir_med = _path_tag(path, "medium-")
+            file_med = detect_medium_for_name(path.stem, subject)
+            if (dir_med and dir_med != normalize(medium)) or (file_med and file_med != normalize(medium)):
+                continue
+        matched.append(path)
+    return matched
+
+
+def _catalog_hits(
+    catalog: SourceCatalog,
+    root: Path,
+    scope: Scope,
+    paper: str,
+    subject: str,
+    kind: str,
+    year: int | None,
+    set_id: str | None,
+) -> list[str]:
+    rows = catalog.query(
+        exam=scope.exam,
+        level=scope.klass,
+        paper=paper,
+        subject=subject,
+        resource_type=kind,
+        exam_year=year,
+        set_id=set_id,
+    )
+    hits: list[str] = []
+    want_med = normalize(scope.medium) if scope.medium else ""
+    for row in rows:
+        rel = row.get("relative_path")
+        if not isinstance(rel, str) or not (root / rel).is_file():
+            continue
+        if kind in MEDIUM_SENSITIVE_KINDS and want_med:
+            meds = {str(s.get("medium") or "") for s in row.get("scopes", []) if s.get("medium")}
+            if meds and want_med not in meds:
+                continue
+        hits.append(Path(rel).name)
+    return hits
+
+
+def build_targets(
+    root: Path,
+    scope: Scope,
+    sources: list[Source],
+    *,
+    catalog: SourceCatalog | None = None,
+) -> list[Target]:
     supplied = {k for s in sources for k in s.document_types}
-    kinds = [k for k in FOLDERS if k in (scope.kinds or supplied)]
+    kinds = [k for k in FETCH_KINDS if k in (scope.kinds or supplied)]
+    level = _load_level_optional(root, scope.exam, scope.klass)
+    paper_defs = {p.id: p for p in level.papers} if level else {}
     targets: list[Target] = []
     for paper, subject in _paper_subjects(root, scope):
+        pdef = paper_defs.get(paper)
+        declared_sets = pdef.sets if pdef else ()
+        if scope.sets and declared_sets:
+            unknown_sets = [st for st in scope.sets if st not in declared_sets]
+            if unknown_sets:
+                raise FetchError(f"set {unknown_sets} is not configured for {scope.exam}/{scope.klass}/{paper}")
         for kind in kinds:
             files = _content_files(subject_dir(root, scope, paper, subject) / kind)
+            paper_files = _content_files(root / scope.exam / scope.klass / paper / kind)
+            all_files = files + paper_files
             shared: list[str] = []
             if kind == "books":
                 # Shared textbooks live once under sources/boards/<board>/...; an exam links them via exam.yaml book_sources:.
@@ -619,21 +818,73 @@ def build_targets(root: Path, scope: Scope, sources: list[Source]) -> list[Targe
                 dirs = boards.resolve_exam_book_sources(root, scope.exam, scope.klass, subject=subject, medium=scope.medium)
                 shared = [_rel(b, root) for d in dirs for b in sorted(d.glob("*.pdf"))]
             years: list[int | None] = list(scope.years) if (scope.years and kind in YEAR_KINDS) else [None]
+            sets: list[str | None] = (
+                list(scope.sets or declared_sets) if (kind in SET_KINDS and (scope.sets or declared_sets)) else [None]
+            )
             for year in years:
-                found = _year_hit(files, year) if year else files
-                evidence = [p.name for p in found[:3]] + [f"shared {b}" for b in shared[:3]]
-                targets.append(Target(paper, subject, kind, year, bool(found or shared), ", ".join(evidence)))
+                for set_id in sets:
+                    if scope.fetch_all:
+                        targets.append(Target(paper, subject, kind, year, False, "fetch_all", set_id=set_id, medium=scope.medium))
+                        continue
+                    found = _matching_local_files(
+                        all_files, year=year, medium=scope.medium, set_id=set_id, kind=kind, subject=subject
+                    )
+                    cat_hits = (
+                        _catalog_hits(catalog, root, scope, paper, subject, kind, year, set_id)
+                        if catalog is not None
+                        else []
+                    )
+                    evidence = [p.name for p in found[:3]] + [f"catalog {n}" for n in cat_hits[:3]] + [
+                        f"shared {b}" for b in shared[:3]
+                    ]
+                    targets.append(
+                        Target(
+                            paper,
+                            subject,
+                            kind,
+                            year,
+                            bool(found or cat_hits or shared),
+                            ", ".join(evidence),
+                            set_id=set_id,
+                            medium=scope.medium,
+                        )
+                    )
     return targets
 
 
-def _compatible(g: Target, paper: str | None, subject: str | None, kind: str | None, year: int | None) -> bool:
-    return (paper in (None, g.paper) and subject in (None, g.subject) and kind in (None, g.kind)
-            and (g.year is None or year in (None, g.year)))
+def _compatible(
+    g: Target,
+    paper: str | None,
+    subject: str | None,
+    kind: str | None,
+    year: int | None,
+    set_id: str | None = None,
+) -> bool:
+    return (
+        paper in (None, g.paper)
+        and subject in (None, g.subject)
+        and kind in (None, g.kind)
+        and (g.year is None or year in (None, g.year))
+        and (g.set_id is None or set_id in (None, g.set_id))
+    )
 
 
-def _strict_gap(gaps: list[Target], paper: str, subject: str, kind: str, year: int | None) -> Target | None:
+def _strict_gap(
+    gaps: list[Target],
+    paper: str,
+    subject: str,
+    kind: str,
+    year: int | None,
+    set_id: str | None = None,
+) -> Target | None:
     for g in gaps:
-        if g.paper == paper and g.subject == subject and g.kind == kind and (g.year is None or g.year == year):
+        if (
+            g.paper == paper
+            and g.subject == subject
+            and g.kind == kind
+            and (g.year is None or g.year == year)
+            and (g.set_id is None or g.set_id == set_id)
+        ):
             return g
     return None
 
@@ -675,6 +926,32 @@ def detect_medium_for_name(name: str, subject: str | None) -> str | None:
         return marker
     words = {_LANGS[m] for m in re.findall(rf"({_LANG_RE})", normalize(name))} - {subject}
     return next(iter(words)) if len(words) == 1 else None
+
+
+def detect_version(text: str) -> str | None:
+    t = normalize(text)
+    if re.search(r"\brevised\b|सुधारित", t):
+        return "revised"
+    if re.search(r"\bprovisional\b|\binterim\b|तात्पुरती", t):
+        return "provisional"
+    if re.search(r"\bfinal\b|अंतिम", t):
+        return "final"
+    return None
+
+
+def detect_extra_kind(text: str, current: str | None) -> str | None:
+    t = normalize(text)
+    if re.search(r"\bmarking\s*schemes?\b|\brubrics?\b|गुणदान", t):
+        return "marking-schemes"
+    if re.search(r"\bpractice\s*answers?\b|\bmodel\s*answers?\b", t):
+        return "practice-answers"
+    if re.search(r"\bmodel\s*solutions?\b|\bworked\s*solutions?\b", t):
+        return "model-solutions"
+    if re.search(r"\bpractical\s*guides?\b", t):
+        return "practical-guides"
+    if current is None and re.search(r"\beducational\s*references?\b|\breference\b", t):
+        return "educational-references"
+    return current
 
 
 CANON_PAPER = re.compile(r"^\d{4}-[A-D]-[a-z]+\.pdf$")
@@ -726,6 +1003,7 @@ class Item:
     proposed: str = ""
     note: str = ""
     logged: str = ""  # last status written to provenance.jsonl
+    source_id: str = ""
 
 
 @dataclass
@@ -867,29 +1145,37 @@ def discover(root: Path, scope: Scope, sources: list[Source], gaps: list[Target]
 def _consider(link: Link, url: str, src: Source, ekinds: set[str], scope: Scope, gaps: list[Target], tree: KnownTree
               ) -> tuple[Item | None, str | None]:
     det = _pre_detect(link, scope, tree)
+    blob = f"{_name_blob(link)} {link.context}"
+    detected_kind = detect_extra_kind(blob, det.kind)
     doc = _looks_document(url)
-    if not doc and det.kind is None:
+    if not doc and detected_kind is None:
         return None, None  # navigation / unrelated link
-    if det.kind and det.kind not in ekinds:
-        return None, f"kind {det.kind} not wanted from this catalog entry"
+    if detected_kind and detected_kind not in ekinds:
+        return None, f"kind {detected_kind} not wanted from this catalog entry"
     if det.klass not in (None, scope.klass):
         return None, f"other class ({det.klass})"
-    blob = f"{_name_blob(link)} {link.context}"
     marker = detect_medium_marker(blob)
     if marker and marker != normalize(scope.medium):
         return None, f"other medium ({marker})"
-    kind = det.kind or (next(iter(ekinds)) if len(ekinds) == 1 else None)
+    kind = detected_kind or (next(iter(ekinds)) if len(ekinds) == 1 else None)
     year = detect_year(_name_blob(link)) or detect_year(link.context)
     if scope.years and kind in YEAR_KINDS and year and year not in scope.years:
         return None, f"other year ({year})"
-    if not any(_compatible(g, det.paper, det.subject, kind, year) for g in gaps):
+    set_id = detect_set(_name_blob(link)) or detect_set(link.context)
+    if scope.sets and kind in SET_KINDS and set_id and set_id not in scope.sets:
+        return None, f"other set ({set_id})"
+    subj_cands = det.ambiguous.get("subject", [])
+    subj_match = any(_compatible(g, det.paper, det.subject, kind, year, set_id) for g in gaps)
+    if not subj_match and not det.subject and subj_cands:
+        subj_match = any(_compatible(g, det.paper, s, kind, year, set_id) for s in subj_cands for g in gaps)
+    if not subj_match:
         return None, "no matching gap (already local or outside the requested scope)"
     item = Item(url=url, source=src.id, publisher=src.publisher, authority=src.authority, text=link.text, title=link.title,
                 context=link.context, kind_hint=kind)
     if _ext_is(url, OTHER_DOC_EXT):
         item.status, item.reason = "link_only", "unsupported_file_type"
     if det.paper and det.subject and kind:
-        g = _strict_gap(gaps, det.paper, det.subject, kind, year)
+        g = _strict_gap(gaps, det.paper, det.subject, kind, year, set_id)
         if g:
             name, _ = canonical_name(kind, safe_filename(url), _name_blob(link), link.context, det.subject)
             item.proposed = f"{scope.exam}/{scope.klass}/{det.paper}/{det.subject}/{kind}/{name}"
@@ -926,8 +1212,45 @@ def _stage(item: Item, reason: str) -> None:
     item.status, item.reason = "staged", reason
 
 
-def _decide(root: Path, run: Run, item: Item, run_dir: Path, tree: KnownTree, src: Source, *, force: bool, ocr: bool,
-            ocr_lang: str, seen_sha: dict[str, str]) -> None:
+def _resolve_combined_paper(
+    level: Level | None,
+    det: Detection,
+    scope: Scope,
+    cands: list[str],
+) -> tuple[str | None, tuple[str, ...]]:
+    """Return (paper_id, subjects) if a multi-subject candidate cleanly maps to one paper within scope."""
+    from vlp.exam_registry import RegistryError
+
+    if level is None or len(cands) < 2:
+        return None, ()
+    if scope.subjects and not (set(cands) <= set(scope.subjects)):
+        return None, ()
+    if det.paper:
+        try:
+            pdef = level.resolve(det.paper)
+        except RegistryError:
+            return None, ()
+        return (pdef.id, tuple(sorted(cands))) if set(cands) <= set(pdef.subjects) else (None, ())
+    matching = [p for p in level.papers if set(cands) <= set(p.subjects) and (not scope.papers or p.id in scope.papers)]
+    if len(matching) == 1:
+        return matching[0].id, tuple(sorted(cands))
+    return None, ()
+
+
+def _decide(
+    root: Path,
+    run: Run,
+    item: Item,
+    run_dir: Path,
+    tree: KnownTree,
+    src: Source,
+    *,
+    force: bool,
+    ocr: bool,
+    ocr_lang: str,
+    seen_sha: dict[str, str],
+    catalog: SourceCatalog | None = None,
+) -> None:
     """Classify the downloaded PDF and file it, or leave it staged with a reason. Never overwrites without force."""
     scope = run.scope
     staged = run_dir / item.file
@@ -948,33 +1271,176 @@ def _decide(root: Path, run: Run, item: Item, run_dir: Path, tree: KnownTree, sr
     marker = detect_medium_marker(f"{blob} {item.context} {text[:2000]}")
     if marker and marker != normalize(scope.medium):
         return _stage(item, f"medium_mismatch: looks like {marker} medium, requested {scope.medium}")
-    kind = det.kind or item.kind_hint
+    kind = detect_extra_kind(f"{blob} {item.context}", det.kind) or item.kind_hint
     if det.paper is None and "paper" not in det.ambiguous:
         det.paper = infer_paper(det, tree)
+
+    level = _load_level_optional(root, scope.exam, scope.klass)
+    combo_cands = det.ambiguous.get("subject", [])
+    combo_paper, combo_subjects = _resolve_combined_paper(level, det, scope, combo_cands)
+    if combo_paper and combo_subjects:
+        det.paper = combo_paper
+        det.ambiguous.pop("subject", None)
+
     problems = [f"{n} ambiguous ({', '.join(c)}; combined or shared material stays staged)"
                 for n, c in det.ambiguous.items() if n in ("paper", "subject", "class")]
     if problems:
         return _stage(item, "ambiguous: " + "; ".join(problems))
-    missing = [n for n, v in (("paper", det.paper), ("subject", det.subject), ("kind", kind)) if not v]
-    if missing:
-        return _stage(item, f"missing: could not detect {', '.join(missing)}; file it by hand with `vlp sources ingest`")
-    paper, subject = det.paper, det.subject
-    assert paper and subject and kind
+    if combo_subjects:
+        paper = det.paper
+        subjects = combo_subjects
+        scope_kind = "paper"
+    else:
+        missing = [n for n, v in (("paper", det.paper), ("subject", det.subject), ("kind", kind)) if not v]
+        if missing:
+            return _stage(item, f"missing: could not detect {', '.join(missing)}; file it by hand with `vlp sources ingest`")
+        assert det.paper and det.subject
+        paper = det.paper
+        subjects = (det.subject,)
+        scope_kind = "subject"
+    if not kind:
+        return _stage(item, "missing: could not detect kind; file it by hand with `vlp sources ingest`")
     item.kind = kind
     if kind not in src.document_types:
         return _stage(item, f"kind_not_allowed_for_source: {src.id} may supply {', '.join(src.document_types)}")
-    if kind == "answer-keys" and src.authority != "exam_authority":
+    if kind in AUTHORITY_RESTRICTED_KINDS and src.authority != "exam_authority":
         return _stage(item, "unverified_key_authority: only exam_authority sources may file answer keys")
     year = detect_year(blob) or detect_year(item.context) or detect_year(text[:2000]) if kind in YEAR_KINDS else None
-    gap = _strict_gap(run.gaps, paper, subject, kind, year)
-    if gap is None:
-        if any(g.paper == paper and g.subject == subject and g.kind == kind and g.year for g in run.gaps) and not year:
+    set_id = detect_set(f"{blob} {item.context}") or detect_set(text[:2000])
+    version = (
+        detect_version(f"{blob} {item.context} {text[:1000]}")
+        if kind in {"answer-keys", "marking-schemes", "practice-answers"}
+        else None
+    )
+    if version == "final":
+        version = None  # keep canonical YYYY-S.pdf layout unless provisional/revised distinguishes releases
+    if not any(_strict_gap(run.gaps, paper, subj, kind, year, set_id) for subj in subjects):
+        if any(g.paper == paper and g.subject in subjects and g.kind == kind and g.year for g in run.gaps) and not year:
             return _stage(item, "year_unclear: could not read a single year, so it cannot satisfy a --year gap")
-        return _stage(item, f"no_matching_gap: {paper}/{subject}/{kind} is already local or outside the requested scope")
-    name, renamed = canonical_name(kind, item.orig_name, blob, f"{item.context}\n{text[:2000]}", subject)
-    dest_dir = subject_dir(root, scope, paper, subject) / kind
-    dest = dest_dir / name
-    item.proposed = _rel(dest, root)
+        if any(g.paper == paper and g.subject in subjects and g.kind == kind and g.set_id for g in run.gaps) and not set_id:
+            return _stage(item, "set_unclear: could not read a single set, so it cannot satisfy a --set gap")
+        return _stage(
+            item,
+            f"no_matching_gap: {paper}/{'+'.join(subjects)}/{kind} is already local or outside the requested scope",
+        )
+
+    single_subject = subjects[0] if len(subjects) == 1 else None
+    name, renamed = canonical_name(kind, item.orig_name, blob, f"{item.context}\n{text[:2000]}", single_subject)
+    use_resolver = level is not None and (scope_kind == "paper" or version is not None or kind not in FOLDERS)
+    if use_resolver:
+        assert level is not None
+        pdef = level.resolve(paper)
+        dest_obj = resolve_destination(
+            root,
+            level,
+            kind,
+            name,
+            scope=scope_kind,
+            stage=pdef.stage,
+            paper=paper,
+            subjects=subjects,
+            year=year if scope_kind == "paper" else None,
+            medium=scope.medium if (scope_kind == "paper" and level.medium) else None,
+            set_id=set_id if scope_kind == "paper" or version else None,
+            version=version,
+            digest=item.sha256,
+        )
+        dest_rel = dest_obj.relative_path
+    else:
+        dest_obj = None
+        dest_rel = Path(scope.exam) / scope.klass / paper / subjects[0] / kind / name
+    dest = root / dest_rel
+    dest_dir = dest.parent
+    item.proposed = dest_rel.as_posix()
+
+    if catalog is not None:
+        primary_scope = ScopeSpec(
+            scope=scope_kind,
+            resource_type=kind,
+            exam=scope.exam,
+            level=scope.klass,
+            paper=paper,
+            subject=subjects[0] if len(subjects) == 1 else None,
+            medium=scope.medium,
+            exam_year=year,
+            set_id=set_id,
+            version=version,
+        )
+        extra_scopes = [
+            ScopeSpec(
+                scope=scope_kind,
+                resource_type=kind,
+                exam=scope.exam,
+                level=scope.klass,
+                paper=paper,
+                subject=subj,
+                medium=scope.medium,
+                exam_year=year,
+                set_id=set_id,
+                version=version,
+            )
+            for subj in subjects
+        ]
+        prov = ProvenanceInput(
+            ingestion_method="fetch",
+            source_authority=src.authority,
+            channel_ref=run.run_id,
+            source_url=item.url,
+            decision="filed",
+        )
+        existing = catalog.get_by_sha256(item.sha256)
+        if existing is not None and (root / existing["relative_path"]).is_file():
+            res = catalog.register_existing(
+                existing["relative_path"],
+                original_filename=existing["original_filename"],
+                primary_scope=primary_scope,
+                scopes=extra_scopes,
+                provenance=ProvenanceInput(
+                    ingestion_method="fetch",
+                    source_authority=src.authority,
+                    channel_ref=run.run_id,
+                    source_url=item.url,
+                    decision="duplicate",
+                    reason=f"identical to existing {Path(existing['relative_path']).name}",
+                ),
+            )
+            item.status = "duplicate"
+            item.destination = res.relative_path
+            item.source_id = res.source_id
+            item.reason = f"identical to existing {Path(res.relative_path).name}"
+            staged.unlink(missing_ok=True)
+            item.file = ""
+            return
+        if dest.exists() and sha256_file(dest) != item.sha256:
+            if not force:
+                item.status, item.destination = "conflict", dest_rel.as_posix()
+                item.reason = "a DIFFERENT file with this name exists (use --force to replace)"
+                return
+            dest.unlink()
+        if scope_kind == "subject" and kind in FOLDERS:
+            init_tree(root, scope.exam, scope.klass, [paper], [subjects[0]])
+        try:
+            res = catalog.promote_and_register(
+                staged,
+                dest_obj if dest_obj is not None else dest_rel,
+                original_filename=item.orig_name or name,
+                primary_scope=primary_scope,
+                scopes=extra_scopes,
+                provenance=prov,
+                verification_status="unverified",
+                indexing_status="pending",
+            )
+        except CatalogConflict as exc:
+            item.status, item.destination = "conflict", exc.target_relative_path
+            item.reason = "a DIFFERENT file with this name exists (use --force to replace)"
+            return
+        item.file = ""
+        item.destination = res.relative_path
+        item.source_id = res.source_id
+        item.status = "duplicate" if res.outcome == "duplicate" else "filed"
+        item.reason = "canonical_name" if (renamed and res.outcome == "filed") else res.outcome
+        return
+
     for other in sorted(dest_dir.glob("*.pdf")) if dest_dir.is_dir() else []:
         if sha256_file(other) == item.sha256:
             item.status, item.reason = "duplicate", f"identical to existing {other.name}"
@@ -986,7 +1452,8 @@ def _decide(root: Path, run: Run, item: Item, run_dir: Path, tree: KnownTree, sr
         item.status, item.destination = "conflict", _rel(dest, root)
         item.reason = "a DIFFERENT file with this name exists (use --force to replace)"
         return
-    init_tree(root, scope.exam, scope.klass, [paper], [subject])
+    if scope_kind == "subject" and kind in FOLDERS:
+        init_tree(root, scope.exam, scope.klass, [paper], [subjects[0]])
     dest_dir.mkdir(parents=True, exist_ok=True)
     tmp = dest_dir / f".{name}.part"
     shutil.copy2(staged, tmp)
@@ -996,8 +1463,19 @@ def _decide(root: Path, run: Run, item: Item, run_dir: Path, tree: KnownTree, sr
     item.reason = "canonical_name" if renamed else "filed"
 
 
-def _execute(root: Path, run: Run, run_dir: Path, sources: dict[str, Source], client: HttpClient, tree: KnownTree, *,
-             force: bool, ocr: bool, ocr_lang: str) -> None:
+def _execute(
+    root: Path,
+    run: Run,
+    run_dir: Path,
+    sources: dict[str, Source],
+    client: HttpClient,
+    tree: KnownTree,
+    *,
+    force: bool,
+    ocr: bool,
+    ocr_lang: str,
+    catalog: SourceCatalog | None = None,
+) -> None:
     seen_sha = {i.sha256: i.url for i in run.items if i.status == "filed" and i.sha256}
     state = run_dir / "run.json"
     for idx, item in enumerate(run.items, 1):
@@ -1011,7 +1489,19 @@ def _execute(root: Path, run: Run, run_dir: Path, sources: dict[str, Source], cl
                 if not (item.file and (run_dir / item.file).is_file()):
                     _download(run_dir, idx, item, Fetcher(client, src))
                 if item.status != "link_only":
-                    _decide(root, run, item, run_dir, tree, src, force=force, ocr=ocr, ocr_lang=ocr_lang, seen_sha=seen_sha)
+                    _decide(
+                        root,
+                        run,
+                        item,
+                        run_dir,
+                        tree,
+                        src,
+                        force=force,
+                        ocr=ocr,
+                        ocr_lang=ocr_lang,
+                        seen_sha=seen_sha,
+                        catalog=catalog,
+                    )
                     if item.status in ("filed", "staged") and item.sha256:
                         seen_sha.setdefault(item.sha256, item.url)
         except TransportError as exc:
@@ -1036,6 +1526,34 @@ class FetchResult:
     def failed(self) -> int:
         return sum(1 for i in self.run.items if i.status == "failed")
 
+    def missing_targets(self) -> list[Target]:
+        """Targets that were gaps at run start and were not satisfied by a filed/duplicate item."""
+        if not self.targets:
+            return []
+        settled = [i for i in self.run.items if i.status in ("filed", "duplicate") and i.destination]
+        missing: list[Target] = []
+        for t in self.targets:
+            if t.hit:
+                continue
+            satisfied = False
+            for it in settled:
+                rel = Path(it.destination)
+                parts = rel.parts
+                if len(parts) < 4 or parts[2] != t.paper:
+                    continue
+                if t.kind and it.kind and it.kind != t.kind:
+                    continue
+                if t.year is not None and str(t.year) not in rel.as_posix():
+                    continue
+                if t.set_id is not None and detect_set(rel.stem) != t.set_id and f"set-{t.set_id}" not in parts:
+                    continue
+                if t.subject in parts or (len(parts) >= 4 and parts[3] == t.kind):
+                    satisfied = True
+                    break
+            if not satisfied:
+                missing.append(t)
+        return missing
+
 
 def _new_run_id(root: Path) -> str:
     base = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -1046,9 +1564,22 @@ def _new_run_id(root: Path) -> str:
     return run_id
 
 
-def fetch(root: Path, scope: Scope, *, client: HttpClient, dry_run: bool = False, force: bool = False, index: bool = False,
-          ocr: bool = False, ocr_lang: str = "eng", resume: str | None = None) -> FetchResult:
+def fetch(
+    root: Path,
+    scope: Scope,
+    *,
+    client: HttpClient,
+    dry_run: bool = False,
+    force: bool = False,
+    index: bool = False,
+    ocr: bool = False,
+    ocr_lang: str = "eng",
+    resume: str | None = None,
+    catalog: SourceCatalog | None = None,
+) -> FetchResult:
     tree = KnownTree.load(root)
+    if catalog is not None and not dry_run:
+        catalog.reconcile()
     if resume:
         if not re.fullmatch(r"[\w\-]+", resume):
             raise FetchError(f"bad run id {resume!r}")
@@ -1061,14 +1592,25 @@ def fetch(root: Path, scope: Scope, *, client: HttpClient, dry_run: bool = False
         result = FetchResult(run, [], dry_run, run_path(root, resume))
         if dry_run:
             return result
-        _execute(root, run, result.run_dir, sources, client, tree, force=force, ocr=ocr, ocr_lang=ocr_lang)  # type: ignore[arg-type]
+        _execute(
+            root,
+            run,
+            result.run_dir,  # type: ignore[arg-type]
+            sources,
+            client,
+            tree,
+            force=force,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
+            catalog=catalog,
+        )
     else:
         validate_scope(scope)
         src_list = load_sources(root, scope.exam)
-        unknown = [k for k in scope.kinds if k not in FOLDERS]
+        unknown = [k for k in scope.kinds if k not in FETCH_KINDS]
         if unknown:
-            raise FetchError(f"unknown --kind {unknown}; use {', '.join(FOLDERS)}")
-        targets = build_targets(root, scope, src_list)
+            raise FetchError(f"unknown --kind {unknown}; use {', '.join(FETCH_KINDS)}")
+        targets = build_targets(root, scope, src_list, catalog=catalog)
         gaps = [t for t in targets if not t.hit]
         run = Run(run_id="dry-run" if dry_run else _new_run_id(root), scope=scope, created=now_iso(), gaps=gaps)
         result = FetchResult(run, targets, dry_run)
@@ -1081,18 +1623,42 @@ def fetch(root: Path, scope: Scope, *, client: HttpClient, dry_run: bool = False
         atomic_write_json(result.run_dir / "run.json", run.to_json())
         for item in run.items:  # items already settled during discovery (link_only, duplicate)
             _log(root, run, item)
-        _execute(root, run, result.run_dir, {s.id: s for s in src_list}, client, tree, force=force, ocr=ocr, ocr_lang=ocr_lang)
+        _execute(
+            root,
+            run,
+            result.run_dir,
+            {s.id: s for s in src_list},
+            client,
+            tree,
+            force=force,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
+            catalog=catalog,
+        )
     if index:
-        done: dict[Path, None] = {}
+        done: dict[Path, list[str]] = {}
         for it in run.items:
-            if it.status == "filed" and it.destination:
-                done[(root / it.destination).parent.parent] = None
-        for sd in done:
+            if it.status != "filed" or not it.destination:
+                continue
+            parts = Path(it.destination).parts
+            if len(parts) >= 5 and parts[4] in FOLDERS:
+                sd = root / parts[0] / parts[1] / parts[2] / parts[3]
+                if sd.is_dir():
+                    done.setdefault(sd, []).append(it.source_id)
+        for sd, source_ids in done.items():
             try:
                 build_index(sd, ocr=ocr, ocr_lang=ocr_lang)
                 result.indexed.append(sd)
+                if catalog is not None:
+                    for sid in source_ids:
+                        if sid:
+                            catalog.update_status(sid, indexing_status="indexed")
             except Exception as exc:
                 result.index_errors.append(f"{sd}: {exc}")
+                if catalog is not None:
+                    for sid in source_ids:
+                        if sid:
+                            catalog.update_status(sid, indexing_status="failed")
     return result
 
 
@@ -1141,6 +1707,12 @@ def report(result: FetchResult, root: Path, printer: Callable[[str], None] = say
         printer("summary: " + ", ".join(f"{n} {a}" for a, n in sorted(counts.items())))
     elif run.gaps:
         printer("nothing matching the gaps was found on the configured catalog pages")
+    if not result.dry_run:
+        still_missing = result.missing_targets()
+        if still_missing:
+            printer("still missing:")
+            for t in still_missing:
+                printer(f"  MISSING    {t.label()}")
     if result.run_dir and any(i.status in ("staged", "conflict", "failed") for i in run.items):
         printer(f"staged files are in {_rel(result.run_dir, root)}; retry failed/conflicting items with "
                 f"`vlp sources fetch --resume {run.run_id}` (add --force to replace conflicting files)")

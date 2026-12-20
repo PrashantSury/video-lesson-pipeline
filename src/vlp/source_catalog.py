@@ -27,7 +27,7 @@ from vlp.util import now_iso, replace_with_retry, sha256_file
 SCOPES = ("exam", "level", "stage", "paper", "subject", "board")
 RESOURCE_TYPES = frozenset(SUBJECT_KINDS | {"educational-references"})
 INGESTION_METHODS = ("fetch", "dashboard_upload", "cli_ingest", "board_fetch", "manual", "migration")
-AUTHORITIES = ("exam_authority", "textbook_board", "user_upload", "unverified", "unknown")
+AUTHORITIES = ("exam_authority", "textbook_board", "supplementary_approved", "user_upload", "unverified", "unknown")
 VERIFICATION_STATUSES = ("unverified", "verified", "rejected", "needs_review")
 CLASSIFICATION_STATUSES = ("staged", "classified", "ambiguous", "conflict", "failed")
 INDEXING_STATUSES = ("pending", "indexed", "failed", "stale")
@@ -540,6 +540,7 @@ class SourceCatalog:
         all_scopes = _normalize_scopes(primary, scopes)
         prov = _validate_provenance(provenance)
 
+        restored = False
         with self._file_lock():
             self._reconcile_locked()
             # Fast path: byte-identical file already committed and present on disk.
@@ -552,6 +553,10 @@ class SourceCatalog:
                         if not keep_staged and staged.resolve() != existing_target.resolve():
                             staged.unlink(missing_ok=True)
                         return res
+                    # Existing record lost its file on disk: restore it at its canonical path and mark filed.
+                    rel_posix = existing["relative_path"]
+                    target = existing_target
+                    restored = True
             if target.exists():
                 existing_sha = sha256_file(target) if target.is_file() else None
                 if existing_sha == digest:
@@ -594,7 +599,7 @@ class SourceCatalog:
                 indexing_status=indexing_status,
             )
             self._move_to_target(staged, target, digest=digest, keep_staged=keep_staged)
-            return self._commit_promotion(promo_id, source_id=source_id)
+            return self._commit_promotion(promo_id, source_id=source_id, restored=restored)
 
     def _begin_promotion(
         self,
@@ -655,7 +660,9 @@ class SourceCatalog:
         if not keep_staged and staged.resolve() != target.resolve():
             staged.unlink(missing_ok=True)
 
-    def _commit_promotion(self, promo_id: str, *, source_id: str | None = None, reconciled: bool = False) -> PromotionResult:
+    def _commit_promotion(
+        self, promo_id: str, *, source_id: str | None = None, reconciled: bool = False, restored: bool = False,
+    ) -> PromotionResult:
         with self._tx(write=True) as db:
             promo = db.execute("SELECT * FROM source_promotions WHERE id=?", (promo_id,)).fetchone()
             if promo is None:
@@ -679,6 +686,7 @@ class SourceCatalog:
                 verification_status=payload["verification_status"],
                 classification_status=payload["classification_status"],
                 indexing_status=payload["indexing_status"],
+                restored=restored,
             )
             if reconciled:
                 self._append_provenance(
@@ -720,10 +728,14 @@ class SourceCatalog:
         verification_status: str,
         classification_status: str,
         indexing_status: str,
+        restored: bool = False,
     ) -> PromotionResult:
         existing = db.execute("SELECT * FROM sources WHERE sha256=?", (digest,)).fetchone()
         if existing is not None:
-            return self._record_duplicate(db, existing, all_scopes, prov, digest)
+            res = self._record_duplicate(db, existing, all_scopes, prov, digest)
+            if restored:
+                return PromotionResult(res.source_id, "filed", res.relative_path, digest, res.source)
+            return res
         by_path = db.execute("SELECT * FROM sources WHERE relative_path=?", (rel_posix,)).fetchone()
         if by_path is not None:
             raise CatalogConflict(
