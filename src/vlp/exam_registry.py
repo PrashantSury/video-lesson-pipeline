@@ -146,7 +146,7 @@ def load_level(root: Path, exam: str, level: str) -> Level:
     year = data.get("exam_year")
     if "exam_year" in data and (type(year) is not int or not 1000 <= year <= 9999):
         raise RegistryError(f"{path}: exam_year must be a four-digit integer")
-    medium = ()
+    medium: tuple[str, ...] = ()
     for source, file in ((definitions, exam_path), (data, path)):
         if "medium" in source:
             value = source["medium"]

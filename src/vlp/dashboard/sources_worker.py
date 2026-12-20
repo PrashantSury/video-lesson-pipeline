@@ -14,6 +14,7 @@ from filelock import FileLock, Timeout
 from vlp.config import Project
 from vlp.dashboard.source_jobs import _ID, SourceStore, source_mapping
 from vlp.ingest import ingest
+from vlp.source_destinations import legacy_subject_path
 from vlp.sources import FOLDERS, build_index
 from vlp.util import sha256_file
 
@@ -57,20 +58,8 @@ def process(project: Project, source_id: str, *, ocr: bool = False, ocr_lang: st
             relative = Path(row["relative_path"])
             source_path = project.root / relative
             inbox_root = (project.root / "sources" / "inbox" / "dashboard").resolve()
-            subject = series.sources_root.joinpath(*(mapping[key] for key in ("exam", "class", "paper", "subject")))
-            subject_root = series.sources_root.resolve()
-            if not subject.resolve().is_relative_to(subject_root):
-                raise ValueError("source mapping escapes configured root")
-            current = series.sources_root
-            unsafe_component = current.is_symlink()
-            for part in (*mapping.values(), row["kind"]):
-                current = current / part
-                unsafe_component = unsafe_component or current.is_symlink()
-            if unsafe_component:
-                raise ValueError("source mapping contains a symlink")
-            final_path = subject / row["kind"] / row["filename"]
-            if final_path.is_symlink():
-                raise ValueError("source file is a symlink")
+            final_path = legacy_subject_path(series.sources_root, mapping, row["kind"], row["filename"])
+            subject = final_path.parent.parent
             staged = relative.parts[:3] == ("sources", "inbox", "dashboard")
             current = source_path.parent
             symlink_parent = False
