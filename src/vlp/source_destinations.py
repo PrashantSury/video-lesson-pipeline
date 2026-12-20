@@ -71,6 +71,14 @@ def _checked(root: Path, parts: tuple[str, ...]) -> Path:
     return path
 
 
+def validate_relative_path(root: Path, relative_path: Path | str) -> Path:
+    """Resolve and validate a relative path under root without creating files or allowing links."""
+    rel = Path(relative_path)
+    if rel.is_absolute() or not rel.parts or any(part in ("", ".", "..") for part in rel.parts):
+        raise ValueError(f"Unsafe relative source path {relative_path!r}")
+    return _checked(root, rel.parts)
+
+
 def legacy_subject_path(root: Path, mapping: dict[str, str], kind: str, filename: str) -> Path:
     """Keep the existing dashboard and ingest filename byte-for-byte."""
     if kind not in FOLDERS:
