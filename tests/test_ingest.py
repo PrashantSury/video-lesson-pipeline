@@ -213,3 +213,106 @@ def test_inbox_readme_is_tracked_and_drops_are_ignored():
     assert subprocess.run(["git", "check-ignore", "-q", "sources/inbox/README.md"], cwd=repo).returncode == 1
     for name in ("a.pdf", "a.txt", "a.md", "a.json", "a.png"):
         assert subprocess.run(["git", "check-ignore", "-q", f"sources/inbox/{name}"], cwd=repo).returncode == 0
+
+
+def test_invalid_pdf_rejected_and_combined_paper_routed_via_catalog(project, inbox):
+    from vlp.ingest import ingest, inspect_source
+    from vlp.source_catalog import SourceCatalog
+
+    root = project.root / "sources"
+    (root / "msce-scholarship/exam.yaml").parent.mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/exam.yaml").write_text(
+        yaml.safe_dump({"name": "MSCE Scholarship", "medium": ["marathi", "english"]}), encoding="utf-8"
+    )
+    (root / "msce-scholarship/class-4").mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/class-4/class.yaml").write_text(
+        yaml.safe_dump({"papers": ["paper-1", "paper-2"], "subjects": ["marathi", "maths", "english", "intelligence"]}),
+        encoding="utf-8",
+    )
+    (root / "msce-scholarship/class-4/paper-1").mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/class-4/paper-1/paper.yaml").write_text(
+        yaml.safe_dump({"subjects": {"marathi": {}, "maths": {}}, "sets": ["A", "B"]}), encoding="utf-8"
+    )
+    (root / "msce-scholarship/class-4/paper-2").mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/class-4/paper-2/paper.yaml").write_text(
+        yaml.safe_dump({"subjects": {"english": {}, "intelligence": {}}, "sets": ["A", "B"]}), encoding="utf-8"
+    )
+
+    # Synthetic filename classification checks matching reference patterns (without fabricating real PDF bytes)
+    d1 = classify_one("4TH_1_MARATHI_MEDIUM_FL.pdf", "MSCE Scholarship syllabus", root=root)
+    assert (d1.exam, d1.klass, d1.paper, d1.subject, d1.kind) == (
+        "msce-scholarship", "class-4", "paper-1", "marathi", "syllabus"
+    )
+    d2 = classify_one("4TH_2_MARATHI_MEDIUM_MATHS.pdf", "MSCE Scholarship syllabus", root=root)
+    assert (d2.exam, d2.klass, d2.paper, d2.subject, d2.kind) == (
+        "msce-scholarship", "class-4", "paper-1", "maths", "syllabus"
+    )
+    d3 = classify_one("4TH_3_OTHERTHAN_ENGLISH_MEDIUM_TL.pdf", "MSCE Scholarship syllabus", root=root)
+    assert (d3.exam, d3.klass, d3.paper, d3.subject, d3.kind) == (
+        "msce-scholarship", "class-4", "paper-2", "english", "syllabus"
+    )
+    d4 = classify_one("4TH_4_MARATHI_MEDIUM_IQ.pdf", "MSCE Scholarship syllabus", root=root)
+    assert (d4.exam, d4.klass, d4.paper, d4.subject, d4.kind) == (
+        "msce-scholarship", "class-4", "paper-2", "intelligence", "syllabus"
+    )
+    d_p2 = classify_one("CCC_0102_4th_Marathi-II-26_-_A.pdf", "MSCE Scholarship (PSE)", root=root)
+    assert (d_p2.exam, d_p2.klass, d_p2.paper, d_p2.year, d_p2.set_id) == (
+        "msce-scholarship", "class-4", "paper-2", 2026, "A"
+    )
+
+    # Corrupt PDF + valid combined Paper 1 PDF in inbox
+    (inbox / "bad.pdf").write_bytes(b"not-a-pdf-body")
+    combo = make_pdf(inbox / "0101_4th_MarathiI-P-1_26_A.pdf", "MSCE (PSE) Paper 1 Marathi Maths question paper")
+    preview = inspect_source(combo, root)
+    assert preview.valid_pdf and preview.config_valid
+    assert preview.detection.scope == "paper" and set(preview.detection.subjects) == {"marathi", "maths"}
+    assert preview.proposed_path == (
+        "msce-scholarship/class-4/paper-1/previous-papers/year-2026/medium-marathi/set-A/0101_4th_MarathiI-P-1_26_A.pdf"
+    )
+
+    cat = SourceCatalog(project.output_dir / "source-catalog.sqlite", root, create=True)
+    res = ingest(root, inbox=inbox, catalog=cat)
+    by_name = {it.path.name: it for it in res.items}
+    assert by_name["bad.pdf"].action == "invalid" and (inbox / "bad.pdf").is_file()
+    moved = by_name["0101_4th_MarathiI-P-1_26_A.pdf"]
+    assert moved.action == "moved" and moved.source_id
+    assert (root / preview.proposed_path).is_file()
+    rec = cat.get(moved.source_id)
+    assert rec is not None and {s["subject"] for s in rec["scopes"] if s["subject"]} == {"marathi", "maths"}
+
+
+def test_ingest_board_textbook_and_cross_channel_duplicate(project, inbox):
+    from vlp.ingest import ingest
+    from vlp.source_catalog import SourceCatalog
+
+    root = project.root / "sources"
+    (root / "msce-scholarship").mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/exam.yaml").write_text(
+        yaml.safe_dump({
+            "name": "MSCE Scholarship",
+            "medium": "marathi",
+            "book_sources": [{"board": "balbharati", "medium": "marathi", "class": ["class-4"], "subjects": ["maths"]}],
+        }),
+        encoding="utf-8",
+    )
+    (root / "msce-scholarship/class-4").mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/class-4/class.yaml").write_text(
+        yaml.safe_dump({"papers": ["paper-1"], "subjects": ["maths"]}), encoding="utf-8"
+    )
+    (root / "msce-scholarship/class-4/paper-1").mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/class-4/paper-1/paper.yaml").write_text(
+        yaml.safe_dump({"subjects": {"maths": {}}}), encoding="utf-8"
+    )
+
+    cat = SourceCatalog(project.output_dir / "source-catalog.sqlite", root, create=True)
+    first = make_pdf(inbox / "Math Book.pdf", "MSCE Scholarship Std 4 Maths textbook")
+    res1 = ingest(root, inbox=inbox, catalog=cat)
+    assert len(res1.items) == 1 and res1.items[0].action == "moved"
+    shared = root / "boards/balbharati/class-4/marathi/maths/Math Book.pdf"
+    assert shared.is_file() and not first.exists()
+
+    # Renamed copy in inbox must deduplicate against SourceCatalog rather than creating a second file
+    shutil.copy2(shared, inbox / "Balbharati-Math-Std4.pdf")
+    res2 = ingest(root, inbox=inbox, catalog=cat)
+    assert len(res2.items) == 1 and res2.items[0].action == "duplicate"
+    assert len(list((root / "boards").rglob("*.pdf"))) == 1

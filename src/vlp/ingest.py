@@ -27,14 +27,31 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from vlp.sources import _DAMAGED, FOLDERS, _clean, _ocr, init_tree
 from vlp.util import sha256_file
 
+if TYPE_CHECKING:
+    from vlp.source_catalog import SourceCatalog
+    from vlp.source_destinations import Destination
+
 FIELDS = ("exam", "class", "paper", "subject", "kind")
+ALL_KINDS = (
+    "syllabus",
+    "books",
+    "previous-papers",
+    "answer-keys",
+    "practice-papers",
+    "practice-answers",
+    "marking-schemes",
+    "practical-guides",
+    "model-solutions",
+    "educational-references",
+    "notes",
+)
 INBOX_IGNORED = {"readme.md", ".gitkeep", "desktop.ini", "thumbs.db"}
 PDF_PAGES = 3
 TEXT_BYTES = 8 * 1024
@@ -43,7 +60,10 @@ DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789"
 
 # Built-in exam aliases (matched against file name + first pages). Keys are folder slugs.
 KNOWN_EXAMS: dict[str, list[str]] = {
-    "msce-scholarship": [r"\bmsce\b", r"\bscholarships?\b", r"शिष्यवृत्ती", r"परीक्षा\s*परिषद", r"\bpup\b", r"\bpss\b"],
+    "msce-scholarship": [
+        r"\bmsce\b", r"\bscholarships?\b", r"शिष्यवृत्ती", r"परीक्षा\s*परिषद",
+        r"\bpup\b", r"\bpss\b", r"\bpse\b", r"\bups\b",
+    ],
     "balvaidnyanik": [r"बालवैज्ञानिक", r"\bbal\s*vaidnyanik\b", r"\bhomi\s*bhabha\b"],
     "navodaya": [r"\bnavodaya\b", r"\bjnvst\b", r"\bjnv\b", r"नवोदय"],
     "nmms": [r"\bnmms\b", r"राष्ट्रीय\s*आर्थिक\s*दुर्बल"],
@@ -67,7 +87,18 @@ KNOWN_SUBJECTS: dict[str, list[str]] = {
 }
 # Short abbreviations that are only trusted in the file name ("it" in running text is just a word).
 FILENAME_ONLY_SUBJECTS: dict[str, list[str]] = {
-    "intelligence": [r"\bit\b"],
+    "intelligence": [r"\bit\b", r"\biq\b"],
+}
+
+_MEDIUM_PHRASE = re.compile(
+    r"\b(?:other\s*than\s+)?(?:marathi|english|hindi|urdu|gujarati|kannada|telugu|semi\s*english)\s+medium\b"
+    r"|(?:मराठी|इंग्रजी|हिंदी|उर्दू)\s*माध्यम"
+)
+_MEDIUM_MARKERS = {
+    "marathi": "marathi", "मराठी": "marathi",
+    "english": "english", "इंग्रजी": "english",
+    "hindi": "hindi", "हिंदी": "hindi",
+    "urdu": "urdu", "उर्दू": "urdu",
 }
 
 MSCE_PAPER_BY_SUBJECT = {"marathi": "paper-1", "maths": "paper-1", "english": "paper-2", "intelligence": "paper-2"}
@@ -160,6 +191,12 @@ class Detection:
     subject: str | None = None
     kind: str | None = None
     ambiguous: dict[str, list[str]] = field(default_factory=dict)  # field -> candidates seen
+    subjects: list[str] = field(default_factory=list)
+    scope: str = "subject"
+    medium: str | None = None
+    year: int | None = None
+    set_id: str | None = None
+    version: str | None = None
 
     def get(self, name: str) -> str | None:
         return self.klass if name == "class" else getattr(self, name)
@@ -191,12 +228,57 @@ def detect_class(text: str) -> set[str]:
     return {f"class-{n}" for n in found if 1 <= n <= 12}
 
 
-def detect_subject(text: str, filename: str, tree: KnownTree) -> set[str]:
-    found = {slug for slug, pats in KNOWN_SUBJECTS.items() if _hits(text, pats)}
-    found |= {slug for slug, pats in FILENAME_ONLY_SUBJECTS.items() if _hits(filename, pats)}
+def detect_medium(text: str) -> str | None:
+    norm = normalize(text)
+    if re.search(r"\bother\s*than\s+english\s+medium\b", norm):
+        return None  # could be Marathi/Hindi/Urdu; wait for explicit language tag
+    for marker, lang in _MEDIUM_MARKERS.items():
+        if re.search(rf"(?<![\w\u0900-\u097f]){re.escape(marker)}(?:\s*(?:medium|माध्यम|i\b|ii\b))", norm):
+            return lang
+    return None
+
+
+def detect_year(text: str) -> int | None:
+    norm = normalize(text)
+    yrs = {int(m.group(0)) for m in re.finditer(r"\b20\d{2}\b", norm)}
+    if not yrs:
+        short = re.findall(r"(?<![a-z0-9])(2\d)\s+[a-d](?![a-z0-9])", norm)
+        yrs = {2000 + int(y) for y in short}
+    return next(iter(yrs)) if len(yrs) == 1 else None
+
+
+def detect_set(text: str) -> str | None:
+    norm = normalize(text)
+    sets = {
+        m.group(1).upper()
+        for m in re.finditer(r"(?:\bset|\bसंच|\b(?:20)?2\d)\s*([a-d])(?![a-z0-9])", norm)
+    }
+    return next(iter(sets)) if len(sets) == 1 else None
+
+
+def detect_version(text: str) -> str | None:
+    norm = normalize(text)
+    if re.search(r"\bprovisional\b|तात्पुरती|प्राथमिक", norm):
+        return "provisional"
+    if re.search(r"\brevised\b|सुधारित", norm):
+        return "revised"
+    if re.search(r"\bfinal\b|अंतिम", norm):
+        return "final"
+    return None
+
+
+def detect_subject(text: str, filename: str, tree: KnownTree, *, medium: str | None = None) -> set[str]:
+    clean_text = _MEDIUM_PHRASE.sub(" ", text)
+    clean_fn = _MEDIUM_PHRASE.sub(" ", filename)
+    found = {slug for slug, pats in KNOWN_SUBJECTS.items() if _hits(clean_text, pats)}
+    found |= {slug for slug, pats in FILENAME_ONLY_SUBJECTS.items() if _hits(clean_fn, pats)}
+    if re.search(r"\b(?:fl|first\s+language)\b", clean_fn) or re.search(r"\bfirst\s+language\b", clean_text):
+        found.add("english" if medium == "english" else "marathi")
+    if re.search(r"\b(?:tl|third\s+language)\b", clean_fn) or re.search(r"\bthird\s+language\b", clean_text):
+        found.add("english")
     for slug in tree.subjects:
         alias = normalize(slug)
-        if slug not in KNOWN_SUBJECTS and len(alias) >= 3 and re.search(r"\b" + re.escape(alias) + r"\b", text):
+        if slug not in KNOWN_SUBJECTS and len(alias) >= 3 and re.search(r"\b" + re.escape(alias) + r"\b", clean_text):
             found.add(slug)
     return found
 
@@ -204,13 +286,22 @@ def detect_subject(text: str, filename: str, tree: KnownTree) -> set[str]:
 _ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4}
 
 
-def detect_paper(text: str) -> set[str]:
+def detect_paper(text: str, *, filename_only: str = "") -> set[str]:
     found: set[str] = set()
     for m in re.finditer(r"(?:paper|पेपर)\s*(\d{1,2}|iv|iii|ii|i)(?![\w])", text):
         tok = m.group(1)
         n = int(tok) if tok.isdigit() else _ROMAN.get(tok)
         if n:
             found.add(f"paper-{n}")
+    if filename_only:
+        for m in re.finditer(r"(?<![a-z0-9])p\s*(\d{1,2})(?![a-z0-9])", filename_only):
+            n = int(m.group(1))
+            if 1 <= n <= 12:
+                found.add(f"paper-{n}")
+        for m in re.finditer(r"(?<![a-z0-9])(iv|iii|ii|i)\s*(?=(?:19|20)?2\d\b)", filename_only):
+            n_opt = _ROMAN.get(m.group(1))
+            if n_opt:
+                found.add(f"paper-{n_opt}")
     return found
 
 
@@ -243,12 +334,28 @@ def _resolve(name: str, fname_found: set[str], text_found: set[str], det: Detect
 def classify(filename: str, text: str, tree: KnownTree) -> Detection:
     fname = normalize(Path(filename).stem)
     body = normalize(text)
+    combined = f"{fname} {body}".strip()
     det = Detection()
+    det.medium = detect_medium(fname) or detect_medium(body)
+    det.year = detect_year(fname) or detect_year(body)
+    det.set_id = detect_set(fname) or detect_set(body)
+    det.version = detect_version(fname) or detect_version(body)
     det.exam = _resolve("exam", detect_exam(fname, tree), detect_exam(body, tree), det)
     det.klass = _resolve("class", detect_class(fname), detect_class(body), det)
-    det.subject = _resolve("subject", detect_subject(fname, fname, tree), detect_subject(body, fname, tree), det)
-    det.paper = _resolve("paper", detect_paper(fname), detect_paper(body), det)
+    det.subject = _resolve(
+        "subject",
+        detect_subject(fname, fname, tree, medium=det.medium),
+        detect_subject(body, fname, tree, medium=det.medium),
+        det,
+    )
+    det.paper = _resolve("paper", detect_paper(fname, filename_only=fname), detect_paper(body), det)
     det.kind = detect_kind(fname) or detect_kind(body)
+    if det.kind is None and det.year and det.set_id and _hits(combined, [r"\bp\s*\d", r"\bpaper\b", r"प्रश्न"]):
+        det.kind = "previous-papers"
+    if det.subject:
+        det.subjects = [det.subject]
+    elif det.ambiguous.get("subject"):
+        det.subjects = list(det.ambiguous["subject"])
     return det
 
 
@@ -264,48 +371,134 @@ def infer_paper(det: Detection, tree: KnownTree) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------- text extraction
-def extract_text(path: Path, *, ocr: bool = False, ocr_lang: str = "eng") -> tuple[str, str]:
-    """(text, note). PDFs: first PDF_PAGES pages (OCR fallback when asked); .txt/.md: first TEXT_BYTES."""
-    suffix = path.suffix.lower()
+# ---------------------------------------------------------------- text extraction & inspection
+def inspect_pdf(
+    path: Path, *, ocr: bool = False, ocr_lang: str = "eng", filename: str | None = None
+) -> tuple[str, str, int | None, str | None, bool, str | None]:
+    """Extract text, note, page count, PDF title metadata and validation status."""
+    suffix = Path(filename or path.name).suffix.lower()
     if suffix in (".txt", ".md"):
         with path.open("rb") as fh:
-            return fh.read(TEXT_BYTES).decode("utf-8", "replace"), ""
+            return fh.read(TEXT_BYTES).decode("utf-8", "replace"), "", None, None, True, None
     if suffix != ".pdf":
-        return "", ""
+        return "", "", None, None, True, None
+    try:
+        if not path.is_file() or path.stat().st_size < 8:
+            return "", "", None, None, False, "The file is not a readable PDF."
+        with path.open("rb") as fh:
+            if fh.read(5) != b"%PDF-":
+                return "", "", None, None, False, "The file does not start with a PDF signature."
+    except OSError as exc:
+        return "", "", None, None, False, f"The PDF could not be read ({type(exc).__name__})."
     try:
         import pymupdf
     except ImportError:
-        return "", "PyMuPDF not installed (pip install -e .[sources]); classified from the file name only"
+        return "", "PyMuPDF not installed (pip install -e .[sources]); classified from the file name only", None, None, True, None
     texts: list[str] = []
+    pages: int | None = None
+    title: str | None = None
     try:
-        with pymupdf.open(path) as doc:
-            for i in range(min(PDF_PAGES, doc.page_count)):
+        with pymupdf.open(path, filetype="pdf") as doc:
+            if doc.needs_pass:
+                return "", "", None, None, False, "Password-protected PDFs are not supported."
+            pages = int(doc.page_count)
+            if pages < 1:
+                return "", "", 0, None, False, "The PDF has no pages."
+            meta = doc.metadata or {}
+            raw_title = " ".join(str(meta.get(k) or "") for k in ("title", "subject", "keywords")).strip()
+            title = _clean(raw_title) or None
+            for i in range(min(PDF_PAGES, pages)):
                 page = doc[i]
                 text = _clean(page.get_text(sort=True))
                 if ocr and (not text or _DAMAGED.search(text)):
                     try:
                         text = _ocr(page, ocr_lang)
                     except (RuntimeError, OSError) as exc:
-                        return "\n".join(texts), f"OCR failed: {exc}"
+                        return "\n".join(texts), f"OCR failed: {exc}", pages, title, True, None
                 texts.append(text)
-    except Exception as exc:  # damaged / encrypted PDF: fall back to the file name
-        return "", f"could not read PDF ({type(exc).__name__}); classified from the file name only"
+    except Exception as exc:
+        return "", "", None, None, False, f"The PDF could not be opened ({type(exc).__name__})."
     joined = "\n".join(t for t in texts if t)
     note = "" if joined.strip() else "no text layer in the first pages (scanned?); try --ocr --ocr-lang mar"
+    return joined, note, pages, title, True, None
+
+
+def extract_text(path: Path, *, ocr: bool = False, ocr_lang: str = "eng") -> tuple[str, str]:
+    """(text, note). PDFs: first PDF_PAGES pages (OCR fallback when asked); .txt/.md: first TEXT_BYTES."""
+    joined, note, _pages, _title, valid, err = inspect_pdf(path, ocr=ocr, ocr_lang=ocr_lang)
+    if not valid:
+        return "", f"could not read PDF ({err}); classified from the file name only"
     return joined, note
 
 
-# ---------------------------------------------------------------- ingest
+# ---------------------------------------------------------------- ingest & preview
 @dataclass
 class Item:
     path: Path
     detection: Detection
     target: Path | None
     missing: list[str]
-    action: str  # moved | copied | would-move | would-copy | duplicate | conflict | missing | error
+    action: str  # moved | copied | would-move | would-copy | duplicate | conflict | missing | invalid | error
     message: str = ""
     note: str = ""
+    source_id: str = ""
+
+
+@dataclass
+class IngestPreview:
+    path: Path
+    filename: str
+    detection: Detection
+    valid_pdf: bool
+    validation_error: str | None
+    config_valid: bool
+    config_errors: list[str]
+    warnings: list[str]
+    missing: list[str]
+    proposed_path: str | None
+    planned: Destination | None
+    duplicate_of: str | None
+    duplicate_source_id: str
+    conflict: bool
+    sha256: str
+    size: int
+    pages: int | None
+    pdf_title: str | None
+    note: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "filename": self.filename,
+            "valid_pdf": self.valid_pdf,
+            "validation_error": self.validation_error,
+            "config_valid": self.config_valid,
+            "config_errors": self.config_errors,
+            "warnings": self.warnings,
+            "missing": self.missing,
+            "ambiguous": self.detection.ambiguous,
+            "classification": {
+                "exam": self.detection.exam,
+                "class": self.detection.klass,
+                "paper": self.detection.paper,
+                "subject": self.detection.subject,
+                "subjects": self.detection.subjects,
+                "kind": self.detection.kind,
+                "scope": self.detection.scope,
+                "medium": self.detection.medium,
+                "year": self.detection.year,
+                "set_id": self.detection.set_id,
+                "version": self.detection.version,
+            },
+            "proposed_path": self.proposed_path,
+            "duplicate_of": self.duplicate_of,
+            "duplicate_source_id": self.duplicate_source_id,
+            "conflict": self.conflict,
+            "sha256": self.sha256,
+            "size": self.size,
+            "pages": self.pages,
+            "pdf_title": self.pdf_title,
+            "note": self.note,
+        }
 
 
 @dataclass
@@ -319,18 +512,43 @@ _SLUG_OK = re.compile(r"^[a-z0-9][a-z0-9\-]*$")
 
 
 def normalize_override(name: str, value: str) -> str:
+    if name == "year":
+        v = str(value).strip()
+        if not re.fullmatch(r"20\d{2}", v):
+            raise ValueError(f"--year {value!r} must be a four-digit year (20xx)")
+        return v
+    if name in {"set_id", "set"}:
+        v = str(value).strip().upper()
+        if v not in {"A", "B", "C", "D"}:
+            raise ValueError(f"--set {value!r} must be A, B, C or D")
+        return v
+    if name == "scope":
+        v = str(value).strip().lower()
+        if v not in {"subject", "paper", "board"}:
+            raise ValueError(f"--scope {value!r} must be subject, paper or board")
+        return v
     v = normalize(value).replace(" ", "-")
     if name == "class" and v.isdigit():
         v = f"class-{v}"
     if name == "paper" and (v.isdigit() or v in _ROMAN):
         v = f"paper-{v if v.isdigit() else _ROMAN[v]}"
-    aliases = {"answer-key": "answer-keys", "book": "books", "previous-paper": "previous-papers",
-               "practice-paper": "practice-papers", "note": "notes", "math": "maths", "mathematics": "maths"}
+    aliases = {
+        "answer-key": "answer-keys",
+        "book": "books",
+        "textbook": "books",
+        "previous-paper": "previous-papers",
+        "practice-paper": "practice-papers",
+        "practice-answer": "practice-answers",
+        "marking-scheme": "marking-schemes",
+        "note": "notes",
+        "math": "maths",
+        "mathematics": "maths",
+    }
     v = aliases.get(v, v)
     if not _SLUG_OK.match(v):
         raise ValueError(f"--{name} {value!r} is not a simple folder name (letters, digits, hyphens)")
-    if name == "kind" and v not in FOLDERS:
-        raise ValueError(f"--kind must be one of {', '.join(FOLDERS)}")
+    if name == "kind" and v not in ALL_KINDS:
+        raise ValueError(f"--kind must be one of {', '.join(ALL_KINDS)}")
     return v
 
 
@@ -346,74 +564,458 @@ def _override_command(path: Path, missing: list[str]) -> str:
     return f"vlp sources ingest {flags}"
 
 
-def ingest(root: Path, *, inbox: Path | None = None, overrides: dict[str, str | None] | None = None,
-           copy: bool = False, force: bool = False, index: bool = True, ocr: bool = False, ocr_lang: str = "eng",
-           dry_run: bool = False) -> IngestResult:
-    inbox = inbox or root / "inbox"
-    overrides = {k: normalize_override(k, v) for k, v in (overrides or {}).items() if v}
+def _load_level_optional(root: Path, exam: str | None, klass: str | None) -> Any | None:
+    if not exam or not klass:
+        return None
+    from vlp.config import ConfigError
+    from vlp.exam_registry import RegistryError, load_level
+
+    try:
+        return load_level(root, exam, klass)
+    except (ConfigError, RegistryError, OSError):
+        return None
+
+
+def _resolve_board_target(
+    root: Path,
+    det: Detection,
+    filename: str,
+    digest: str,
+) -> Destination | None:
+    if det.kind != "books" or not det.exam or not det.klass or not det.subject:
+        return None
+    from vlp import boards
+    from vlp.config import ConfigError
+    from vlp.source_destinations import board_book
+
+    try:
+        dirs = boards.resolve_exam_book_sources(root, det.exam, det.klass, subject=det.subject, medium=det.medium)
+    except (ConfigError, OSError, ValueError):
+        dirs = []
+    if len(dirs) == 1:
+        broot = boards.boards_root(root)
+        try:
+            rel_parts = dirs[0].relative_to(broot).parts
+        except ValueError:
+            rel_parts = ()
+        if len(rel_parts) == 4:
+            board, level_id, medium_id, subject_id = rel_parts
+            return board_book(root, board, level_id, medium_id, subject_id, filename, digest=digest)
+
+    try:
+        entries, exam_medium = boards.read_exam_book_sources(root, det.exam)
+        want_cls = boards.normalize_class(det.klass)
+        want_subj = boards.canonical_subject(det.subject)
+    except (ConfigError, OSError, ValueError):
+        return None
+    candidates: set[tuple[str, str, str, str]] = set()
+    for entry in entries:
+        classes = [boards.normalize_class(c) for c in (entry["class"] or [want_cls])] if entry["class"] != ["*"] else [want_cls]
+        if want_cls not in classes:
+            continue
+        book_classes = (
+            [boards.normalize_class(c) for c in entry["book_class"]]
+            if entry["book_class"]
+            else [want_cls]
+        )
+        mediums = entry["medium"] or ([exam_medium] if exam_medium else [])
+        want_med = det.medium or exam_medium
+        if not mediums or (want_med and want_med not in mediums and "*" not in mediums):
+            continue
+        resolved_med = want_med or mediums[0]
+        mapped_subjs = entry["subject_map"].get(want_subj) or (
+            [want_subj] if (not entry["subject"] or "*" in entry["subject"] or want_subj in entry["subject"]) else []
+        )
+        for bcls in book_classes:
+            for bsubj in mapped_subjs:
+                candidates.add((entry["board"], bcls, resolved_med, bsubj))
+    if len(candidates) != 1:
+        return None
+    board, level_id, medium_id, subject_id = next(iter(candidates))
+    return board_book(root, board, level_id, medium_id, subject_id, filename, digest=digest)
+
+
+def inspect_source(
+    path: Path,
+    root: Path,
+    *,
+    overrides: dict[str, Any] | None = None,
+    catalog: SourceCatalog | None = None,
+    original_name: str | None = None,
+    ocr: bool = False,
+    ocr_lang: str = "eng",
+) -> IngestPreview:
+    """Validate, inspect, classify and plan a destination without modifying sources/."""
+    from vlp.config import ConfigError
+    from vlp.exam_registry import RegistryError
+    from vlp.source_destinations import Destination, resolve_destination, validate_relative_path
+
+    filename = original_name or path.name
+    size = path.stat().st_size if path.is_file() else 0
+    digest = sha256_file(path) if path.is_file() else ""
+    text, note, pages, pdf_title, valid_pdf, validation_error = inspect_pdf(
+        path, ocr=ocr, ocr_lang=ocr_lang, filename=filename
+    )
+    warnings: list[str] = [note] if note else []
+    det = classify(filename, f"{pdf_title or ''}\n{text}", KnownTree.load(root))
+
+    ov = dict(overrides or {})
+    explicit_subjects = ov.pop("subjects", None)
+    for field_name in ("exam", "class", "paper", "subject", "kind", "scope", "medium", "version"):
+        raw = ov.get(field_name)
+        if raw:
+            val = normalize_override(field_name, str(raw))
+            det.set(field_name, val)
+            det.ambiguous.pop(field_name, None)
+    if ov.get("year") not in (None, ""):
+        det.year = int(normalize_override("year", str(ov["year"])))
+    if ov.get("set_id"):
+        det.set_id = normalize_override("set_id", str(ov["set_id"]))
+    if isinstance(explicit_subjects, (list, tuple)):
+        cleaned = [normalize_override("subject", str(s)) for s in explicit_subjects if str(s).strip()]
+        if cleaned:
+            det.subjects = cleaned
+            det.ambiguous.pop("subject", None)
+            if len(cleaned) == 1:
+                det.subject = cleaned[0]
+            else:
+                det.subject = None
+                det.scope = "paper"
+
+    if not valid_pdf:
+        return IngestPreview(
+            path=path, filename=filename, detection=det, valid_pdf=False,
+            validation_error=validation_error, config_valid=False, config_errors=[],
+            warnings=warnings, missing=[], proposed_path=None, planned=None,
+            duplicate_of=None, duplicate_source_id="", conflict=False,
+            sha256=digest, size=size, pages=pages, pdf_title=pdf_title, note=note,
+        )
+
     tree = KnownTree.load(root)
+    if "paper" not in ov:
+        det.paper = det.paper or infer_paper(det, tree)
+
+    level = _load_level_optional(root, det.exam, det.klass)
+    config_errors: list[str] = []
+
+    # Combined paper resolution only when configured Level maps candidate subjects cleanly to one paper.
+    if level is not None:
+        cands = det.subjects or det.ambiguous.get("subject", [])
+        if det.scope == "paper" or (det.subject is None and len(cands) >= 2):
+            if det.paper:
+                try:
+                    pdef = level.resolve(det.paper)
+                except RegistryError as exc:
+                    config_errors.append(str(exc))
+                else:
+                    if cands and not (set(cands) <= set(pdef.subjects)):
+                        config_errors.append(f"paper {pdef.id} does not include subjects {cands}")
+                    else:
+                        det.scope = "paper"
+                        det.subjects = sorted(cands) if cands else list(pdef.subjects)
+                        det.subject = None
+                        det.ambiguous.pop("subject", None)
+            elif len(cands) >= 2:
+                matching = [p for p in level.papers if set(cands) <= set(p.subjects)]
+                if len(matching) == 1:
+                    det.paper = matching[0].id
+                    det.scope = "paper"
+                    det.subjects = sorted(cands)
+                    det.ambiguous.pop("subject", None)
+
+    missing: list[str] = []
+    if det.kind == "books" and det.scope == "board":
+        missing = [n for n, v in (("exam", det.exam), ("class", det.klass), ("subject", det.subject)) if not v]
+    elif det.scope == "paper":
+        missing = [n for n, v in (("exam", det.exam), ("class", det.klass), ("paper", det.paper), ("kind", det.kind)) if not v]
+        if not det.subjects:
+            missing.append("subject")
+    else:
+        missing = [f for f in FIELDS if det.get(f) is None]
+
+    # Check shared board textbook routing before regular exam-tree checks when kind == books.
+    planned: Destination | None = None
+    if not missing and not config_errors and det.kind == "books" and det.scope in {"subject", "board"}:
+        planned = _resolve_board_target(root, det, filename, digest)
+        if planned is not None:
+            det.scope = "board"
+            if not det.medium and len(planned.relative_path.parts) >= 4:
+                det.medium = planned.relative_path.parts[3]
+        elif det.scope == "board":
+            # Direct board target via exam book_sources without exact medium match? try explicit board validation.
+            config_errors.append("no matching board_book configuration found for this exam/class/subject")
+
+    if planned is None and not missing and not config_errors:
+        if level is not None:
+            try:
+                pdef = level.resolve(det.paper) if det.paper else None
+                if pdef is not None:
+                    use_resolver = det.scope == "paper" or det.version is not None or det.kind not in FOLDERS
+                    if use_resolver:
+                        planned = resolve_destination(
+                            root, level, det.kind or "", filename,
+                            scope=det.scope, stage=pdef.stage, paper=pdef.id,
+                            subjects=tuple(det.subjects or ([det.subject] if det.subject else ())),
+                            year=det.year if det.scope == "paper" else None,
+                            medium=det.medium if det.scope == "paper" and level.medium else None,
+                            set_id=det.set_id if det.scope == "paper" or det.version else None,
+                            version=det.version, digest=digest,
+                        )
+                    else:
+                        # Legacy flat path validation + construction
+                        planned = resolve_destination(
+                            root, level, det.kind or "", filename,
+                            scope="subject", stage=pdef.stage, paper=pdef.id,
+                            subjects=(det.subject,) if det.subject else (),
+                            digest=digest,
+                        )
+            except (ValueError, RegistryError, ConfigError) as exc:
+                config_errors.append(str(exc))
+
+        if planned is None and not config_errors and det.exam and det.klass and det.paper and det.subject and det.kind:
+            rel = Path(det.exam) / det.klass / det.paper / det.subject / det.kind / filename
+            try:
+                validate_relative_path(root, rel)
+                planned = Destination(
+                    relative_path=rel,
+                    original_filename=filename,
+                    subjects=(det.subject,),
+                    status="duplicate" if (root / rel).is_file() and sha256_file(root / rel) == digest else (
+                        "conflict" if (root / rel).is_file() else "new"
+                    ),
+                )
+            except (ValueError, ConfigError) as exc:
+                config_errors.append(str(exc))
+
+    dup_of: str | None = None
+    dup_id = ""
+    if catalog is not None and digest:
+        existing = catalog.get_by_sha256(digest)
+        if existing is not None and (root / existing["relative_path"]).is_file():
+            dup_of = existing["relative_path"]
+            dup_id = existing["source_id"]
+
+    conflict = False
+    if planned is not None and dup_of is None:
+        dest = root / planned.relative_path
+        if dest.is_file():
+            if sha256_file(dest) == digest:
+                dup_of = planned.relative_path.as_posix()
+            else:
+                conflict = True
+
+    return IngestPreview(
+        path=path,
+        filename=filename,
+        detection=det,
+        valid_pdf=True,
+        validation_error=None,
+        config_valid=not config_errors,
+        config_errors=config_errors,
+        warnings=warnings,
+        missing=missing,
+        proposed_path=planned.relative_path.as_posix() if planned is not None else None,
+        planned=planned,
+        duplicate_of=dup_of,
+        duplicate_source_id=dup_id,
+        conflict=conflict,
+        sha256=digest,
+        size=size,
+        pages=pages,
+        pdf_title=pdf_title,
+        note=note,
+    )
+
+
+def _preview_scope_specs(preview: IngestPreview) -> tuple[Any, list[Any]]:
+    from vlp.source_catalog import ScopeSpec
+
+    det = preview.detection
+    subjs = det.subjects or ([det.subject] if det.subject else [None])  # type: ignore[list-item]
+    primary = ScopeSpec(
+        scope=det.scope,
+        resource_type=det.kind or "",
+        exam=det.exam,
+        level=det.klass,
+        paper=det.paper if det.scope != "board" else None,
+        subject=subjs[0] if len(subjs) == 1 else None,
+        medium=det.medium,
+        exam_year=det.year,
+        set_id=det.set_id,
+        version=det.version,
+    )
+    extras = [
+        ScopeSpec(
+            scope=det.scope,
+            resource_type=det.kind or "",
+            exam=det.exam,
+            level=det.klass,
+            paper=det.paper if det.scope != "board" else None,
+            subject=subj,
+            medium=det.medium,
+            exam_year=det.year,
+            set_id=det.set_id,
+            version=det.version,
+        )
+        for subj in subjs if subj is not None
+    ]
+    return primary, extras
+
+
+def ingest(
+    root: Path,
+    *,
+    inbox: Path | None = None,
+    overrides: dict[str, Any] | None = None,
+    copy: bool = False,
+    force: bool = False,
+    index: bool = True,
+    ocr: bool = False,
+    ocr_lang: str = "eng",
+    dry_run: bool = False,
+    catalog: SourceCatalog | None = None,
+    ingestion_method: str = "cli_ingest",
+    source_authority: str = "user_upload",
+    channel_ref: str = "",
+) -> IngestResult:
+    inbox = inbox or root / "inbox"
+    clean_ov: dict[str, Any] = {}
+    for k, v in (overrides or {}).items():
+        if v is None or v == "":
+            continue
+        if k == "subjects" and isinstance(v, (list, tuple)):
+            clean_ov[k] = [normalize_override("subject", str(s)) for s in v if str(s).strip()]
+        else:
+            clean_ov[k] = normalize_override(k, str(v))
+    if catalog is not None and not dry_run:
+        catalog.reconcile()
     result = IngestResult()
-    touched: dict[Path, None] = {}
+    touched: dict[Path, list[str]] = {}
 
     for path in inbox_files(inbox):
-        text, note = extract_text(path, ocr=ocr, ocr_lang=ocr_lang)
-        det = classify(path.name, text, tree)
-        for name, value in overrides.items():
-            det.set(name, value)
-            det.ambiguous.pop(name, None)
-        if "paper" not in overrides:
-            det.paper = det.paper or infer_paper(det, tree)
-        missing = [f for f in FIELDS if det.get(f) is None]
-        item = Item(path=path, detection=det, target=None, missing=missing, action="", note=note)
+        preview = inspect_source(path, root, overrides=clean_ov, catalog=catalog, ocr=ocr, ocr_lang=ocr_lang)
+        det = preview.detection
+        target = (root / preview.planned.relative_path) if preview.planned is not None else None
+        item = Item(path=path, detection=det, target=target, missing=preview.missing, action="", note=preview.note)
         result.items.append(item)
-        if missing:
+        if not preview.valid_pdf:
+            item.action = "invalid"
+            item.message = preview.validation_error or "invalid PDF"
+            continue
+        if preview.missing:
             item.action = "missing"
             parts = []
-            for m in missing:
+            for m in preview.missing:
                 cands = det.ambiguous.get(m)
                 parts.append(f"{m} (ambiguous: {', '.join(cands)})" if cands else m)
             item.message = (f"could not detect: {', '.join(parts)}; left in inbox. "
-                            f"File it with: {_override_command(path, missing)}")
+                            f"File it with: {_override_command(path, preview.missing)}")
             continue
-        target = root / det.exam / det.klass / det.paper / det.subject / det.kind / path.name  # type: ignore[operator]
-        item.target = target
-        subject_dir = target.parent.parent
-        if target.exists():
-            if sha256_file(target) == sha256_file(path):
-                item.action = "duplicate"
-                item.message = "identical file already at destination; inbox copy left as is (delete it yourself if unneeded)"
-                continue
-            if not force:
-                item.action = "conflict"
-                item.message = "a DIFFERENT file with this name is already at destination; left in inbox (use --force to replace)"
-                continue
+        if not preview.config_valid or preview.planned is None or target is None:
+            item.action = "missing"
+            item.message = "; ".join(preview.config_errors) or "destination could not be resolved"
+            continue
+        subject_dir = (
+            root / det.exam / det.klass / det.paper / det.subject  # type: ignore[operator]
+            if det.scope == "subject" and det.exam and det.klass and det.paper and det.subject
+            else None
+        )
+        if preview.duplicate_of is not None:
+            item.action = "duplicate"
+            item.target = root / preview.duplicate_of
+            item.message = f"identical file already at {preview.duplicate_of}; inbox copy left as is"
+            if catalog is not None and not dry_run:
+                from vlp.source_catalog import ProvenanceInput
+
+                primary, extras = _preview_scope_specs(preview)
+                reg = catalog.register_existing(
+                    preview.duplicate_of,
+                    original_filename=path.name,
+                    primary_scope=primary,
+                    scopes=extras,
+                    provenance=ProvenanceInput(
+                        ingestion_method=ingestion_method,
+                        source_authority=source_authority,
+                        channel_ref=channel_ref,
+                        decision="duplicate",
+                        reason=f"identical to existing {Path(preview.duplicate_of).name}",
+                    ),
+                )
+                item.source_id = reg.source_id
+            continue
+        if preview.conflict and not force:
+            item.action = "conflict"
+            item.message = "a DIFFERENT file with this name is already at destination; left in inbox (use --force to replace)"
+            continue
         if dry_run:
             item.action = "would-copy" if copy else "would-move"
             continue
-        _scaffold(root, det)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists() and force:
-            target.unlink()
-        if copy:
-            shutil.copy2(path, target)
-            item.action = "copied"
+        if det.scope == "subject" and det.kind in FOLDERS:
+            _scaffold(root, det)
+        if catalog is not None and not force:
+            from vlp.source_catalog import CatalogConflict, ProvenanceInput
+
+            primary, extras = _preview_scope_specs(preview)
+            try:
+                res = catalog.promote_and_register(
+                    path,
+                    preview.planned,
+                    original_filename=path.name,
+                    primary_scope=primary,
+                    scopes=extras,
+                    provenance=ProvenanceInput(
+                        ingestion_method=ingestion_method,
+                        source_authority=source_authority,
+                        channel_ref=channel_ref,
+                        decision="filed",
+                    ),
+                    verification_status="unverified",
+                    keep_staged=copy,
+                )
+            except CatalogConflict as exc:
+                item.action = "conflict"
+                item.message = str(exc)
+                continue
+            item.source_id = res.source_id
+            item.target = root / res.relative_path
+            item.action = "duplicate" if res.outcome == "duplicate" else ("copied" if copy else "moved")
         else:
-            shutil.move(str(path), str(target))
-            item.action = "moved"
-        touched[subject_dir] = None
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists() and force:
+                target.unlink()
+            if copy:
+                shutil.copy2(path, target)
+                item.action = "copied"
+            else:
+                shutil.move(str(path), str(target))
+                item.action = "moved"
+        if item.action in ("copied", "moved") and subject_dir is not None:
+            touched.setdefault(subject_dir, [])
+            if item.source_id:
+                touched[subject_dir].append(item.source_id)
 
     if index and not dry_run:
         from vlp.sources import build_index
 
-        for subject_dir in touched:
+        for sdir, sids in touched.items():
             try:
-                build_index(subject_dir, ocr=ocr, ocr_lang=ocr_lang)
-                result.indexed.append(subject_dir)
+                build_index(sdir, ocr=ocr, ocr_lang=ocr_lang)
+                result.indexed.append(sdir)
+                if catalog is not None:
+                    for sid in sids:
+                        catalog.update_status(sid, indexing_status="indexed")
             except Exception as exc:
-                result.index_errors.append(f"{subject_dir}: {exc}")
+                result.index_errors.append(f"{sdir}: {exc}")
+                if catalog is not None:
+                    for sid in sids:
+                        catalog.update_status(sid, indexing_status="failed")
     elif index and dry_run:
-        planned = {i.target.parent.parent for i in result.items if i.action in ("would-move", "would-copy") and i.target}
-        result.indexed = sorted(planned)
+        planned_dirs = {
+            i.target.parent.parent
+            for i in result.items
+            if i.action in ("would-move", "would-copy") and i.target and i.detection.scope == "subject"
+        }
+        result.indexed = sorted(planned_dirs)
     return result
 
 
@@ -446,7 +1048,7 @@ def report(result: IngestResult, root: Path, *, dry_run: bool, printer: Callable
     for it in result.items:
         counts[it.action] = counts.get(it.action, 0) + 1
         name = it.path.name
-        if it.target is not None and it.action != "missing":
+        if it.target is not None and it.action not in {"missing", "invalid"}:
             line = f"{it.action:<11} {name}  ->  {_rel(it.target, root)}"
         else:
             line = f"{it.action:<11} {name}"

@@ -21,7 +21,7 @@ import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -75,9 +75,12 @@ from vlp.dashboard.snapshot import (
     workflow_jobs,
 )
 from vlp.dashboard.source_jobs import (
+    _ID,
     SourceError,
     SourceStore,
+    build_upload_preview,
     list_sources,
+    public_source,
     safe_filename,
     source_mapping,
     source_record,
@@ -86,6 +89,7 @@ from vlp.dashboard.source_jobs import (
 )
 from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
+from vlp.source_catalog import CatalogConflict, ProvenanceInput, ScopeSpec, SourceCatalog
 
 UI_FILES = {
     "/ui/index.html": "text/html",
@@ -271,14 +275,20 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     return
                 if path.startswith("/api/jobs/"):
                     source_id = path.removeprefix("/api/jobs/")
-                    row = SourceStore(source_store_path, create=False).get(source_id)
+                    store = SourceStore(source_store_path, create=False)
+                    row = store.get(source_id)
                     if row is not None:
                         self.send(200, "application/json", json.dumps({"job": {
                             "id": row["id"], "type": "source-index", "status": row["status"],
                             "stage": row["status"], "progress": 100 if row["status"] in {"ready", "duplicate"} else 0,
                             "last_error": row["error_code"], "source": row["filename"],
+                            "batch_id": row.get("batch_id") or "",
                         }}).encode())
                     else:
+                        batch_summary = store.batch_summary(source_id)
+                        if batch_summary is not None:
+                            self.send(200, "application/json", json.dumps({"job": batch_summary}).encode())
+                            return
                         generation = GenerationStore(generation_store_path, create=False).get(source_id)
                         if generation is None:
                             workflow = workflow_jobs(project, run_id=source_id, limit=200)
@@ -396,12 +406,24 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.send(503, "text/plain", b"Workflow data unavailable")
 
         def do_POST(self) -> None:
-            if urlsplit(self.path).path == "/api/sources/upload":
+            post_path = urlsplit(self.path).path
+            if post_path == "/api/sources/upload":
                 self.upload_source()
+                return
+            if post_path == "/api/sources/preview":
+                self.preview_source()
+                return
+            if post_path == "/api/sources/batch/confirm":
+                self.confirm_source_batch()
+                return
+            if post_path == "/api/sources/batch/cancel":
+                self.cancel_source_batch()
+                return
+            if post_path == "/api/sources/batch/retry":
+                self.retry_source_batch()
                 return
             # Drain bounded bodies before early denials so Windows can deliver the HTTP status.
             try:
-                post_path = urlsplit(self.path).path
                 body_limit = 96 * 1024 if post_path == "/api/planner" else (
                     32 * 1024 if post_path == "/api/generation" else 4096
                 )
@@ -417,18 +439,24 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
 
         def reject_upload(self, status: int, body: bytes) -> None:
             lengths = self.headers.get_all("Content-Length")
-            if lengths is not None and len(lengths) == 1:
+            if lengths is not None and len(lengths) == 1 and not self.headers.get("Transfer-Encoding"):
                 try:
                     remaining = int(lengths[0])
-                    if 0 <= remaining <= 64 * 1024:
+                    if 0 <= remaining <= 1024 * 1024:
                         while remaining:
                             chunk = self.rfile.read(min(8192, remaining))
                             if not chunk:
                                 break
                             remaining -= len(chunk)
+                    elif remaining > 1024 * 1024 or remaining < 0:
+                        self.close_connection = True
                 except (ValueError, TimeoutError):
                     self.close_connection = True
+            else:
+                self.close_connection = True
             self.send(status, "application/json", body)
+            with contextlib.suppress(OSError):
+                self.wfile.flush()
 
         def upload_source(self) -> None:
             origin = f"http://127.0.0.1:{cast(HTTPServer, self.server).server_port}"
@@ -461,15 +489,18 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if length < 1:
                     raise ValueError
                 query = parse_qs(urlsplit(self.path).query, strict_parsing=True)
-                if set(query) - {"series", "kind", "filename"} or any(
+                if set(query) - {"series", "kind", "filename", "batch"} or any(
                     len(values) != 1 for values in query.values()
                 ):
                     raise ValueError
                 series_key = query.get("series", [""])[0]
-                kind = query.get("kind", [""])[0]
+                kind = query.get("kind", ["auto"])[0]
+                batch_id = query.get("batch", [""])[0]
+                if batch_id and not _ID.fullmatch(batch_id):
+                    raise SourceError("INVALID_BATCH", "Invalid source batch identifier.")
                 filename = safe_filename(query.get("filename", [""])[0])
                 series, mapping = source_mapping(project, series_key)
-                if kind not in {*UPLOAD_KINDS, "books"}:
+                if kind not in {*UPLOAD_KINDS, "books", "auto"}:
                     raise SourceError("INVALID_KIND", "Choose what the file is.")
                 if kind == "textbook":
                     try:
@@ -480,10 +511,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         kind = "books"  # the exam links no shared textbook: keep it with the exam's files
             except SourceError as exc:
                 status = 503 if exc.code == "INVALID_UPLOAD_LIMIT" else 400
-                self.send(status, "application/json", json.dumps({"error": str(exc), "code": exc.code}).encode())
+                self.reject_upload(status, json.dumps({"error": str(exc), "code": exc.code}).encode())
                 return
             except (ValueError, KeyError):
-                self.send(400, "application/json", b'{"error":"Invalid upload fields."}')
+                self.reject_upload(400, b'{"error":"Invalid upload fields."}')
                 return
 
             if kind == "textbook" and book_dir is not None:
@@ -493,7 +524,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             inbox = project_sources / "inbox"
             stage_root = inbox / "dashboard"
             if any(path.is_symlink() for path in (project_sources, inbox, stage_root)):
-                self.send(400, "application/json", b'{"error":"Unsafe source staging path."}')
+                self.reject_upload(400, b'{"error":"Unsafe source staging path."}')
                 return
             destination: Path | None = None
             try:
@@ -522,66 +553,121 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     raise SourceError("UPLOAD_CHANGED", "The uploaded file changed while being checked.")
                 upload_lock = FileLock(str(project.output_dir / "dashboard-sources") + ".lock", timeout=5)
                 with upload_lock:
+                    catalog_path = project.output_dir / "source-catalog.sqlite"
+                    cat = SourceCatalog(catalog_path, series.sources_root, create=False)
+                    preview = build_upload_preview(
+                        project, series_key, temp_path, filename, requested_kind=kind, catalog=cat,
+                    )
+                    cls = preview["classification"]
+                    resolved_kind = cls.get("kind") or (kind if kind != "auto" else "notes")
+                    proposed = preview.get("proposed_path") or ""
+                    # Legacy single-subject fallback safety check for unconfigured trees.
                     source_root = series.sources_root.resolve()
-                    source_parts = (*(mapping[key] for key in ("exam", "class", "paper", "subject")), kind)
-                    target_dir = series.sources_root.joinpath(*source_parts)
+                    source_parts = (*(mapping[key] for key in ("exam", "class", "paper", "subject")), resolved_kind)
+                    legacy_dir = series.sources_root.joinpath(*source_parts)
                     current = series.sources_root
                     unsafe_component = series.sources_root.is_symlink()
                     for part in source_parts:
                         current = current / part
                         unsafe_component = unsafe_component or current.is_symlink()
-                    if not target_dir.resolve().is_relative_to(source_root) or unsafe_component:
+                    if not legacy_dir.resolve().is_relative_to(source_root) or unsafe_component:
                         raise SourceError("UNSAFE_DESTINATION", "The configured source folder is not safe for dashboard intake.")
-                    target = target_dir / filename
-                    target_logical = f"{series.sources_ref}/{kind}/{filename}"
-                    if target.is_symlink():
-                        raise SourceError("UNSAFE_DESTINATION", "A source file alias cannot be replaced.")
-                    if target.is_file():
-                        from vlp.util import sha256_file
 
-                        if sha256_file(target) != digest:
-                            raise SourceError("NAME_CONFLICT", "A different PDF with this name already exists.")
+                    dup_rel = preview.get("duplicate_of")
+                    target_rel = dup_rel or proposed or f"{series.sources_ref}/{resolved_kind}/{filename}"
+                    target_logical = f"sources/{target_rel}" if not str(target_rel).startswith("sources/") else str(target_rel)
+                    dest_check = series.sources_root / (proposed or f"{series.sources_ref}/{resolved_kind}/{filename}")
+                    if dest_check.is_symlink():
+                        raise SourceError("UNSAFE_DESTINATION", "A source file alias cannot be replaced.")
+
+                    if dup_rel is not None:
+                        dup_id = preview.get("duplicate_source_id") or ""
+                        if catalog_path.is_file() and dup_id:
+                            write_cat = SourceCatalog(catalog_path, series.sources_root, create=True)
+                            subj_list = cls.get("subjects") or ([cls["subject"]] if cls.get("subject") else [None])
+                            prim = ScopeSpec(
+                                scope=cls.get("scope") or "subject",
+                                resource_type=resolved_kind,
+                                exam=cls.get("exam"),
+                                level=cls.get("class"),
+                                paper=cls.get("paper") if cls.get("scope") != "board" else None,
+                                subject=subj_list[0] if len(subj_list) == 1 else None,
+                                medium=cls.get("medium"),
+                                exam_year=cls.get("year"),
+                                set_id=cls.get("set_id"),
+                                version=cls.get("version"),
+                            )
+                            write_cat.register_existing(
+                                dup_rel,
+                                original_filename=filename,
+                                primary_scope=prim,
+                                provenance=ProvenanceInput(
+                                    ingestion_method="dashboard_upload",
+                                    source_authority="user_upload",
+                                    channel_ref=batch_id or series_key,
+                                    decision="duplicate",
+                                    reason=f"identical to existing {Path(dup_rel).name}",
+                                ),
+                            )
+                        store = SourceStore(source_store_path)
+                        if batch_id:
+                            store.ensure_batch(batch_id, series_key)
                         record = source_record(
-                            series_key, series.sources_ref, kind, filename, target_logical, length, pages, digest
+                            series_key, series.sources_ref, resolved_kind, filename, target_logical, length, pages, digest,
+                            batch_id=batch_id, classification_json=json.dumps(cls),
+                            proposed_path=proposed, source_id_ref=dup_id,
                         )
-                        outcome, previous = SourceStore(source_store_path).add(record)
+                        record["status"] = "duplicate"
+                        outcome, previous = store.add(record)
                         if outcome == "duplicate" and previous is not None:
                             record = previous
                         temp_path.unlink(missing_ok=True)
                         self.send(200, "application/json", json.dumps({
-                            "id": record["id"], "status": record["status"], "name": filename,
+                            "id": record["id"], "status": "duplicate", "name": filename,
                             "path": record["relative_path"], "sha256": digest,
+                            "source_id": record.get("source_id") or dup_id,
+                            "batch_id": batch_id,
+                            "preview": preview,
                         }).encode())
                         return
-                    else:
-                        source_id = uuid.uuid4().hex
-                        rel = (Path("sources") / "inbox" / "dashboard" / source_id / filename).as_posix()
-                        record = source_record(
-                            series_key, series.sources_ref, kind, filename, rel, length, pages, digest
-                        )
-                        record["id"] = source_id
-                        destination = stage_root / source_id
-                        destination.mkdir()
-                        os.replace(temp_path, destination / filename)
-                        try:
-                            outcome, previous = SourceStore(source_store_path).add(record)
-                        except SourceError:
-                            (destination / filename).unlink(missing_ok=True)
-                            destination.rmdir()
-                            raise
-                        if outcome == "duplicate" and previous is not None:
-                            (destination / filename).unlink(missing_ok=True)
-                            destination.rmdir()
-                            self.send(200, "application/json", json.dumps({
-                                "id": previous["id"], "status": "duplicate", "name": previous["filename"],
-                                "path": previous["relative_path"], "sha256": previous["sha256"],
-                            }).encode())
-                            return
-                        self.send(201, "application/json", json.dumps({
-                            "id": source_id, "status": "uploaded", "name": filename,
-                            "path": rel, "sha256": digest,
+
+                    if preview.get("conflict"):
+                        raise SourceError("NAME_CONFLICT", "A different PDF with this name already exists.")
+
+                    source_id = uuid.uuid4().hex
+                    rel = (Path("sources") / "inbox" / "dashboard" / source_id / filename).as_posix()
+                    store = SourceStore(source_store_path)
+                    if batch_id:
+                        store.ensure_batch(batch_id, series_key)
+                    record = source_record(
+                        series_key, series.sources_ref, resolved_kind, filename, rel, length, pages, digest,
+                        batch_id=batch_id, classification_json=json.dumps(cls), proposed_path=proposed,
+                    )
+                    record["id"] = source_id
+                    destination = stage_root / source_id
+                    destination.mkdir()
+                    os.replace(temp_path, destination / filename)
+                    try:
+                        outcome, previous = store.add(record)
+                    except SourceError:
+                        (destination / filename).unlink(missing_ok=True)
+                        destination.rmdir()
+                        raise
+                    if outcome == "duplicate" and previous is not None:
+                        (destination / filename).unlink(missing_ok=True)
+                        destination.rmdir()
+                        self.send(200, "application/json", json.dumps({
+                            "id": previous["id"], "status": "duplicate", "name": previous["filename"],
+                            "path": previous["relative_path"], "sha256": previous["sha256"],
+                            "batch_id": previous.get("batch_id") or batch_id,
                         }).encode())
                         return
+                    self.send(201, "application/json", json.dumps({
+                        "id": source_id, "status": "uploaded", "name": filename,
+                        "path": rel, "sha256": digest, "pages": pages,
+                        "batch_id": batch_id, "preview": preview,
+                    }).encode())
+                    return
             except SourceError as exc:
                 if "temp_path" in locals():
                     temp_path.unlink(missing_ok=True)
@@ -608,6 +694,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
         def upload_textbook(self, series: Series, book_dir: Path, filename: str, length: int) -> None:
             """A textbook goes once into the shared sources/boards/... folder that the exam links to."""
             from vlp.boards import boards_root
+            from vlp.source_destinations import board_book
             from vlp.util import sha256_file
 
             boards = boards_root(series.sources_root)
@@ -640,21 +727,93 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     raise SourceError("UPLOAD_CHANGED", "The uploaded file changed while being checked.")
                 target = book_dir / filename
                 rel = target.relative_to(series.sources_root).as_posix()
+                bparts = book_dir.relative_to(boards).parts
                 project.output_dir.mkdir(parents=True, exist_ok=True)
+                catalog_path = project.output_dir / "source-catalog.sqlite"
                 with FileLock(str(project.output_dir / "dashboard-sources") + ".lock", timeout=5):
+                    cat = SourceCatalog(catalog_path, series.sources_root, create=True)
+                    cat.reconcile()
+                    scope_spec = (
+                        ScopeSpec(
+                            scope="board",
+                            resource_type="books",
+                            level=bparts[1],
+                            medium=bparts[2],
+                            subject=bparts[3],
+                        )
+                        if len(bparts) == 4
+                        else ScopeSpec(scope="board", resource_type="books")
+                    )
+                    existing_cat = cat.get_by_sha256(digest)
+                    if existing_cat is not None and (series.sources_root / existing_cat["relative_path"]).is_file():
+                        cat.register_existing(
+                            existing_cat["relative_path"],
+                            original_filename=filename,
+                            primary_scope=scope_spec,
+                            provenance=ProvenanceInput(
+                                ingestion_method="dashboard_upload",
+                                source_authority="user_upload",
+                                channel_ref=series.name,
+                                decision="duplicate",
+                                reason=f"identical to existing {Path(existing_cat['relative_path']).name}",
+                            ),
+                        )
+                        temp_path.unlink(missing_ok=True)
+                        self.send(200, "application/json", json.dumps({
+                            "status": "already there", "name": filename,
+                            "path": existing_cat["relative_path"], "pages": pages,
+                            "source_id": existing_cat["source_id"],
+                        }).encode())
+                        return
                     if target.is_symlink():
                         raise SourceError("UNSAFE_DESTINATION", "A file alias cannot be replaced.")
                     if target.is_file():
                         if sha256_file(target) != digest:
                             raise SourceError("NAME_CONFLICT", "A different textbook with this name is already there.")
+                        cat.register_existing(
+                            rel,
+                            original_filename=filename,
+                            primary_scope=scope_spec,
+                            provenance=ProvenanceInput(
+                                ingestion_method="dashboard_upload",
+                                source_authority="user_upload",
+                                channel_ref=series.name,
+                                decision="duplicate",
+                                reason=f"identical to existing {filename}",
+                            ),
+                        )
                         temp_path.unlink(missing_ok=True)
                         self.send(200, "application/json", json.dumps({
                             "status": "already there", "name": filename, "path": rel, "pages": pages,
                         }).encode())
                         return
-                    os.replace(temp_path, target)
+                    dest_plan = (
+                        board_book(series.sources_root, bparts[0], bparts[1], bparts[2], bparts[3], filename, digest=digest)
+                        if len(bparts) == 4
+                        else Path(rel)
+                    )
+                    res = cat.promote_and_register(
+                        temp_path,
+                        dest_plan,
+                        original_filename=filename,
+                        primary_scope=scope_spec,
+                        provenance=ProvenanceInput(
+                            ingestion_method="dashboard_upload",
+                            source_authority="user_upload",
+                            channel_ref=series.name,
+                            decision="filed",
+                        ),
+                        verification_status="unverified",
+                    )
                 self.send(201, "application/json", json.dumps({
-                    "status": "saved", "name": filename, "path": rel, "pages": pages,
+                    "status": "saved", "name": filename, "path": res.relative_path,
+                    "pages": pages, "source_id": res.source_id,
+                }).encode())
+            except CatalogConflict:
+                if temp_path is not None:
+                    temp_path.unlink(missing_ok=True)
+                self.send(409, "application/json", json.dumps({
+                    "error": "A different textbook with this name is already there.", "code": "NAME_CONFLICT",
                 }).encode())
             except SourceError as exc:
                 if temp_path is not None:
@@ -668,6 +827,188 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if temp_path is not None:
                     temp_path.unlink(missing_ok=True)
                 self.send(503, "application/json", b'{"error":"The textbook could not be saved. Try again."}')
+
+        def _read_source_json(self) -> dict[str, Any] | None:
+            origin = f"http://127.0.0.1:{cast(HTTPServer, self.server).server_port}"
+            if not self.valid_host() or self.headers.get_all("Origin") != [origin]:
+                self.reject_upload(403, b'{"error":"Local origin required."}')
+                return None
+            supplied = self.headers.get_all("X-VLP-Token")
+            if supplied is None or len(supplied) != 1 or not hmac.compare_digest(supplied[0].encode(), token.encode()):
+                self.reject_upload(403, b'{"error":"Invalid upload request."}')
+                return None
+            if self.headers.get_content_type() != "application/json":
+                self.reject_upload(415, b'{"error":"Send application/json."}')
+                return None
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 64 * 1024:
+                    raise ValueError
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(payload, dict):
+                    raise ValueError
+                return payload
+            except (ValueError, UnicodeDecodeError, TimeoutError):
+                self.reject_upload(400, b'{"error":"Invalid JSON payload."}')
+                return None
+
+        def preview_source(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            source_id = str(payload.get("id") or "")
+            overrides = payload.get("overrides") or {}
+            if not _ID.fullmatch(source_id) or not isinstance(overrides, dict):
+                self.send(400, "application/json", b'{"error":"Provide a staged upload id and overrides object."}')
+                return
+            store = SourceStore(source_store_path)
+            row = store.get(source_id)
+            if row is None:
+                self.send(404, "application/json", b'{"error":"Unknown staged source upload."}')
+                return
+            if row["status"] not in {"uploaded", "failed", "queued"}:
+                self.send(409, "application/json", b'{"error":"Only staged or failed uploads can be edited."}')
+                return
+            staged_path = project.root / row["relative_path"]
+            inbox_root = (project.root / "sources" / "inbox" / "dashboard").resolve()
+            if not staged_path.is_file() or staged_path.is_symlink() or not staged_path.resolve().is_relative_to(inbox_root):
+                self.send(409, "application/json", b'{"error":"Staged PDF is no longer available for preview."}')
+                return
+            try:
+                series, _ = source_mapping(project, row["series"])
+                cat_path = project.output_dir / "source-catalog.sqlite"
+                cat = SourceCatalog(cat_path, series.sources_root, create=False)
+                prev = build_upload_preview(
+                    project, row["series"], staged_path, row["filename"],
+                    requested_kind=str(overrides.get("kind") or row["kind"]),
+                    overrides=overrides, catalog=cat,
+                )
+                cls = prev["classification"]
+                resolved_kind = cls.get("kind") or row["kind"]
+                proposed = prev.get("proposed_path") or ""
+                updates: dict[str, Any] = {
+                    "kind": resolved_kind,
+                    "classification_json": json.dumps(cls),
+                    "proposed_path": proposed,
+                }
+                if row["status"] == "failed":
+                    updates["status"] = "uploaded"
+                    updates["error_code"] = None
+                store.update(source_id, **updates)
+                updated = store.get(source_id)
+                self.send(200, "application/json", json.dumps({
+                    "id": source_id,
+                    "preview": prev,
+                    "item": public_source(updated) if updated else None,
+                }).encode())
+            except (SourceError, ValueError) as exc:
+                self.send(400, "application/json", json.dumps({"error": str(exc)}).encode())
+            except (OSError, sqlite3.Error):
+                self.send(503, "application/json", b'{"error":"Preview unavailable."}')
+
+        def _spawn_source_batch(self, batch_id: str, *, ocr: bool = False, ocr_lang: str = "eng") -> tuple[int, dict[str, Any]]:
+            nonlocal child
+            if ocr and (not re.fullmatch(r"[A-Za-z+_-]{1,32}", ocr_lang) or not shutil.which("tesseract")):
+                return 400, {"error": "OCR language or Tesseract is unavailable"}
+            with controls:
+                if child is not None and child.poll() is None:
+                    return 409, {"error": "Another dashboard job is active"}
+                project.output_dir.mkdir(parents=True, exist_ok=True)
+                try:
+                    with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
+                        pass
+                except Timeout:
+                    return 409, {"error": "Another job holds the project lock"}
+                argv = [
+                    sys.executable, "-m", "vlp.dashboard.sources_worker",
+                    "--root", str(project.root.resolve()), "--batch", batch_id,
+                ]
+                if ocr:
+                    argv.extend(["--ocr", "--ocr-lang", ocr_lang])
+                try:
+                    child = subprocess.Popen(
+                        argv, cwd=project.root, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    )
+                except OSError:
+                    return 503, {"error": "Could not start source worker"}
+            return 202, {"batch_id": batch_id, "status": "processing"}
+
+        def confirm_source_batch(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            batch_id = str(payload.get("batch_id") or "")
+            series_key = str(payload.get("series") or "")
+            if not _ID.fullmatch(batch_id) or not IDENT.fullmatch(series_key):
+                self.send(400, "application/json", b'{"error":"Provide valid batch_id and series."}')
+                return
+            store = SourceStore(source_store_path)
+            batch = store.get_batch(batch_id)
+            if batch is None or batch["series"] != series_key:
+                self.send(404, "application/json", b'{"error":"Unknown source batch."}')
+                return
+            raw_ids = payload.get("ids")
+            wanted = set(raw_ids) if isinstance(raw_ids, list) else None
+            rows = store.list_batch(batch_id)
+            queued = 0
+            for row in rows:
+                if wanted is not None and row["id"] not in wanted:
+                    continue
+                if row["status"] in {"uploaded", "failed"}:
+                    store.update(row["id"], status="queued", error_code=None)
+                    queued += 1
+            if queued == 0:
+                self.send(409, "application/json", b'{"error":"No staged items ready to confirm."}')
+                return
+            store.update_batch(batch_id, "confirmed")
+            code, resp = self._spawn_source_batch(
+                batch_id,
+                ocr=bool(payload.get("ocr")),
+                ocr_lang=str(payload.get("ocr_lang") or "eng"),
+            )
+            if code != 202:
+                store.update_batch(batch_id, "staging")
+            resp["queued"] = queued
+            self.send(code, "application/json", json.dumps(resp).encode())
+
+        def cancel_source_batch(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            batch_id = str(payload.get("batch_id") or "")
+            if not _ID.fullmatch(batch_id):
+                self.send(400, "application/json", b'{"error":"Invalid batch_id."}')
+                return
+            store = SourceStore(source_store_path)
+            try:
+                summary = store.cancel_batch(batch_id, project.root)
+            except SourceError as exc:
+                self.send(404, "application/json", json.dumps({"error": str(exc)}).encode())
+                return
+            self.send(200, "application/json", json.dumps(summary).encode())
+
+        def retry_source_batch(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            batch_id = str(payload.get("batch_id") or "")
+            if not _ID.fullmatch(batch_id):
+                self.send(400, "application/json", b'{"error":"Invalid batch_id."}')
+                return
+            store = SourceStore(source_store_path)
+            try:
+                store.retry_failed_batch(batch_id)
+            except SourceError as exc:
+                status = 404 if exc.code == "UNKNOWN_BATCH" else 409
+                self.send(status, "application/json", json.dumps({"error": str(exc), "code": exc.code}).encode())
+                return
+            code, resp = self._spawn_source_batch(
+                batch_id,
+                ocr=bool(payload.get("ocr")),
+                ocr_lang=str(payload.get("ocr_lang") or "eng"),
+            )
+            self.send(code, "application/json", json.dumps(resp).encode())
 
         def json_reply(self, status: int, payload: dict) -> None:
             self.send(status, "application/json", json.dumps(payload).encode())

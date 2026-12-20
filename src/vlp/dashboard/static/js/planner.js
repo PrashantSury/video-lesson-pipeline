@@ -379,14 +379,31 @@ async function responseData(response) {
   return data;
 }
 
-function sourceUpload(file, series, kind, onProgress) {
+function csrfToken() {
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+  if (!csrf || csrf === "__VLP_CSRF_TOKEN__") {
+    throw new Error("Reload the dashboard to refresh its security token.");
+  }
+  return csrf;
+}
+
+function sourceJson(action, payload) {
+  const csrf = csrfToken();
+  return fetch(action, {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-VLP-Token": csrf},
+    body: JSON.stringify(payload),
+  }).then(responseData);
+}
+
+function sourceUpload(file, series, kind, onProgress, batchId = "") {
   return new Promise((resolve, reject) => {
-    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
-    if (!csrf || csrf === "__VLP_CSRF_TOKEN__") {
-      reject(new Error("Reload the dashboard to refresh its security token."));
-      return;
-    }
-    const query = new URLSearchParams({series, kind, filename: file.name});
+    let csrf;
+    try { csrf = csrfToken(); }
+    catch (error) { reject(error); return; }
+    const params = {series, kind, filename: file.name};
+    if (batchId) params.batch = batchId;
+    const query = new URLSearchParams(params);
     const request = new XMLHttpRequest();
     request.open("POST", "/api/sources/upload?" + query);
     request.setRequestHeader("Content-Type", "application/pdf");
@@ -406,10 +423,7 @@ function sourceUpload(file, series, kind, onProgress) {
 }
 
 function sourceForm(series, id, action, useOcr, ocrLanguage) {
-  const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
-  if (!csrf || csrf === "__VLP_CSRF_TOKEN__") {
-    throw new Error("Reload the dashboard to refresh its security token.");
-  }
+  const csrf = csrfToken();
   const payload = new URLSearchParams({
     token: csrf, series, id, ocr: useOcr ? "1" : "0", ocr_lang: ocrLanguage,
   });
@@ -420,27 +434,34 @@ function sourceForm(series, id, action, useOcr, ocrLanguage) {
   }).then(responseData);
 }
 
+function newBatchId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+
 const PDF_KINDS = [
+  ["auto", "Auto-detect from PDF"],
   ["textbook", "Textbook"], ["syllabus", "Syllabus"], ["previous-papers", "Question paper"],
   ["answer-keys", "Answer key"], ["practice-papers", "Practice paper"], ["notes", "Notes"],
 ];
 const KIND_LABEL = Object.fromEntries([...PDF_KINDS, ["books", "Textbook"]]);
 const SOURCE_STATUS = {
-  uploaded: "waiting to be filed", processing: "being filed", ready: "ready", duplicate: "already added",
-  failed: "could not be filed",
+  uploaded: "staged for review", queued: "queued", processing: "being filed", ready: "ready",
+  duplicate: "already added", failed: "could not be filed", cancelled: "cancelled",
 };
 
-// One clear "Add PDF": the series is selected, so only "what is this file?" is asked.
+// Stage & preview PDFs first, allowing manual corrections before confirming batch filing.
 function sourceManager(series) {
   const box = el("details", null, "planner-sources-box");
   box.append(el("summary", "Add PDF"));
   const section = el("section", null, "planner-sources");
   box.append(section);
-  section.append(el("p", "Choose what the file is, then choose the PDF. It is filed in the right folder for this "
-    + "series: textbooks go to the shared textbook folder, everything else to this exam's folder."));
+  section.append(el("p", "Choose auto-detect or pick the document type, then drop one or more PDFs. "
+    + "Destinations are previewed from the PDF and exam config before filing."));
   const rights = el("p", "Textbook reuse terms are your responsibility. Attribution is not permission.", "source-rights");
   section.append(rights);
-  const kindLabel = el("label", "What is this file?");
+  const kindLabel = el("label", "Default type (or auto-detect)");
   kindLabel.htmlFor = "planner-source-kind";
   const kind = document.createElement("select");
   kind.id = "planner-source-kind";
@@ -461,7 +482,7 @@ function sourceManager(series) {
   files.multiple = true;
   files.className = "source-file-input";
   fileLabel.append(files);
-  const drop = el("div", "Drop PDF files here, or use Choose PDF files.", "source-drop");
+  const drop = el("div", "Drop one or more PDF files here, or use Choose PDF files.", "source-drop");
   drop.addEventListener("dragover", event => {
     event.preventDefault();
     drop.classList.add("dragging");
@@ -472,11 +493,152 @@ function sourceManager(series) {
     drop.classList.remove("dragging");
     if (event.dataTransfer?.files?.length) void uploadSelected(event.dataTransfer.files);
   });
-  const status = el("p", "Choose one or more PDFs to add.", "planner-source-message");
+  const status = el("p", "Choose one or more PDFs to stage and preview.", "planner-source-message");
   status.setAttribute("role", "status");
+  const previewBox = el("div", null, "planner-source-preview");
   const list = el("div", null, "planner-source-list");
   const used = el("div", null, "planner-series-files");
-  section.append(kindLabel, fileLabel, drop, status, list, used);
+  section.append(kindLabel, fileLabel, drop, status, previewBox, list, used);
+
+  let currentBatchId = "";
+  const stagedBatch = new Map();
+
+  function renderPreview() {
+    previewBox.replaceChildren();
+    if (!stagedBatch.size) return;
+    previewBox.append(el("h3", "Staged upload preview"));
+    for (const [id, entry] of stagedBatch) {
+      const row = el("div", null, "planner-source-row");
+      const detail = el("div", null, "planner-source-detail");
+      const prev = entry.preview || {};
+      const cls = prev.classification || entry.classification || {};
+      const destText = prev.duplicate_of
+        ? `Duplicate of ${prev.duplicate_of}`
+        : (prev.proposed_path || entry.proposed_path || "Needs classification before filing");
+      detail.append(
+        el("strong", entry.name),
+        el("small", `${cls.exam || "?"}/${cls.class || "?"} · ${cls.paper || "?"} · ${(cls.subjects && cls.subjects.join("+")) || cls.subject || "?"} · ${KIND_LABEL[cls.kind] || cls.kind || "?"}`),
+        el("small", `Destination: ${destText}`),
+      );
+      if ((prev.missing && prev.missing.length) || (prev.config_errors && prev.config_errors.length)) {
+        const warn = [...(prev.missing || []).map(m => `missing ${m}`), ...(prev.config_errors || [])].join("; ");
+        detail.append(el("small", warn, "planner-source-error"));
+      }
+      row.append(detail);
+      if (entry.status === "uploaded" || entry.status === "failed") {
+        const controls = el("div", null, "planner-source-controls");
+        const kindSel = document.createElement("select");
+        kindSel.className = "select";
+        for (const [val, lbl] of PDF_KINDS.filter(([v]) => v !== "auto")) {
+          const opt = el("option", val === "textbook" ? "books" : lbl);
+          opt.value = val === "textbook" ? "books" : val;
+          if ((cls.kind || entry.kind) === opt.value) opt.selected = true;
+          kindSel.append(opt);
+        }
+        const subjInput = document.createElement("input");
+        subjInput.type = "text";
+        subjInput.placeholder = "subject (e.g. maths)";
+        subjInput.value = cls.subject || "";
+        const paperInput = document.createElement("input");
+        paperInput.type = "text";
+        paperInput.placeholder = "paper (e.g. paper-1)";
+        paperInput.value = cls.paper || "";
+        const updateBtn = el("button", "Update preview", "btn");
+        updateBtn.type = "button";
+        updateBtn.addEventListener("click", async () => {
+          updateBtn.disabled = true;
+          try {
+            const updated = await sourceJson("/api/sources/preview", {
+              id,
+              overrides: {
+                kind: kindSel.value,
+                subject: subjInput.value.trim() || undefined,
+                paper: paperInput.value.trim() || undefined,
+              },
+            });
+            stagedBatch.set(id, {
+              ...entry,
+              ...updated.item,
+              preview: updated.preview,
+            });
+            renderPreview();
+          } catch (error) {
+            status.textContent = error.message || "Could not update preview.";
+            status.setAttribute("role", "alert");
+          }
+          updateBtn.disabled = false;
+        });
+        controls.append(kindSel, paperInput, subjInput, updateBtn);
+        row.append(controls);
+      } else {
+        row.append(el("span", SOURCE_STATUS[entry.status] || entry.status, "pill"));
+      }
+      previewBox.append(row);
+    }
+    const actions = el("div", null, "planner-source-actions");
+    const confirmBtn = el("button", "Confirm & file batch", "btn btn-primary");
+    confirmBtn.type = "button";
+    confirmBtn.addEventListener("click", async () => {
+      confirmBtn.disabled = true;
+      try {
+        await sourceJson("/api/sources/batch/confirm", {batch_id: currentBatchId, series});
+        status.textContent = "Batch confirmed and queued for filing.";
+        void pollBatch(currentBatchId);
+      } catch (error) {
+        status.textContent = error.message || "Could not confirm batch.";
+        status.setAttribute("role", "alert");
+        confirmBtn.disabled = false;
+      }
+    });
+    const retryFailedBtn = el("button", "Retry failed items", "btn");
+    retryFailedBtn.type = "button";
+    retryFailedBtn.addEventListener("click", async () => {
+      try {
+        await sourceJson("/api/sources/batch/retry", {batch_id: currentBatchId, series});
+        status.textContent = "Retrying failed batch items…";
+        void pollBatch(currentBatchId);
+      } catch (error) {
+        status.textContent = error.message || "No failed items to retry.";
+        status.setAttribute("role", "alert");
+      }
+    });
+    const cancelBtn = el("button", "Cancel pending", "btn");
+    cancelBtn.type = "button";
+    cancelBtn.addEventListener("click", async () => {
+      try {
+        const res = await sourceJson("/api/sources/batch/cancel", {batch_id: currentBatchId});
+        for (const item of res.items || []) stagedBatch.set(item.id, item);
+        status.textContent = "Cancelled queued items (already filed PDFs preserved).";
+        renderPreview();
+        await refresh();
+      } catch (error) {
+        status.textContent = error.message || "Cancel failed.";
+        status.setAttribute("role", "alert");
+      }
+    });
+    actions.append(confirmBtn, retryFailedBtn, cancelBtn);
+    previewBox.append(actions);
+  }
+
+  async function pollBatch(batchId) {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      try {
+        const data = await responseData(await fetch("/api/jobs/" + encodeURIComponent(batchId)));
+        const job = data.job;
+        if (!job) break;
+        for (const item of job.items || []) stagedBatch.set(item.id, item);
+        renderPreview();
+        if (["completed", "partial_failed", "cancelled"].includes(job.status)) {
+          status.textContent = `Batch ${job.status}: ${job.progress}%`;
+          await refresh();
+          break;
+        }
+      } catch {
+        break;
+      }
+    }
+  }
 
   async function refreshUsed() {
     try {
@@ -551,32 +713,37 @@ function sourceManager(series) {
 
   async function uploadSelected(fileList) {
     const selected = Array.from(fileList);
+    currentBatchId = newBatchId();
+    stagedBatch.clear();
+    const errors = [];
     for (const file of selected) {
       if (!file.name.toLowerCase().endsWith(".pdf")) {
-        status.textContent = `${file.name}: choose a PDF file.`;
-        status.setAttribute("role", "alert");
+        errors.push(`${file.name}: choose a PDF file`);
         continue;
       }
-      status.textContent = `Adding ${file.name}: 0%`;
+      status.textContent = `Staging ${file.name}: 0%`;
       status.setAttribute("role", "status");
       try {
         const result = await sourceUpload(file, series, kind.value, percent => {
-          status.textContent = `Adding ${file.name}: ${percent}%`;
-        });
+          status.textContent = `Staging ${file.name}: ${percent}%`;
+        }, kind.value === "textbook" ? "" : currentBatchId);
         if (kind.value === "textbook" && !result.id) {
           status.textContent = `${result.name}: ${result.status === "saved" ? "saved in the shared textbook folder" : "already there"}.`;
-        } else if (result.status === "uploaded" && result.id) {
-          await processSource(result.id, false);
-          continue;
-        } else {
-          status.textContent = `${result.name}: ${SOURCE_STATUS[result.status] || result.status}.`;
+        } else if (result.id) {
+          stagedBatch.set(result.id, result);
         }
       } catch (error) {
-        status.textContent = `${file.name}: ${error.message || "could not be added."}`;
-        status.setAttribute("role", "alert");
+        errors.push(`${file.name}: ${error.message || "could not be added"}`);
       }
-      await refresh();
     }
+    renderPreview();
+    if (errors.length) {
+      status.textContent = errors.join(" · ");
+      status.setAttribute("role", "alert");
+    } else if (stagedBatch.size) {
+      status.textContent = `Staged ${stagedBatch.size} file(s). Review classifications and press Confirm & file batch.`;
+    }
+    await refresh();
     files.value = "";
   }
 

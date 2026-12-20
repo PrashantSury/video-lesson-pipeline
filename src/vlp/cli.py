@@ -414,13 +414,15 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             return 0
         if args.sources_cmd == "ingest":
             from vlp import ingest
+            from vlp.source_catalog import SourceCatalog
 
             overrides = {f: getattr(args, "ov_" + f) for f in ingest.FIELDS}
             inbox = args.inbox.resolve() if args.inbox else None
+            catalog = SourceCatalog(project.output_dir / "source-catalog.sqlite", root, create=not args.dry_run)
             try:
                 res = ingest.ingest(root, inbox=inbox, overrides=overrides, copy=args.copy, force=args.force,
                                     index=not args.no_index, ocr=args.ocr, ocr_lang=args.ocr_lang,
-                                    dry_run=args.dry_run)
+                                    dry_run=args.dry_run, catalog=catalog)
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
             ingest.report(res, root, dry_run=args.dry_run)

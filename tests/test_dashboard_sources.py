@@ -227,3 +227,206 @@ def test_source_retry_only_allows_failed_job(project):
     assert store.add(row)[0] == "uploaded"
     store.update(row["id"], status="failed", error_code="INDEX_FAILED")
     assert store.get(row["id"])["error_code"] == "INDEX_FAILED"
+
+
+def test_s10_04_repeated_rejected_uploads_deliver_clean_http_errors(project, dashboard, monkeypatch):
+    import vlp.dashboard.app as app
+
+    token = token_for(dashboard)
+    payload = pdf_bytes("synthetic upload payload") * 10
+    for _ in range(20):
+        status, body = upload(dashboard, token, "CON.pdf", payload)
+        assert status == 400 and json.loads(body)["code"] == "INVALID_FILENAME"
+        status, body = upload(dashboard, token, "bad.txt", payload)
+        assert status == 400 and json.loads(body)["code"] == "INVALID_FILENAME"
+    monkeypatch.setattr(app, "upload_limit", lambda: 10)
+    for _ in range(5):
+        status, _ = upload(dashboard, token, "big.pdf", payload)
+        assert status == 413
+
+
+def test_batch_preview_manual_override_confirm_retry_and_cross_channel_dedup(project, dashboard, monkeypatch):
+    import yaml
+
+    from vlp.dashboard.sources_worker import process_batch
+    from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+    from vlp.sources import build_index
+
+    root = project.root / "sources"
+    (root / "msce-scholarship/class-4/paper-1").mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/class-4/paper-2").mkdir(parents=True, exist_ok=True)
+    (root / "msce-scholarship/exam.yaml").write_text(
+        yaml.safe_dump({"name": "MSCE Scholarship", "medium": ["marathi", "english"]}), encoding="utf-8"
+    )
+    (root / "msce-scholarship/class-4/class.yaml").write_text(
+        yaml.safe_dump({"papers": ["paper-1", "paper-2"], "subjects": ["marathi", "maths", "english", "intelligence"]}),
+        encoding="utf-8",
+    )
+    (root / "msce-scholarship/class-4/paper-1/paper.yaml").write_text(
+        yaml.safe_dump({"subjects": {"marathi": {}, "maths": {}}, "sets": ["A", "B"]}), encoding="utf-8"
+    )
+    (root / "msce-scholarship/class-4/paper-2/paper.yaml").write_text(
+        yaml.safe_dump({"subjects": {"english": {}, "intelligence": {}}, "sets": ["A", "B"]}), encoding="utf-8"
+    )
+    (project.root / "content/series/scholarship-mr.yaml").write_text(
+        yaml.safe_dump({
+            "name": "Scholarship Marathi",
+            "language": "mr",
+            "sources": {"exam": "msce-scholarship", "class": "class-4", "paper": "paper-1", "subject": "marathi"},
+            "episodes": [],
+        }),
+        encoding="utf-8",
+    )
+
+    # Pre-seed SourceCatalog from Fetch channel to verify cross-channel deduplication in dashboard upload
+    cat = SourceCatalog(project.output_dir / "source-catalog.sqlite", root, create=True)
+    fetched_bytes = pdf_bytes("Already fetched paper 1 marathi notes")
+    tmp_fetch = root / "inbox/tmp-fetch.pdf"
+    tmp_fetch.parent.mkdir(parents=True, exist_ok=True)
+    tmp_fetch.write_bytes(fetched_bytes)
+    cat.promote_and_register(
+        tmp_fetch,
+        "msce-scholarship/class-4/paper-1/marathi/notes/fetched.pdf",
+        original_filename="fetched.pdf",
+        primary_scope=ScopeSpec(
+            scope="subject", resource_type="notes", exam="msce-scholarship",
+            level="class-4", paper="paper-1", subject="marathi",
+        ),
+        provenance=ProvenanceInput(ingestion_method="fetch", source_authority="exam_authority", decision="filed"),
+    )
+
+    token = token_for(dashboard)
+    batch_id = "f" * 32
+    base_headers = {"Origin": f"http://127.0.0.1:{dashboard.server_port}", "X-VLP-Token": token}
+
+    def send_raw(name, data, kind="auto"):
+        return request(
+            dashboard, "POST",
+            f"/api/sources/upload?series=scholarship-mr&kind={kind}&filename={quote(name)}&batch={batch_id}",
+            data, {**base_headers, "Content-Type": "application/pdf", "Content-Length": str(len(data))},
+        )
+
+    def send_json(path, payload):
+        body = json.dumps(payload).encode("utf-8")
+        return request(
+            dashboard, "POST", path, body,
+            {**base_headers, "Content-Type": "application/json", "Content-Length": str(len(body))},
+        )
+
+    # 1. Mixed batch: invalid PDF + Paper 2 IQ syllabus on Marathi series + generic PDF + Fetch duplicate
+    assert send_raw("broken.pdf", b"not-a-pdf")[0] == 400
+    st, b_iq = send_raw("4TH_4_MARATHI_MEDIUM_IQ.pdf", pdf_bytes("MSCE Scholarship Std 4 Intelligence syllabus"))
+    assert st == 201
+    iq_data = json.loads(b_iq)
+    assert iq_data["preview"]["proposed_path"] == (
+        "msce-scholarship/class-4/paper-2/intelligence/syllabus/4TH_4_MARATHI_MEDIUM_IQ.pdf"
+    )
+
+    st, b_scan = send_raw("scan-unknown.pdf", pdf_bytes("unlabeled sheet"))
+    assert st == 201
+    scan_id = json.loads(b_scan)["id"]
+
+    st, b_dup = send_raw("reupload.pdf", fetched_bytes)
+    assert st == 200
+    dup_data = json.loads(b_dup)
+    assert dup_data["status"] == "duplicate" and "fetched.pdf" in dup_data["path"]
+
+    # 2. Manual classification override on scan-unknown.pdf before confirmation
+    st, b_prev = send_json("/api/sources/preview", {
+        "id": scan_id,
+        "overrides": {"paper": "paper-1", "subject": "maths", "kind": "notes"},
+    })
+    assert st == 200
+    assert json.loads(b_prev)["preview"]["proposed_path"] == (
+        "msce-scholarship/class-4/paper-1/maths/notes/scan-unknown.pdf"
+    )
+
+    # 3. Confirm batch, simulate one transient failure during indexing, then retry ONLY failed item
+    calls = {"scan": 0}
+    real_build_index = build_index
+
+    def flaky_build_index(subject_dir, **kwargs):
+        if subject_dir.name == "maths" and calls["scan"] == 0:
+            calls["scan"] += 1
+            raise RuntimeError("transient index failure")
+        return real_build_index(subject_dir, **kwargs)
+
+    monkeypatch.setattr("vlp.ingest.ingest.__globals__['build_index']", flaky_build_index, raising=False)
+    monkeypatch.setattr("vlp.sources.build_index", flaky_build_index)
+    monkeypatch.setattr("vlp.dashboard.sources_worker.build_index", flaky_build_index)
+
+    class Finished:
+        def poll(self):
+            return 0
+
+    def run_worker(argv, **kwargs):
+        assert argv[1:5] == ["-m", "vlp.dashboard.sources_worker", "--root", str(project.root.resolve())]
+        assert argv[5:7] == ["--batch", batch_id]
+        process_batch(project, batch_id)
+        return Finished()
+
+    monkeypatch.setattr("vlp.dashboard.app.subprocess.Popen", run_worker)
+
+    st, b_conf = send_json("/api/sources/batch/confirm", {"batch_id": batch_id, "series": "scholarship-mr"})
+    assert st == 202 and json.loads(b_conf)["queued"] == 2
+
+    _, b_job1 = request(dashboard, "GET", f"/api/jobs/{batch_id}")
+    job1 = json.loads(b_job1)["job"]
+    assert job1["status"] == "partial_failed"
+    assert job1["counts"].get("ready") == 1 and job1["counts"].get("failed") == 1 and job1["counts"].get("duplicate") == 1
+    assert (root / "msce-scholarship/class-4/paper-2/intelligence/syllabus/4TH_4_MARATHI_MEDIUM_IQ.pdf").is_file()
+
+    # Retry failed item only
+    st, _ = send_json("/api/sources/batch/retry", {"batch_id": batch_id})
+    assert st == 202
+    _, b_job2 = request(dashboard, "GET", f"/api/jobs/{batch_id}")
+    job2 = json.loads(b_job2)["job"]
+    assert job2["status"] == "completed" and job2["progress"] == 100
+    assert (root / "msce-scholarship/class-4/paper-1/maths/notes/scan-unknown.pdf").is_file()
+
+
+def test_partial_batch_cancellation_keeps_ready_files_and_cleans_queued(project, dashboard):
+    root = project.root / "sources"
+    ready_file = root / "demo-exam/class-5/paper-1/reasoning/notes/done.pdf"
+    ready_file.parent.mkdir(parents=True, exist_ok=True)
+    ready_file.write_bytes(pdf_bytes("already ready"))
+
+    staged_dir = root / "inbox/dashboard" / ("2" * 32)
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    (staged_dir / "pending.pdf").write_bytes(pdf_bytes("pending"))
+
+    batch_id = "e" * 32
+    store = SourceStore(project.output_dir / "dashboard-sources.sqlite")
+    store.ensure_batch(batch_id, "example", "processing")
+    store.add({
+        "id": "1" * 32, "series": "example", "source_ref": "demo-exam/class-5/paper-1/reasoning",
+        "kind": "notes", "filename": "done.pdf",
+        "relative_path": "sources/demo-exam/class-5/paper-1/reasoning/notes/done.pdf",
+        "sha256": "c" * 64, "size": 100, "pages": 1, "status": "ready", "error_code": None,
+        "indexed": 1, "created_utc": "2026-01-01T00:00:00Z", "updated_utc": "2026-01-01T00:00:00Z",
+        "batch_id": batch_id,
+    })
+    store.add({
+        "id": "2" * 32, "series": "example", "source_ref": "demo-exam/class-5/paper-1/reasoning",
+        "kind": "notes", "filename": "pending.pdf",
+        "relative_path": "sources/inbox/dashboard/" + "2" * 32 + "/pending.pdf",
+        "sha256": "d" * 64, "size": 100, "pages": 1, "status": "queued", "error_code": None,
+        "indexed": 0, "created_utc": "2026-01-01T00:00:01Z", "updated_utc": "2026-01-01T00:00:01Z",
+        "batch_id": batch_id,
+    })
+
+    token = token_for(dashboard)
+    body = json.dumps({"batch_id": batch_id}).encode("utf-8")
+    st, resp = request(
+        dashboard, "POST", "/api/sources/batch/cancel", body,
+        {
+            "Origin": f"http://127.0.0.1:{dashboard.server_port}",
+            "X-VLP-Token": token, "Content-Type": "application/json", "Content-Length": str(len(body)),
+        },
+    )
+    assert st == 200
+    summary = json.loads(resp)
+    assert summary["status"] == "cancelled"
+    assert summary["counts"] == {"ready": 1, "cancelled": 1}
+    assert ready_file.is_file()
+    assert not (staged_dir / "pending.pdf").exists()
