@@ -33,4 +33,12 @@ Required denotes an owner constraint for future work. Proposed entries require d
 |D19 Duration|Required target|Long lessons|Default 3–6 minutes and split by objective|Truncate content|Keep essential teaching|Review exceptions|Fragmentation|Time voiced segments and check coverage|
 |D20 Authority|Required|Material changes|Human-only verification, signoff and approval, explicit publishing authorization|Auto-publish after QA|Protect channel|Reapproval on change|Stale approval|Mock deny after artifact edit|
 
-D13 storage remains open. Existing records minimize migration but require joins. JSON simplifies inspection but needs locking and recovery. SQLite supports transactional relationships but cannot atomically commit independent file writes. Compare crash recovery, concurrent ingestion and backup restore before selecting.
+## D21 Source catalog storage and configuration ownership
+
+**Owner approved 2026-12-20.** This resolves the storage choice left open after Sprint 10.0. D13 identity and deduplication details still require design review.
+
+- Context. Shared books and combined papers can serve several educational contexts. Static definitions and runtime evidence change at different rates.
+- Decision. Retain YAML as the authority for static exam definitions and applicable resource requirements. Start with SQLite for dynamic source metadata, relative storage references, provenance and relationships between actual resources and configured scopes. PDF files stay on the local filesystem. No change to existing series, workflow or approval storage.
+- Alternatives. Existing separate records require reconciliation across readers. A JSON catalog needs explicit concurrent write coordination. PostgreSQL requires server administration. Dual database support increases the test surface. Revisit PostgreSQL if measured needs justify it.
+- Rationale and consequences. SQLite supports local transactional updates without a server. R-10.2B must read configuration independently of catalog availability. R-10.2D owns schema and recovery design. Avoid a second editable copy of exam definitions in the database.
+- Risks and validation. SQLite cannot roll back a filesystem move. Test interrupted writes, duplicate ingestion, stale references after YAML changes and backup restoration. Confirm legacy configuration loads without database initialization.

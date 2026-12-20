@@ -306,11 +306,11 @@ Resource relationships should support concepts such as:
 - derived_from
 - references
 
-Evaluate existing storage, JSON catalog and SQLite alternatives.
+[D21](../DECISIONS.md#d21-source-catalog-storage-and-configuration-ownership) records the alternatives and the subsequent owner decision to use SQLite initially.
 
-Do not prematurely finalize a persistence technology during Sprint 10.0.
+Keep the catalog independent of static YAML ownership.
 
-**Acceptance exercise** — Race identical bytes from two channels and recover one file with both provenance events. **Design question** — JSON versus SQLite crash recovery?
+**Acceptance exercise** — Race identical bytes from two channels and recover one file with both provenance events. **Design question** — How should a file move be recovered if SQLite still records a pending upload?
 
 ## 10.2E — VLP Fetch discovery and classification improvements
 
