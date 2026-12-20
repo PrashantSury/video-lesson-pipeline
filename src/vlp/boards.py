@@ -579,11 +579,12 @@ class FetchResult:
     state: RunState
     dry_run: bool = False
     indexed: list[Path] = field(default_factory=list)
+    index_errors: list[str] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
-        return not any(i.status in ("failed", "pending", "downloaded") for i in self.state.items)
+        return not self.index_errors and not any(i.status in ("failed", "pending", "downloaded") for i in self.state.items)
 
 
 def _run_dir(root: Path, run_id: str) -> Path:
@@ -638,7 +639,7 @@ def _label(state: RunState, it: RunItem) -> str:
 
 # ---------------------------------------------------------------- fetch_books
 def fetch_books(sources_root: Path, board: str | None = None, klass: str | None = None, medium: str | None = None,
-                subject: str | None = None, *, index: bool = False, resume: str | None = None, ocr: bool = False,
+                subject: str | None = None, *, index: bool = True, resume: str | None = None, ocr: bool = False,
                 ocr_lang: str = "eng", dry_run: bool = False, fetcher: Fetcher | None = None,
                 printer: Printer | None = None, delay: float = 1.0) -> FetchResult:
     """Download one board's textbooks for a class/medium (optionally one subject) into the shared store.
@@ -713,7 +714,7 @@ def fetch_books(sources_root: Path, board: str | None = None, klass: str | None 
     if state.items and all(i.status in ("installed", "duplicate") for i in state.items):
         shutil.rmtree(rdir / "staging", ignore_errors=True)
     if state.index:
-        result.indexed = _index_touched(root, state, ocr=state.ocr, ocr_lang=state.ocr_lang, printer=say_)
+        result.indexed = _index_touched(root, state, result.index_errors, ocr=state.ocr, ocr_lang=state.ocr_lang, printer=say_)
     summary = ", ".join(f"{n} {s}" for s, n in sorted(result.counts.items())) or "nothing to do"
     say_(f"run {state.run_id}: {summary}")
     if any(i.status in ("failed", "pending", "downloaded") for i in state.items):
@@ -776,27 +777,21 @@ def _process_item(root: Path, rdir: Path, state: RunState, it: RunItem, fetch: F
 
 # ---------------------------------------------------------------- indexing
 def build_board_index(subject_dir: Path, *, ocr: bool = False, ocr_lang: str = "eng") -> dict[str, Any]:
-    """Write <subject_dir>/index.json in the same shape as ``vlp.sources.build_index`` (documents with folder
-    'books'), so ``vlp.research.local.search_index`` works on it unchanged. PDFs sit directly in the folder."""
-    from vlp.sources import extract_pdf
+    """Use the same extraction and checkpoint format for flat board books."""
+    from vlp.sources import build_index
 
-    docs = []
-    for path in sorted(subject_dir.glob("*.pdf")):
-        pages = extract_pdf(path, ocr=ocr, ocr_lang=ocr_lang)
-        docs.append({"path": path.name, "folder": "books", "sha256": sha256_file(path), "pages": pages})
-    index = {"built": now_iso(), "subject_dir": subject_dir.name, "documents": docs, "answer_keys": []}
-    atomic_write_json(subject_dir / "index.json", index)
-    return index
+    return build_index(subject_dir, ocr=ocr, ocr_lang=ocr_lang, flat=True)
 
 
-def _index_touched(root: Path, state: RunState, *, ocr: bool, ocr_lang: str, printer: Printer) -> list[Path]:
+def _index_touched(root: Path, state: RunState, errors: list[str], *, ocr: bool, ocr_lang: str, printer: Printer) -> list[Path]:
     done: list[Path] = []
     for subject in sorted({it.subject for it in state.items if it.status in ("installed", "duplicate", "conflict")}):
         sdir = _subject_dir(root, state.board, state.klass, state.medium, subject)
         try:
             idx = build_board_index(sdir, ocr=ocr, ocr_lang=ocr_lang)
         except Exception as exc:
-            printer(f"[fail] index {sdir.name}: {exc}")
+            errors.append(f"{sdir.name}: {exc}")
+            printer(f"[fail] index {sdir.name}: {exc}. Retry with --resume {state.run_id}")
             continue
         done.append(sdir / "index.json")
         printer(f"[ok] indexed {len(idx['documents'])} document(s) -> {BOARDS_DIR}/{state.board}/{state.klass}/"
@@ -959,7 +954,8 @@ def add_fetch_books_parser(sources_sub: Any) -> None:
     f.add_argument("--class", dest="klass", help="class-4 .. class-10")
     f.add_argument("--medium", help="marathi | english | hindi")
     f.add_argument("--subject", help="only this subject (e.g. english, maths)")
-    f.add_argument("--index", action="store_true", help="build index.json for each affected subject folder")
+    f.add_argument("--index", action="store_true", default=True, help="index affected textbooks (default)")
+    f.add_argument("--no-index", action="store_false", dest="index", help="skip textbook indexing")
     f.add_argument("--resume", metavar="RUN_ID", help="continue an interrupted run from sources/boards/.runs/<RUN_ID>")
     f.add_argument("--ocr", action="store_true", help="OCR scanned pages with no usable text when indexing (needs Tesseract)")
     f.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")

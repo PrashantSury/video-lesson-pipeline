@@ -34,7 +34,7 @@ class Research:
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
         data["web_ids"] = [f"W{i}" for i in range(1, len(self.web) + 1)]
-        data["status"] = "needs_review" if self.web else "local_only"
+        data["status"] = "needs_review" if self.web or any(h.needs_review for h in self.local) else "local_only"
         return data
 
 
@@ -61,6 +61,9 @@ def run_research(topic: str, subject_dir: Path, *, keywords: list[str] | None = 
         res.notes.append(f"no index at {subject_dir / 'index.json'} (run `vlp sources index`)")
     if index is not None or shared:
         res.local = search_all(subject_dir, index, query, shared=shared)
+        for i, hit in enumerate(res.local, 1):
+            if hit.needs_review:
+                res.notes.append(f"L{i}: uncertain extraction. Check the source page before using this text.")
     covered = (len(res.local) >= cfg["min_local_hits"]
                and bool(res.local) and res.local[0].score >= cfg["min_local_score"])
     if (force_web or not covered) and not offline:
@@ -110,15 +113,16 @@ def import_agent_md(md: Path, topic: str) -> Research:
 
 
 def render_md(res: Research) -> str:
+    local_status = "needs_review (uncertain extraction)" if any(h.needs_review for h in res.local) else "local sources only"
     lines = [f"# Research: {res.topic}", "",
              f"- Query: `{res.query}`", f"- Created: {res.created}",
-             f"- Status: {'needs_review (contains web findings)' if res.web else 'local sources only'}", "",
+             f"- Status: {'needs_review (contains web findings)' if res.web else local_status}", "",
              "Rules: official answer keys win over everything here. Web findings are leads, not facts:",
              "a human must check each one before an episode that uses it can be approved.", "",
              "## Local sources (your own material)", ""]
     if res.local:
         for i, h in enumerate(res.local, 1):
-            page = f" p.{h.page}" if h.page else ""
+            page = f" p.{h.page}" if h.page is not None else ""
             lines.append(f"- **L{i}** `{h.path}`{page} ({h.folder}, score {h.score}): {h.snippet}")
     else:
         lines.append("- (no matching local material)")

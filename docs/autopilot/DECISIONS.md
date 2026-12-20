@@ -75,3 +75,9 @@ Required denotes an owner constraint for future work. Proposed entries require d
 ## D27 Answer document associations and human review
 
 2026-12-20. [10.2G](sprint-10/10.2G-answer-links.md) uses explicit catalog IDs and matching paper and subject scopes. A relationship alone carries no verification. Store human transcriptions by medium and paper family, with a complete review history inside the subject's key JSON. Require exam-authority Fetch evidence and a final or revised release. Preserve the active key until a human explicitly replaces it. Withhold disputed questions without falling back to an older answer. Keep legacy references separate. The owner requested implementation directly. These conservative policy choices were made during implementation.
+
+## D28 Page checkpoints and index publication
+
+2026-12-20. [10.2H](sprint-10/10.2H-indexing.md) uses one index per physical subject, paper or board-book folder. Retain the four existing top-level fields. Store extraction metadata on documents and pages. Bind page checkpoints to the PDF digest, physical page and extraction recipe. Checkpoint assets before publishing their page and atomically replace the index after validating all inputs. Research validates current bytes before serving new-format records. Keep prior cache directories for recovery.
+
+The owner requested implementation following the exercise. The initial review threshold is a minimum OCR word score below 80, with missing or damaged text also flagged. It remains uncalibrated on real exam papers. OCR stays local and opt-in. Question candidates, images and vector regions require human review. Extraction never verifies a figure, answer or reuse licence.

@@ -64,7 +64,7 @@ from vlp.source_catalog import (
     SourceCatalog,
 )
 from vlp.source_destinations import resolve_destination
-from vlp.sources import FOLDERS, build_index, init_tree
+from vlp.sources import FOLDERS, init_tree
 from vlp.util import (
     atomic_write_bytes,
     atomic_write_json,
@@ -1575,7 +1575,7 @@ def fetch(
     client: HttpClient,
     dry_run: bool = False,
     force: bool = False,
-    index: bool = False,
+    index: bool = True,
     ocr: bool = False,
     ocr_lang: str = "eng",
     resume: str | None = None,
@@ -1640,29 +1640,11 @@ def fetch(
             catalog=catalog,
         )
     if index:
-        done: dict[Path, list[str]] = {}
-        for it in run.items:
-            if it.status != "filed" or not it.destination:
-                continue
-            parts = Path(it.destination).parts
-            if len(parts) >= 5 and parts[4] in FOLDERS:
-                sd = root / parts[0] / parts[1] / parts[2] / parts[3]
-                if sd.is_dir():
-                    done.setdefault(sd, []).append(it.source_id)
-        for sd, source_ids in done.items():
-            try:
-                build_index(sd, ocr=ocr, ocr_lang=ocr_lang)
-                result.indexed.append(sd)
-                if catalog is not None:
-                    for sid in source_ids:
-                        if sid:
-                            catalog.update_status(sid, indexing_status="indexed")
-            except Exception as exc:
-                result.index_errors.append(f"{sd}: {exc}")
-                if catalog is not None:
-                    for sid in source_ids:
-                        if sid:
-                            catalog.update_status(sid, indexing_status="failed")
+        from vlp.sources import index_filed
+
+        index_filed(root, [(root / it.destination, it.source_id) for it in run.items
+                           if it.status in ("filed", "duplicate") and it.destination],
+                    result, catalog, ocr=ocr, ocr_lang=ocr_lang)
     return result
 
 

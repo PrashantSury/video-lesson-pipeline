@@ -278,6 +278,12 @@ def test_invalid_pdf_rejected_and_combined_paper_routed_via_catalog(project, inb
     assert moved.action == "moved" and moved.source_id
     assert (root / preview.proposed_path).is_file()
     rec = cat.get(moved.source_id)
+    from vlp.research.local import load_index
+
+    assert rec["indexing_status"] == "indexed" and not res.index_errors
+    for subject in ("maths", "marathi"):
+        combined = load_index(root / "msce-scholarship/class-4/paper-1" / subject)
+        assert combined["documents"][0]["sha256"] == rec["sha256"]
     assert rec is not None and {s["subject"] for s in rec["scopes"] if s["subject"]} == {"marathi", "maths"}
 
 
@@ -310,6 +316,9 @@ def test_ingest_board_textbook_and_cross_channel_duplicate(project, inbox):
     assert len(res1.items) == 1 and res1.items[0].action == "moved"
     shared = root / "boards/balbharati/class-4/marathi/maths/Math Book.pdf"
     assert shared.is_file() and not first.exists()
+    assert not res1.index_errors and res1.indexed == [shared.parent]
+    assert cat.get(res1.items[0].source_id)["indexing_status"] == "indexed"
+    assert json.loads((shared.parent / "index.json").read_text(encoding="utf-8"))["documents"][0]["folder"] == "books"
 
     # Renamed copy in inbox must deduplicate against SourceCatalog rather than creating a second file
     shutil.copy2(shared, inbox / "Balbharati-Math-Std4.pdf")

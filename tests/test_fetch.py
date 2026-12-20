@@ -234,7 +234,9 @@ def test_full_run_files_stages_and_names(world):
     assert "ambiguous" in combo.reason and "subject" in combo.reason
     assert (res.run_dir / combo.file).is_file()                                                         # still in staging
     assert not list(sub.rglob("combo.pdf"))
-    assert not list(sub.rglob("*.json"))                                                                # never generates key JSON
+    assert (sub / "index.json").is_file()
+    assert not list((sub / "answer-keys").rglob("*.json"))  # never generates key JSON
+    assert all(p == sub / "index.json" or p.is_relative_to(sub / ".vlp-pages") for p in sub.rglob("*.json"))
     assert st["view?id=7"] == "link_only"
 
 
@@ -670,10 +672,12 @@ def test_combined_paper_and_cross_channel_duplicate_with_catalog(tmp_path):
     assert combo_item.destination.startswith(f"{EXAM}/{KLASS}/paper-1/previous-papers/")
     combo_rec = catalog.get(combo_item.source_id)
     assert combo_rec is not None and combo_rec["subjects"] == ["marathi", "maths"]
+    assert not res.index_errors and combo_rec["indexing_status"] == "indexed"
+    assert (root / EXAM / KLASS / "paper-1" / "index.json").is_file()
 
     # Dashboard + Fetch provenance events both live on the same source_id with one physical file.
     syl_rec = catalog.get(dash_res.source_id)
-    assert syl_rec is not None
+    assert syl_rec is not None and syl_rec["indexing_status"] == "indexed"
     assert {ev["ingestion_method"] for ev in syl_rec["provenance"]} == {"dashboard_upload", "fetch"}
 
 

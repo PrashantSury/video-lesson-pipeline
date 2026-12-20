@@ -18,7 +18,7 @@ from vlp.dashboard.source_jobs import _ID, SourceStore, source_mapping
 from vlp.ingest import ALL_KINDS, ingest
 from vlp.source_catalog import SourceCatalog
 from vlp.source_destinations import legacy_subject_path
-from vlp.sources import FOLDERS, build_index
+from vlp.sources import FOLDERS, build_index, index_home
 from vlp.util import sha256_file
 
 log = logging.getLogger("vlp.dashboard.sources")
@@ -150,12 +150,6 @@ def process(project: Project, source_id: str, *, ocr: bool = False, ocr_lang: st
                     )
                     if item.action == "duplicate":
                         _cleanup_staged(project.root, source_path)
-                        is_idx = 1
-                        if item.detection.scope == "subject" and item.detection.kind in FOLDERS:
-                            subj_dir = final_path.parent.parent
-                            is_idx = int(_indexed(subj_dir, f"{item.detection.kind}/{final_path.name}", row["sha256"]))
-                        store.update(source_id, status="duplicate", indexed=is_idx, error_code=None)
-                        return
                 elif item.action == "conflict":
                     store.update(source_id, status="failed", error_code="NAME_CONFLICT")
                     return
@@ -177,17 +171,15 @@ def process(project: Project, source_id: str, *, ocr: bool = False, ocr_lang: st
                 if source_path.parent != inbox_root and source_path.parent.is_dir():
                     with contextlib.suppress(OSError):
                         source_path.parent.rmdir()
-                subject_scoped = item.detection.scope == "subject" and item.detection.kind in FOLDERS
                 if not final_path.is_file() or sha256_file(final_path) != row["sha256"]:
                     store.update(source_id, status="failed", error_code="SOURCE_CHANGED")
                     return
-                if subject_scoped:
-                    subj_dir = final_path.parent.parent
-                    rel_doc = f"{item.detection.kind}/{final_path.name}"
-                    if not _indexed(subj_dir, rel_doc, row["sha256"]):
-                        store.update(source_id, status="failed", error_code="INDEX_INCOMPLETE")
-                        return
-                store.update(source_id, status="ready", error_code=None, indexed=1 if subject_scoped else 0)
+                owner = index_home(series.sources_root, final_path)
+                if not _indexed(owner, final_path.relative_to(owner).as_posix(), row["sha256"]):
+                    store.update(source_id, status="failed", error_code="INDEX_INCOMPLETE")
+                    return
+                status = "duplicate" if item.action == "duplicate" else "ready"
+                store.update(source_id, status=status, error_code=None, indexed=1)
                 return
 
             # Retry indexing if ingest filed the PDF before a previous indexing failure.
@@ -200,19 +192,15 @@ def process(project: Project, source_id: str, *, ocr: bool = False, ocr_lang: st
                 store.update(source_id, status="failed", error_code="SOURCE_MISSING")
                 return
             store.update(source_id, status="processing", error_code=None)
-            cls = _row_overrides(row, mapping)
-            if cls.get("scope", "subject") == "subject" and target_existing.parent.name in FOLDERS:
-                subject_dir = target_existing.parent.parent
-                build_index(subject_dir, ocr=ocr, ocr_lang=ocr_lang)
-                rel_doc = f"{target_existing.parent.name}/{target_existing.name}"
-                if not _indexed(subject_dir, rel_doc, row["sha256"]):
-                    store.update(source_id, status="failed", error_code="INDEX_INCOMPLETE")
-                    return
-                if row.get("source_id"):
-                    catalog.update_status(row["source_id"], indexing_status="indexed")
-                store.update(source_id, status="ready", error_code=None, indexed=1)
-            else:
-                store.update(source_id, status="ready", error_code=None, indexed=0)
+            subject_dir = index_home(series.sources_root, target_existing)
+            build_index(subject_dir, ocr=ocr, ocr_lang=ocr_lang,
+                        flat=subject_dir.is_relative_to(series.sources_root / "boards"))
+            if not _indexed(subject_dir, target_existing.relative_to(subject_dir).as_posix(), row["sha256"]):
+                store.update(source_id, status="failed", error_code="INDEX_INCOMPLETE")
+                return
+            if row.get("source_id"):
+                catalog.update_status(row["source_id"], indexing_status="indexed")
+            store.update(source_id, status="ready", error_code=None, indexed=1)
     except Timeout:
         store.update(source_id, status="failed", error_code="PROJECT_BUSY")
         raise

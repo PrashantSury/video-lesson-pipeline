@@ -65,7 +65,10 @@ NCERT_JSON = json.dumps({"books": [
 
 
 def pdf_bytes(tag: str) -> bytes:
-    return b"%PDF-1.4\n% synthetic " + tag.encode() + b"\n%%EOF\n"
+    # Automatic indexing requires a readable page. Keep identical tags byte-identical.
+    with pytest.importorskip("pymupdf").open() as doc:
+        doc.new_page().insert_text((72, 72), tag)
+        return doc.tobytes(no_new_id=True)
 
 
 class FakeNet:
@@ -438,6 +441,23 @@ def test_fetch_with_index_builds_searchable_index_json(sources):
     assert doc["pages"][0]["page"] == 1 and "Chlorophyll" in doc["pages"][0]["text"]
     assert search_index(idx, "chlorophyll sunlight")[0].path == "evs.pdf"
     assert any(ln.startswith("[ok] indexed 1 document(s)") for ln in lines)
+
+
+def test_board_index_failure_resumes_without_downloading(sources, monkeypatch):
+    balbharati_cfg(sources)
+    net = net_for_html()
+    lines, out = collect()
+    with monkeypatch.context() as patch:
+        def fail(*args, **kwargs):
+            raise RuntimeError("index interrupted")
+
+        patch.setattr(boards, "build_board_index", fail)
+        result = fetch_books(sources, "balbharati", "class-4", "marathi", "maths", fetcher=net, printer=out)
+    assert not result.ok and result.index_errors
+    assert any(f"--resume {result.run_id}" in line for line in lines)
+    net.calls.clear()
+    retried = fetch_books(sources, resume=result.run_id, fetcher=net, printer=out)
+    assert retried.ok and len(retried.indexed) == 1 and not net.calls
 
 
 def test_index_passes_ocr_options_to_extract_pdf(sources, monkeypatch):

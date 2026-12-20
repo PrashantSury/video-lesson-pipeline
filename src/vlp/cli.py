@@ -200,7 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--name", default="", help="human-readable exam name")
     i.add_argument("--medium", default="")
     x = ss.add_parser("index", help="extract text from PDFs into <subject>/index.json")
-    x.add_argument("ref", help="exam/class/paper/subject")
+    x.add_argument("ref", help="exam/class/paper, exam/class/paper/subject, or boards/board/class/medium/subject")
     x.add_argument("--ocr", action="store_true", help="OCR pages with no usable text (needs Tesseract)")
     x.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
     from vlp.boards import add_fetch_books_parser
@@ -442,7 +442,7 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
             ingest.report(res, root, dry_run=args.dry_run)
-            return 0
+            return 1 if res.index_errors else 0
         if args.sources_cmd == "fetch":
             from vlp import fetch
             from vlp.source_catalog import SourceCatalog
@@ -459,7 +459,7 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             res = fetch.fetch(root, scope, client=fetch.default_client(args.delay), dry_run=args.dry_run, force=args.force,
                               index=args.index, ocr=args.ocr, ocr_lang=args.ocr_lang, resume=args.resume, catalog=catalog)
             fetch.report(res, root)
-            return 1 if res.failed else 0
+            return 1 if res.failed or res.index_errors else 0
         if args.sources_cmd == "init":
             made = sources.init_tree(root, args.exam, args.klass, _split(args.papers), _split(args.subjects),
                                      exam_name=args.name, medium=args.medium, dry_run=args.dry_run)
@@ -471,21 +471,35 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             return run_cli(args, root, dry_run=args.dry_run)
         subject = root / args.ref
         if args.sources_cmd == "index":
-            board_dir = _board_subject_dir(root, args.ref)
-            if board_dir is not None:  # shared textbooks keep PDFs flat: sources.build_index would write 0 documents
-                from vlp.boards import build_board_index
+            from vlp.boards import build_board_index
+            from vlp.source_catalog import SourceCatalog
+            from vlp.source_destinations import validate_relative_path
 
-                if args.dry_run:
-                    print(f"DRY RUN: would index shared textbooks under {board_dir}")
-                    return 0
-                index = build_board_index(board_dir, ocr=args.ocr, ocr_lang=args.ocr_lang)
-                print(f"indexed {len(index['documents'])} shared textbook(s) -> {board_dir / 'index.json'}")
-                return 0
+            board_dir = _board_subject_dir(root, args.ref)
+            owner = board_dir or subject
+            try:
+                validate_relative_path(root, owner.relative_to(root) / "index.json")
+            except ValueError as exc:
+                raise ConfigError(str(exc)) from exc
             if args.dry_run:
-                print(f"DRY RUN: would index PDFs under {subject}")
+                print(f"DRY RUN: would index PDFs under {owner}")
                 return 0
-            index = sources.build_index(subject, ocr=args.ocr, ocr_lang=args.ocr_lang)
-            print(f"indexed {len(index['documents'])} document(s) -> {subject / 'index.json'}")
+            builder = build_board_index if board_dir else sources.build_index
+            index = builder(owner, ocr=args.ocr, ocr_lang=args.ocr_lang)
+            catalog = SourceCatalog(project.output_dir / "source-catalog.sqlite", root, create=False)
+            review_pages = 0
+            for doc in index["documents"]:
+                review_pages += doc.get("review_pages", 0)
+                row = catalog.get_by_path(owner.relative_to(root) / doc["path"])
+                if row:
+                    status = "indexed" if row["sha256"] == doc["sha256"] else "stale"
+                    catalog.update_status(row["source_id"], indexing_status=status)
+                    if status == "stale":
+                        print(f"Changed source {doc['path']}. Reconcile catalog provenance before reuse.")
+            label = "shared textbook(s)" if board_dir else "document(s)"
+            print(f"indexed {len(index['documents'])} {label} -> {owner / 'index.json'}")
+            if review_pages:
+                print(f"{review_pages} page(s) need review. For scans, retry with --ocr --ocr-lang mar+eng.")
             return 0
         if args.sources_cmd == "key":
             import re

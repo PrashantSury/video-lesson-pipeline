@@ -21,6 +21,8 @@ class LocalHit:
     page: int | None
     score: float
     snippet: str
+    page_id: str | None = None
+    needs_review: bool = False
 
 
 def tokens(text: str) -> list[str]:
@@ -44,7 +46,7 @@ def search_index(index: dict[str, Any], query: str, limit: int = 8) -> list[Loca
                 continue
             score = weight * (len(matched) / len(q)) * (1 + min(5, sum(words.count(w) for w in matched)) / 10)
             hits.append(LocalHit(doc["path"], doc.get("folder", ""), page.get("page"), round(score, 3),
-                                 _snippet(text, matched)))
+                                 _snippet(text, matched), page.get("page_id"), bool(page.get("needs_review"))))
     hits.sort(key=lambda h: -h.score)
     return hits[:limit]
 
@@ -56,9 +58,44 @@ def _snippet(text: str, matched: set[str], width: int = 220) -> str:
     return " ".join(text[start:start + width].split())
 
 
+def _read_index(owner: Path) -> dict[str, Any] | None:
+    from vlp.page_extraction import assets_current
+    from vlp.source_destinations import validate_relative_path
+    from vlp.util import sha256_file
+
+    path = owner / "index.json"
+    if not path.is_file() or path.is_symlink():
+        return None
+    index = read_json(path)
+    if any(d.get("extraction_version") for d in index.get("documents", [])):
+        current = []
+        for doc in index["documents"]:
+            try:
+                if sha256_file(validate_relative_path(owner, doc["path"])) != doc["sha256"]:
+                    continue
+                for page in doc["pages"]:
+                    if page.get("assets") and not assets_current(owner, page):
+                        page["assets"] = []
+                current.append(doc)
+            except (ValueError, OSError):
+                continue
+        index["documents"] = current
+    return index
+
+
 def load_index(subject_dir: Path) -> dict[str, Any] | None:
-    path = subject_dir / "index.json"
-    return read_json(path) if path.is_file() else None
+    """Include combined paper resources without copying their PDFs into each subject."""
+    index = _read_index(subject_dir)
+    paper = subject_dir.parent
+    if (paper / "paper.yaml").is_file():
+        shared = _read_index(paper)
+        if shared and shared.get("documents"):
+            if index is None:
+                index = {"subject_dir": subject_dir.name, "documents": [], "answer_keys": []}
+            for doc in shared["documents"]:
+                index["documents"].append({**doc, "path": f"{paper.name}/{doc['path']}",
+                                           "index_owner": paper.name})
+    return index
 
 
 def indexed_excerpts(subject_dir: Path, hits: list[dict[str, Any]], query: str) -> dict[str, str]:
@@ -76,6 +113,8 @@ def indexed_excerpts(subject_dir: Path, hits: list[dict[str, Any]], query: str) 
             if doc["path"] != path:
                 continue
             for page in doc.get("pages", []):
+                if hit.get("page_id") and hit["page_id"] != page.get("page_id"):
+                    continue
                 if page.get("page") == hit.get("page"):
                     excerpts[f"L{i}"] = _snippet(page["text"], words, width=2800)
                     break

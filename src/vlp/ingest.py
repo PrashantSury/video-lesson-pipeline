@@ -899,7 +899,6 @@ def ingest(
     if catalog is not None and not dry_run:
         catalog.reconcile()
     result = IngestResult()
-    touched: dict[Path, list[str]] = {}
 
     for path in inbox_files(inbox):
         preview = inspect_source(path, root, overrides=clean_ov, catalog=catalog, ocr=ocr, ocr_lang=ocr_lang)
@@ -924,11 +923,6 @@ def ingest(
             item.action = "missing"
             item.message = "; ".join(preview.config_errors) or "destination could not be resolved"
             continue
-        subject_dir = (
-            root / det.exam / det.klass / det.paper / det.subject  # type: ignore[operator]
-            if det.scope == "subject" and det.exam and det.klass and det.paper and det.subject
-            else None
-        )
         if preview.duplicate_of is not None:
             item.action = "duplicate"
             item.target = root / preview.duplicate_of
@@ -998,33 +992,16 @@ def ingest(
             else:
                 shutil.move(str(path), str(target))
                 item.action = "moved"
-        if item.action in ("copied", "moved") and subject_dir is not None:
-            touched.setdefault(subject_dir, [])
-            if item.source_id:
-                touched[subject_dir].append(item.source_id)
+    if index:
+        from vlp.sources import index_filed, index_home
 
-    if index and not dry_run:
-        from vlp.sources import build_index
-
-        for sdir, sids in touched.items():
-            try:
-                build_index(sdir, ocr=ocr, ocr_lang=ocr_lang)
-                result.indexed.append(sdir)
-                if catalog is not None:
-                    for sid in sids:
-                        catalog.update_status(sid, indexing_status="indexed")
-            except Exception as exc:
-                result.index_errors.append(f"{sdir}: {exc}")
-                if catalog is not None:
-                    for sid in sids:
-                        catalog.update_status(sid, indexing_status="failed")
-    elif index and dry_run:
-        planned_dirs = {
-            i.target.parent.parent
-            for i in result.items
-            if i.action in ("would-move", "would-copy") and i.target and i.detection.scope == "subject"
-        }
-        result.indexed = sorted(planned_dirs)
+        if dry_run:
+            result.indexed = sorted({index_home(root, i.target) for i in result.items
+                                     if i.action in ("would-move", "would-copy") and i.target})
+        else:
+            index_filed(root, [(i.target, i.source_id) for i in result.items
+                               if i.target and i.action in ("copied", "moved", "duplicate")],
+                        result, catalog, ocr=ocr, ocr_lang=ocr_lang)
     return result
 
 

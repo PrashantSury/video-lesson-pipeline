@@ -78,61 +78,115 @@ def _ocr(page: Any, lang: str, clip: Any = None) -> str:
 _DAMAGED = re.compile(r"[\ufffd\x00-\x08\x0e-\x1f]")
 
 
-def extract_pdf(pdf: Path, *, ocr: bool = False, ocr_lang: str = "eng", regions: dict[str, Any] | None = None
-                ) -> list[dict[str, Any]]:
-    try:
-        import pymupdf
-    except ImportError as exc:
-        raise RuntimeError("PDF indexing needs PyMuPDF: pip install -e .[sources]") from exc
-    pages = []
-    with pymupdf.open(pdf) as doc:
-        spec = (regions or {}).get(pdf.name, {})
-        offset = int(spec.get("page_offset", 0))
-        wanted = {str(k): v for k, v in (spec.get("pages") or {}).items()}
-        for number in range(1, doc.page_count + 1):
-            printed = number - offset
-            if wanted and str(printed) not in wanted:
-                continue
-            page = doc[number - 1]
-            rects = wanted.get(str(printed))
-            clips = [pymupdf.Rect(r) for r in rects] if rects else [None]
-            texts = []
-            for clip in clips:
-                text = _clean(page.get_text(clip=clip, sort=True))
-                if ocr and (not text or _DAMAGED.search(text)):
-                    text = _ocr(page, ocr_lang, clip)
-                texts.append(text)
-            pages.append({"page": printed, "pdf_page": number, "text": "\n\n".join(t for t in texts if t)})
-    return pages
+def extract_pdf(pdf: Path, *, ocr: bool = False, ocr_lang: str = "eng", regions: dict[str, Any] | None = None,
+                owner: Path | None = None) -> list[dict[str, Any]]:
+    from vlp.page_extraction import extract
+
+    base = owner or pdf.parent
+    rules = regions or {}
+    spec = rules.get(pdf.relative_to(base).as_posix(), rules.get(pdf.name, {}))
+    return extract(pdf, base, spec, ocr, ocr_lang)
 
 
-QUESTION = re.compile(r"(?m)^\s*(?:Q\.?\s*)?(\d{1,3})[.)]\s+\S")
+def index_home(root: Path, path: Path) -> Path:
+    """Index a physical PDF once, including paper-level and versioned destinations."""
+    from vlp.source_destinations import SUBJECT_KINDS
+
+    parts = path.relative_to(root).parts
+    if not parts or ".." in parts:
+        raise ValueError("Invalid index destination")
+    if parts[0] == "boards":
+        return path.parent
+    for i in range(len(parts) - 2, 0, -1):
+        if parts[i] in SUBJECT_KINDS:
+            return root.joinpath(*parts[:i])
+    raise ValueError(f"Unknown resource folder for {path.name}")
 
 
-def build_index(subject_dir: Path, *, ocr: bool = False, ocr_lang: str = "eng") -> dict[str, Any]:
-    regions_file = subject_dir / "regions.yaml"
+def build_index(subject_dir: Path, *, ocr: bool = False, ocr_lang: str = "eng",
+                flat: bool = False) -> dict[str, Any]:
+    from filelock import FileLock
+
+    from vlp.source_destinations import validate_relative_path
+
+    subject_dir.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(validate_relative_path(subject_dir, ".vlp-index.lock")), timeout=30):
+        return _build_index(subject_dir, ocr, ocr_lang, flat)
+
+
+def _build_index(subject_dir: Path, ocr: bool, ocr_lang: str, flat: bool) -> dict[str, Any]:
+    from vlp.page_extraction import questions
+    from vlp.source_destinations import SUBJECT_KINDS, validate_relative_path
+
+    regions_file = validate_relative_path(subject_dir, "regions.yaml")
     regions = yaml.safe_load(regions_file.read_text(encoding="utf-8")) if regions_file.is_file() else None
     docs = []
-    for folder in FOLDERS:
-        base = subject_dir / folder
-        if not base.is_dir():
+    folders = ["books"] if flat else [*FOLDERS, *sorted(SUBJECT_KINDS.difference(FOLDERS))]
+    for folder in folders:
+        base = subject_dir if flat else subject_dir / folder
+        if not base.is_dir() or base.is_symlink():
             continue
-        for path in sorted(base.rglob("*")):
-            if path.suffix.lower() == ".pdf":
-                pages = extract_pdf(path, ocr=ocr, ocr_lang=ocr_lang, regions=regions)
-            elif path.suffix.lower() in (".txt", ".md") and path.name != "README.md":
-                pages = [{"page": None, "text": _clean(path.read_text(encoding="utf-8"))}]
-            else:
+        for path in sorted(base.iterdir() if flat else base.rglob("*")):
+            suffix = path.suffix.lower()
+            if not path.is_file() or not (suffix == ".pdf" or (
+                    not flat and suffix in (".txt", ".md") and path.name != "README.md")):
                 continue
-            doc: dict[str, Any] = {"path": str(path.relative_to(subject_dir)).replace("\\", "/"), "folder": folder,
-                                   "sha256": sha256_file(path), "pages": pages}
+            rel = path.relative_to(subject_dir).as_posix()
+            validate_relative_path(subject_dir, rel)
+            digest = sha256_file(path)
+            if suffix == ".pdf":
+                if flat and not regions:
+                    pages = extract_pdf(path, ocr=ocr, ocr_lang=ocr_lang)
+                else:
+                    pages = extract_pdf(path, ocr=ocr, ocr_lang=ocr_lang, regions=regions, owner=subject_dir)
+            else:
+                pages = [{"page": None, "text": _clean(path.read_text(encoding="utf-8"))}]
+            doc: dict[str, Any] = {"path": rel, "folder": folder, "sha256": digest, "pages": pages}
+            doc["extraction_version"] = 1
+            doc["review_pages"] = sum(bool(p.get("needs_review")) for p in pages)
             if folder in ("previous-papers", "practice-papers"):
-                doc["questions"] = {q: p["page"] for p in pages for q in QUESTION.findall(p["text"])}
+                records = questions(pages)
+                doc["question_records"] = records
+                doc["questions"] = {q["number"]: q["page"] for q in records}
             docs.append(doc)
-    keys = sorted(p.stem for p in (subject_dir / "answer-keys").glob("*.json")) if (subject_dir / "answer-keys").is_dir() else []
+    keys = sorted(p.stem for p in (subject_dir / "answer-keys").glob("*.json")) if not flat else []
+    for doc in docs:
+        if sha256_file(validate_relative_path(subject_dir, doc["path"])) != doc["sha256"]:
+            raise ValueError(f"Source changed during indexing: {doc['path']}")
     index = {"built": now_iso(), "subject_dir": subject_dir.name, "documents": docs, "answer_keys": keys}
-    atomic_write_json(subject_dir / "index.json", index)
+    atomic_write_json(validate_relative_path(subject_dir, "index.json"), index)
     return index
+
+
+def index_filed(root: Path, files: list[tuple[Path, str | None]], result: Any, catalog: Any,
+                *, ocr: bool, ocr_lang: str) -> None:
+    groups: dict[Path, list[tuple[Path, str | None]]] = {}
+    for path, sid in files:
+        try:
+            groups.setdefault(index_home(root, path), []).append((path, sid))
+        except ValueError as exc:
+            result.index_errors.append(str(exc))
+            if catalog and sid:
+                catalog.update_status(sid, indexing_status="failed")
+    for owner, items in groups.items():
+        try:
+            index = build_index(owner, flat=owner.is_relative_to(root / "boards"), ocr=ocr, ocr_lang=ocr_lang)
+            indexed = {d["path"]: d["sha256"] for d in index["documents"]}
+            for path, sid in items:
+                actual = indexed.get(path.relative_to(owner).as_posix())
+                if not actual or actual != sha256_file(path):
+                    raise ValueError(f"Incomplete index for {path.name}")
+                if catalog and sid:
+                    row = catalog.get(sid)
+                    if not row or row["sha256"] != actual:
+                        raise ValueError(f"Catalog digest mismatch for {path.name}")
+                    catalog.update_status(sid, indexing_status="indexed")
+            result.indexed.append(owner)
+        except Exception as exc:
+            result.index_errors.append(f"{owner}: {exc}")
+            for _, sid in items:
+                if catalog and sid:
+                    catalog.update_status(sid, indexing_status="failed")
 
 
 SOURCES_README = """# sources/
