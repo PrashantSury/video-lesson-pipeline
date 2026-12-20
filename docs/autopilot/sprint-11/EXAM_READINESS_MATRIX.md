@@ -1,5 +1,7 @@
 # Examination readiness at 7f1ff8f
 
+See the [2026-12-20 authority and discovery checks](../sprint-10/10.2A-verification.md) for 11.1 and 11.2. Preserve the baseline below until each edition has review evidence.
+
 2026-12-19 local YAML snapshot. 11 exams, 15 levels and 21 paper files. Re-enumerate on changes. Each paper lists configured subject keys. PDF counts are local files under that level only. Shared boards and inbox are excluded. A configured provider field or file count says nothing about official correctness or usability.
 
 C = configuration present, unverified. U = unverified. B = approval readiness blocked by missing pattern and review evidence. For resources distinguish available, missing after inventory, unavailable, inaccessible, unverified and evidenced non-applicable. Attach authority, date, version, path or local evidence ID, reviewer and remediation to each update.

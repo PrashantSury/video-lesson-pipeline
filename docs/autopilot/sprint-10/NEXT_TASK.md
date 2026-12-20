@@ -1,4 +1,4 @@
-# Active task - Sprint 10.2A evidence review
+# Active task - Sprint 10.2B scope approval
 
 Owner requested the source engine next. 10.1B-E remain planned. Audit baseline sprint-10 at 9212269. Preserve the local Marathi series YAML edits.
 
@@ -6,7 +6,7 @@ Read [rules](../../../AGENTS.md), [introduction](../../../README.md), [roadmap](
 
 Use the shared sprint-10 branch for all remaining Sprint 10 work. Follow the [branch workflow](../../../AGENTS.md#sprint-10-branch-workflow).
 
-Review [the 10.2A follow-up](10.2A-exam-audit.md#follow-up-audit-on-2026-12-20). Outstanding work includes current authority evidence and review of the S10-04 evidence for a future 10.2F fix. Before 10.2B, read [D21](../DECISIONS.md#d21-source-catalog-storage-and-configuration-ownership). Owner approved storage direction. Obtain approval for the following implementation scope before coding.
+Read the [verification report](10.2A-verification.md). Carry incomplete authority evidence into 11.1 and 11.2 and S10-04 into 10.2F. Before 10.2B, read [D21](../DECISIONS.md#d21-source-catalog-storage-and-configuration-ownership). Owner approved storage direction. Obtain approval for the following implementation scope before coding.
 
 ## Proposed implementation
 
