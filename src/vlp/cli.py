@@ -95,9 +95,9 @@ def _chunks_parser(sub: Any) -> None:
 
 
 def sources_folders() -> list[str]:
-    from vlp.sources import FOLDERS
+    from vlp.ingest import ALL_KINDS
 
-    return list(FOLDERS)
+    return list(ALL_KINDS)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -206,6 +206,15 @@ def build_parser() -> argparse.ArgumentParser:
     from vlp.boards import add_fetch_books_parser
 
     add_fetch_books_parser(ss)
+    links = ss.add_parser("answers", help="list sources, associate documents or review catalog answers")
+    links.add_argument("action", choices=("list", "link", "verify", "dispute"))
+    links.add_argument("--paper-id")
+    links.add_argument("--document-id")
+    links.add_argument("--subject")
+    links.add_argument("--by")
+    links.add_argument("--answers")
+    links.add_argument("--dispute", type=int, nargs="+")
+    links.add_argument("--replaces", help="expected active document ID for a replacement")
     k = ss.add_parser("key", help="record an official answer key as JSON")
     k.add_argument("ref", help="exam/class/paper/subject")
     k.add_argument("--year", type=int, required=True)
@@ -391,6 +400,13 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         from vlp import answer_keys, sources
 
         root = project.root / "sources"
+        if args.sources_cmd == "answers":
+            from vlp import answer_links
+
+            try:
+                return answer_links.run(root, project.output_dir, args)
+            except (ValueError, OSError, answer_keys.AnswerKeyError) as exc:
+                raise ConfigError(str(exc)) from exc
         if args.sources_cmd == "figures" and args.figure_action in ("verify", "reject"):
             from vlp.verification import decide
 
@@ -472,7 +488,14 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             print(f"indexed {len(index['documents'])} document(s) -> {subject / 'index.json'}")
             return 0
         if args.sources_cmd == "key":
-            answers = answer_keys.parse_compact(args.answers)
+            import re
+
+            if not re.fullmatch(r"[\w-]+(?:/[\w-]+){3}", args.ref) or not re.fullmatch(r"\w+", args.set_):
+                raise ConfigError("Expected exam/class/paper/subject and a simple set ID")
+            try:
+                answers = answer_keys.parse_checked(args.answers)
+            except answer_keys.AnswerKeyError as exc:
+                raise ConfigError(str(exc)) from exc
             path = subject / "answer-keys" / f"{args.year}-{args.set_}.json"
             if not args.dry_run:
                 answer_keys.write_key(path, exam=args.ref.split("/")[0], year=args.year, set_=args.set_,

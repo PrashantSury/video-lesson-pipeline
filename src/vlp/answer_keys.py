@@ -41,6 +41,11 @@ def load_key(sources_root: Path, ref: str) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     data = read_json(path)
+    if "history" in data or re.fullmatch(r"\d{4}-[\w-]+-[\w-]+-(exam|practice)", ref.split("/")[-1]):
+        from vlp.answer_links import valid_release
+
+        if not valid_release(sources_root, ref, data):
+            return None
     if not isinstance(data.get("answers"), dict):
         raise AnswerKeyError(f"{path}: 'answers' must be a mapping of question number to option")
     return data
@@ -60,6 +65,8 @@ def check_slide(sources_root: Path, slide: dict[str, Any]) -> KeyCheck:
     key = load_key(sources_root, ref["key"])
     if key is None:
         return KeyCheck("no_key", f"answer key {ref['key']} not found in sources")
+    if key.get("history") and str(ref["q"]) in key["history"][-1]["disputed"]:
+        return KeyCheck("no_question", f"Q{ref['q']} disputed in {ref['key']}")
     ok = accepted(key["answers"], ref["q"])
     if ok is None:
         return KeyCheck("no_question", f"Q{ref['q']} is not in key {ref['key']}")
@@ -84,6 +91,21 @@ def parse_compact(text: str) -> dict[str, Any]:
     if not answers:
         raise AnswerKeyError("no 'question:option' pairs found")
     return answers
+
+
+def parse_checked(text: str) -> dict[str, Any]:
+    """Reject partial input, duplicate questions and invalid option numbers."""
+    result: dict[str, Any] = {}
+    for pair in text.split():
+        if not re.fullmatch(r"[1-9]\d*[:=][1-9]\d*(?:[/,][1-9]\d*)*", pair):
+            raise AnswerKeyError("Expected space-separated positive pairs such as 1:2 2:1/3")
+        entry = parse_compact(pair)
+        if result.keys() & entry.keys():
+            raise AnswerKeyError("Conflicting or duplicate question number")
+        result.update(entry)
+    if not result:
+        raise AnswerKeyError("No answers supplied")
+    return result
 
 
 def write_key(path: Path, *, exam: str, year: int, set_: str, answers: dict[str, Any], source: str) -> None:

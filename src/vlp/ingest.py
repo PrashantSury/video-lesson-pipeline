@@ -49,6 +49,7 @@ ALL_KINDS = (
     "marking-schemes",
     "practical-guides",
     "model-solutions",
+    "model-drawings",
     "educational-references",
     "notes",
 )
@@ -306,6 +307,14 @@ def detect_paper(text: str, *, filename_only: str = "") -> set[str]:
 
 
 def detect_kind(text: str) -> str | None:
+    for pattern, kind in (
+        (r"\bmodel\s*drawings?\b", "model-drawings"),
+        (r"\b(?:worked|model)\s*solutions?\b", "model-solutions"),
+        (r"\bmarking\s*schemes?\b|\brubrics?\b", "marking-schemes"),
+        (r"\bpractice\s*answers?\b", "practice-answers"),
+    ):
+        if re.search(pattern, text):
+            return kind
     found = {kind for kind, pats in KIND_PATTERNS.items() if _hits(text, pats)}
     if _YEAR_AND_SET[0].search(text) and _YEAR_AND_SET[1].search(text):
         found.add("previous-papers")

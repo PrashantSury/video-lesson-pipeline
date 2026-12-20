@@ -21,7 +21,7 @@ Flow (nothing touches the network until the local gap check is done):
 `--resume <run-id>` continues an interrupted run from its run.json without re-downloading finished items.
 
 Only an `exam_authority` source may put a PDF in answer-keys/, and no answer JSON is ever generated here:
-`vlp sources key` (after a human checked the PDF) stays the only way to create authoritative key JSON.
+Human review is required through `vlp sources answers verify` or legacy `vlp sources key`.
 
 Adding a site-specific adapter: write `def my_adapter(source, entry, fetcher) -> Discovery` and register it
 with `@register_adapter("name")`; then use `adapter: name` in exam.yaml.
@@ -90,6 +90,7 @@ FETCH_KINDS = (
     "marking-schemes",
     "practical-guides",
     "model-solutions",
+    "model-drawings",
     "educational-references",
     "notes",
 )
@@ -941,6 +942,8 @@ def detect_version(text: str) -> str | None:
 
 def detect_extra_kind(text: str, current: str | None) -> str | None:
     t = normalize(text)
+    if re.search(r"\bmodel\s*drawings?\b", t):
+        return "model-drawings"
     if re.search(r"\bmarking\s*schemes?\b|\brubrics?\b|गुणदान", t):
         return "marking-schemes"
     if re.search(r"\bpractice\s*answers?\b|\bmodel\s*answers?\b", t):
@@ -1312,6 +1315,7 @@ def _decide(
         if kind in {"answer-keys", "marking-schemes", "practice-answers"}
         else None
     )
+    release = version
     if version == "final":
         version = None  # keep canonical YYYY-S.pdf layout unless provisional/revised distinguishes releases
     if not any(_strict_gap(run.gaps, paper, subj, kind, year, set_id) for subj in subjects):
@@ -1364,7 +1368,7 @@ def _decide(
             medium=scope.medium,
             exam_year=year,
             set_id=set_id,
-            version=version,
+            version=release,
         )
         extra_scopes = [
             ScopeSpec(
@@ -1377,7 +1381,7 @@ def _decide(
                 medium=scope.medium,
                 exam_year=year,
                 set_id=set_id,
-                version=version,
+                version=release,
             )
             for subj in subjects
         ]

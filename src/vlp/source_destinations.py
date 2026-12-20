@@ -22,6 +22,7 @@ PAPER_KINDS = {
     "practice-answers",
     "marking-schemes",
     "model-solutions",
+    "model-drawings",
     "practical-guides",
 }
 SUBJECT_KINDS = set(FOLDERS) | PAPER_KINDS

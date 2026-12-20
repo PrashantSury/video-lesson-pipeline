@@ -326,6 +326,19 @@ def test_only_exam_authority_files_answer_keys(tmp_path):
     assert not list((root / EXAM / KLASS).rglob("answer-keys/*.pdf"))
 
 
+def test_final_release_keeps_legacy_path_and_catalog_version(world):
+    from vlp.source_catalog import SourceCatalog
+
+    root, client, scope = world
+    scope.kinds = ["answer-keys"]
+    client.pages[f"{HOST}/catalog.html"] = CATALOG.replace("Answer key 2026", "Final answer key 2026")
+    catalog = SourceCatalog(root.parent / "output/source-catalog.sqlite", root)
+    F.fetch(root, scope, client=client, catalog=catalog)
+    rows = catalog.query(resource_type="answer-keys", version="final", exam_year=2026)
+    assert len(rows) == 1 and rows[0]["relative_path"].endswith("answer-keys/2026-A.pdf")
+    assert rows[0]["verification_status"] == "unverified"
+
+
 def test_official_key_filed_without_json(world):
     root, client, scope = world
     scope.kinds = ["answer-keys"]
