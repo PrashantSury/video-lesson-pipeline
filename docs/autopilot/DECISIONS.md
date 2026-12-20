@@ -42,3 +42,7 @@ Required denotes an owner constraint for future work. Proposed entries require d
 - Alternatives. Existing separate records require reconciliation across readers. A JSON catalog needs explicit concurrent write coordination. PostgreSQL requires server administration. Dual database support increases the test surface. Revisit PostgreSQL if measured needs justify it.
 - Rationale and consequences. SQLite supports local transactional updates without a server. R-10.2B must read configuration independently of catalog availability. R-10.2D owns schema and recovery design. Avoid a second editable copy of exam definitions in the database.
 - Risks and validation. SQLite cannot roll back a filesystem move. Test interrupted writes, duplicate ingestion, stale references after YAML changes and backup restoration. Confirm legacy configuration loads without database initialization.
+
+## D22 Read-only examination registry
+
+2026-12-20. Owner authorized the 10.2B reader scope. Keep existing folder references, optional stages and separate planning profiles under [D21](#d21-source-catalog-storage-and-configuration-ownership). The [reader](sprint-10/10.2B-registry.md) distinguishes repeated display names by stage. Synthesizing a default stage would assert unsupported exam structure. Review conflicts before downstream adoption.

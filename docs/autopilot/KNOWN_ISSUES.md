@@ -21,3 +21,7 @@
 On Windows with Python 3.13, run `pytest -q tests/test_dashboard_sources.py::test_upload_auth_validation_duplicate_conflict_and_read_only_get` repeatedly in isolated fixtures. The synthetic CON.pdf request should return HTTP 400. The client intermittently receives WinError 10053 before the response arrives. The root cause is unknown. A [split upload probe](sprint-10/10.2A-exam-audit.md#s10-04-split-upload-probe) observed early responses in five trials and one Windows abort. The same failure occurred on unchanged main at d59e0a6. See [reproduction evidence](../dashboard/HANDOVER.md#sprint-101a).
 
 Close after repeated Windows runs confirm reliable HTTP 400 responses, no file creation for rejected uploads, and passing source upload regression checks. Preserve filename validation and authorization.
+
+## S10-05 Registry and profile differences
+
+Open for 11.1 and 11.2. [Registry comparison](sprint-10/10.2B-registry.md) found both papers in Scholarship 4 and 7 list four subjects each while the profiles split them into pairs. JNVST 5 describes several language choices in prose while the registry selects Marathi. A selection can be valid within those choices. Review edition evidence before changing any mapping.
