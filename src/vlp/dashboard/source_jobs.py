@@ -268,13 +268,13 @@ class SourceStore:
             row = db.execute("SELECT * FROM source_files WHERE id=?", (source_id,)).fetchone()
         return dict(row) if row else None
 
-    def list(self, series: str) -> list[dict[str, Any]]:
+    def list(self, series: str | None = None) -> list[dict[str, Any]]:
         if not self.path.is_file():
             return []
         with closing(sqlite3.connect(self.path, timeout=2)) as db:
             db.row_factory = sqlite3.Row
             rows = db.execute(
-                "SELECT * FROM source_files WHERE series=? ORDER BY created_utc,filename", (series,)
+                "SELECT * FROM source_files WHERE (? IS NULL OR series=?) ORDER BY created_utc,filename", (series, series)
             ).fetchall()
         return [dict(row) for row in rows]
 

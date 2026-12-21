@@ -37,8 +37,13 @@ for (const name of ["window","document","location","history","localStorage","Eve
   globalThis[name] = window[name];
 }
 const scheduled = [];
+const clearedTimers = [];
 window.setTimeout = (callback, delay) => (scheduled.push({callback, delay}), scheduled.length);
-window.clearTimeout = () => {};
+window.clearTimeout = id => { clearedTimers.push(id); };
+if (window.HTMLDialogElement) {
+  window.HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close ??= function () { this.open = false; this.onclose?.(); };
+}
 class FakeNotification {
   static permission = "granted";
   static items = [];
@@ -82,6 +87,29 @@ let batchResponse = {status:404, data:{error:"That batch was not found."}};
 let publishJobs = [];
 const publishPosts = [];
 const setupPosts = [];
+const libraryRequests = [];
+const libraryActions = [];
+let libraryItems = [
+  {
+    id:"combo123", name:"0101_4th_MarathiI-P-1_26_A.pdf", path:"msce-scholarship/class-4/paper-1/previous-papers/year-2026/medium-marathi/set-A/0101_4th_MarathiI-P-1_26_A.pdf",
+    kind:"previous-papers", status:"ready", pages:12, review_pages:0, visuals:2, preview:true,
+    verification_status:"verified", classification_status:"classified", indexing_status:"indexed",
+    channels:[{ingestion_method:"fetch", source_authority:"exam_authority"}],
+    scopes:[
+      {exam:"msce-scholarship", level:"class-4", stage:"prelims", paper:"paper-1", subject:"marathi", medium:"marathi", exam_year:"2026", set_id:"A", resource_type:"previous-papers"},
+      {exam:"msce-scholarship", level:"class-4", stage:"prelims", paper:"paper-1", subject:"maths", medium:"marathi", exam_year:"2026", set_id:"A", resource_type:"previous-papers"}
+    ]
+  },
+  {
+    id:"job-99", job:"9".repeat(32), series:"example", retries:1, batch:"b".repeat(32),
+    name:"ambiguous.pdf", path:"inbox/dashboard/999/ambiguous.pdf",
+    kind:"notes", status:"failed", error:"INDEX_FAILED", pages:1, review_pages:0, visuals:0, preview:true, editable:true,
+    proposed:"msce-scholarship/class-4/paper-1/maths/notes/ambiguous.pdf",
+    verification_status:"unverified", classification_status:"staged", indexing_status:"failed",
+    channels:[{ingestion_method:"dashboard_upload", source_authority:"user_upload"}],
+    scopes:[{exam:"msce-scholarship", level:"class-4", paper:"paper-1", subject:"maths", resource_type:"notes"}]
+  }
+];
 let plannerData = {
   series:"example", series_options:["example"], revision:"r1", available_count:1, total_count:1,
   suggested_prefix:"ex", suggested_ids:Array.from({length:32}, (_,i)=>`ex${String(i+2).padStart(2,"0")}`),
@@ -175,6 +203,33 @@ globalThis.fetch = async (url, options = {}) => {
   else if (url === "/api/setup/series" && options.method === "POST") {
     setupPosts.push(new URLSearchParams(options.body));
     data = {series:"example", created:true, message:"Series example created."};
+  }
+  else if (url.startsWith("/api/library?")) {
+    libraryRequests.push(url);
+    const qp = new URLSearchParams(url.split("?")[1]);
+    const subj = qp.get("subject") || "";
+    const filtered = subj ? libraryItems.filter(it => it.scopes.some(s => s.subject === subj)) : libraryItems;
+    data = {
+      series:["example"], items:filtered, total:filtered.length, page:Number(qp.get("page") || 1),
+      size:Number(qp.get("size") || 20),
+      facets:{
+        exam:["msce-scholarship"], level:["class-4"], stage:["prelims"], paper:["paper-1"],
+        subject:["marathi","maths"], medium:["marathi"], exam_year:["2026"], academic_year:["2025-26"],
+        set_id:["A"], resource_type:["previous-papers","notes"], source_authority:["exam_authority","user_upload"],
+        ingestion_method:["fetch","dashboard_upload"], verification_status:["verified","unverified"],
+        classification_status:["classified","staged"], indexing_status:["indexed","failed"],
+      },
+      known:2, ready:1, missing:1, failed:1,
+      uploads:{failed:1}, runs:[{id:"20261220-120000", done:1, total:2}], active:true,
+    };
+  }
+  else if (url === "/api/sources/preview" && options.method === "POST") {
+    libraryActions.push({url, payload: JSON.parse(options.body)});
+    data = {id:"9".repeat(32), preview:{config_errors:[], proposed_path:"msce-scholarship/class-4/paper-1/maths/notes/ambiguous.pdf"}};
+  }
+  else if (url.startsWith("/api/sources/process/") && options.method === "POST") {
+    libraryActions.push({url, form: new URLSearchParams(options.body)});
+    data = {id:"9".repeat(32), status:"processing"};
   }
   else if (url.startsWith("/api/planner?") && options.method !== "POST") data = plannerData;
   else if (url.startsWith("/api/batch?")) ({status, data} = batchResponse);
@@ -558,14 +613,15 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   await tick();
   assert.match($(".planner-generation-jobs").textContent, /No lesson has been created/);
 
-  // One clear Add PDF: only "what is this file?" is asked; no "optional" wording, no OCR settings.
+  // One clear Add PDF with auto-detect option and file type choices; no "optional" or OCR settings wording.
   assert.equal($(".planner-sources-box summary").textContent, "Add PDF");
   assert.deepEqual([...$("#planner-source-kind").options].map(option => option.textContent),
-    ["Textbook", "Syllabus", "Question paper", "Answer key", "Practice paper", "Notes"]);
+    ["Auto-detect from PDF", "Textbook", "Syllabus", "Question paper", "Answer key", "Practice paper", "Notes"]);
   assert(!/optional|OCR/i.test($(".planner-sources-box").textContent));
   assert.match($(".planner-series-files").textContent, /Files this series uses/);
   assert.match($(".planner-series-files").textContent, /Balbharati Class 4 Marathi ✓: book\.pdf/);
   assert.match($(".planner-series-files").textContent, /Syllabus · syllabus\.pdf/);
+  assert($(".planner-view a[href='#sources']"));
   assert(!$(".planner-view").textContent.includes("vlp sources"));
 
   // Start here: New series, then Lessons from the textbook.
@@ -853,4 +909,41 @@ assert.equal(bootTheme({saved: "dark", moreContrast: true}), "high-contrast");
 assert.equal(bootTheme({saved: "light", forcedColors: true}), "high-contrast");
 console.log("Theme icon toggle, persistence, OS default and automatic high contrast passed");
 
+// Sprint 10.2I Examination Resource Library (#sources) UI checks
+key("7");
+await tick();
+await tick();
+assert.equal(location.hash, "#sources");
+assert.equal($("#view-title").textContent, "Examination Resource Library");
+assert.equal($$(".lib-tab").length, 12);
+assert.equal($$(".lib-fields label").length, 15);
+assert.equal($$(".lib-summary strong").map(n => n.textContent).join(","), "2,1,1,1");
+assert.match($(".resource-library .lib-note").textContent, /Fetch 20261220-120000 · 1\/2 settled/);
+assert(!/%/.test($(".lib-summary").textContent));
+
+// Preview modal opens & closes cleanly
+const firstItem = $$(".lib-item")[0];
+firstItem.querySelector("button").click();
+const dlg = $("dialog.library-preview");
+assert(dlg && dlg.open);
+assert.match(dlg.querySelector("img").getAttribute("src"), /\/api\/library\/preview\?id=combo123&page=1/);
+dlg.querySelector(".bar button, .lib-bar button:last-child").click();
+assert(!document.querySelector("dialog.library-preview"));
+
+// Reclassify + Retry on failed staged item
+const failedItem = $$(".lib-item")[1];
+const buttons = [...failedItem.querySelectorAll("button")];
+buttons.find(b => b.textContent === "Reclassify").click();
+const editor = failedItem.querySelector(".lib-editor");
+assert(!editor.hidden);
+editor.querySelector("input").value = "msce-scholarship";
+buttons.find(b => b.textContent === "Update preview").click();
+await tick();
+assert.equal(libraryActions.at(-1).url, "/api/sources/preview");
+buttons.find(b => b.textContent === "Retry").click();
+await tick();
+assert.match(libraryActions.at(-1).url, /\/api\/sources\/process\/.*\/retry$/);
+console.log("Examination Resource Library tabs, 15 filters, preview modal, reclassify and retry passed");
+
 await window.happyDOM.abort();
+process.exit(0);

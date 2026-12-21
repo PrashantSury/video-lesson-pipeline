@@ -30,7 +30,7 @@ def test_dashboard_palette_contrast():
 
 def test_dashboard_navigation_icons_are_decorative():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    for view in ("board", "chunks", "approval", "quota", "health"):
+    for view in ("board", "chunks", "approval", "quota", "health", "planner", "sources"):
         link = html.split(f'data-view="{view}"', 1)[1].split("</a>", 1)[0]
         assert '<svg' in link and 'aria-hidden="true"' in link
         assert link.split("</svg>", 1)[1].strip()

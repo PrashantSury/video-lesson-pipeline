@@ -1,4 +1,4 @@
-const views = ["board", "chunks", "approval", "quota", "health", "planner"];
+const views = ["board", "chunks", "approval", "quota", "health", "planner", "sources"];
 const ident = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 export const mediaKey = ep => [ep.series, ep.id].map(encodeURIComponent).join("/");
 
@@ -70,7 +70,7 @@ export function setupNavigation(open, current) {
       document.querySelector(key === "[" ? "#prev-episode" : "#next-episode")?.click();
     } else if (key.toLowerCase() === "w" && current() === "approval") {
       document.querySelector("#wide")?.click();
-    } else if (/^[1-6]$/.test(key)) {
+    } else if (/^[1-7]$/.test(key)) {
       open(views[Number(key) - 1]);
     } else return;
     event.preventDefault();

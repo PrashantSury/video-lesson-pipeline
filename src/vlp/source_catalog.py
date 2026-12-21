@@ -320,7 +320,12 @@ class SourceCatalog:
         self.sources_root = sources_root
         self.clock = clock
         self.timeout = timeout
-        if not create and not db_path.is_file():
+        if not create:
+            if db_path.is_file():
+                with self._tx(write=False) as db:
+                    versions = [row[0] for row in db.execute("SELECT version FROM migrations ORDER BY version")]
+                    if versions != list(range(1, len(_MIGRATIONS) + 1)):
+                        raise CatalogError("Unsupported source catalog schema version")
             return
         db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._tx(write=True) as db:

@@ -3,6 +3,7 @@ import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.j
 import { setupReview, timeline } from "./review.js";
 import { istTime, showPlanner } from "./planner.js";
 import { showChunks, showQuota } from "./views.js";
+import { showLibrary } from "./library.js";
 import { initTheme } from "./theme.js";
 
 const titles = {
@@ -12,6 +13,7 @@ const titles = {
   quota: "YouTube Quota",
   health: "Health & Doctor",
   planner: "Lesson Planner",
+  sources: "Examination Resource Library",
 };
 
 function escapeHtml(value) {
@@ -359,6 +361,9 @@ async function switchView(view) {
       status.textContent = "Unavailable";
       viewMessage(container, "Could not load " + titles[view] + ". Check the dashboard server.", true);
     }
+  } else if (view === "sources") {
+    status.textContent = "Local sources";
+    await showLibrary(container, () => request === revision && currentView === "sources");
   } else if (view === "planner") {
     status.textContent = "Loading...";
     await showPlanner(container, "", () => request === revision && currentView === "planner");

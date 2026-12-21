@@ -100,6 +100,7 @@ UI_FILES = {
     "/ui/js/review.js": "text/javascript",
     "/ui/js/views.js": "text/javascript",
     "/ui/js/planner.js": "text/javascript",
+    "/ui/js/library.js": "text/javascript",
     "/ui/js/list-controls.js": "text/javascript",
     "/ui/js/setup.js": "text/javascript",
     "/ui/js/publish.js": "text/javascript",
@@ -216,6 +217,18 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                                   b'{"error":"That batch was not found. It may be from another project."}')
                     else:
                         self.send(200, "application/json", json.dumps(view).encode())
+                    return
+                if path in ("/api/library", "/api/library/preview"):
+                    from vlp.dashboard import library
+
+                    try:
+                        if path.endswith("/preview"):
+                            self.send(200, "image/png", library.preview(project, query))
+                        else:
+                            self.send(200, "application/json", json.dumps(library.library(project, query)).encode())
+                    except (ValueError, KeyError, IndexError, RuntimeError, OSError):
+                        self.send(404 if path.endswith("/preview") else 400, "application/json",
+                                  b'{"error":"Resource unavailable or invalid library request."}')
                     return
                 if path == "/api/sources":
                     series = query.get("series", [""])[0]
@@ -1391,7 +1404,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     except Timeout:
                         control_error(409, "Another job holds the project lock")
                         return
-                    store.update(source_id, status="processing", error_code=None)
+                    store.update(source_id, status="processing", error_code=None,
+                                 retry_count=int(record.get("retry_count") or 0) + int(retry))
                     argv = [
                         sys.executable, "-m", "vlp.dashboard.sources_worker",
                         "--root", str(project.root.resolve()), "--job", source_id,

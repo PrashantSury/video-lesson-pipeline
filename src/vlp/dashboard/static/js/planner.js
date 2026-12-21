@@ -387,7 +387,7 @@ function csrfToken() {
   return csrf;
 }
 
-function sourceJson(action, payload) {
+export function sourceJson(action, payload) {
   const csrf = csrfToken();
   return fetch(action, {
     method: "POST",
@@ -422,7 +422,7 @@ function sourceUpload(file, series, kind, onProgress, batchId = "") {
   });
 }
 
-function sourceForm(series, id, action, useOcr, ocrLanguage) {
+export function sourceForm(series, id, action, useOcr, ocrLanguage) {
   const csrf = csrfToken();
   const payload = new URLSearchParams({
     token: csrf, series, id, ocr: useOcr ? "1" : "0", ocr_lang: ocrLanguage,
@@ -452,7 +452,7 @@ const SOURCE_STATUS = {
 };
 
 // Stage & preview PDFs first, allowing manual corrections before confirming batch filing.
-function sourceManager(series) {
+export function sourceManager(series, onChange = () => {}) {
   const box = el("details", null, "planner-sources-box");
   box.append(el("summary", "Add PDF"));
   const section = el("section", null, "planner-sources");
@@ -695,6 +695,7 @@ function sourceManager(series) {
       }
     }
     void refreshUsed();
+    onChange();
   }
 
   async function processSource(id, retry) {
@@ -835,7 +836,9 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     },
     onAdd: refs => change({action: "add_chapters", chapters: JSON.stringify(refs)}),
   }));
-  view.append(sourceManager(data.series));
+  const libraryLink = el("a", "Open resource library", "btn");
+  libraryLink.href = "#sources";
+  view.append(libraryLink, sourceManager(data.series));
 
   const start = document.createElement("form");
   start.className = "planner-start";
