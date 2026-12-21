@@ -164,3 +164,11 @@ The owner requested implementation following the exercise. The initial review th
 2026-12-21. `R-10.7` adds [practice.py](../../src/vlp/practice.py) to model six examination assessment formats honestly without inventing MCQ options or overriding disputed/missing keys.
 - **Format-strict validation**: `mcq` requires at least 2 real options; `descriptive`, `math_solution`, `practical`, `drawing`, and `model_answer` reject invented `options`.
 - **Withheld answers & rubric authority**: `disputed` and `missing` items set `answer_withheld=True` and `needs_review=True` (`disputed` rejects any non-null `answer`). Rubrics and model answers require `rubric_authority="exam_authority"` to clear `needs_review`.
+
+## D41 Combined educational QA gate and blocking severities
+
+2026-12-21. `R-10.8` adds [educational_qa.py](../../src/vlp/educational_qa.py) as a read-only release gate combining technical QA with educational integrity checks across three severities:
+- **`blocking` (`release_allowed=False`)**: `qa_failed`, `layout_overflow`, `missing_glyphs`, `answer_key_conflict`, `unverified_or_blocked_asset`, `stale_syllabus_evidence`, and `interrupted_job_recovery`.
+- **`review` (human signoff required)**: `disputed_or_missing_answer`, `poem_stanza_issue`, and `ocr_low_confidence`.
+- **`info`**: `duration_exception` (e.g. `short_complete`).
+Passing `educational_qa` never replaces human-only `signoff`, `approve`, figure verification, or answer verification gates.
