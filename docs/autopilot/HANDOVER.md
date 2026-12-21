@@ -2,6 +2,10 @@
 
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
+## R-10.7 Competitive examination practice
+
+Implemented and tested [practice.py](../../src/vlp/practice.py) ([D40](DECISIONS.md#d40-multi-format-practice-without-invented-options-or-unverified-rubrics), [learning](../engineering-learning/sprint-notes/R-10.7.md)). Models six assessment formats (`mcq`, `descriptive`, `math_solution`, `practical`, `drawing`, `model_answer`) with fail-loud validation: rejects invented options on non-choice formats, withholds `missing`/`disputed` answers, and keeps non-`exam_authority` rubrics/model answers flagged `needs_review`. Verified with `pytest` (`test_sprint10_7_practice.py`: `2 passed in 0.10s`), `ruff check src tests`, and `mypy src/vlp` (106 files). Preserve local Marathi series YAML edits. Next is [Sprint 10.8](../NEXT_TASK.md) (Educational quality assurance and stabilization — final Sprint 10 item).
+
 ## R-10.6 Automatic educational video generation
 
 Implemented and tested [lesson_segmentation.py](../../src/vlp/lesson_segmentation.py) ([D39](DECISIONS.md#d39-objective-based-lesson-segmentation-and-timed-mp4-interactivity), [learning](../engineering-learning/sprint-notes/R-10.6.md)). Segments long topics (> 6 min) by `objective_refs` / `section_id` into numbered 3–6 min parts with intro `hook`, preserved teaching slides (zero omissions), timed prompts, `recap`, `coverage_objectives`, `teaching.classify()` layout assignment, and `interactivity_mode="timed_prompts_and_reveals"`. Short complete topics stay unpadded with `duration_exception="short_complete"`. Verified with `pytest` (`test_sprint10_6_segmentation.py`, `test_teaching_layouts.py`, `test_syllabus.py`: `18 passed in 5.88s`), `ruff check src tests`, and `mypy src/vlp` (105 files). Preserve local Marathi series YAML edits. Next is [Sprint 10.7](../NEXT_TASK.md) (Competitive examination practice).

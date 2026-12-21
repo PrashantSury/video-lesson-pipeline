@@ -158,3 +158,9 @@ The owner requested implementation following the exercise. The initial review th
 - **Default 3–6 minute target & exception policy**: `TARGET_MIN_SECONDS = 180.0`, `TARGET_MAX_SECONDS = 360.0`. Short complete topics return 1 part with `duration_exception="short_complete"` (never padded); indivisible segments exceeding `target_max` return `single_segment_over_target` (never truncated).
 - **Zero omissions & objective coverage**: Contiguous slides are grouped by `objective_refs` / `section_id`, each part receives a `hook` intro, `recap`, `coverage_objectives`, and `teaching.classify()` layout assignment.
 - **MP4 interactivity contract**: Every part records `interactivity_mode="timed_prompts_and_reveals"` (narrated prompts, countdowns, and progressive reveals — not clickable UI).
+
+## D40 Multi-format practice without invented options or unverified rubrics
+
+2026-12-21. `R-10.7` adds [practice.py](../../src/vlp/practice.py) to model six examination assessment formats honestly without inventing MCQ options or overriding disputed/missing keys.
+- **Format-strict validation**: `mcq` requires at least 2 real options; `descriptive`, `math_solution`, `practical`, `drawing`, and `model_answer` reject invented `options`.
+- **Withheld answers & rubric authority**: `disputed` and `missing` items set `answer_withheld=True` and `needs_review=True` (`disputed` rejects any non-null `answer`). Rubrics and model answers require `rubric_authority="exam_authority"` to clear `needs_review`.
