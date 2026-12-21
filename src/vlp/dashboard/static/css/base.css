@@ -459,6 +459,15 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
 .list-pager, .list-actions { font-size: 13px; }
 .lesson-details > summary { cursor: pointer; margin-top: 5px; font-weight: 600; }
 .lesson-details > .planner-reason { display: block; overflow-wrap: anywhere; }
+.lesson-details { min-width: 0; overflow-wrap: anywhere; line-height: 1.55; }
+.lesson-images img { display: block; max-width: 100%; height: auto; }
+.lesson-images select, .lesson-images button, .planner-row-actions > *,
+.planner-row-actions input { min-width: 0; max-width: 100%; white-space: normal; }
+.lesson-images summary { cursor: pointer; padding-block: 6px; }
+@media (max-width: 620px) {
+  .planner-table td:nth-child(3) { grid-column: 1 / -1; }
+  .planner-table td.planner-state { grid-column: 1 / -1; }
+}
 .list-selected summary { cursor: pointer; }
 .list-selected p { max-height: 8rem; overflow: auto; overflow-wrap: anywhere; }
 

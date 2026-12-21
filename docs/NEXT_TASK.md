@@ -1,11 +1,9 @@
-# Active task - Sprint 10.1E Dashboard stabilization
+# Active task - Sprint 10.3
 
-Sprint 10.2 (`R-10.2A`–`R-10.2K`), `R-10.1B`, `R-10.1C` and `R-10.1D` are complete. Per owner order, continue with `R-10.1E`, followed by `R-10.3`–`R-10.8`. Preserve the local Marathi series YAML edits.
+R-10.1E Dashboard stabilization implemented. Owner requested direct proposals and implementation for the remaining Sprint 10 groups in sequence. Keep all human-only gates, the specific storyboard review in 10.4 and restrictions on real sources. Preserve the local Marathi series edit.
 
 Read [rules](../AGENTS.md), [introduction](../README.md), [roadmap](ROADMAP.md), [plan](autopilot/sprint-10/README.md), [requirements](autopilot/sprint-10/REQUIREMENTS.md), [ledger](autopilot/sprint-10/PROGRESS.md), [audit](autopilot/sprint-10/DOCUMENTATION_AUDIT.md), [backend](autopilot/ARCHITECTURE.md), [decisions](autopilot/DECISIONS.md), [dashboard](dashboard/ARCHITECTURE.md) and both [backend](autopilot/HANDOVER.md) and [dashboard](dashboard/HANDOVER.md) handovers. Recheck branch, HEAD, staged, unstaged and untracked changes. Resolve drift before relying on the snapshot.
 
 Use the shared sprint-10 branch for all remaining Sprint 10 work. Follow the [branch workflow](../AGENTS.md#sprint-10-branch-workflow).
 
-Read [D34](autopilot/DECISIONS.md#d34-structured-workspace-import-and-narration-reuse), [10.1D learning](engineering-learning/sprint-notes/R-10.1D.md), [10.1E requirements](autopilot/sprint-10/REQUIREMENTS.md#101e--dashboard-stabilization) and [open issues](autopilot/KNOWN_ISSUES.md). Keep S10-01 open for external live portal coverage limits and S10-05 for 11.1 and 11.2.
-
-For R-10.1E, exercise 101 lessons across desktop and mobile. Check Marathi text, textbook crops, warnings and existing quality gates together. Ask the owner to attempt the collection size budget exercise, then agree on scope before implementation.
+Read [Decisions](autopilot/DECISIONS.md), [the latest learning note](engineering-learning/sprint-notes/R-10.1E.md) and [open issues](autopilot/KNOWN_ISSUES.md). Keep S10-01 and S10-05 open. Map source-backed syllabus objectives to lesson evidence and show gaps in the Planner. Preserve unknown weights.

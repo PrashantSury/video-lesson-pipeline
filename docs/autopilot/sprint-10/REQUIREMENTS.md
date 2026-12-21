@@ -87,7 +87,7 @@ Imported media lacks editable structure. planner.js offers silent and voice mode
 
 ## 10.1E — Dashboard stabilization
 
-**R-10.1E** · Planned · Depends on 10.1D · Learn REST APIs, state management and reusable components.
+**R-10.1E** · Implemented, owner acceptance pending · Depends on 10.1D · Learn REST APIs, state management and reusable components.
 
 Small fixtures hide regressions. Dashboard has phase prototypes and synthetic tests. **Proposed approach** — Exercise A–D together in existing shell.
 

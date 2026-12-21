@@ -1,0 +1,58 @@
+// Optional offline browser exercise. Run through tests/dashboard_101.py.
+const {chromium} = require("playwright-core");
+const assert = require("node:assert/strict");
+
+async function exercise(browser, width) {
+  const page = await browser.newPage({viewport:{width, height:840}});
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.setDefaultTimeout(15000);
+  const q = css => page.locator(css);
+  const select = id => q('input[data-episode="' + id + '"]');
+  const start = Date.now();
+  await page.goto("http://127.0.0.1:" + process.argv[2] + "/ui/?series=example#planner");
+  await select("ex001").check();
+  await q('.list-controls [name=size]').selectOption("100");
+  await select("ex100").waitFor();
+  assert.equal(await q(".planner-table tbody tr").count(), 100);
+  assert.equal(await q(".lesson-images img").count(), 0);
+  const elapsed = Date.now() - start;
+  await page.getByRole("button", {name:"Next", exact:true}).click();
+  await select("ex101").check();
+  assert.equal(await q(".planner-table tbody tr").count(), 1);
+  await q(".lesson-details > summary").click();
+  await q(".lesson-images > summary").click();
+  await page.getByText("Preview placement", {exact:true}).click();
+  for (const img of await q(".lesson-images img").all()) {
+    await img.scrollIntoViewIfNeeded();
+    await img.evaluate(node => node.decode());
+  }
+  assert.equal(await q(".lesson-images img:visible").count(), 2);
+  const warning = page.getByText("चित्राची परवानगी तपासा", {exact:true}).first();
+  await warning.waitFor();
+  await warning.scrollIntoViewIfNeeded();
+  const overflow = await page.evaluate(() => [...document.querySelectorAll(
+    ".lesson-images img,.lesson-details .planner-reason,.lesson-images select,.planner-table td strong"
+  )].filter(node => {
+    const r = node.getBoundingClientRect();
+    return r.width && (r.left < 0 || r.right > innerWidth + 1 || node.scrollWidth > node.clientWidth + 1);
+  }).map(node => node.outerHTML.slice(0, 90)));
+  assert.deepEqual(overflow, []);
+  await q(".lesson-details").screenshot({path:"output/101-" + width + ".png"});
+  await page.getByRole("button", {name:"Previous", exact:true}).click();
+  await select("ex001").waitFor();
+  assert(await select("ex001").isChecked());
+  assert.match(await q(".list-selected p").textContent(), /ex001.*ex101/);
+  assert.deepEqual(errors, []);
+  console.log(width, "px, 100 rows in", elapsed, "ms, page 2 crop and selection passed");
+  await page.close();
+}
+
+(async () => {
+  const browser = await chromium.launch({channel:"chrome", headless:true});
+  try {
+    for (const width of [360, 1440]) await exercise(browser, width);
+  } finally {
+    await browser.close();
+  }
+})().catch(e => { console.error(e); process.exitCode = 1; });

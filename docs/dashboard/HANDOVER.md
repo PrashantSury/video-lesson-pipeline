@@ -2,6 +2,10 @@
 
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
+## R-10.1E Dashboard stabilization
+
+Keep the Planner page contract at 10, 25, 50 or 100 rows with selections keyed by episode. Build crop controls on expansion and request placement only on demand. Wrapping labels and images keeps Marathi warnings visible on phones. If a crop fails to load, show the source check and leave the assignment intact. Windows Chrome with 101 synthetic lessons at 360 and 1440 px passed page navigation, retained selection, Marathi warning, crop and placement checks. Node DOM harness passed. The browser fixture substitutes generated images for private material. Phone dimensions were emulated. Page size bounds the rendered list, while the server still scans series state. Next is [Sprint 10.3](../NEXT_TASK.md).
+
 ## Sprint 10.1D - audio generation and workspace import
 
 Expand an empty Planner row to import one matching lesson JSON plus referenced PNGs through POST /api/workspace. Expand a runnable silent preview for Generate audio. Confirmation starts a single selected episode with Edge. The DOM harness covers cancellation, selected episode, request revision and MP4 rejection. Three focused tests and the dashboard UI harness passed. See [test evidence](../autopilot/TESTING.md#r-101d-audio-and-workspace-acceptance) and [limits](../autopilot/KNOWN_ISSUES.md#r-101d-workspace-limits). Full Windows pytest with a fresh short `--basetemp` passed 1,299 tests with six environment skips. Default temp paths exceeded Windows limits in the same four source catalog tests before and after the change. External speech was not exercised. Preserve local Marathi YAML changes. Next is [10.1E](../NEXT_TASK.md).

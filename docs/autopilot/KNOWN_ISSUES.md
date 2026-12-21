@@ -27,3 +27,7 @@ Open for 11.1 and 11.2. [Registry comparison](sprint-10/10.2B-registry.md) found
 ### R-10.1D workspace limits
 
 The Planner file picker accepts up to 3 MiB in total. Still PNGs share a 24 megapixel budget. The destination filesystem must support hard links. After an interrupted import, inspect any orphaned episode asset folder before retrying. The importer refuses to replace it. Research sidecars, external narration, verification records and rendered clips are outside the portable format. Live Edge quality remains untested.
+
+### R-10.1E limits
+
+The browser fixture substitutes generated images for private material. Phone dimensions were emulated. Page size bounds the rendered list, while the server still scans series state.

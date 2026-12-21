@@ -51,8 +51,17 @@ function formatDurationLabel(seconds) {
 }
 
 function imagePanel(series, row) {
-  const panel = el("details");
+  const panel = el("details", null, "lesson-images");
   panel.append(el("summary", "Lesson images (" + row.images.length + ")"));
+  panel.addEventListener("toggle", function loadImages() {
+    if (!panel.open) return;
+    panel.removeEventListener("toggle", loadImages);
+    populateImages(panel, series, row);
+  });
+  return panel;
+}
+
+function populateImages(panel, series, row) {
   for (const item of row.images) {
     const box = el("div", null, "card");
     const args = {series, episode: row.episode, crop: item.key};
@@ -61,6 +70,8 @@ function imagePanel(series, row) {
     img.alt = "Crop from " + source;
     img.loading = "lazy";
     img.width = 160;
+    img.addEventListener("error", () => img.replaceWith(el("p",
+      "Crop unavailable. Check the image file and its source page.", "planner-reason")));
     img.src = "/api/lesson-image?" + new URLSearchParams(args);
     const current = row.image_slides.find(s => s.value === item.target);
     box.append(img, el("p", source + (item.printed ? " / printed page " + item.printed : "")),
@@ -74,7 +85,11 @@ function imagePanel(series, row) {
       frame.loading = "lazy";
       frame.addEventListener("error", () => frame.replaceWith(el("p",
         "Could not preview this placement. Check the crop and make sure the text fits.", "planner-reason")));
-      frame.src = "/api/lesson-image?" + new URLSearchParams({...args, placement: "1"});
+      preview.addEventListener("toggle", () => {
+        if (preview.open && !frame.src) {
+          frame.src = "/api/lesson-image?" + new URLSearchParams({...args, placement: "1"});
+        }
+      });
       preview.append(el("summary", "Preview placement"), frame);
       box.append(preview);
     }
@@ -114,7 +129,6 @@ function imagePanel(series, row) {
       action("Return to automatic matching", () => saveImage("auto")), error);
     panel.append(box);
   }
-  return panel;
 }
 
 function examPrepMeta(row) {
@@ -1027,7 +1041,9 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     const warnings = distinctMessages([row.image_warning, row.reason, ...(row.quality_warnings || [])])
       .filter(text => text !== row.next_action);
     const details = el("details", null, "lesson-details");
-    const title = el("summary", "Lesson details" + (warnings.length ? " (" + warnings.length + " alerts)" : ""));
+    const alerts = warnings.length === 1 ? " (1 alert)" : warnings.length ? " (" + warnings.length + " alerts)" : "";
+    const title = el("summary", "Lesson details" + alerts
+      + (row.images?.length ? " · Images: " + row.images.length : ""));
     details.append(title);
     details.open = expanded.has(row.episode);
     details.addEventListener("toggle", () => {

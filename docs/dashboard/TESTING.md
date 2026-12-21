@@ -1,5 +1,14 @@
 # Verification playbook
 
+## Sprint 10.1E
+
+With local Chrome, Node and an existing playwright-core installation, set `NODE_PATH` to its
+parent node_modules directory and run `.venv/Scripts/python tests/dashboard_101.py` from the root.
+The disposable series uses the real Planner HTTP server. Synthetic crop and placement previews
+exercise the UI independently of source rights. Inspect `output/101-360.png` and `output/101-1440.png`
+for readable Marathi, unclipped images and warnings. Run `pytest tests/test_sprint10_image_mapping.py`
+for the actual mapping and stale input rules and `node tests/dashboard_ui.mjs` for UI regression coverage.
+
 Use synthetic projects and a unique disposable pytest directory. Never point --basetemp at an existing output directory. Run in PowerShell from the repository root. Keep the temporary path short on Windows because nested synthetic research filenames can exceed the Windows path limit.
 
 ```powershell
