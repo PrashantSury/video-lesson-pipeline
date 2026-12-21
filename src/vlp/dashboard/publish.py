@@ -34,7 +34,7 @@ EPISODE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 JOB_ID = re.compile(r"[0-9a-f]{32}")
 JOB_STATUSES = {"queued", "running", "completed", "partial", "failed", "interrupted"}
 TERMINAL_JOB_STATUSES = {"completed", "partial", "failed", "interrupted"}
-RESULT_STATUSES = {"queued", "running", "uploaded", "skipped", "failed", "interrupted"}
+RESULT_STATUSES = {"queued", "running", "uploaded", "skipped", "failed", "interrupted", "unknown_outcome"}
 RIGHTS_REMINDER = ("Textbook reuse terms are your responsibility. Attribution is not permission. "
                    "Check the rights for every source before publishing.")
 DISABLED_MESSAGE = ("Uploading is turned off on this dashboard. It can only be turned on by the person who "
@@ -52,6 +52,8 @@ REASONS = {
     "CHANNEL_MISMATCH": ("The signed-in account does not own the configured channel. "
                          "Ask the person who set up YouTube to sign in with the right account."),
     "UPLOAD_FAILED": "The upload failed. Press Retry if it is offered, or try again later.",
+    "OUTCOME_UNKNOWN": ("The upload response was lost or interrupted after starting. Do not retry blindly; "
+                        "check YouTube Studio first and record the video ID if it succeeded."),
     "NOT_UPLOADED": "The uploader skipped this episode; it is no longer approved. Preview again.",
     "PROJECT_BUSY": "Another job holds the project lock. Retry when it finishes.",
     "SERIES_CHANGED": "The series changed after the preview. Preview again.",

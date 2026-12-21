@@ -41,6 +41,16 @@ def _client(project: Project) -> Any:
     return build_client(project.channel(), interactive=False)
 
 
+def _has_unknown_upload_outcome(pipe: Pipeline, ep: str) -> bool:
+    """True when a resumable session started but no confirmed video_id was received back."""
+    try:
+        with StateStore(pipe.series.out_dir).open(read_only=True) as states:
+            cp = states.episode(ep).data.get("upload")
+            return isinstance(cp, dict) and bool(cp.get("session_uri")) and not bool(cp.get("video_id"))
+    except (OSError, ValueError, sqlite3.Error):
+        return False
+
+
 def _record(project: Project, store: PublishStore, row: dict[str, Any], item: dict[str, Any], status: str,
             code: str | None = None, video_id: str | None = None) -> None:
     store.update(row["id"], episode=item["episode"], result_status=status, result_error=code, video_id=video_id)
@@ -108,17 +118,25 @@ def process(project: Project, job_id: str, *, client: Any = None, media: Any = N
                     continue
                 except UploadError as exc:
                     text = str(exc)
-                    code = "CHANNEL_MISMATCH" if "does not own" in text or "no YouTube channel" in text \
-                        else "UPLOAD_FAILED"
-                    log.error("publish job %s episode %s failed (%s)", job_id, ep, type(exc).__name__)
-                    _record(project, store, row, item, "failed", code)
-                    if code == "CHANNEL_MISMATCH":
+                    if "does not own" in text or "no YouTube channel" in text:
+                        code = "CHANNEL_MISMATCH"
+                        log.error("publish job %s episode %s failed (%s)", job_id, ep, type(exc).__name__)
+                        _record(project, store, row, item, "failed", code)
                         stop = code
+                    elif _has_unknown_upload_outcome(pipe, ep):
+                        log.error("publish job %s episode %s outcome unknown (%s)", job_id, ep, type(exc).__name__)
+                        _record(project, store, row, item, "unknown_outcome", "OUTCOME_UNKNOWN")
+                    else:
+                        log.error("publish job %s episode %s failed (%s)", job_id, ep, type(exc).__name__)
+                        _record(project, store, row, item, "failed", "UPLOAD_FAILED")
                     continue
                 except (StateError, LessonError, ConfigError, OSError, ValueError, KeyError, TypeError,
                         RuntimeError, sqlite3.Error) as exc:
                     log.error("publish job %s episode %s failed (%s)", job_id, ep, type(exc).__name__)
-                    _record(project, store, row, item, "failed", "UPLOAD_FAILED")
+                    if _has_unknown_upload_outcome(pipe, ep):
+                        _record(project, store, row, item, "unknown_outcome", "OUTCOME_UNKNOWN")
+                    else:
+                        _record(project, store, row, item, "failed", "UPLOAD_FAILED")
                     continue
                 video_id = None
                 with StateStore(pipe.series.out_dir).open(read_only=True) as states:
@@ -127,6 +145,8 @@ def process(project: Project, job_id: str, *, client: Any = None, media: Any = N
                         video_id = state.data.get("youtube_video_id")
                 if done and isinstance(video_id, str):
                     _record(project, store, row, item, "uploaded", None, video_id)
+                elif _has_unknown_upload_outcome(pipe, ep):
+                    _record(project, store, row, item, "unknown_outcome", "OUTCOME_UNKNOWN")
                 else:
                     _record(project, store, row, item, "failed", "NOT_UPLOADED")
     except Timeout:

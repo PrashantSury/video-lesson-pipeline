@@ -1,3 +1,5 @@
+import { listControls, listState, selectionMap } from "./list-controls.js";
+
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -150,6 +152,18 @@ export function showChunks(container, episodes, selected, keyOf, remember) {
   select.onchange();
 }
 
+const QUOTA_SORTS = {
+  episode: "Episode",
+  title: "Title",
+  status: "State",
+  privacy: "Privacy",
+  at: "Last transition",
+};
+
+function rowKey(row) {
+  return `${row.series}/${row.id}`;
+}
+
 export function showQuota(container, data) {
   const root = el("section", null, "quota-view");
   root.append(el("h3", "Local upload usage"));
@@ -174,21 +188,117 @@ export function showQuota(container, data) {
   if (channel) root.append(el("p", "Current defaults · " + channel.privacy + " · Made for kids: " + (channel.kids ? "Yes" : "No")));
   if (data.skipped) root.append(el("p", "Unavailable series: " + data.skipped));
   root.append(el("h3", "Upload queue and history"), el("p", "QA passed episodes still require human approval. No uploads are scheduled here."));
-  const wrapper = el("div", null, "table-wrapper");
-  const table = el("table", null, "dense-table");
-  const header = table.createTHead().insertRow();
-  for (const title of ["Episode", "Title", "State", "Recorded privacy", "Last transition", "Video"]) header.append(el("th", title));
-  const body = table.createTBody();
-  for (const row of data.rows) {
-    const tr = body.insertRow();
-    for (const v of [row.series + " / " + row.id, row.title, row.status, row.privacy || "Unknown", row.at || "—"]) {
-      tr.insertCell().textContent = v;
-    }
-    const cell = tr.insertCell();
-    if (row.video) cell.append(link("YouTube", "https://www.youtube.com/watch?v=" + encodeURIComponent(row.video)));
-    else cell.textContent = "—";
+
+  const allRows = Array.isArray(data.rows) ? data.rows : [];
+  if (!allRows.length) {
+    root.append(el("p", "No eligible episodes or recorded uploads."));
+    container.replaceChildren(root);
+    return;
   }
-  wrapper.append(table);
-  root.append(data.rows.length ? wrapper : el("p", "No eligible episodes or recorded uploads."));
+
+  // Pre-pagination counts across the full queue.
+  const counts = el("p", null, "quota-counts");
+  const countOf = fn => allRows.filter(fn).length;
+  counts.setAttribute("role", "status");
+  counts.textContent = [
+    `Total: ${allRows.length}`,
+    `Approved: ${countOf(r => r.status === "approved")}`,
+    `Uploaded: ${countOf(r => r.status === "uploaded")}`,
+    `Partial: ${countOf(r => r.status === "partial")}`,
+    `Outcome uncertain: ${countOf(r => r.outcome_uncertain)}`,
+  ].join(" · ");
+  root.append(counts);
+
+  const controlsHost = el("div");
+  const tableHost = el("div");
+  const selectedBar = el("p", "", "quota-selection");
+  selectedBar.setAttribute("role", "status");
+  root.append(controlsHost, selectedBar, tableHost);
+
+  const stateKey = "vlp.quota.list";
+  const selection = selectionMap("vlp.quota.selected", allRows.filter(r => r.eligible).map(rowKey));
+  const statuses = [...new Set(allRows.map(r => r.status).filter(Boolean))].sort();
+  let state = listState(stateKey, QUOTA_SORTS);
+
+  const updateSelectedLabel = () => {
+    selectedBar.textContent = selection.selected.size
+      ? `${selection.selected.size} eligible episode${selection.selected.size === 1 ? "" : "s"} selected across pages.`
+      : "";
+  };
+
+  const renderPage = () => {
+    const query = state.search.toLowerCase();
+    const filtered = allRows.filter(row => {
+      if (state.status && row.status !== state.status) return false;
+      if (!query) return true;
+      return [row.series, row.id, row.title, row.status, row.privacy || ""]
+        .some(v => String(v || "").toLowerCase().includes(query));
+    });
+
+    const dir = state.direction === "desc" ? -1 : 1;
+    const sorted = filtered.slice().sort((a, b) => {
+      const val = r => state.sort === "episode" ? rowKey(r) : String(r[state.sort] || "");
+      const cmp = val(a).localeCompare(val(b));
+      return (cmp !== 0 ? cmp : rowKey(a).localeCompare(rowKey(b))) * dir;
+    });
+
+    const totalElements = sorted.length;
+    const totalPages = Math.max(1, Math.ceil(totalElements / state.size));
+    const page = Math.min(Math.max(0, state.page), totalPages - 1);
+    state = {...state, page};
+    const start = page * state.size;
+    const slice = sorted.slice(start, start + state.size);
+
+    controlsHost.replaceChildren(listControls({
+      key: stateKey,
+      state,
+      sorts: QUOTA_SORTS,
+      statuses,
+      result: {page, totalElements, totalPages, rows: slice},
+      onChange(next) { state = next; renderPage(); },
+    }));
+    updateSelectedLabel();
+
+    if (!slice.length) {
+      tableHost.replaceChildren(el("p", "No episodes match the current filters."));
+      return;
+    }
+    const wrapper = el("div", null, "table-wrapper");
+    const table = el("table", null, "dense-table");
+    const header = table.createTHead().insertRow();
+    for (const title of ["Select", "Episode", "Title", "State", "Recorded privacy", "Last transition", "Video"]) {
+      header.append(el("th", title));
+    }
+    const body = table.createTBody();
+    for (const row of slice) {
+      const tr = body.insertRow();
+      const selectCell = tr.insertCell();
+      if (row.eligible) {
+        const key = rowKey(row);
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = selection.selected.has(key);
+        cb.setAttribute("aria-label", `Select ${key}`);
+        cb.addEventListener("change", () => {
+          selection.toggle(key, cb.checked);
+          updateSelectedLabel();
+        });
+        selectCell.append(cb);
+      } else {
+        selectCell.textContent = "—";
+      }
+      const stateLabel = row.outcome_uncertain ? `${row.status} (check YouTube Studio)` : row.status;
+      for (const v of [rowKey(row), row.title, stateLabel, row.privacy || "Unknown", row.at || "—"]) {
+        tr.insertCell().textContent = v;
+      }
+      const cell = tr.insertCell();
+      if (row.video) cell.append(link("YouTube", "https://www.youtube.com/watch?v=" + encodeURIComponent(row.video)));
+      else cell.textContent = "—";
+    }
+    wrapper.append(table);
+    tableHost.replaceChildren(wrapper);
+  };
+
+  renderPage();
   container.replaceChildren(root);
 }

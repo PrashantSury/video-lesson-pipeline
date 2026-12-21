@@ -8,7 +8,7 @@ Initial values for every row until updated individually. No implementation commi
 |---|---|---|---|
 |R-10.0|Baseline audit|Committed d59e0a6|[Validation](VALIDATION.md) recorded, owner requested 10.1A|
 |[R-10.1A](REQUIREMENTS.md#101a--shared-dashboard-components)|10.0|Implemented ef3f119|Owner approved design. Stable ties follow production order. [Evidence](../../dashboard/HANDOVER.md#sprint-101a) and [learning](../../engineering-learning/sprint-notes/R-10.1A.md). [S10-04](../KNOWN_ISSUES.md#s10-04-windows-pdf-rejection-can-abort-the-connection) tracked separately.|
-|[R-10.1B](REQUIREMENTS.md#101b--activity-and-upload-queue)|10.1A|Planned|Unknown remote outcome?|
+|[R-10.1B](REQUIREMENTS.md#101b--activity-and-upload-queue)|10.1A|Implemented and tested|[D32](../DECISIONS.md#d32-unknown-remote-upload-outcomes-and-queue-controls) and [learning](../../engineering-learning/sprint-notes/R-10.1B.md). Unknown remote outcome guard (`unknown_outcome`/`OUTCOME_UNKNOWN` when `session_uri` exists without `video_id`), safe post-insert retry, `list-controls.js` reuse in `showQuota` (counts/filter/sort before pagination + cross-page selection), grouped lesson activity history preserved across polls. `73 passed, 1 skipped` (`test_dashboard.py:257` symlinks unavailable); `node tests/dashboard_ui.mjs`, `ruff`, and `mypy` (99 files) passed.|
 |[R-10.1C](REQUIREMENTS.md#101c--theme-management-and-re-rendering)|10.1B|Planned|Lesson override precedence?|
 |[R-10.1D](REQUIREMENTS.md#101d--audio-generation-and-workspace-import)|10.1C|Planned|Voice cache invalidation?|
 |[R-10.1E](REQUIREMENTS.md#101e--dashboard-stabilization)|10.1D|Planned|Collection size budget?|

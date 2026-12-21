@@ -283,5 +283,11 @@ def upload_rows(project: Project) -> tuple[list[dict[str, Any]], int]:
             rows.append(dict(series=path.stem, id=ep.id, title=topics.get(ep.id) or ep.id, status=state,
                              privacy=privacy if privacy in ("private", "public", "unlisted") else None,
                              video=vid if isinstance(vid, str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", vid) else None,
-                             at=ep.data["history"][-1].get("at") if ep.data["history"] else None))
+                             at=ep.data["history"][-1].get("at") if ep.data["history"] else None,
+                             has_checkpoint=bool(upload),
+                             outcome_uncertain=bool(
+                                 upload and ep.state != "uploaded"
+                                 and upload.get("session_uri") and not upload.get("video_id")
+                             ),
+                             eligible=bool(ep.state == "approved" and not upload)))
     return rows, skipped

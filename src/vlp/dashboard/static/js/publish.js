@@ -111,28 +111,70 @@ export function publishPanel(series, selectedEpisodes) {
       + (info.rights_licence_no ? ` Rights licence: ${info.rights_licence_no}.` : "");
   }
 
+  function groupResultsByLesson(list) {
+    const grouped = new Map();
+    for (const job of list) {
+      for (const result of job.results || []) {
+        const entry = {job, result};
+        const current = grouped.get(result.episode);
+        if (current) current.history.push(entry);
+        else grouped.set(result.episode, {latest: entry, history: []});
+      }
+    }
+    return grouped;
+  }
+
+  function formatAttempt(job, result) {
+    const suffix = result.message ? ` · ${result.message}` : "";
+    const line = el("small", `${result.episode} (${job.privacy}): ${result.status}${suffix}`);
+    if (result.url) {
+      line.append(document.createTextNode(" · "));
+      const link = el("a", "View on YouTube");
+      link.href = result.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      line.append(link);
+    }
+    return line;
+  }
+
   function renderJobs(list) {
+    const openLessons = new Set(
+      [...jobs.querySelectorAll("details[data-lesson][open]")].map(node => node.dataset.lesson)
+    );
     jobs.replaceChildren();
     if (!list.length) {
       jobs.append(el("p", "No dashboard uploads yet.", "planner-empty"));
       return;
     }
     let active = false;
+    const grouped = groupResultsByLesson(list);
+    if (grouped.size) {
+      const byLesson = el("section", null, "publish-by-lesson");
+      byLesson.append(el("h3", `Activity by lesson (${grouped.size})`));
+      for (const [episode, entry] of grouped) {
+        const row = el("div", null, "publish-lesson-row");
+        row.append(formatAttempt(entry.latest.job, entry.latest.result));
+        if (entry.history.length) {
+          const details = el("details", null, "progress-history");
+          details.dataset.lesson = episode;
+          if (openLessons.has(episode)) details.open = true;
+          details.append(el("summary", `History (${entry.history.length} older)`));
+          for (const older of entry.history) {
+            details.append(formatAttempt(older.job, older.result));
+          }
+          row.append(details);
+        }
+        byLesson.append(row);
+      }
+      jobs.append(byLesson);
+    }
     for (const job of list) {
       active = active || job.status === "queued" || job.status === "running";
       const card = el("section", null, "publish-job");
       card.append(el("strong", `Upload job · ${job.privacy} · ${job.status}`));
       for (const result of job.results || []) {
-        const line = el("small", `${result.episode}: ${result.status}` + (result.message ? ` · ${result.message}` : ""));
-        if (result.url) {
-          line.append(document.createTextNode(" · "));
-          const link = el("a", "View on YouTube");
-          link.href = result.url;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          line.append(link);
-        }
-        card.append(line);
+        card.append(formatAttempt(job, result));
       }
       if (job.retry_possible) {
         const retry = el("button", "Retry eligible failed uploads", "btn");
