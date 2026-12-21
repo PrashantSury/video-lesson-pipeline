@@ -1074,6 +1074,37 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     check.setAttribute("aria-label", "Check lesson " + row.episode);
     check.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
     rowActions.append(check);
+    if (row.silent_preview && row.can_run) {
+      const audio = el("button", "Generate audio", "btn");
+      audio.type = "button";
+      audio.addEventListener("click", () => {
+        if (window.confirm("Send narration to Edge online and rebuild " + row.episode +
+          " with speech? The new video must pass QA and human review.")) {
+          void change({action: "run_selected", episodes: JSON.stringify([row.episode]), voice: "edge"});
+        }
+      });
+      rowActions.append(audio);
+    }
+    if (row.can_import_workspace) {
+      const choose = document.createElement("input");
+      choose.type = "file";
+      choose.multiple = true;
+      choose.accept = ".json,.png";
+      const label = el("label", "Import workspace · Select one lesson JSON and any referenced PNGs (3 MiB total). ");
+      label.append(choose);
+      const submit = el("button", "Import workspace", "btn");
+      submit.type = "button";
+      submit.addEventListener("click", async () => {
+        try {
+          const fields = await workspaceFields(Array.from(choose.files), row.episode);
+          await change(fields);
+        } catch (error) {
+          message.textContent = error.message;
+          message.setAttribute("role", "alert");
+        }
+      });
+      rowActions.append(label, submit);
+    }
     if (row.can_move_draft) {
       const move = el("button", "Move draft aside", "btn planner-move-draft");
       move.type = "button";
@@ -1429,7 +1460,8 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
         rev: data.revision,
         ...fields,
       });
-      const response = await fetch("/api/planner?" + new URLSearchParams(state), {
+      const endpoint = fields.action === "import_workspace" ? "/api/workspace" : "/api/planner";
+      const response = await fetch(endpoint + "?" + new URLSearchParams(state), {
         method: "POST",
         headers: {"Content-Type": "application/x-www-form-urlencoded"},
         body: payload,
@@ -1485,6 +1517,28 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     }
     void change({action: "run_selected", episodes: JSON.stringify(episodes), voice: voice.value});
   });
+}
+
+export async function workspaceFields(files, episode) {
+  const lessons = files.filter(file => /\.json$/i.test(file.name));
+  const images = files.filter(file => /\.png$/.test(file.name));
+  if (lessons.length !== 1 || images.length + 1 !== files.length) {
+    throw new Error("Select one lesson JSON and its PNGs. An MP4 alone cannot be edited.");
+  }
+  if (files.reduce((sum, file) => sum + file.size, 0) > 3 * 1024 * 1024) {
+    throw new Error("Select a workspace of at most 3 MiB.");
+  }
+  const figures = {};
+  for (const file of images) {
+    if (file.name in figures) throw new Error("Duplicate PNG filename.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let pos = 0; pos < bytes.length; pos += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(pos, pos + 8192));
+    }
+    figures[file.name] = btoa(binary);
+  }
+  return {action: "import_workspace", episode, lesson: await lessons[0].text(), figures: JSON.stringify(figures)};
 }
 
 export function showResult(box, result) {

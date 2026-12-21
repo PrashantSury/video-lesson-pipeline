@@ -263,6 +263,17 @@ edge-tts (free). Google Cloud TTS and ElevenLabs are available with keys (`provi
 `elevenlabs`). Clips are cached by voice, rate, pitch, style, lift and text, so changing any setting
 re-synthesises exactly what changed.
 
+## Import an editable lesson or add narration
+
+In the dashboard Planner, expand an empty episode. Select a finished [lesson JSON](docs/LESSON_FORMAT.md)
+with the same episode ID and all its referenced still PNGs together (3 MiB total). Choose **Import workspace**,
+then **Check lesson**. The import leaves existing files untouched. Keep research notes and figure verification
+local. A finished MP4 alone cannot supply editable slides.
+
+Use **Make videos** for a silent preview. To add speech, expand the preview and choose **Generate audio**.
+Confirm only if the narration may go to Edge online. VLP reuses matching local speech, rebuilds affected slides
+and runs QA. Review and approval remain human steps.
+
 ## Import videos you already made
 
 Already have finished videos (made by another tool, or by hand)? Import them and they go through the

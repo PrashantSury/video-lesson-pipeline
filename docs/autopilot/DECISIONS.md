@@ -117,3 +117,11 @@ The owner requested implementation following the exercise. The initial review th
 - **Override precedence & safe writes**: [themes.py](../../src/vlp/dashboard/themes.py) reuses `vlp.render.theme.resolve_theme` (`lesson > series > style > default`), validates against `check_theme()`, edits only the top-level `theme:` line in series YAML (preserving comments via PyYAML), protects `uploaded` lessons (`409`), and caches PNG gallery previews rendered by `vlp.render.gallery.render_scene`.
 - **Stale detection & reapproval**: Comparing `selected_theme` against `rendered_theme` and the render hash key flags `render_stale` and `needs_reapproval` while keeping previous `final.mp4` intact. Re-rendering through the pipeline already rolls back to `reviewed`, requiring fresh QA and human approval.
 - **Oversized control drain**: `do_POST()` in [app.py](../../src/vlp/dashboard/app.py) routes body-limit rejections through `reject_upload(..., content_type="text/plain")` to eliminate the Windows loopback `WinError 10053` seen on `POST /pause`.
+
+## D34 Structured workspace import and narration reuse
+
+2026-12-21. R-10.1D. Owner requested direct proposal and implementation.
+
+- The Planner accepts one lesson JSON with a matching episode ID and its referenced still PNGs. The browser sends file contents. Server paths, imported render manifests, approval records and external audio caches are outside this contract. Finished media stays in the existing import flow.
+- The project lock, queue revision and episode state protect the destination. Stage and review first, link new assets, then publish the JSON with a create-only hard link. A simultaneous file creation fails without replacement. Ordinary failures roll back newly linked assets. A process crash between links may leave an asset folder for inspection.
+- Generate audio starts the existing single-episode workflow with Edge after confirmation. Render identity includes the provider and style. The local phrase cache keys resolved text, provider, voice, rate, pitch, volume, style and lift. Editing one phrase can reuse other phrases even on the same slide. QA and human gates remain in force.

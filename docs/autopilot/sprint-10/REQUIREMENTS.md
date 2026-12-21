@@ -72,7 +72,7 @@ Preview may differ from artifact. views.js offers preview-only card themes. **Pr
 
 ## 10.1D — Audio generation and workspace import
 
-**R-10.1D** · Planned · Depends on 10.1C · Learn REST APIs, state management and reusable components.
+**R-10.1D** · Implemented and tested · Depends on 10.1C · Learn REST APIs, state management and reusable components.
 
 Imported media lacks editable structure. planner.js offers silent and voice modes, CLI imports finished media. **Proposed approach** — Validate workspace references before audio reuse.
 

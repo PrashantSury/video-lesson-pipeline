@@ -175,6 +175,49 @@ def test_unchanged_render_is_skipped_and_force_redoes_everything(pipe: Pipeline)
     assert res["rendered"] == ["hook", "method", "recap"] and res["reused"] == []
 
 
+def test_workspace_audio_reuses_unchanged_speech(pipe: Pipeline, monkeypatch):
+    import numpy as np
+
+    from vlp.dashboard.planner import Plan
+    from vlp.orchestrator.graph import reconcile
+    from vlp.tts import SR, EdgeProvider, write_wav
+
+    calls = []
+
+    def synth(self, text, voice, out_wav):
+        calls.append(text)
+        write_wav(out_wav, 0.1 * np.sin(np.arange(SR) * 0.1))
+
+    monkeypatch.setattr(EdgeProvider, "synth", synth)
+    data = pipe.lesson("ex01").data
+    data["id"] = "ex04"
+    plan = Plan(pipe.project, "example")
+    plan.change({"action": "add", "episode": "ex04", "topic": "Narration", "rev": plan.rev})
+    plan = Plan(pipe.project, "example")
+    plan.change({"action": "import_workspace", "episode": "ex04", "lesson": json.dumps(data), "rev": plan.rev})
+    pipe = Pipeline(plan.series, tts_provider="silent")
+    pipe.script("ex04", provider="manual")
+    assert not pipe.review("ex04")["errors"]
+    pipe.render("ex04")
+    assert Plan(pipe.project, "example").info["ex04"]["preview_only"]
+    pipe.tts_provider = "edge"
+    assert reconcile(pipe, "ex04")["stage"] == "render"
+    pipe.render("ex04")
+    assert calls
+    calls.clear()
+    unchanged = pipe.ep_dir("ex04") / "chunks" / "02_method.mp4"
+    before = unchanged.stat().st_mtime_ns
+    lesson = pipe.lesson("ex04")
+    lesson.data["slides"][0]["say"][1] = "आजचा वार ओळखा."
+    lesson.path.write_text(json.dumps(lesson.data), encoding="utf-8")
+    assert not pipe.review("ex04")["errors"]
+    pipe.render("ex04")
+    assert calls == ["आजचा वार ओळखा."]
+    assert unchanged.stat().st_mtime_ns == before
+    with pipe.store.open(read_only=True) as states:
+        assert states.episode("ex04").state == "rendered"
+
+
 def test_incremental_render_reuses_unchanged_chunks(pipe: Pipeline):
     c = cdir(pipe)
     before = {p.name: sha256_file(p) for p in c.glob("*.mp4")}

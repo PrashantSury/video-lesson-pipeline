@@ -34,3 +34,9 @@ Follow [CI](../../.github/workflows/ci.yml) on Ubuntu and Windows with Python 3.
 3. Regress legacy CLI and dashboard against disposable copies. Dry-run migration, interrupt writes, restore, compare hashes and rerun. Measure cold and warm elapsed time, peak memory and duplicates under concurrent load.
 4. Walk desktop and mobile through refresh, failed jobs and recovery. Run a fixture end to end through QA and mocked publishing denial. Inspect actual frames, timing, glyphs, complete stanzas, audio, rights and answer evidence using [visual guidance](../TEXTBOOK_VISUALS.md).
 5. In the sprint ledger attach requirement → decision → component → actual commit → command and result → manual evidence → reviewer finding → issue and retest. Separate fixtures, configuration checks, authorized provider trials, real PDFs and educational review. No implied pass from a test filename.
+
+## R-10.1D audio and workspace acceptance
+
+Run `pytest -q tests/test_sprint2_automatic_run.py tests/test_chunks.py -k workspace` and `node tests/dashboard_ui.mjs`. The API test uses a temporary series and checks invalid input, wrong IDs, a valid JSON import and a duplicate request. The figure test supplies a generated PNG. The render test uses a synthetic tone and ffmpeg. It checks silent-to-voice reconciliation, a single new synthesis call after a Marathi line edit, and an unchanged chunk timestamp.
+
+For a manual check, add a new episode in the Planner and expand its details. Select one finished lesson JSON whose ID matches the episode and all referenced PNGs together. Choose **Import workspace**, **Check lesson**, then **Make videos** with Silent preview. After completion, expand the episode and select **Generate audio** only if authorized to send its text to Edge. Review QA and the human review list. An MP4 alone belongs in the finished-video import flow.

@@ -23,3 +23,7 @@ Routing all early `upload_source()` rejections through `reject_upload()`, expand
 ## S10-05 Registry and profile differences
 
 Open for 11.1 and 11.2. [Registry comparison](sprint-10/10.2B-registry.md) found both papers in Scholarship 4 and 7 list four subjects each while the profiles split them into pairs. JNVST 5 describes several language choices in prose while the registry selects Marathi. A selection can be valid within those choices. Review edition evidence before changing any mapping.
+
+### R-10.1D workspace limits
+
+The Planner file picker accepts up to 3 MiB in total. Still PNGs share a 24 megapixel budget. The destination filesystem must support hard links. After an interrupted import, inspect any orphaned episode asset folder before retrying. The importer refuses to replace it. Research sidecars, external narration, verification records and rendered clips are outside the portable format. Live Edge quality remains untested.

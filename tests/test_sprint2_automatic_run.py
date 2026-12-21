@@ -224,6 +224,52 @@ def call(server, method, path, fields=None):
         return response.status, json.loads(response.read() or b"{}")
 
 
+def test_workspace_api_create_only(project, dashboard, lesson_data):
+    add(project, "ex04", "Imported lesson")
+    plan = Plan(project, "example")
+    assert plan.can_import("ex04")
+    fields = {"series": "example", "rev": plan.rev, "episode": "ex04", "action": "import_workspace"}
+    target = project.series("example").lesson_path("ex04")
+    for source in ("final.mp4", "[]", json.dumps(lesson_data), '{"id":"ex04","slides":[null]}'):
+        status, _ = call(dashboard, "POST", "/api/workspace", {**fields, "lesson": source})
+        assert status == 409 and not target.exists()
+    lesson_data["id"] = "ex04"
+    fields["lesson"] = json.dumps(lesson_data)
+    status, body = call(dashboard, "POST", "/api/workspace", fields)
+    assert status == 200, body
+    assert Lesson.load(target).data == lesson_data
+    assert Plan(project, "example").readiness("ex04") is None
+    fields["rev"] = body["plan"]["revision"]
+    assert call(dashboard, "POST", "/api/workspace", fields)[0] == 409
+
+
+def test_workspace_references(project, lesson_data):
+    import base64
+    import io
+
+    from PIL import Image
+
+    add(project, "ex04", "With figures")
+    plan = Plan(project, "example")
+    lesson_data["id"] = "ex04"
+    slide = next(s for s in lesson_data["slides"] if s["kind"] == "steps")
+    fields = {"rev": plan.rev, "episode": "ex04", "action": "import_workspace"}
+    path = plan.series.lesson_path("ex04")
+    for name in ("../bad.png", "missing.png", "CON.png"):
+        slide["figure"] = name
+        with pytest.raises(PlanError):
+            plan.change({**fields, "lesson": json.dumps(lesson_data)})
+        assert not path.exists() and not path.with_suffix(".assets").exists()
+    slide["figure"] = "demo.png"
+    image = io.BytesIO()
+    Image.new("RGB", (128, 128)).save(image, "PNG")
+    fields.update(lesson=json.dumps(lesson_data), figures=json.dumps({
+        "demo.png": base64.b64encode(image.getvalue()).decode()
+    }))
+    plan.change(fields)
+    assert Lesson.load(path).figure_path(slide).read_bytes() == image.getvalue()
+
+
 def test_planner_api_runs_selected_lessons_end_to_end(project, dashboard, monkeypatch):
     add(project, "ex04", "Draft topic")
     write_lesson(project, "ex04", {"meta": {"status": "draft"}})

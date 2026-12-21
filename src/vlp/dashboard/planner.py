@@ -639,7 +639,7 @@ class Plan:
         if action == "check_lesson":
             self.result = self.check(e)
             return ""
-        if action in ("save_lesson", "move_draft"):
+        if action in ("save_lesson", "move_draft", "import_workspace"):
             if not IDENT.fullmatch(e) or e not in self.info:
                 raise PlanError("Choose a lesson from this planner.")
             info: dict[str, Any] = self.info[e]
@@ -649,6 +649,14 @@ class Plan:
             if ep is not None and (ep.at_least("approved") or ep.data.get("upload") or ep.imported):
                 raise PlanError(explain_code("PROTECTED", e) or "")
             try:
+                if action == "import_workspace":
+                    from vlp.dashboard.workspace import import_workspace
+
+                    if not self.can_import(e):
+                        raise PlanError("Choose an empty episode outside an active batch.")
+                    import_workspace(self.series, e, fields.get("lesson", ""), fields.get("figures", "{}"))
+                    self.result = {"episode": e, "message": f"Imported {e}. Check lesson, then choose a voice and Make videos."}
+                    return ""
                 if action == "move_draft":
                     backup = move_draft_aside(self.series, e)
                     self.result = {"episode": e, "moved": backup, "message": (
@@ -899,6 +907,12 @@ class Plan:
             "duration_note": status.get("duration_note"),
         }
 
+    def can_import(self, episode: str) -> bool:
+        info = self.info[episode]
+        ep = info["state"]
+        return bool(not (info["lesson_exists"] or info["generation_active"] or info["workflow_run"])
+                    and (ep is None or (ep.state == "planned" and not ep.imported and not ep.data.get("upload"))))
+
     def snapshot(self, page: PlannerPage | None = None) -> dict:
         rows = []
         for i, e in enumerate(self.ids):
@@ -916,6 +930,8 @@ class Plan:
                 "can_run": self.readiness(e, validate=False) is None,
                 "form": self.forms[e],
                 "can_move_draft": self.movable[e],
+                "can_import_workspace": self.can_import(e),
+                "silent_preview": self.info[e]["preview_only"],
                 "can_edit_topic": self.topic_locked(e) is None,
                 "preview": self.playable[e],
                 "can_move_up": i > 0,

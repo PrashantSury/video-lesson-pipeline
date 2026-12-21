@@ -469,6 +469,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 body_limit = 96 * 1024 if post_path == "/api/planner" else (
                     32 * 1024 if post_path == "/api/generation" else 4096
                 )
+                if post_path == "/api/workspace":
+                    body_limit = 12 * 1024 * 1024
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 0 <= length <= body_limit:
                     raise ValueError
@@ -1188,7 +1190,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.send(403, "text/plain", b"Local origin required")
                 return
             path = urlsplit(self.path).path
-            planner_api = path in {"/api/planner", "/api/lesson-image"}
+            planner_api = path in {"/api/planner", "/api/lesson-image", "/api/workspace"}
             generation_request = path == "/api/generation"
             publish_request = path in publish_paths
             retry_match = re.fullmatch(r"/api/sources/process/([0-9a-f]{32})/retry", path)
@@ -1205,7 +1207,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.send(status, "text/plain", message.encode())
 
             run_id = parse_qs(urlsplit(self.path).query).get("run", [default_run])[0]
-            planner_paths = {"/plan", "/api/planner"}
+            planner_paths = {"/plan", "/api/planner", "/api/workspace"}
             known_control = planner_api or path in {"/pause", "/resume", *planner_paths}
             valid_batch_path = planner_api or path in planner_paths or bool(IDENT.fullmatch(run_id))
             if publish_request and not enable_publish:
@@ -1228,6 +1230,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     raise ValueError
             except ValueError:
                 control_error(403, "Invalid control request")
+                return
+            if path == "/api/workspace" and (
+                fields.get("action") != ["import_workspace"]
+                or set(fields) - {"token", "action", "series", "episode", "rev", "lesson", "figures"}
+            ):
+                control_error(400, "Invalid workspace request")
                 return
             if path == "/api/lesson-image":
                 try:

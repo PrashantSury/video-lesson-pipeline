@@ -366,8 +366,36 @@ assert($("#planner-source-files"));
   };
   const host = document.querySelector(".planner-view").parentElement;
   const click = label => $$(".planner-queue button").find(b => b.textContent === label).click();
+  all[0].silent_preview = true;
+  all[0].can_run = true;
+  all[1].can_import_workspace = true;
   setPage(0);
   await showPlanner(host, "example");
+  const priorConfirm = window.confirm;
+  const priorFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    if (options?.method !== "POST") return priorFetch(url, options);
+    requests.push({url, fields:new URLSearchParams(options.body)});
+    return {ok:false, status:409, text:async () => '{"error":"Test conflict"}'};
+  };
+  window.confirm = () => false;
+  click("Generate audio");
+  assert.equal(requests.length, 0);
+  window.confirm = () => true;
+  click("Generate audio");
+  await tick();
+  assert.equal(requests[0].fields.get("voice"), "edge");
+  assert.equal(requests[0].fields.get("episodes"), '["lesson-1"]');
+  const picker = $('.planner-row-actions input[type="file"]');
+  Object.defineProperty(picker, "files", {value:[{name:"lesson.json", size:2, text:async () => "{}"}]});
+  click("Import workspace");
+  await tick();
+  assert.match(requests[1].url, /^\/api\/workspace\?/);
+  assert.equal(requests[1].fields.get("episode"), "lesson-2");
+  assert.equal(requests[1].fields.get("rev"), "r1");
+  window.confirm = priorConfirm;
+  globalThis.fetch = priorFetch;
   assert.equal($$(".lesson-details[open]").length, 0);
   assert.equal($(".lesson-details").querySelectorAll(".planner-reason").length, 3);
   click("Expand all");
@@ -539,6 +567,11 @@ assert(blockedRetry.disabled && blockedRetry.textContent === "Retry can't help y
 assert($(".planner-retry-all").disabled);
 assert.match($(".planner-approval").textContent,/Approval stays with you/);
 const plannerModule = await import("../src/vlp/dashboard/static/js/planner.js");
+await assert.rejects(plannerModule.workspaceFields([{name:"final.mp4"}], "ex04"), /MP4/);
+assert.deepEqual(await plannerModule.workspaceFields([
+  {name:"lesson.json", size:2, text:async () => "{}"},
+  {name:"a.png", size:1, arrayBuffer:async () => Uint8Array.of(1).buffer},
+], "ex04"), {action:"import_workspace", episode:"ex04", lesson:"{}", figures:'{"a.png":"AQ=="}'});
 const approvalPlan = plannerModule.approvalSteps([
   {episode:"a", topic:"A", display_status:"Needs approval", preview:true},
   {episode:"b", display_status:"Ready to render"},
