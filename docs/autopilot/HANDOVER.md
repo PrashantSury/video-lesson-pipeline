@@ -2,6 +2,10 @@
 
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
+## R-10.6 Automatic educational video generation
+
+Implemented and tested [lesson_segmentation.py](../../src/vlp/lesson_segmentation.py) ([D39](DECISIONS.md#d39-objective-based-lesson-segmentation-and-timed-mp4-interactivity), [learning](../engineering-learning/sprint-notes/R-10.6.md)). Segments long topics (> 6 min) by `objective_refs` / `section_id` into numbered 3–6 min parts with intro `hook`, preserved teaching slides (zero omissions), timed prompts, `recap`, `coverage_objectives`, `teaching.classify()` layout assignment, and `interactivity_mode="timed_prompts_and_reveals"`. Short complete topics stay unpadded with `duration_exception="short_complete"`. Verified with `pytest` (`test_sprint10_6_segmentation.py`, `test_teaching_layouts.py`, `test_syllabus.py`: `18 passed in 5.88s`), `ruff check src tests`, and `mypy src/vlp` (105 files). Preserve local Marathi series YAML edits. Next is [Sprint 10.7](../NEXT_TASK.md) (Competitive examination practice).
+
 ## R-10.5 Educational visual assets
 
 Implemented and tested [visual_assets.py](../../src/vlp/visual_assets.py) ([D38](DECISIONS.md#d38-four-stage-visual-asset-trace-and-text-only-rights-fallback), [learning](../engineering-learning/sprint-notes/R-10.5.md)). Adds read-only 4-stage crop tracing (`source -> chosen_slide -> projection -> rendered_frame`), fail-closed `text_only` fallback for unverified/missing/stale/unassigned crops (no decorative filler), and poem stanza integrity checks without altering dialect wording. Verified with `pytest` (`test_sprint10_5_visual_assets.py`, `test_sprint10_image_mapping.py`: `28 passed in 3.31s`), `ruff check src tests`, and `mypy src/vlp` (104 files). Keep `S10-02` open for human check on real rendered episode frames. Preserve local Marathi series YAML edits. Next is [Sprint 10.6](../NEXT_TASK.md) (Automatic educational video generation).

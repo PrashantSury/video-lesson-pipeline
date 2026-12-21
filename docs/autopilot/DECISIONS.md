@@ -151,3 +151,10 @@ The owner requested implementation following the exercise. The initial review th
 - **Fail-closed fallback**: Unverified (`unverified_or_missing_rights`), missing/stale (`missing_or_stale_asset`), or unassigned/changed crops always fall back to `text_only` — never decorative filler imagery.
 - **Poem stanza integrity**: `check_poem_integrity()` flags blank or ellipsis-truncated lines on `teaching_intent == "poem"` slides without altering dialect wording.
 - **S10-02**: Synthetic trace and frame verification passed; real-episode human verification against actual rendered frames remains tracked in `S10-02`.
+
+## D39 Objective-based lesson segmentation and timed MP4 interactivity
+
+2026-12-21. `R-10.6` adds [lesson_segmentation.py](../../src/vlp/lesson_segmentation.py) to split long topics before orchestration instead of omitting educational content.
+- **Default 3–6 minute target & exception policy**: `TARGET_MIN_SECONDS = 180.0`, `TARGET_MAX_SECONDS = 360.0`. Short complete topics return 1 part with `duration_exception="short_complete"` (never padded); indivisible segments exceeding `target_max` return `single_segment_over_target` (never truncated).
+- **Zero omissions & objective coverage**: Contiguous slides are grouped by `objective_refs` / `section_id`, each part receives a `hook` intro, `recap`, `coverage_objectives`, and `teaching.classify()` layout assignment.
+- **MP4 interactivity contract**: Every part records `interactivity_mode="timed_prompts_and_reveals"` (narrated prompts, countdowns, and progressive reveals — not clickable UI).
