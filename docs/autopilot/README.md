@@ -1,6 +1,6 @@
 # Autopilot development guide
 
-[Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
+[Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
 Use [offline templates](TEMPLATES.md) for deterministic lessons and the [provider guide](PROVIDERS.md) for Codex, Ollama and hybrid mode. Read the [adapter contract](contracts/PROVIDER_INTERFACE.md) before changing provider behavior.
 

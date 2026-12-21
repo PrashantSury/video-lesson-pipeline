@@ -1,6 +1,6 @@
 # Sprint 10 evidence ledger
 
-[Specifications](REQUIREMENTS.md) · [Active task](../sprint-10/NEXT_TASK.md)
+[Specifications](REQUIREMENTS.md) · [Active task](../../NEXT_TASK.md)
 
 Initial values for every row until updated individually. No implementation commit or test evidence for expanded scope. Review pending, learning unassessed, defects unknown except [reported issues](../KNOWN_ISSUES.md). After dependencies and owner authorization, attempt the linked design exercise. Record commit, commands, environment, results, manual evidence, reviewer, issue and decision IDs on change. Preserve prior results.
 

@@ -1,6 +1,6 @@
 # Video Lesson Pipeline through All Exams & Polish
 
-[Active next task](autopilot/sprint-10/NEXT_TASK.md) · [Audit](autopilot/sprint-10/DOCUMENTATION_AUDIT.md) · [Open issues](autopilot/KNOWN_ISSUES.md) · [Learning](engineering-learning/README.md)
+[Active next task](NEXT_TASK.md) · [Audit](autopilot/sprint-10/DOCUMENTATION_AUDIT.md) · [Open issues](autopilot/KNOWN_ISSUES.md) · [Learning](engineering-learning/README.md)
 
 VLP helps teachers prepare students for configured examinations in languages including Marathi. The target planner starts with syllabus objectives and verified weightage. Textbooks explain concepts, previous papers show patterns, checked keys support answers, practice builds fluency and permitted visuals clarify difficult ideas. A practical task may need a rubric or model drawing.
 

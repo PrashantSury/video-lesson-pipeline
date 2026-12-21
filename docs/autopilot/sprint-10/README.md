@@ -1,6 +1,6 @@
 # Expanded Sprint 10 master plan
 
-[Roadmap](../../ROADMAP.md) · [Audit](DOCUMENTATION_AUDIT.md) · [Requirements](REQUIREMENTS.md) · [Progress and dependencies](PROGRESS.md) · [Active task](NEXT_TASK.md)
+[Roadmap](../../ROADMAP.md) · [Audit](DOCUMENTATION_AUDIT.md) · [Requirements](REQUIREMENTS.md) · [Progress and dependencies](PROGRESS.md) · [Active task](../../NEXT_TASK.md)
 
 R-10.0 establishes repository-only continuation. Accept when the [validation report](VALIDATION.md) accounts for history, scope, evidence, learning and gates. Documentation only. Original [image placement](../sprint-10-image-mapping.md) remains distinct.
 

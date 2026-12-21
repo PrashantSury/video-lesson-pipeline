@@ -208,7 +208,7 @@ vlp sources key   my-exam/class-5/paper-1/marathi --year 2026 --set A --answers 
 
 Then copy `content/series/example.yaml` to `content/series/<name>.yaml`, point its `sources:` at
 your folder, list your episodes, and run `vlp research`. Lessons go in `content/lessons/<name>/`.
-They follow the format in [AGENTS.md](AGENTS.md#lesson-format), which an AI agent or you can write
+They follow the format in [docs/LESSON_FORMAT.md](docs/LESSON_FORMAT.md), which an AI agent or you can write
 directly. Everything under `sources/` except the READMEs and the config YAML (`exam.yaml`, `class.yaml`, `paper.yaml`, `regions.yaml`) is gitignored. Your lessons and `output/`
 are gitignored too.
 
@@ -364,4 +364,4 @@ Follow the [worked examples](docs/TEXTBOOK_VISUALS.md#four-synthetic-examples) t
 
 ## Engineering navigation
 
-Start with the [roadmap](docs/ROADMAP.md) and [active task](docs/autopilot/sprint-10/NEXT_TASK.md). Follow [agent instructions](AGENTS.md), [Sprint 10](docs/autopilot/sprint-10/README.md), [All Exams & Polish](docs/autopilot/sprint-11/README.md) and [Learn by Building](docs/engineering-learning/README.md).
+Start with the [roadmap](docs/ROADMAP.md) and [active task](docs/NEXT_TASK.md). Follow [agent instructions](AGENTS.md), [Sprint 10](docs/autopilot/sprint-10/README.md), [All Exams & Polish](docs/autopilot/sprint-11/README.md) and [Learn by Building](docs/engineering-learning/README.md).

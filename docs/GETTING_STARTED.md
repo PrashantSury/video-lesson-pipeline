@@ -92,7 +92,7 @@ vlp script --series $series $episode --provider manual
 
 Research searches the local indexes. Without `--offline`, it can look on the web if local material is insufficient. Web facts need a research note with URLs and access dates, a `research_refs` entry such as `W1` on each relevant slide, and human verification.
 
-For a new lesson, manual scripting creates an episode brief and a scaffold. Write the slides and narration in `content/lessons/class5-english/ep01.json`, remove the scaffold's `meta.status`, and rerun `script` to validate it. In a quiz slide, `~5t` gives viewers five seconds to think and `@ans` reveals the answer at the start of the associated narration. Reference official past-paper questions with `question_ref`. The [lesson format](../AGENTS.md#lesson-format) and [sample JSON](../content/lessons/example/ex01.json) show the available slide types and narration syntax.
+For a new lesson, manual scripting creates an episode brief and a scaffold. Write the slides and narration in `content/lessons/class5-english/ep01.json`, remove the scaffold's `meta.status`, and rerun `script` to validate it. In a quiz slide, `~5t` gives viewers five seconds to think and `@ans` reveals the answer at the start of the associated narration. Reference official past-paper questions with `question_ref`. The [lesson format](LESSON_FORMAT.md) and [sample JSON](../content/lessons/example/ex01.json) show the available slide types and narration syntax.
 
 ### Generate a slide plan and lesson JSON from sources
 

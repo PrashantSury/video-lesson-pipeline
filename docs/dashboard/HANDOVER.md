@@ -1,10 +1,10 @@
 # Dashboard handover
 
-[Roadmap](../ROADMAP.md) · [Active task](../autopilot/sprint-10/NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
+[Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
 ## Sprint 10.1A
 
-Owner approved the Planner scope at main d59e0a6. Implementation ef3f119. See [S10-04](../autopilot/KNOWN_ISSUES.md#s10-04-windows-pdf-rejection-can-abort-the-connection). See [API](API_REFERENCE.md#planner-list-controls-r-101a), [UI boundaries](ARCHITECTURE.md#implemented-planner-list-behavior-101a) and [next task](../autopilot/sprint-10/NEXT_TASK.md).
+Owner approved the Planner scope at main d59e0a6. Implementation ef3f119. See [S10-04](../autopilot/KNOWN_ISSUES.md#s10-04-windows-pdf-rejection-can-abort-the-connection). See [API](API_REFERENCE.md#planner-list-controls-r-101a), [UI boundaries](ARCHITECTURE.md#implemented-planner-list-behavior-101a) and [next task](../NEXT_TASK.md).
 
 - Windows Python 3.13. pytest on test_dashboard.py, test_dashboard_design.py, test_dashboard_views.py, test_sprint3_planner_handover.py and test_sprint10_image_mapping.py passed 74 with 1 symlink skip. The sandbox initially denied the temporary fixture directory. The rerun used a unique disposable directory with access.
 - Ruff check src tests passed. mypy src/vlp passed for 92 source files. Node 22.16.0 dashboard_ui.mjs passed with happy-dom 21.0.4. Three stale expected stage labels were aligned with existing UI text. Tests cover HTTP movement across pages and stale revisions, selection across remounts, series isolation, expansion, distinct alerts and editor protection.

@@ -1,7 +1,9 @@
 # AGENTS.md: how an AI agent runs this pipeline
 
-You can take an exam topic all the way to an upload-ready video with only this repo. Read the
-whole file before starting.
+Which job are you doing?
+
+- **Producing an episode:** read "Hard rules" and "The loop for one episode".
+- **Developing VLP:** read "Hard rules", then jump to [Development](#development-changing-vlp-itself).
 
 ## Hard rules (never break these)
 
@@ -40,9 +42,9 @@ All human-only gates above and below still apply.
 ## Cold start
 
 ```bash
-pip install -e ".[youtube,sources,dev]"
-vlp doctor                          # fix every FAIL it lists (it prints the fix for your OS)
-pytest -q && ruff check src tests   # should pass before you change anything
+pip install -e ".[youtube,sources,dev,orchestration]"
+vlp doctor
+ruff check src tests && mypy src/vlp && pytest -q   # same as CI
 ```
 
 ## The loop for one episode
@@ -51,7 +53,7 @@ pytest -q && ruff check src tests   # should pass before you change anything
 vlp plan     --series S                 # orders episodes; registers them as planned
 vlp research --series S EP              # sources/ first; the web only if sources don't cover it
 vlp script   --series S EP              # writes a scaffold + EP.brief.md checklist (provider manual)
-#   -> you write content/lessons/S/EP.json (format below), remove meta.status, run script again
+#   -> you write content/lessons/S/EP.json (see docs/LESSON_FORMAT.md), remove meta.status, run script again
 vlp review   --series S EP              # fix every ERROR; read output/S/EP/review.md
 vlp render   --series S EP              # output/S/EP/final.mp4, thumbnail, captions, contact sheet
 vlp qa       --series S EP              # fix every FAIL in qa.json, then re-render
@@ -131,31 +133,11 @@ Don't paraphrase a fact into something they don't say.
   `drawn_symbols` and `fallback_font_chars` are fine.
 * Read `script.md` aloud in your head: one idea per phrase, short sentences, natural pauses.
 
-## Lesson format
+## Lesson format and figures
 
-Lessons are UTF-8 JSON. The synthetic sample `content/lessons/example/ex01.json` shows every
-feature.
+See [docs/LESSON_FORMAT.md](docs/LESSON_FORMAT.md) for slide kinds, `say` cues, and figure fields. The synthetic sample `content/lessons/example/ex01.json` shows every feature.
 
-| key | meaning |
-|---|---|
-| `id`, `title`, `language` | episode id, display title, default narration language (`mr`, `en`, ...) |
-| `header` | `{primary, secondary, footer}` shown on every slide |
-| `labels` | on-screen words: `answer`, `option`, `kinds{hook,...}` (defaults are English) |
-| `meta` | `generated_by` (`human`, `agent`, `template`, `hybrid`, `codex`, `ollama`, `openai`, `gemini`), `research` (path to research .md) |
-| `slides` | list of slides (below); each may have an `id` (lowercase letters, digits, `-`, `_`; unique) that names its chunk |
-| `thumb` | `{primary, secondary, badge}` |
-| `youtube` | `{title (≤100 chars), intro, tags, hashtags, sources_note}`; description ≤ 5000 **bytes** |
-
-Slide kinds (each needs `say`; `chapter: "label"` on 3+ slides makes YouTube chapters):
-
-| kind | fields | cues for `@` |
-|---|---|---|
-| `hook` | `title, subtitle, badge` (badge may contain `\n`) | `title` (shows subtitle too), `badge` |
-| `steps` | `heading, rows[{pair:[a,b], note, color, circle} or {t, color}], tip` | `r1..rN, tip` |
-| `flow` | `heading, steps[{t, color}]` | `r1..rN` |
-| `mcq` / `practice` | `tag, q, q2, options[], answer (1-based), why, question_ref{key,q}, research_refs[]` | `q, o1..oN, ans, why` |
-| `recap` | `heading, points[], next` | `p1..pN, next` |
-| `text` | `heading, body[]` | `b1..bN` |
+Human-only figure gates (never break):
 
 Agents may prepare [textbook directives and crops](docs/TEXTBOOK_VISUALS.md) but must never mark
 anything verified. Agents must never run verify or reject against real episodes.
@@ -168,49 +150,6 @@ Prepare missing proposals with `vlp sources crop --series S EP --pending-only`. 
 Keep human-owned `.verification.json` files untouched. Preserve the saved plan's slide IDs.
 After generation check the figure items in review.md, including the intended slide and reuse terms.
 
-For a visual on a `text`, `steps`, `mcq` or `practice` slide, add `"figure": "diagram.png"` and put the prepared
-PNG in the adjacent `<episode>.assets/` directory. Verify the crop, provenance and reuse terms. Put the
-question, options, formulas and explanatory labels in native Unicode fields. A figure edit invalidates the
-rendered slide and requires the episode's review and QA workflow.
-
-Figure fields on a lesson slide
-
-* `figure_layout` defaults to `"left"`. Use `"full"` only for a `text` slide with a heading, a prepared PNG,
-  no question layout and either no body or a single short caption. The caption uses `@b1`.
-* `figure_marks` is a list of objects such as `{"cue":"l1","line":"line-01","style":"highlight"}`.
-  Prefer line IDs from the matching provenance sidecar. Never guess coordinates. For a manually
-  measured region replace `line` with `"box":[0.1,0.2,0.8,0.3]` relative to the final PNG.
-  Each mark uses exactly one of these fields. Use a custom cue in `say`, for example
-  `"@l1 Read this line."` or `{"cue":"l1","text":"Read this line."}`. Keep built-in cues separate.
-* `figure_mark_mode` defaults to `"active"` (latest group only). Use `"accumulate"` to retain earlier
-  groups. Marks sharing a cue appear together. Choose `highlight` (default), `underline` or `outline`.
-  Per-mark `opacity` must be positive and at most 0.6 for highlights or 1 for strokes.
-  Inspect before/after frames. Change rendered slides through the chunk workflow above.
-
-On-screen markup: `{{word}}` uses the accent colour and `[[word]]` is highlighted. Colours are `blue, green, red,
-orange, purple, black`. Symbols like → ★ ✓ ✗ are fine, because missing glyphs are drawn or substituted. Any
-other character no bundled font covers fails review.
-
-`say` items:
-
-* `"@cue text"` reveals element `cue` when the phrase starts. You can stack cues: `"@o1 @o2 text"`.
-* Style prefixes (default voice v2): `hook:` `q:` `ans:` `ex:` `n:`, e.g. `"@q q:पण खरं सांगू?|0.8"`. `q:` lifts the last
-  two words; a trailing `|0.8` is an explicit pause after the phrase (defaults: q 0.85 s, ans 0.45 s, hook 0.4 s,
-  sentence end 0.5 s, otherwise 0.22 s).
-* English words are spoken in Devanagari by the Marathi voice. Write English in `say` and `vlp` transliterates it
-  (`"translit": {"quokka": "क्वोक्का"}` in the lesson for words not in the built-in map; or write the
-  Devanagari yourself). An unknown word fails `vlp review` with its name listed.
-* `"en: text"` is read by the same voice in voice v2 (or by the English voice with `translit.mr.mode: voice`), and `"en[rate=-15%,pitch=+2Hz]: text"` adjusts it for
-  that phrase. `"[rate=-10%]: text"` does the same in the default language. You can also switch
-  inside a phrase after punctuation: `"सोमवार. en: Monday."`.
-* `{"text": "...", "lang": "en", "rate": "-10%", "pitch": "-2Hz", "voice": "...", "pause_after": 0.8}`
-* `"~1.5"` / `{"pause": 1.5}` is a silent pause. `"~5t"` / `{"timer": 5}` is a thinking timer; every
-  question needs one before `@ans`.
-
-Questions from a past paper:
-`"question_ref": {"key": "<exam>/<class>/<paper>/<subject>/<YEAR>-<SET>", "q": 21}`.
-Without it the question counts as original and needs a human to check the answer.
-
 ## Where things are
 
 | path | what |
@@ -220,7 +159,7 @@ Without it the question counts as original and needs a human to check the answer
 | `content/lessons/<S>/<EP>.json` | lessons (gitignored except the example) |
 | `sources/<exam>/<class>/<paper>/<subject>/` | the user's material plus `index.json` and `web-research/` (gitignored) |
 | `sources/inbox/` | drop folder: `vlp sources ingest` (preview with `vlp --dry-run sources ingest`) files PDFs into the tree above and indexes them |
-| `sources/<exam>/exam.yaml` `official_sources` | catalogs for `vlp sources fetch` (preview with `vlp --dry-run sources fetch --exam E --class C --medium M`): official sites only, `authority: exam_authority` is required to file answer-key PDFs; downloads are staged in `sources/inbox/fetch-<run-id>/` (resume with `--resume`), logged in `<exam>/<class>/provenance.jsonl`; key JSON is only ever written by `vlp sources key` after a human checks the PDF |
+| `sources/<exam>/exam.yaml` `official_sources` | official sites only (preview with `--dry-run`); only `authority: exam_authority` may file answer-key PDFs; downloads stage in `sources/inbox/fetch-<run-id>/` (`--resume`); key JSON is written only by `vlp sources key` after a human checks the PDF |
 | `output/<S>/state.json` | episode states, review items, upload checkpoints. Don't edit it by hand. |
 | `output/<S>/<EP>/` | `final.mp4, thumbnail.png, captions.srt, metadata.json, qa.json, review.md, script.md, contact-sheet.png` |
 | `src/vlp/` | code; `pipeline.py` orchestrates and `cli.py` is the command line |
@@ -232,12 +171,29 @@ If something fails, the message says what to do. The full log is `output/vlp.log
 Read [Textbook visuals](docs/TEXTBOOK_VISUALS.md). Check review warnings and qa.json _warnings against actual frames. Confirm printed pages, generated citations and any series rights.licence_no with the person. Keep an authored youtube.sources_note intact. Attribution is not permission. Textbook reuse terms are the user's responsibility.
 
 
-## Engineering continuation through Sprint 11
+## Development (changing VLP itself)
 
-For development read this entire file, [README](README.md), [roadmap](docs/ROADMAP.md), active sprint [specification](docs/autopilot/sprint-10/REQUIREMENTS.md), [progress](docs/autopilot/sprint-10/PROGRESS.md) and [only active task](docs/autopilot/sprint-10/NEXT_TASK.md). Follow its architecture, decision and handover links. Reconcile branch, HEAD, working tree, code and tests with documented evidence. Preserve unrelated work. Prior chats are unnecessary.
+Must read: this file, [README.md](README.md), [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md).
+Read when relevant: [docs/autopilot/sprint-10/REQUIREMENTS.md](docs/autopilot/sprint-10/REQUIREMENTS.md), [docs/autopilot/sprint-10/PROGRESS.md](docs/autopilot/sprint-10/PROGRESS.md), [docs/autopilot/ARCHITECTURE.md](docs/autopilot/ARCHITECTURE.md), [docs/autopilot/DECISIONS.md](docs/autopilot/DECISIONS.md), [docs/autopilot/HANDOVER.md](docs/autopilot/HANDOVER.md) and [docs/dashboard/HANDOVER.md](docs/dashboard/HANDOVER.md). Prior chats are unnecessary.
 
-Identify the next approved incomplete task. Explain the business need and walk through the existing flow. Use [Learn by Building](docs/engineering-learning/README.md). Let the owner attempt the design before presenting alternatives and a focused proposal. Wait for owner approval before implementing. Never silently expand scope or decide open architecture. Run relevant tests, explain failures and report actual results. Update the active ledger, decisions, issues, learning notes, handover and next task. Require evidence for completion. Preserve every human-only gate.
+Verify before and after every change (exactly what CI runs):
 
-## Sprint 10 branch workflow
+```bash
+pip install -e ".[youtube,sources,dev,orchestration]"
+ruff check src tests && mypy src/vlp && pytest -q
+```
 
-Reuse the single `sprint-10` branch for every Sprint 10 part. Do not create per-part branches. For each completed part, check the diff and test results, commit only the intended changes, push the shared branch and integrate the completed work into `main`. Push and verify both remote refs. Keep working on `sprint-10`. Reconcile any divergence without force-pushing. Preserve unrelated edits and the design approval process.
+Development hard rules:
+
+1. Code wins over docs. Reconcile branch, HEAD, working tree, code and tests with the documented status. Preserve unrelated work.
+2. Design first. Explain the business need, walk through the existing flow, then follow [Learn by Building](docs/engineering-learning/README.md): the owner attempts the design before you present alternatives and a focused proposal. Wait for approval before implementing. Never silently expand scope.
+3. Only Approved decisions in [DECISIONS.md](docs/autopilot/DECISIONS.md) bind. Do not act on a Proposed decision or settle open architecture yourself.
+4. Do not touch `.github/workflows`, exam YAMLs, source PDFs or `sources/` contents unless the approved task says so. Do not move or delete source files.
+5. No new dependencies and no mandatory AI/LLM service without an approved decision. Keep processing local-first and deterministic.
+6. No completion without evidence. Report the real output of the verify command, explain failures, and never claim a test passed that you did not run.
+7. Close the loop. After each part update the ledger, decisions, known issues, learning notes, handover and [docs/NEXT_TASK.md](docs/NEXT_TASK.md).
+8. Every human-only gate in "Hard rules" above still applies.
+
+### Sprint 10 branch workflow
+
+Owner-authorised standing workflow: reuse the single `sprint-10` branch for every Sprint 10 part (no per-part branches). When a part is approved and implemented, the verify command passes, and the diff contains only the intended changes: commit, push `sprint-10`, integrate into `main`, then verify both remote refs. Keep working on `sprint-10`. Never force-push; reconcile any divergence instead. This permission covers only the approved part. It does not cover workflows, unapproved scope or any human-only gate.
