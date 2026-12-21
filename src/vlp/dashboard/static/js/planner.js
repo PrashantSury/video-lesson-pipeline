@@ -801,6 +801,30 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
   }
 }
 
+export function syllabusPanel(data) {
+  const rows = data.syllabus || [];
+  if (data.syllabus_error) return el("p", data.syllabus_error, "planner-reason");
+  if (!rows.length) return null;
+  const panel = el("details", null, "card");
+  const missing = rows.filter(r => r.stage === "Uncovered").length;
+  panel.append(el("summary", "Syllabus coverage · " + rows.length + " objectives · " + missing + " uncovered"));
+  panel.append(el("p", "Subject weight " + (rows[0].subject_weight == null ? "unknown" : rows[0].subject_weight + "%")));
+  const list = el("ol");
+  for (const row of rows) {
+    const item = el("li");
+    item.append(el("strong", [row.id, row.topic, row.objective].filter((x,i,a) => a.indexOf(x) === i).join(" · ")));
+    const episodes = Object.entries(row.episodes).map(([id, stage]) => id + " (" + stage + ")");
+    item.append(el("p", [
+      row.stage, row.weight == null ? "Weight unknown" : row.weight + "%",
+      row.requires.length ? "Requires " + row.requires.join(", ") : "",
+      ...episodes, row.source + " · line " + row.line,
+    ].filter(Boolean).join(" · ")));
+    list.append(item);
+  }
+  panel.append(list);
+  return panel;
+}
+
 function renderPlanner(container, data, viewId, isCurrent, state) {
   const summary = data.summary || data.rows;
   const selectable = row => row.display_status !== "Uploaded" && row.status !== "uploaded";
@@ -1285,6 +1309,8 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
   const checkResult = el("section", null, "planner-check-result");
   checkResult.setAttribute("aria-live", "polite");
   checkResult.hidden = true;
+  const syllabus = syllabusPanel(data);
+  if (syllabus) view.append(syllabus);
   view.append(start, add, generationForm, generationStatus, generationJobs, message, checkResult, queue, recent,
     approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
   container.replaceChildren(view);

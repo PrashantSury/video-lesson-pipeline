@@ -56,7 +56,14 @@ def inputs(pipe: "Pipeline", name: str) -> str:
             for record in parse_records(read_json(template)).values():
                 if isinstance(record, Question):
                     files.append(answer_keys.key_path(series.sources_root, record.key))
-    return sha256_json([sha256_file(p) if p.is_file() else None for p in files])
+    hashes = [sha256_file(p) if p.is_file() else None for p in files]
+    if (series.subject_dir / "templates" / f"{series.name}.syllabus.json").is_file():
+        from vlp.syllabus import curriculum, objectives
+
+        mapped = objectives(curriculum(series), name)
+        if mapped:
+            hashes.append(sha256_json(mapped))
+    return sha256_json(hashes)
 
 
 def speech_patch(candidate: Lesson, error: LessonError) -> bool:

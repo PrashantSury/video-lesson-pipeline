@@ -81,6 +81,7 @@ def inputs_changed_at(series: Series, episode: str, edits: Mapping[str, float] |
         latest = max(latest, _mtime(lesson), _mtime(lesson.with_suffix(".slide-plan.md")))
     subject = series.subject_dir
     latest = max(latest, _mtime(subject / "templates" / f"{episode}.json"))
+    latest = max(latest, _mtime(subject / "templates" / f"{series.name}.syllabus.json"))
     src = dict(series.data.get("sources") or {})
     exam = str(series.data.get("exam") or src.get("exam") or "").strip()
     class_ = str(series.data.get("class") or src.get("class") or "").strip()

@@ -129,3 +129,10 @@ The owner requested implementation following the exercise. The initial review th
 ## D35 Dashboard stabilization
 
 2026-12-21. R-10.1E. Keep the Planner page contract at 10, 25, 50 or 100 rows with selections keyed by episode. Build crop controls on expansion and request placement only on demand. Wrapping labels and images keeps Marathi warnings visible on phones. If a crop fails to load, show the source check and leave the assignment intact.
+
+## D36 Opt-in syllabus mapping and stale evidence checks
+
+2026-12-21. `R-10.3` maps source-backed syllabus objectives to template slides without fabricating weights or silently dropping unparseable lines.
+- **Opt-in mapping file**: `templates/<series>.syllabus.json` references one local UTF-8 `.txt`/`.md` or text-layer `.pdf` under `syllabus/`, numbered objectives with optional printed weights (`weight: None` when absent), DAG prerequisites (`TopologicalSorter`), and per-slide evidence paths/pages under `sources_root`.
+- **Fail-loud validation & invalidation**: Duplicate IDs, missing parents, weights `> 100%`, cycles, missing pages, or stale SHA-256 digests block generation/review and downgrade coverage back to `Planned`/`Generated` while preserving existing files and all human approval gates.
+- **Separate from R-10.4**: Contextual slide layout families (`teaching.py`, `test_teaching_layouts.py`) remain staged for `R-10.4`.

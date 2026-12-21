@@ -2,6 +2,38 @@
 
 Use this provider when you already have the exact wording for an English or Marathi lesson. It reads local JSON and existing official answer keys. It performs no web search, PDF extraction or model calls. Rendering has its own voice configuration.
 
+## Optional syllabus coverage
+
+Use `templates/<series name>.syllabus.json` alongside the normal episode arrays. Point it at one local numbered syllabus under the subject's `syllabus/` folder. The reader accepts UTF-8 text, Markdown and PDFs with a readable text layer. Keep a reviewed transcription for scans and complex tables. Each objective occupies one numbered line. Use a heading for the topic, a dotted child number for a subtopic and only the weights printed in the syllabus.
+
+```text
+Subject weight = 25%
+# Geometry
+1. Count sides
+2. Recognize triangles [10%]
+```
+
+This synthetic example deliberately leaves the first objective uncovered.
+
+```json
+{
+  "source": "course.md",
+  "objectives": {
+    "2": {
+      "requires": ["1"],
+      "lessons": {
+        "first": {"sides": {"role": "explanation", "source": "demo/books/shapes.pdf", "page": 7}},
+        "second": {"example": {"role": "example", "source": "demo/books/shapes.pdf", "page": 8}}
+      }
+    }
+  }
+}
+```
+
+Lesson keys are configured episode IDs. Slide keys match template record IDs. Use explanation, example, reading, vocabulary, practice or revision. Practice records use the normal official key lookup. Evidence paths are relative to the configured sources root. Use one-based PDF pages or form-feed-separated text pages. Invalid references or prerequisite cycles block generation. The map links evidence to authored teaching text. A person still checks the educational match.
+
+Run the normal template workflow. Planner shows each objective once, the highest current stage and every linked episode's stage. Reviewed means pipeline review passed. Approval and publication still require the existing human workflow. Missing weights remain unknown. Changes to the template, syllabus or linked evidence require regeneration and fresh review.
+
 ## Prepare an episode
 
 Choose an episode from your series YAML. Set its topic to the spoken title. The series language controls the introduction, labels and recap. Each record supplies its own narration language. Supply enough material for the series duration target.

@@ -198,6 +198,14 @@ class Plan:
                     last_failure.setdefault(result["episode"], result)
         with StateStore(s.out_dir).open(read_only=True) as store:
             states = {ep.id: ep for ep in store.all()}
+        from vlp.syllabus import coverage
+
+        self.syllabus_error = ""
+        try:
+            self.syllabus = coverage(s, states)
+        except LessonError as exc:
+            self.syllabus = []
+            self.syllabus_error = str(exc)
         self.topics = {ep["id"]: str(ep.get("topic", "")) for ep in s.data["episodes"]}
         self.reserved_ids = {str(e) for e in [*states, *self.topics]}
         self.reserved = {e.casefold() for e in self.reserved_ids}
@@ -943,6 +951,8 @@ class Plan:
         return {
             "series": self.key,
             "series_options": self.keys,
+            "syllabus": self.syllabus,
+            "syllabus_error": self.syllabus_error,
             "revision": self.rev,
             "suggested_prefix": self.suggested_prefix,
             "suggested_ids": mint_episode_ids(self.suggested_prefix, 32, set(self.reserved)),

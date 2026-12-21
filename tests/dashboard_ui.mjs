@@ -567,6 +567,18 @@ assert(blockedRetry.disabled && blockedRetry.textContent === "Retry can't help y
 assert($(".planner-retry-all").disabled);
 assert.match($(".planner-approval").textContent,/Approval stays with you/);
 const plannerModule = await import("../src/vlp/dashboard/static/js/planner.js");
+{
+  const rows = [
+    {id:"1", topic:"Shapes", objective:"Count sides", requires:[], stage:"Uncovered", episodes:{}},
+    {id:"2", topic:"Shapes", objective:"Triangles", requires:["1"], stage:"Reviewed",
+      episodes:{ex01:"Reviewed", ex02:"Planned"}, weight:15}
+  ];
+  const panel = plannerModule.syllabusPanel({syllabus:rows});
+  assert.equal(panel.querySelectorAll("li").length, 2);
+  assert.match(panel.textContent, /2 objectives · 1 uncovered/);
+  assert.match(panel.textContent, /Requires 1.*ex01 \(Reviewed\).*ex02 \(Planned\)/);
+  assert.match(panel.textContent, /Weight unknown/);
+}
 await assert.rejects(plannerModule.workspaceFields([{name:"final.mp4"}], "ex04"), /MP4/);
 assert.deepEqual(await plannerModule.workspaceFields([
   {name:"lesson.json", size:2, text:async () => "{}"},

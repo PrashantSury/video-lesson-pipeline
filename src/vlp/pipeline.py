@@ -72,7 +72,16 @@ class Pipeline:
                 return
             ep.rollback("scripted", "lesson file changed")
             ep.data["hashes"]["lesson"] = current
-        elif ep.at_least("reviewed") and ep.state != "uploaded" and any("figure" in s for s in lesson.slides):
+        if ep.at_least("reviewed") and ep.state != "uploaded" and (lesson.data.get("meta") or {}).get("syllabus"):
+            from vlp import syllabus
+
+            try:
+                valid = syllabus.current(self.series, ep.id, lesson, syllabus.curriculum(self.series))
+            except (LessonError, OSError):
+                valid = False
+            if not valid:
+                ep.rollback("scripted", "syllabus evidence changed")
+        if ep.at_least("reviewed") and ep.state != "uploaded" and any("figure" in s for s in lesson.slides):
             old = {i["id"]: i["fingerprint"] for i in ep.data["needs_review"] if i["kind"] == "figure"}
             live = figure_items(lesson, self.series.sources_root, publish.licence(self.series.data))
             if old != {i["id"]: i["fingerprint"] for i in live}:
@@ -391,6 +400,10 @@ class Pipeline:
                 available = visuals.inventory(path, self.series.sources_root)
                 brief["verified_figures"] = available
                 data = writer.generate(LESSON_SPEC, brief)
+                if name == "template":
+                    from vlp.syllabus import attach
+
+                    attach(self.series, ep_id, data)
                 if (structured or model) and path.is_file():
                     note = self.lesson(ep_id).data.get("youtube", {}).get("sources_note")
                     if note:
@@ -488,6 +501,11 @@ class Pipeline:
         lesson = self.lesson(ep_id)
         style, theme = self.style_for(lesson), self.theme(lesson)
         result = review(lesson, style, self.series.sources_root, theme, self.project.root, series=self.series.data)
+        if (lesson.data.get("meta") or {}).get("syllabus"):
+            from vlp.syllabus import current, curriculum
+
+            if not current(self.series, ep_id, lesson, curriculum(self.series)):
+                result.errors.append("Syllabus evidence changed. Regenerate the mapped lesson before review.")
         note = publish.source_note(lesson, self.series.data, self.series.sources_root)
         if not result.errors:  # every theme, not only a --theme override
             result.errors.extend(self._layout_errors(lesson, style, theme))
