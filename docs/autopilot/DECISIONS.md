@@ -89,3 +89,11 @@ The owner requested implementation following the exercise. The initial review th
 - **Single combined identity**: Multi-subject resources retain one `source_id` with multiple `scopes`, matching consistently across all 12 views and 15 metadata filters.
 - **Integrity-checked previews and read-only safety**: `GET /api/library` opens SQLite stores with `create=False` and validates migration versions. `GET /api/library/preview` verifies relative path confinement and SHA-256 digests before serving PNG pages or extracted `.vlp-pages/*.png` assets.
 - **Reclassification and retry**: Staged/failed uploads expose inline reclassification (`POST /api/sources/preview` including `exam` and `level`/`class`) and retry (`POST /api/sources/process/<id>/retry`, incrementing `retry_count`).
+
+## D30 In-place legacy source migration and backup rollback
+
+2026-12-21. [10.2J](sprint-10/10.2J-migration.md) implements [source_migration.py](../../src/vlp/source_migration.py) and `vlp sources migrate` to inventory and register legacy `sources/` PDFs (flat subject trees, paper-level folders, and flat `boards/` folders) **in place** into `SourceCatalog` using `ingestion_method="migration"`, `source_authority="unknown"`, and `verification_status="unverified"`.
+- **No relocation or mutation of existing files**: PDFs, lesson JSONs, series YAMLs, existing `index.json` files, answer-key JSONs, and `.verification.json` files are never moved, renamed, overwritten, or deleted.
+- **Read-only dry run**: `plan_migration()` uses `SourceCatalog(..., create=False)` and creates no SQLite DB or backup files.
+- **Backup and rollback**: Before mutating an existing catalog, `backup_catalog()` saves a consistent `sqlite3.Connection.backup()` snapshot; any error mid-run calls `rollback_migration()` to restore the prior snapshot (or remove a newly created DB).
+- **Idempotency and conflicts**: Re-running returns `already_registered` with identical `source_id`s and zero duplicate provenance rows; digest mismatches and duplicate bytes across distinct paths are reported as conflicts while preserving every file on disk.

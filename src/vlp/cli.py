@@ -254,6 +254,12 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
     f.add_argument("--delay", type=float, default=1.0, help="seconds between requests to a site (default 1)")
 
+    m = ss.add_parser("migrate", help="inventory and register legacy sources/ in place into SourceCatalog")
+    m.add_argument("--catalog", type=Path, help="SQLite catalog path (default: output/source-catalog.sqlite)")
+    m.add_argument("--backup-dir", type=Path, help="directory for pre-migration SQLite backups")
+    m.add_argument("--json", action="store_true", help="print machine-readable JSON report")
+    m.add_argument("--rollback", type=Path, metavar="BACKUP", help="restore catalog from a saved SQLite backup")
+
     def series_cmd(name: str, help_: str, episodes: bool = True) -> argparse.ArgumentParser:
         c = sub.add_parser(name, help=help_)
         c.add_argument("--series", required=True, help="series name (content/series/<name>.yaml) or path")
@@ -460,6 +466,20 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
                               index=args.index, ocr=args.ocr, ocr_lang=args.ocr_lang, resume=args.resume, catalog=catalog)
             fetch.report(res, root)
             return 1 if res.failed or res.index_errors else 0
+        if args.sources_cmd == "migrate":
+            from vlp import source_migration
+
+            catalog_path = args.catalog.resolve() if args.catalog else (project.output_dir / "source-catalog.sqlite")
+            if args.rollback:
+                source_migration.rollback_migration(catalog_path, args.rollback.resolve())
+                print(f"restored {catalog_path} from {args.rollback}")
+                return 0
+            backup_dir = args.backup_dir.resolve() if args.backup_dir else None
+            rep = source_migration.apply_migration(
+                root, catalog_path, dry_run=args.dry_run, backup_dir=backup_dir,
+            )
+            print(source_migration.dump_report_json(rep) if args.json else source_migration.format_report(rep))
+            return 1 if rep.conflicts else 0
         if args.sources_cmd == "init":
             made = sources.init_tree(root, args.exam, args.klass, _split(args.papers), _split(args.subjects),
                                      exam_name=args.name, medium=args.medium, dry_run=args.dry_run)
