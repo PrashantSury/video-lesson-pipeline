@@ -699,6 +699,9 @@ def _convert_item(
         sl["outline_slide_id"] = outline_item_id
         sl["section_id"] = section_id
         sl["section_title"] = section_title
+        from vlp.teaching import classify
+
+        classify(sl)
         sl["narration_kind"] = item.narration_kind or "copied_slide_text"
         sl["narration_is_explanation"] = False
         sl["provenance"] = asdict(item.source)

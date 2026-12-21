@@ -32,6 +32,7 @@ QUESTION_KINDS = ("mcq", "practice")
 OVERRIDE_KEYS = ("rate", "pitch", "volume", "voice")
 DIGITS = re.compile(r"[0-9०-९%]")
 _NON_RENDERED_SLIDE_KEYS = frozenset({
+    "teaching_intent", "layout_family", "objective_refs",
     "say", "kind", "color", "icon", "question_ref", "research_refs", "origin", "answer",
     "id", "chapter", "content_id", "provenance", "sources", "derived_from", "narration_kind",
     "section_id", "section_title", "answer_text", "thinking_seconds", "reveal_after_s",
@@ -307,6 +308,11 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
     seen_content_ids: set[str] = set()
     for i, slide in enumerate(d["slides"], 1):
         kind = slide.get("kind")
+        if "layout_family" in slide:
+            from vlp.teaching import family
+
+            if slide["layout_family"] != family(slide):
+                errors.append(f"slide {i}: layout family does not match the teaching structure")
         if slide.get("id") is not None:
             sid = str(slide["id"])
             if not SLIDE_ID.fullmatch(sid):

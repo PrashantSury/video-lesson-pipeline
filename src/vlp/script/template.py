@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
-from vlp import answer_keys, figures
+from vlp import answer_keys, figures, teaching
 from vlp.lesson import FIGURE_NAME, SLIDE_ID, LessonError
 
 
@@ -190,7 +190,7 @@ def parse_records(rows: object) -> dict[str, Record]:
         record: Record
         if kind == "mcq":
             record = next(parsed)
-        elif kind in ("reading", "vocabulary"):
+        elif kind in teaching.READING or kind in teaching.CONCEPTS:
             record = _passage(row)
         else:
             raise ValueError(f"unsupported template kind {kind}")
@@ -243,6 +243,10 @@ def compose(brief: dict[str, Any], records: list[Record], root: Path) -> dict[st
             point = (f"{record.heading} — {record.body[0]}" if record.kind == "vocabulary"
                      else record.body[0])
             points.append(point if len(point) <= 75 else record.heading)
+        if isinstance(record, Passage):
+            teaching.prepare(slide, record.kind)
+        else:
+            teaching.classify(slide)
         slide["say"] = narration(slide, record.language)
         slides.append(slide)
     slides[1]["chapter"] = practice
@@ -263,6 +267,9 @@ def _phrase(cue: str | None, text: str, language: str, style: str = "n") -> dict
 
 
 def narration(slide: dict[str, Any], language: str) -> list[dict[str, Any]]:
+    if slide["kind"] == "steps":
+        return [_phrase(None, slide["heading"], language),
+                *(_phrase(f"r{i}", row["t"], language, "ex") for i, row in enumerate(slide["rows"], 1))]
     if slide["kind"] == "text":
         return [_phrase(None, slide["heading"], language),
                 *(_phrase(f"b{i}", line, language) for i, line in enumerate(slide["body"], 1))]

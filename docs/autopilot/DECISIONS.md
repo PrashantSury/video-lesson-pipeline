@@ -136,3 +136,10 @@ The owner requested implementation following the exercise. The initial review th
 - **Opt-in mapping file**: `templates/<series>.syllabus.json` references one local UTF-8 `.txt`/`.md` or text-layer `.pdf` under `syllabus/`, numbered objectives with optional printed weights (`weight: None` when absent), DAG prerequisites (`TopologicalSorter`), and per-slide evidence paths/pages under `sources_root`.
 - **Fail-loud validation & invalidation**: Duplicate IDs, missing parents, weights `> 100%`, cycles, missing pages, or stale SHA-256 digests block generation/review and downgrade coverage back to `Planned`/`Generated` while preserving existing files and all human approval gates.
 - **Separate from R-10.4**: Contextual slide layout families (`teaching.py`, `test_teaching_layouts.py`) remain staged for `R-10.4`.
+
+## D37 Contextual educational slide layout families
+
+2026-12-21. `R-10.4` assigns one of three reusable layout families based on teaching intent *before* any theme, font, or colour is resolved.
+- **Three layout families**: [teaching.py](../../src/vlp/teaching.py) maps `reading`/`poem`/`story`/`vocabulary`/`comprehension` to `illustrated_classroom` (`text`), `concept`/`worked_example`/`demonstration` to `concept_board` (`steps`/`flow`), and `practice`/`mcq`/`layout="question"` to `exam_challenge`.
+- **Fail-loud validation & theme independence**: `teaching.prepare()` rejects `figure_layout="full"` on concept boards and unsupported intents; [lesson.py](../../src/vlp/lesson.py) validates that declared `layout_family` matches slide structure and excludes `teaching_intent`, `layout_family`, and `objective_refs` from rendered-text checks. Switching themes preserves identical cue sequences and progressive reveals.
+- **Owner storyboard review**: Visual storyboard signoff stays with the owner alongside existing human-only gates.
