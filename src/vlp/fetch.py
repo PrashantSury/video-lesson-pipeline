@@ -1215,6 +1215,31 @@ def _stage(item: Item, reason: str) -> None:
     item.status, item.reason = "staged", reason
 
 
+def _match_registry_paper(level: Level | None, text: str, scope: Scope) -> tuple[str | None, list[str]]:
+    """Match non-numeric registry paper IDs or stage tokens when heuristic paper detection finds none."""
+    if level is None or len(level.papers) < 2:
+        return None, []
+    lowered = text.lower()
+    in_scope = [p for p in level.papers if not scope.papers or p.id in scope.papers]
+    id_hits = [
+        p.id for p in in_scope
+        if re.search(rf"(?<![a-z0-9]){re.escape(p.id.lower())}(?![a-z0-9])", lowered)
+    ]
+    if len(id_hits) == 1:
+        return id_hits[0], []
+    if len(id_hits) > 1:
+        return None, sorted(id_hits)
+    stage_hits = [
+        p.id for p in in_scope
+        if p.stage and re.search(rf"(?<![a-z0-9]){re.escape(p.stage.lower())}(?![a-z0-9])", lowered.replace(" ", "-"))
+    ]
+    if len(stage_hits) == 1:
+        return stage_hits[0], []
+    if len(stage_hits) > 1:
+        return None, sorted(stage_hits)
+    return None, []
+
+
 def _resolve_combined_paper(
     level: Level | None,
     det: Detection,
@@ -1279,6 +1304,12 @@ def _decide(
         det.paper = infer_paper(det, tree)
 
     level = _load_level_optional(root, scope.exam, scope.klass)
+    if det.paper is None and "paper" not in det.ambiguous:
+        matched_paper, paper_ambig = _match_registry_paper(level, f"{blob} {item.context}", scope)
+        if matched_paper:
+            det.paper = matched_paper
+        elif paper_ambig:
+            det.ambiguous["paper"] = paper_ambig
     combo_cands = det.ambiguous.get("subject", [])
     combo_paper, combo_subjects = _resolve_combined_paper(level, det, scope, combo_cands)
     if combo_paper and combo_subjects:
