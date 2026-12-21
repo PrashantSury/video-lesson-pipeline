@@ -529,3 +529,33 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
   .lib-item { gap: 7px; padding: 10px; }
   .lib-detail, .lib-item .lib-bar { grid-column: 1/-1; }
 }
+
+.video-confirm {
+  width: min(740px, 94vw); max-height: 90dvh; padding: clamp(16px, 3vw, 28px);
+  background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border);
+  border-radius: 18px; box-shadow: 0 20px 80px #23160840;
+}
+.video-confirm::backdrop { background: #21170faa; }
+.video-confirm[open] { display: flex; flex-direction: column; }
+.video-options { overflow-y: auto; padding: 2px 6px 2px 2px; }
+.video-confirm [role="alert"]:empty { display: none; }
+.video-confirm h2 { margin: 0 0 20px; }
+.video-confirm h3, .video-confirm legend { font-size: 16px; font-weight: 600; margin: 0 0 8px; padding: 0; }
+.video-confirm fieldset { border: 0; padding: 0; margin: 22px 0; min-width: 0; }
+.video-confirm p, .video-confirm figcaption { font-size: 14px; color: var(--text-muted); margin: 4px 0 12px; }
+.video-frames, .video-actions { display: flex; gap: 12px; overflow-x: auto; }
+.video-frames figure { margin: 0; flex: 1; min-width: min(190px, 85%); max-width: 460px; overflow-wrap: anywhere; }
+.video-confirm img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; background: var(--bg-sidebar); }
+.video-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr)); gap: 10px; }
+.video-themes label { padding: 9px; font-size: 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; overflow-wrap: anywhere; }
+.video-themes label:has(:checked) { border-color: var(--accent); background: var(--bg-hover); }
+.video-themes img { margin-bottom: 8px; }
+.video-themes input { accent-color: var(--accent); margin: 0 6px 0 0; }
+.video-themes label:first-child { grid-column: 1 / -1; }
+.video-actions { justify-content: flex-end; flex-wrap: wrap; flex-shrink: 0; border-top: 1px solid var(--border); padding-top: 14px; }
+@media (max-width: 520px) {
+  .video-actions button { width: 100%; }
+  .video-themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.video-actions button { white-space: normal; }
+.video-confirm [role="alert"] { color: var(--danger); }

@@ -1,5 +1,17 @@
 # Dashboard handover
 
+## Planner video confirmation
+
+Make videos opens a native dialog for one or more lessons. It uses up to three eligible placements from pages loaded in this view. Theme thumbnails show the hook scene. The placement images show the current draft and do not change when a theme is chosen.
+
+Keep current themes skips writes. An explicit choice saves each selected lesson before the existing run_selected request. If a save fails, retry resumes at the failed lesson. Leaving after a partial save preserves earlier saves. Add PDF remains in the Resource Library, accessible via Open resource library.
+
+Regression coverage lives in tests/dashboard_ui.mjs and tests/dashboard_101.cjs. Next, check the dialog with the owner's preferred themes and confirm the selection before starting any real run.
+
+Windows verification passed with `node --experimental-default-type=module tests/dashboard_ui.mjs` and `python tests/dashboard_101.py` using the local Playwright installation. Chrome loaded both placements and the theme thumbnails, kept Generate visible and preserved selection after Escape at 360 and 1440 px.
+
+Default `pytest -q` reported four Windows path failures in combined-paper tests. On 2026-12-22 the full suite passed with a fresh short `--basetemp` under the user profile. Six tests skipped because Tesseract, symlink privileges or Pillow RAQM support were unavailable.
+
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
 ## R-10.1E Dashboard stabilization

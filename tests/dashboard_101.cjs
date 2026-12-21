@@ -43,6 +43,20 @@ async function exercise(browser, width) {
   await select("ex001").waitFor();
   assert(await select("ex001").isChecked());
   assert.match(await q(".list-selected p").textContent(), /ex001.*ex101/);
+  assert.equal(await q(".planner-view .planner-sources-box").count(), 0);
+  await q("#planner-start button").click();
+  const dialog = page.getByRole("dialog", {name:"Generating 2 lessons"});
+  await dialog.waitFor();
+  // The real theme catalog computes status for all 101 fixture lessons.
+  await dialog.locator(".video-themes img").first().waitFor({timeout: 90000});
+  assert.equal(await dialog.locator(".video-frames img").count(), 2);
+  for (const img of await dialog.locator("img").all()) await img.evaluate(node => node.decode());
+  assert(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth));
+  assert(await dialog.locator(".btn-primary").evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
+  await dialog.screenshot({path:"output/confirmation-" + width + ".png"});
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  assert(await select("ex001").isChecked());
   assert.deepEqual(errors, []);
   console.log(width, "px, 100 rows in", elapsed, "ms, page 2 crop and selection passed");
   await page.close();

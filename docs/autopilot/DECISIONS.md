@@ -1,5 +1,9 @@
 # Decision log
 
+**Approved · Planner confirmation · 2026-12-21**
+
+The owner chose per-lesson theme saves on confirmation. Leave series defaults, unselected lessons and the generation pipeline unchanged. PDF management belongs in the Resource Library.
+
 Phase 0 proposals dated 2026-12-14. Append superseding decisions with rationale, affected tasks and migration impact.
 
 | ID | Decision | Reason |

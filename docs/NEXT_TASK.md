@@ -1,5 +1,7 @@
 # Active task - Sprint 10 complete (ready for owner review & Sprint 11)
 
+Dashboard follow-up: review the [Planner confirmation dialog](dashboard/HANDOVER.md#planner-video-confirmation) for one lesson and a batch. Use Back to edit to exit without saving or generating.
+
 All Sprint 10 implementation items (`10.0`, `R-10.1A`–`E`, `R-10.2A`–`K`, and `R-10.3`–`R-10.8`) are **implemented and tested** on `sprint-10` and synced to `main`. Preserve the local Marathi series YAML edit.
 
 Read [rules](../AGENTS.md), [introduction](../README.md), [roadmap](ROADMAP.md), [plan](autopilot/sprint-10/README.md), [requirements](autopilot/sprint-10/REQUIREMENTS.md), [ledger](autopilot/sprint-10/PROGRESS.md), [decisions](autopilot/DECISIONS.md), [open issues](autopilot/KNOWN_ISSUES.md), and [handover](autopilot/HANDOVER.md).

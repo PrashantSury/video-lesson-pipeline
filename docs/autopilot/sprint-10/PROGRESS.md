@@ -1,5 +1,11 @@
 # Sprint 10 evidence ledger
 
+## Separate dashboard follow-up · Planner confirmation
+
+Pre-merge verification on 2026-12-22 passed the full pytest suite with a short Windows temporary directory (six environment skips), Ruff, mypy and the Node DOM harness.
+
+Owner-approved per-lesson themes and Resource Library link only. The Node DOM harness passed cancellation, selection, voice, placement cap, partial failure and retry. The synthetic 101-lesson Chrome fixture passed at 360 and 1440 px. Ruff passed and mypy reported no issues in 107 files. Both full pytest runs had the same four Windows temporary-path failures. All four passed when retried with a short base directory. See [handover](../../dashboard/HANDOVER.md) and [learning notes](../../engineering-learning/sprint-notes/planner-confirmation.md). Owner visual review remains open.
+
 [Specifications](REQUIREMENTS.md) · [Active task](../../NEXT_TASK.md)
 
 Initial values for every row until updated individually. No implementation commit or test evidence for expanded scope. Review pending, learning unassessed, defects unknown except [reported issues](../KNOWN_ISSUES.md). After dependencies and owner authorization, attempt the linked design exercise. Record commit, commands, environment, results, manual evidence, reviewer, issue and decision IDs on change. Preserve prior results.

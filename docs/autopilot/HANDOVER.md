@@ -1,5 +1,7 @@
 # Development handover
 
+The [Planner confirmation update](../dashboard/HANDOVER.md#planner-video-confirmation) is a separate owner-approved dashboard change. Sprint 11 remains proposed.
+
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
 ## R-10.8 Educational quality assurance and stabilization (Sprint 10 complete)

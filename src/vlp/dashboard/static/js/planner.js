@@ -825,6 +825,114 @@ export function syllabusPanel(data) {
   return panel;
 }
 
+function confirmVideos(view, series, episodes, crops, generate) {
+  if (view.querySelector(".video-confirm")) return;
+  const count = episodes.length + (episodes.length === 1 ? " lesson" : " lessons");
+  const dialog = el("dialog", null, "video-confirm");
+  const title = el("h2", "Generating " + count);
+  title.id = "video-confirm-title";
+  dialog.setAttribute("aria-labelledby", title.id);
+  const frames = el("div", null, "video-frames");
+  const empty = el("p", "No slide previews available.");
+  // Prefer different lessons before showing more slides from one lesson.
+  for (let index = 0; index < 3 && frames.childElementCount < 3; index++) {
+    for (const episode of episodes) {
+      const crop = crops.get(episode)?.[index];
+      if (!crop) continue;
+      const card = el("figure");
+      const img = el("img");
+      img.alt = "Draft placement for " + episode;
+      img.addEventListener("error", () => {
+        card.remove();
+        empty.hidden = !!frames.childElementCount;
+      });
+      card.append(img, el("figcaption", episode));
+      frames.append(card);
+      img.src = "/api/lesson-image?" + new URLSearchParams({series, episode, crop, placement: "1"});
+      if (frames.childElementCount === 3) break;
+    }
+  }
+  empty.hidden = !!frames.childElementCount;
+  const themes = el("fieldset");
+  const options = el("div", null, "video-themes");
+  const hint = el("p", "Loading themes…");
+  themes.append(el("legend", "Video theme"), hint, options);
+  const status = el("p", "", "planner-reason");
+  status.setAttribute("role", "alert");
+  const actions = el("div", null, "video-actions");
+  const back = el("button", "Back to edit", "btn");
+  const confirm = el("button", "Looks good — Generate " + count, "btn btn-primary");
+  back.type = confirm.type = "button";
+  actions.append(back, confirm);
+  const content = el("div", null, "video-options");
+  content.append(el("h3", "Draft slide previews"), frames, empty, themes);
+  dialog.append(title, content, status, actions);
+  view.append(dialog);
+  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("cancel", event => {
+    if (confirm.disabled) event.preventDefault();
+  });
+  back.onclick = () => dialog.close();
+  dialog.showModal();
+
+  function addChoice(name, label) {
+    const choice = el("label");
+    const radio = el("input");
+    radio.type = "radio";
+    radio.name = "video-theme";
+    radio.value = name;
+    radio.checked = !name;
+    if (name) {
+      const img = el("img");
+      img.alt = "";
+      img.onerror = () => img.remove();
+      img.src = "/api/themes/preview/" + encodeURIComponent(name) + "?scene=hook";
+      choice.append(img);
+    }
+    choice.append(radio, document.createTextNode(label));
+    options.append(choice);
+  }
+  addChoice("", "Keep current themes");
+  fetch("/api/themes?" + new URLSearchParams({series})).then(responseData).then(data => {
+    if (!dialog.open) return;
+    const catalog = Array.isArray(data.themes) ? data.themes.filter(t => t?.name) : [];
+    if (!catalog.length) throw new Error();
+    hint.textContent = "Choosing a theme saves it to the selected lessons only.";
+    for (const {name} of catalog) {
+      const label = name.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
+      addChoice(name, label + (name === data.series_theme ? " (series default)" : ""));
+    }
+  }).catch(() => {
+    hint.textContent = "Themes unavailable. Your current settings will be used.";
+  });
+
+  let savedCount = 0;
+  confirm.onclick = async () => {
+    if (confirm.disabled) return;
+    const theme = options.querySelector("input:checked").value;
+    confirm.disabled = back.disabled = themes.disabled = true;
+    try {
+      while (theme && savedCount < episodes.length) {
+        const episode = episodes[savedCount];
+        status.textContent = "Saving theme for " + episode + "…";
+        await responseData(await fetch("/api/themes/lesson", {
+          method: "POST",
+          body: new URLSearchParams({token: csrfToken(), series, episode, theme}),
+        }));
+        savedCount++;
+      }
+    } catch (error) {
+      status.textContent = "Could not save theme for " + episodes[savedCount] + ". " + error.message +
+        " Saved " + savedCount + " of " + episodes.length + ". No videos started.";
+      confirm.disabled = back.disabled = false;
+      themes.disabled = savedCount > 0;
+      return;
+    }
+    dialog.close();
+    generate();
+  };
+}
+
 function renderPlanner(container, data, viewId, isCurrent, state) {
   const summary = data.summary || data.rows;
   const selectable = row => row.display_status !== "Uploaded" && row.status !== "uploaded";
@@ -876,7 +984,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
   }));
   const libraryLink = el("a", "Open resource library", "btn");
   libraryLink.href = "#sources";
-  view.append(libraryLink, sourceManager(data.series));
+  view.append(libraryLink);
 
   const start = document.createElement("form");
   start.className = "planner-start";
@@ -1253,7 +1361,11 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
       statuses: summary.map(row => row.display_status),
     }));
   }
+  const crops = new Map();
   function drawPage(result) {
+    for (const row of result.rows) {
+      crops.set(row.episode, (row.images || []).filter(item => item.can_preview).slice(0, 3).map(item => item.key));
+    }
     currentPage = result;
     state.page = result.page ?? 0;
     drawControls();
@@ -1557,7 +1669,11 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
       message.setAttribute("role", "alert");
       return;
     }
-    void change({action: "run_selected", episodes: JSON.stringify(episodes), voice: voice.value});
+    if (saving) return;
+    const selectedVoice = voice.value;
+    confirmVideos(view, data.series, episodes, crops, () => {
+      void change({action: "run_selected", episodes: JSON.stringify(episodes), voice: selectedVoice});
+    });
   });
 }
 

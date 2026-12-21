@@ -342,7 +342,8 @@ assert($(".health-view"));
 key("6");
 await tick();
 assert($(".planner-view"));
-assert($("#planner-source-files"));
+assert(!$(".planner-view .planner-sources-box"));
+assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource library");
 
 // Simulate two backend pages. A remount must recover state without hidden DOM inputs.
 {
@@ -369,6 +370,8 @@ assert($("#planner-source-files"));
   all[0].silent_preview = true;
   all[0].can_run = true;
   all[1].can_import_workspace = true;
+  all[9].images = [1,2,3,4].map(key => ({key:"crop"+key, can_preview:true}));
+  all[9].image_slides = [];
   setPage(0);
   await showPlanner(host, "example");
   const priorConfirm = window.confirm;
@@ -430,6 +433,38 @@ assert($("#planner-source-files"));
   assert(paths.some(path => path.includes("sort=topic")));
   assert.equal(listState("planner-list.example", {position:"Position", topic:"Topic"}).sort, "topic");
   assert.match($(".list-actions").textContent, /2 selected/);
+  const posts = [];
+  globalThis.fetch = async (url, options) => {
+    if (url === "/api/themes?series=example") return {ok:true, text:async()=>JSON.stringify({
+      themes:[{name:"chai_light"}], series_theme:"chai_light"
+    })};
+    if (options?.method !== "POST") return priorFetch(url, options);
+    posts.push([url, Object.fromEntries(options.body)]);
+    return {ok:posts.length !== 2, text:async()=> '{"error":"Lesson missing"}'};
+  };
+  $("#planner-start").dispatchEvent(new Event("submit",{cancelable:true}));
+  await tick();
+  assert.equal($(".video-confirm h2").textContent, "Generating 2 lessons");
+  assert.equal($$(".video-frames img").length, 3);
+  assert.match($(".video-frames img").src, /lesson-image.*episode=lesson-10&crop=crop1&placement=1/);
+  assert.match($(".video-themes img").src, /themes.preview.chai_light[?]scene=hook/);
+  $(".video-themes input[value=chai_light]").click();
+  assert.equal(posts.length, 0);
+  $(".video-actions .btn-primary").click();
+  await tick();
+  assert.deepEqual(posts.map(([url,f])=>[url,f.episode,f.theme]), [
+    ["/api/themes/lesson","lesson-10","chai_light"], ["/api/themes/lesson","lesson-11","chai_light"]
+  ]);
+  assert.match($(".video-confirm [role=alert]").textContent, /Lesson missing/);
+  const retry = $(".video-actions .btn-primary");
+  retry.click();
+  retry.click();
+  await tick();
+  assert.equal(posts.length, 4);
+  assert.equal(posts[2][1].episode, "lesson-11");
+  assert.equal(posts[3][1].action, "run_selected");
+  assert.deepEqual(JSON.parse(posts[3][1].episodes), ["lesson-10","lesson-11"]);
+  globalThis.fetch = priorFetch;
   click("Reset");
   await tick();
   click("Clear selection");
@@ -438,8 +473,6 @@ assert($("#planner-source-files"));
   await showPlanner(host, "example");
   await tick();
 }
-assert($(".planner-source-row").textContent.includes("paper.pdf"));
-assert($(".source-rights").textContent.includes("Sample rights"));
 assert.equal($$(".planner-table img, .planner-table script").length,0);
 assert($(".planner-table").textContent.includes("<img src=x onerror=alert(1)>"));
 $("#planner-mode").value = "single";
@@ -470,6 +503,15 @@ assert.match($('.planner-progress-row[data-episode="ex02"]').textContent,/draft 
 assert.equal($("#planner-voice").value,"edge");
 assert.equal($("#planner-start button").disabled,false);
 $("#planner-start").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+await tick();
+assert.equal($(".video-confirm h2").textContent, "Generating 1 lesson");
+assert.match($(".video-confirm").textContent, /No slide previews available/);
+$(".video-actions button").click();
+await tick();
+assert(!plannerChanges.some(change => change.get("action") === "run_selected"));
+$("#planner-start").dispatchEvent(new Event("submit",{cancelable:true}));
+await tick();
+$(".video-actions .btn-primary").click();
 await tick();
 const runChange = plannerChanges.find(change => change.get("action") === "run_selected");
 assert(runChange);
@@ -658,7 +700,11 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   await tick();
   assert.match($(".planner-generation-jobs").textContent, /No lesson has been created/);
 
-  // One clear Add PDF with auto-detect option and file type choices; no "optional" or OCR settings wording.
+  const manager = planner.sourceManager("example");
+  document.body.append(manager);
+  await tick();
+  assert($(".planner-source-row").textContent.includes("paper.pdf"));
+  assert($(".source-rights").textContent.includes("Sample rights"));
   assert.equal($(".planner-sources-box summary").textContent, "Add PDF");
   assert.deepEqual([...$("#planner-source-kind").options].map(option => option.textContent),
     ["Auto-detect from PDF", "Textbook", "Syllabus", "Question paper", "Answer key", "Practice paper", "Notes"]);
@@ -666,6 +712,7 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   assert.match($(".planner-series-files").textContent, /Files this series uses/);
   assert.match($(".planner-series-files").textContent, /Balbharati Class 4 Marathi ✓: book\.pdf/);
   assert.match($(".planner-series-files").textContent, /Syllabus · syllabus\.pdf/);
+  manager.remove();
   assert($(".planner-view a[href='#sources']"));
   assert(!$(".planner-view").textContent.includes("vlp sources"));
 
