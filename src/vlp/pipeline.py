@@ -674,7 +674,7 @@ class Pipeline:
                             "enc": enc, "layout": report.to_json(), "rendered_at": now_iso()})
         manifest.update({"episode": ep_id, "fps": fps, "width": int(style["video"]["width"]),
                          "height": int(style["video"]["height"]), "total": round(timeline["total"], 4),
-                         "chunks": records, "version_vlp": __version__, **provenance})
+                         "theme": theme, "chunks": records, "version_vlp": __version__, **provenance})
         gone = chunks.prune(cdir, {r["file"] for r in records})
         result: dict[str, Any] = {"chunks": len(infos), "rendered": rendered, "reused": reused, "skipped_dirty": skipped,
                                   "removed": gone, "stitched": False}
@@ -724,7 +724,7 @@ class Pipeline:
         vsha = sha256_file(video_path)
         manifest["stitched"] = {
             "at": now_iso(), "render_key": render_key, "video_sha256": vsha, "stream_copy": copy,
-            "chunk_hashes": [r["hash"] for r in records], **provenance,
+            "theme": theme, "chunk_hashes": [r["hash"] for r in records], **provenance,
         }
         chunks.save_manifest(cdir, manifest)
         with self.store.open() as st:

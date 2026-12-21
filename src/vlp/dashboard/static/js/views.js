@@ -94,12 +94,104 @@ export function showChunks(container, episodes, selected, keyOf, remember) {
       for (const name of ["chai_hybrid", "masterji", "chalkboard", "whiteboard"]) theme.add(new Option(name, name));
       const label = el("label", "Slide card theme · preview only");
       label.append(theme);
+      const themeBox = el("section", null, "theme-panel");
+      themeBox.append(el("p", "Loading visual themes…"));
       const playback = el("p");
       video.onerror = () => playback.textContent = "Video unavailable. Refresh to retry.";
-      inspector.append(video, playback, title, info, flag, script, label);
+      inspector.append(video, playback, title, info, flag, script, label, themeBox);
       const columns = el("div", null, "chunks-view");
       columns.append(left, inspector);
       view.append(columns);
+
+      // Hydrate real registered themes, precedence, stale badge, and live gallery previews.
+      const [seriesKey, epId] = key.split("/");
+      void read("/api/themes?series=" + encodeURIComponent(seriesKey)).then(tdata => {
+        if (!themeBox.isConnected) return;
+        const catalog = Array.isArray(tdata.themes) ? tdata.themes : [];
+        if (catalog.length) {
+          theme.replaceChildren(...catalog.map(t => new Option(t.vibe ? `${t.name} — ${t.vibe}` : t.name, t.name)));
+        }
+        const epTheme = (tdata.episodes || []).find(item => item.episode === epId);
+        const statusLine = el("p", null, "theme-status");
+        const updateStatus = st => {
+          if (!st) { statusLine.textContent = ""; return; }
+          const bits = [
+            `Selected: ${st.selected_theme} (${st.source})`,
+            `Rendered: ${st.rendered_theme || "not recorded"}`,
+          ];
+          if (st.render_stale) bits.push("Stale render — re-render needed");
+          if (st.needs_reapproval) bits.push("Reapproval required after re-render");
+          statusLine.textContent = bits.join(" · ");
+        };
+        updateStatus(epTheme);
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
+        const postTheme = async (endpoint, payload) => {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {"Content-Type": "application/x-www-form-urlencoded"},
+            body: new URLSearchParams({token: csrf, ...payload}),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(body.error || "Could not save theme.");
+          return body;
+        };
+        const mkSelect = (placeholder, current) => {
+          const sel = el("select", null, "select");
+          sel.add(new Option(placeholder, ""));
+          for (const t of catalog) sel.add(new Option(t.name, t.name));
+          sel.value = current || "";
+          return sel;
+        };
+        const msg = el("p", "", "theme-msg");
+        msg.setAttribute("role", "status");
+        const seriesSel = mkSelect("Inherit style default", tdata.series_theme);
+        const seriesBtn = el("button", "Save series theme", "btn");
+        seriesBtn.type = "button";
+        seriesBtn.onclick = async () => {
+          try {
+            await postTheme("/api/themes/series", {series: seriesKey, theme: seriesSel.value});
+            const fresh = await read("/api/themes?series=" + encodeURIComponent(seriesKey));
+            updateStatus((fresh.episodes || []).find(item => item.episode === epId));
+            msg.textContent = seriesSel.value ? `Series theme set to ${seriesSel.value}.` : "Series theme cleared.";
+          } catch (err) { msg.textContent = err.message; }
+        };
+        const lessonSel = mkSelect("Inherit series/style", epTheme?.lesson_theme);
+        const lessonBtn = el("button", "Save lesson theme", "btn");
+        lessonBtn.type = "button";
+        lessonBtn.onclick = async () => {
+          try {
+            const updated = await postTheme("/api/themes/lesson", {series: seriesKey, episode: epId, theme: lessonSel.value});
+            updateStatus(updated);
+            msg.textContent = lessonSel.value ? `Lesson override set to ${lessonSel.value}.` : "Lesson override cleared.";
+          } catch (err) { msg.textContent = err.message; }
+        };
+        const gallery = el("div", null, "theme-gallery");
+        for (const t of catalog) {
+          const card = el("figure", null, "theme-card");
+          const img = document.createElement("img");
+          img.alt = `${t.name} preview`;
+          img.loading = "lazy";
+          img.width = 240;
+          img.height = 135;
+          img.src = "/api/themes/preview/" + encodeURIComponent(t.name) + "?scene=hook";
+          card.append(img, el("figcaption", t.vibe ? `${t.name} · ${t.vibe}` : t.name));
+          gallery.append(card);
+        }
+        const seriesRow = el("label", "Series theme ");
+        seriesRow.append(seriesSel, seriesBtn);
+        const lessonRow = el("label", "Lesson override ");
+        lessonRow.append(lessonSel, lessonBtn);
+        themeBox.replaceChildren(
+          el("h4", "Theme management"),
+          statusLine,
+          seriesRow,
+          lessonRow,
+          msg,
+          gallery,
+        );
+      }).catch(() => {
+        if (themeBox.isConnected) themeBox.replaceChildren(el("p", "Theme settings unavailable."));
+      });
       let active = 0;
       const inspect = i => {
         active = i;

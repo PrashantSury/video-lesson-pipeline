@@ -87,6 +87,14 @@ from vlp.dashboard.source_jobs import (
     upload_limit,
     validate_pdf,
 )
+from vlp.dashboard.themes import (
+    ThemeError,
+    list_themes,
+    render_theme_preview,
+    series_themes_snapshot,
+    set_lesson_theme,
+    set_series_theme,
+)
 from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 from vlp.source_catalog import CatalogConflict, ProvenanceInput, ScopeSpec, SourceCatalog
@@ -341,6 +349,27 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if path == "/api/quota":
                     self.send(200, "application/json", json.dumps(quota_snapshot(project)).encode())
                     return
+                if path == "/api/themes":
+                    series_key = query.get("series", [""])[0].strip()
+                    try:
+                        payload = (
+                            series_themes_snapshot(project, series_key)
+                            if series_key
+                            else {"themes": list_themes()}
+                        )
+                        self.send(200, "application/json", json.dumps(payload).encode())
+                    except ThemeError as exc:
+                        self.send(exc.status, "application/json", json.dumps({"error": exc.message}).encode())
+                    return
+                if path.startswith("/api/themes/preview/"):
+                    name = unquote(path.removeprefix("/api/themes/preview/")).strip()
+                    scene = query.get("scene", ["hook"])[0].strip() or "hook"
+                    try:
+                        png = render_theme_preview(name, scene)
+                        self.send(200, "image/png", png)
+                    except ThemeError as exc:
+                        self.send(exc.status, "application/json", json.dumps({"error": exc.message}).encode())
+                    return
                 readers = {"qa": qa_details, "chunks": chunk_details, "details": episode_details}
                 if path.startswith(("/api/qa/", "/api/chunks/", "/api/details/", "/api/review/")):
                     parts = path.split("/")
@@ -445,12 +474,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     raise ValueError
                 body = self.rfile.read(length)
             except (ValueError, TimeoutError):
-                self.send(403, "text/plain", b"Invalid control request")
+                self.reject_upload(403, b"Invalid control request", content_type="text/plain")
                 return
             with controls:
                 self.control(body)
 
-        def reject_upload(self, status: int, body: bytes) -> None:
+        def reject_upload(self, status: int, body: bytes, *, content_type: str = "application/json") -> None:
             lengths = self.headers.get_all("Content-Length")
             if lengths is not None and len(lengths) == 1 and not self.headers.get("Transfer-Encoding"):
                 try:
@@ -467,7 +496,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.close_connection = True
             else:
                 self.close_connection = True
-            self.send(status, "application/json", body)
+            self.send(status, content_type, body)
             with contextlib.suppress(OSError):
                 self.wfile.flush()
 
@@ -1167,9 +1196,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 retry_match is not None
             )
             setup_request = path == "/api/setup/series"
+            theme_request = path in {"/api/themes/series", "/api/themes/lesson"}
 
             def control_error(status: int, message: str) -> None:
-                if planner_api or source_process or generation_request or publish_request or setup_request:
+                if planner_api or source_process or generation_request or publish_request or setup_request or theme_request:
                     self.send(status, "application/json", json.dumps({"error": message}).encode())
                 else:
                     self.send(status, "text/plain", message.encode())
@@ -1182,7 +1212,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.send(403, "application/json", json.dumps({"error": DISABLED_MESSAGE, "enabled": False}).encode())
                 return
             if (
-                not source_process and not generation_request and not publish_request and not setup_request
+                not source_process and not generation_request and not publish_request
+                and not setup_request and not theme_request
                 and (not known_control or not valid_batch_path)
             ):
                 control_error(404, "Unknown control")
@@ -1215,6 +1246,25 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if publish_request:
                 self.publish_control(path, fields)
+                return
+            if theme_request:
+                try:
+                    if path == "/api/themes/series":
+                        if not ({"token", "series"} <= set(fields) <= {"token", "series", "theme"}):
+                            raise ThemeError(400, "Provide series and theme.")
+                        res = set_series_theme(project, fields["series"][0], fields.get("theme", [""])[0])
+                    else:
+                        if not ({"token", "series", "episode"} <= set(fields) <= {"token", "series", "episode", "theme"}):
+                            raise ThemeError(400, "Provide series, episode, and theme.")
+                        res = set_lesson_theme(
+                            project,
+                            fields["series"][0],
+                            fields["episode"][0],
+                            fields.get("theme", [""])[0],
+                        )
+                    self.send(200, "application/json", json.dumps(res).encode())
+                except ThemeError as exc:
+                    control_error(exc.status, exc.message)
                 return
             if setup_request:
                 wanted = {"token", "exam", "class", "paper", "subject", "language"}
