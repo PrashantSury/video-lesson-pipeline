@@ -143,3 +143,11 @@ The owner requested implementation following the exercise. The initial review th
 - **Three layout families**: [teaching.py](../../src/vlp/teaching.py) maps `reading`/`poem`/`story`/`vocabulary`/`comprehension` to `illustrated_classroom` (`text`), `concept`/`worked_example`/`demonstration` to `concept_board` (`steps`/`flow`), and `practice`/`mcq`/`layout="question"` to `exam_challenge`.
 - **Fail-loud validation & theme independence**: `teaching.prepare()` rejects `figure_layout="full"` on concept boards and unsupported intents; [lesson.py](../../src/vlp/lesson.py) validates that declared `layout_family` matches slide structure and excludes `teaching_intent`, `layout_family`, and `objective_refs` from rendered-text checks. Switching themes preserves identical cue sequences and progressive reveals.
 - **Owner storyboard review**: Visual storyboard signoff stays with the owner alongside existing human-only gates.
+
+## D38 Four-stage visual asset trace and text-only rights fallback
+
+2026-12-21. `R-10.5` adds [visual_assets.py](../../src/vlp/visual_assets.py) on top of [image_mapping.py](../../src/vlp/image_mapping.py) to make crop visibility auditable without relaxing any human-only figure verification or reuse-rights gate.
+- **Four-stage trace**: `trace_assets()` reports `source -> chosen_slide -> projection -> rendered_frame` read-only, verifying `chunks/manifest.json` and `final.mp4` SHA-256 alignment before marking `visible_in_render: True`.
+- **Fail-closed fallback**: Unverified (`unverified_or_missing_rights`), missing/stale (`missing_or_stale_asset`), or unassigned/changed crops always fall back to `text_only` — never decorative filler imagery.
+- **Poem stanza integrity**: `check_poem_integrity()` flags blank or ellipsis-truncated lines on `teaching_intent == "poem"` slides without altering dialect wording.
+- **S10-02**: Synthetic trace and frame verification passed; real-episode human verification against actual rendered frames remains tracked in `S10-02`.

@@ -2,6 +2,10 @@
 
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
+## R-10.5 Educational visual assets
+
+Implemented and tested [visual_assets.py](../../src/vlp/visual_assets.py) ([D38](DECISIONS.md#d38-four-stage-visual-asset-trace-and-text-only-rights-fallback), [learning](../engineering-learning/sprint-notes/R-10.5.md)). Adds read-only 4-stage crop tracing (`source -> chosen_slide -> projection -> rendered_frame`), fail-closed `text_only` fallback for unverified/missing/stale/unassigned crops (no decorative filler), and poem stanza integrity checks without altering dialect wording. Verified with `pytest` (`test_sprint10_5_visual_assets.py`, `test_sprint10_image_mapping.py`: `28 passed in 3.31s`), `ruff check src tests`, and `mypy src/vlp` (104 files). Keep `S10-02` open for human check on real rendered episode frames. Preserve local Marathi series YAML edits. Next is [Sprint 10.6](../NEXT_TASK.md) (Automatic educational video generation).
+
 ## R-10.4 Contextual educational slide designs
 
 Reviewed and completed Codex's local `10.4` implementation ([D37](DECISIONS.md#d37-contextual-educational-slide-layout-families), [learning](../engineering-learning/sprint-notes/R-10.4.md)). Added [teaching.py](../../src/vlp/teaching.py) (`illustrated_classroom`, `concept_board`, `exam_challenge`), wired `classify()` / `prepare()` in [template.py](../../src/vlp/script/template.py) and [exam_lesson.py](../../src/vlp/exam_lesson.py), added metadata key exclusions and `layout_family` validation in [lesson.py](../../src/vlp/lesson.py), and verified cross-theme progressive reveals (`chai_hybrid` vs `chai_dark`, zero overflow, zero missing glyphs) in [test_teaching_layouts.py](../../tests/test_teaching_layouts.py). Verified with `pytest` (`test_teaching_layouts.py`, `test_syllabus.py`, `test_exam_lesson.py`: `25 passed in 10.29s`), `ruff check src tests`, and `mypy src/vlp` (103 files). Owner storyboard review remains pending. Preserve local Marathi series YAML edits. Next is [Sprint 10.5](../NEXT_TASK.md) (Educational visual assets).
