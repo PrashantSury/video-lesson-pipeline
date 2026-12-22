@@ -540,6 +540,48 @@ assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource l
   await tick();
   assert.match($(".video-confirm").textContent, /off-page selection: lesson-11/);
   $(".video-confirm .video-actions button").click();
+  // B.4: duplicate generation submission guard + client-side batch limits (32 generation, 100 video)
+  let releaseGen;
+  let genPosts = 0;
+  globalThis.fetch = async (url, options) => {
+    if (url === "/api/generation" && options?.method === "POST") {
+      genPosts++;
+      await new Promise(resolve => { releaseGen = resolve; });
+      return {ok:true, text:async () => '{"job":{"id":"g1"},"skipped":[]}'};
+    }
+    return priorFetch(url, options);
+  };
+  $("#planner-generation").dispatchEvent(new Event("submit",{cancelable:true}));
+  $("#planner-generation").dispatchEvent(new Event("submit",{cancelable:true}));
+  assert.equal(genPosts, 1);
+  releaseGen();
+  await tick();
+  // Simulate 101 selected episodes: generation disabled (>32), video disabled (>100), no dialog/POST
+  const many = Array.from({length: 101}, (_, i) => ({
+    ...original.rows[0], episode: "m-" + (i + 1), position: i + 1,
+    display_status: "Available", status: "Available",
+  }));
+  localStorage.setItem("vlp.ui.planner-selection.example", JSON.stringify(many.map(r => r.episode)));
+  plannerData = {...original, rows: many.slice(0, 10), summary: many, page: 0, size: 10,
+    totalElements: 101, totalPages: 11, total_count: 101};
+  await showPlanner(host, "example");
+  assert.equal($("#planner-generation button").disabled, true);
+  assert.equal($("#planner-start button").disabled, true);
+  let overLimitPosts = 0;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method === "POST") overLimitPosts++;
+    return priorFetch(url, options);
+  };
+  $("#planner-generation").dispatchEvent(new Event("submit",{cancelable:true}));
+  $("#planner-start").dispatchEvent(new Event("submit",{cancelable:true}));
+  await tick();
+  assert.equal(overLimitPosts, 0);
+  assert.equal($(".video-confirm"), null);
+  assert.match($(".planner-generation-status").textContent, /at most 32/);
+  assert.match($(".planner-message").textContent, /at most 100/);
+  localStorage.removeItem("vlp.ui.planner-selection.example");
+  setPage(0);
+  await showPlanner(host, "example");
   globalThis.fetch = priorFetch;
   click("Reset");
   await tick();

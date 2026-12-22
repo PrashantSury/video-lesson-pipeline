@@ -1149,6 +1149,9 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   expandedBySeries.set(data.series, expanded);
   let pageRequest = 0;
   let saving = false;
+  let generating = false;
+  const MAX_VIDEO_BATCH = 100;
+  const MAX_GENERATION_BATCH = 32;
   const view = el("div", null, "planner-view");
   const toolbar = el("section", null, "planner-toolbar");
   const catalog = Array.isArray(data.series_catalog) && data.series_catalog.length
@@ -1768,8 +1771,14 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     startButton.textContent = count ? "Make videos for selected lessons (" + count + ")" : "Make videos for selected lessons";
     generationButton.textContent = count ? "Create lesson for selected (" + count + ")" : "Create lesson for selected";
     clear.disabled = !count;
-    generationButton.disabled = count === 0;
-    startButton.disabled = count === 0;
+    generationButton.disabled = generating || count === 0 || count > MAX_GENERATION_BATCH;
+    generationButton.title = count > MAX_GENERATION_BATCH
+      ? "Select at most " + MAX_GENERATION_BATCH + " lessons at a time for lesson creation."
+      : "";
+    startButton.disabled = count === 0 || count > MAX_VIDEO_BATCH;
+    startButton.title = count > MAX_VIDEO_BATCH
+      ? "Select at most " + MAX_VIDEO_BATCH + " lessons at a time for video generation."
+      : "";
   }
 
   updateGenerateButton();
@@ -1879,13 +1888,19 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   }
 
   async function startGeneration(episodes, selectedProvider, selectedAction) {
-    if (!episodes.length) return;
+    if (generating || !episodes.length) return;
+    if (episodes.length > MAX_GENERATION_BATCH) {
+      generationStatus.textContent = `Select at most ${MAX_GENERATION_BATCH} lessons at a time to create lessons or slide plans.`;
+      generationStatus.setAttribute("role", "alert");
+      return;
+    }
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
     if (!csrf || csrf === "__VLP_CSRF_TOKEN__") {
       generationStatus.textContent = "Reload the dashboard to refresh its security token.";
       generationStatus.setAttribute("role", "alert");
       return;
     }
+    generating = true;
     generationButton.disabled = true;
     generationStatus.textContent = `Starting offline generation for ${episodes.length} episode(s)…`;
     generationStatus.setAttribute("role", "status");
@@ -1913,6 +1928,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
       generationStatus.textContent = error.message || "The lesson could not be created.";
       generationStatus.setAttribute("role", "alert");
     } finally {
+      generating = false;
       updateGenerateButton();
     }
   }
@@ -1935,7 +1951,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     const drawer = view.querySelector(".lesson-drawer");
     if (drawer) drawer.inert = true;
     message.textContent = "Saving planner changes…";
-    message.removeAttribute("role");
+    message.setAttribute("role", "status");
     try {
       const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
       if (!csrf || csrf === "__VLP_CSRF_TOKEN__") throw new Error("Reload the dashboard to refresh its security token.");
@@ -2000,6 +2016,11 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     const episodes = selectedEpisodeIds();
     if (!episodes.length) {
       message.textContent = "Select lessons in the table first.";
+      message.setAttribute("role", "alert");
+      return;
+    }
+    if (episodes.length > MAX_VIDEO_BATCH) {
+      message.textContent = `Select at most ${MAX_VIDEO_BATCH} lessons at a time to make videos.`;
       message.setAttribute("role", "alert");
       return;
     }

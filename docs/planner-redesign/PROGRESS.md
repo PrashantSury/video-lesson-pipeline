@@ -101,4 +101,16 @@ Targeted hardening in `src/vlp/dashboard/static/js/planner.js` with no backend/A
 | Drawer theme override, catalog failure fallback, focus return, off-page placement notice, partial theme-save failure/retry | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed (all 10 suites) |
 | Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
 
-B.4 awaits owner approval.
+## B.4 implementation and checks
+
+Hardened both independent creation paths in `src/vlp/dashboard/static/js/planner.js` without changing backend APIs or approval gates:
+- **Duplicate submission guard:** Added a `generating` re-entry lock in `startGeneration()` (mirroring `saving` in `change()`) so rapid double-clicks on `Retry` or concurrent form submissions cannot send duplicate `POST /api/generation` requests.
+- **Client-side batch limits matching backend contracts:** Added `MAX_GENERATION_BATCH = 32` (`generation_jobs.py`) and `MAX_VIDEO_BATCH = 100` (`planner.py`). `updateGenerateButton()` disables each button with a clear `title` hint when selection exceeds its limit, `startGeneration()` refuses `> 32` before posting, and the `#planner-start` submit handler refuses `> 100` before opening `confirmVideos()` or saving any themes.
+- **Live-region status reset:** `change()` now restores `message.setAttribute("role", "status")` on normal updates instead of leaving `role="alert"` from a prior error.
+
+| Coverage | Evidence |
+| --- | --- |
+| Duplicate `POST /api/generation` guard, `>32` generation limit, `>100` video limit (no dialog/POST), partial theme-save retry | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed (all 10 suites) |
+| Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
+
+B.5 awaits owner approval.
