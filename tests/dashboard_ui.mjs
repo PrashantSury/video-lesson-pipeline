@@ -1088,6 +1088,24 @@ await tick();
 assert.equal(publishPosts[2].url,"/api/publish/retry");
 assert.equal(publishPosts[2].form.get("job"),"b".repeat(32));
 assert(inPanel("#publish-confirm"));
+// B.5: defense-in-depth rejects "public" even if returned by the server
+const priorPublishFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+  if (String(url).startsWith("/api/publish/status")) {
+    return {ok:true, status:200, text:async () => JSON.stringify({
+      enabled:true, privacy_options:["private","unlisted","public"], default_privacy:"public",
+      channel:{handle:"@demo"}, made_for_kids:false, jobs:[],
+    })};
+  }
+  return priorPublishFetch(url, options);
+};
+const guarded = publishPanel("example", () => []);
+document.body.append(guarded);
+await tick();
+assert.deepEqual([...guarded.querySelector("#publish-privacy").options].map(o => o.value), ["private","unlisted"]);
+assert.equal(guarded.querySelector("#publish-privacy").value, "private");
+guarded.remove();
+globalThis.fetch = priorPublishFetch;
 console.log("Publish panel disabled state, preview, typed confirmation, results and retry passed");
 
 // Theme icon toggle: no dropdown, click toggles light/dark, choice persists, OS prefs respected.

@@ -113,4 +113,16 @@ Hardened both independent creation paths in `src/vlp/dashboard/static/js/planner
 | Duplicate `POST /api/generation` guard, `>32` generation limit, `>100` video limit (no dialog/POST), partial theme-save retry | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed (all 10 suites) |
 | Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
 
-B.5 awaits owner approval.
+## B.5 implementation and checks
+
+Targeted hardening across Monitor and guarded publishing with no backend, API, or approval-gate changes:
+- **Monitor history preservation:** `renderGenerationJobs()` in `src/vlp/dashboard/static/js/planner.js` now records expanded lesson history `<details>` by `episode` before redrawing and re-opens them across live polls (matching `publish.js`).
+- **Private/unlisted defense-in-depth:** `publishPanel()` in `src/vlp/dashboard/static/js/publish.js` filters `privacy_options` strictly to `"private"` and `"unlisted"` (never `"public"` even if returned unexpectedly), falls back safely if `default_privacy` is not allowed, and keeps controls disabled when no allowed option exists.
+- Persisted `?run=` batch restoration, silent-preview restrictions, filters, pause/continue, human approval guide, and typed confirmation remain intact.
+
+| Coverage | Evidence |
+| --- | --- |
+| Persisted batch restore, silent restriction, pause/continue, progress filters, history, typed publish confirmation, retry, `"public"` option rejection | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed (all 10 suites) |
+| Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
+
+B.6 awaits owner approval.

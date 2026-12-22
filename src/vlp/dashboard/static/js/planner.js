@@ -1788,6 +1788,11 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
 
   function renderGenerationJobs(jobs) {
     lastJobs = jobs;
+    const openHistory = new Set(
+      [...generationJobs.querySelectorAll("li[data-episode]")]
+        .filter(li => li.querySelector("details[open]"))
+        .map(li => li.dataset.episode),
+    );
     generationJobs.replaceChildren();
     const {rows, counts} = lessonProgress(jobs);
     const waitingStatuses = ["queued", "running", "retry_wait", "paused", "needs_input"];
@@ -1865,7 +1870,11 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
         retry.addEventListener("click", () => void startGeneration([row.episode], row.job.provider, row.job.action));
         item.append(retry);
       }
-      if (row.history.length) item.append(historyBox(row.history));
+      if (row.history.length) {
+        const history = historyBox(row.history);
+        if (openHistory.has(row.episode)) history.open = true;
+        item.append(history);
+      }
       list.append(item);
     }
     if (shown.length > 200) list.append(el("li", `Showing 200 of ${shown.length}. Use the filters to narrow the list.`));

@@ -288,12 +288,15 @@ export function publishPanel(series, selectedEpisodes) {
       section.classList.remove("publish-disabled");
       setDisabled(false);
       if (!privacy.options.length) {
-        for (const value of result.data.privacy_options || []) {
+        const allowed = (result.data.privacy_options || []).filter(v => v === "private" || v === "unlisted");
+        const fallback = allowed.includes(result.data.default_privacy) ? result.data.default_privacy : allowed[0];
+        for (const value of allowed) {
           const option = el("option", value);
           option.value = value;
-          option.selected = value === result.data.default_privacy;
+          option.selected = value === fallback;
           privacy.append(option);
         }
+        if (!allowed.length) setDisabled(true);
       }
       renderSettings(result.data);
       renderJobs(result.data.jobs || []);
