@@ -9,3 +9,8 @@ Use the [roadmap](LEARNING_ROADMAP.md) and [Java analogies](JAVA_SPRING_BOOT_MAP
 5. Prepare [interview questions](INTERVIEW_PREPARATION.md). Save [notes](SPRINT_LEARNING_TEMPLATE.md) under sprint-notes/R-ID.md when attempted. Update project docs, ledger and handover, then prepare the next task.
 
 Track learning independently as unassessed, attempted, explained or revisit. Require the owner to explain business value, architecture, alternatives, flow, failures, tests, performance, security and a Spring Boot equivalent. A green build cannot answer those questions.
+
+## Recent Sprint Learning Notes
+
+- **Sprint 13 (VLP 2.0 Phase A):** [R-13.md](sprint-notes/R-13.md) — Architecture baseline, teacher rubric hard gates, and local open-weight LLM + deterministic fallback design.
+- **Sprint 10.8:** [R-10.8.md](sprint-notes/R-10.8.md) — Educational quality assurance and stabilization.

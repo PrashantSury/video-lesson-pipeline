@@ -1,0 +1,35 @@
+# VLP 2.0 — Phase A (Sprint 13): Architecture & Quality Baseline
+
+[VLP 2.0 Index](../README.md) · [Roadmap](../../ROADMAP.md) · [Handoff](../17-development-handoff.md) · [Learning Note](../../engineering-learning/sprint-notes/R-13.md)
+
+**Sprint:** Sprint 13 (VLP 2.0 Phase A, Priority **P0**)  
+**Status:** Implemented (documentation, baseline measurements, storyboards, and PoC plan complete; awaiting owner sign-off before Sprint 14 / Phase B)  
+**Baseline commit audited:** `7c2b47e` on `origin/main` (22 Dec 2026)  
+**Code / dependency changes:** None (strictly within Phase A scope; zero production code, zero runtime dependencies, zero `.github/workflows/` edits).
+
+## Owner-Approved Scope Locked in Sprint 13 (22 Dec 2026)
+
+1. **P0 Priority & Sprint Mapping Approved:** VLP 2.0 Phases A–F officially map to **Sprints 13–18** (`Sprint 13 = Phase A`, `Sprint 14 = Phase B`, `Sprint 15 = Phase C`, `Sprint 16 = Phase D`, `Sprint 17 = Phase E`, `Sprint 18 = Phase F`). Existing Sprints 8–12 retain their numbers and status.
+2. **Free Open-Source + Local Open-Weight LLM Scope Approved:** Paid cloud AI APIs remain strictly forbidden (zero ongoing API cost). Free open-source tools **and local open-weight LLM models** (such as Ollama / `llama.cpp` running locally on the owner's machine) are approved in scope alongside deterministic rule-based fallbacks.
+3. **Reference Videos Confirmed:** `/workspace/voice-refs/ref1.mp4` (4:44) and `/workspace/voice-refs/ref2.mp4` (6:51) are owner-confirmed byte-for-byte matches for the two benchmark videos ([03-reference-video-analysis.md](../03-reference-video-analysis.md)).
+
+## Phase A Deliverables
+
+| # | Deliverable | Purpose |
+|---|---|---|
+| 1 | [01 — Baseline Measurement Report](01-baseline-measurement-report.md) | Real `ffprobe` & `qa.json` metrics for `ref1.mp4`, `ref2.mp4`, and 3 existing box Version A renders; honest missing-PDF gap; exact reproducible Windows PC commands for same-topic maths baselines |
+| 2 | [02 — Teacher Quality Rubric](02-teacher-quality-rubric.md) | 10-dimension educational quality scoring sheet + hard pass/fail gates (including spoken-vs-displayed number consistency) |
+| 3 | [03 — Storyboard Previews](03-storyboard-previews.md) | Learning Studio visual wireframes (6 SVG scenes) covering Hook/Roadmap, Concept+Diagram, Digital Rough-Work Table, Exam Trap, Worked Step-by-Step, and Practice Challenge |
+| 4 | [04 — Technology PoC Plan](04-technology-poc-plan.md) | Zero-cost open-source + local LLM PoC matrix (Ollama/`llama.cpp`, deterministic fallback, SVG/Pillow/Manim/FFmpeg motion, local TTS vs `edge-tts`) |
+| 5 | [05 — Pilot Lesson List](05-pilot-lesson-list.md) | 8 curated pilot lessons across Mathematics, Marathi, Intelligence/Reasoning, and Science/EVS for MSCE Class 4/7 and JNVST Class 5 |
+| 6 | [06 — Phase B Readiness & Prompt](06-phase-b-readiness-prompt.md) | Owner sign-off gate checklist and ready-to-run Sprint 14 (Phase B) implementation prompt |
+
+## Phase A Acceptance Gate (Before Sprint 14 / Phase B)
+
+- [x] Repository audited against `origin/main` (`7c2b47e`) with zero production code or workflow changes.
+- [x] Reference videos (`ref1.mp4`, `ref2.mp4`) measured with `ffprobe` and linked to full audio-visual analysis.
+- [x] Existing box Version A baseline renders measured from real `final.mp4`, `qa.json`, and `metadata.json` artifacts (no invented scores).
+- [x] Missing Balbharati Class 4/5 Marathi Maths PDFs on the agent box explicitly flagged with exact reproducible Windows PC commands.
+- [x] Teacher rubric, 6 SVG Learning Studio storyboards, open-source + local LLM PoC plan, and 8-lesson pilot matrix delivered.
+- [x] Sprint 13 engineering learning note added under [R-13.md](../../engineering-learning/sprint-notes/R-13.md).
+- [ ] **Owner sign-off required:** Approve rubric thresholds, storyboard layouts, pilot list, and optional Windows PC same-topic Version A baseline run before starting Sprint 14 (Phase B).

@@ -1,6 +1,13 @@
 # 06 — Educational Content Intelligence Engine
 
-[Index](README.md) · Proposed (Phase B)
+[Index](README.md) · Sprint 14 (Phase B — local open-weight LLM + deterministic fallback approved)
+
+## Approved Generation Scope (Owner Decision V2-D3, 22 Dec 2026)
+
+- **Paid cloud AI APIs:** Strictly forbidden (₹0 ongoing API cost).
+- **Free open-source + local open-weight LLMs:** Approved in scope (e.g., Ollama / `llama.cpp` running locally on the owner's machine) as an optional pedagogical drafting/enrichment layer.
+- **Deterministic fallback & validation (mandatory):** Every arithmetic calculation, carry/borrow step, MCQ answer key, and spoken-vs-displayed number (Hard Gate G1) is validated deterministically in Python. When a local LLM is unavailable, VLP falls back cleanly to deterministic rule-based templates.
+
 
 ## Responsibilities
 

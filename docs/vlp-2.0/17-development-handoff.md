@@ -10,13 +10,14 @@ VLP becomes a Learning Studio that automatically produces accurate, curriculum-a
 - Sprint 8, 9, 9.1 done; expanded Sprint 10 implemented and tested with owner review gates open; Planner Concept B, Batch view and Batch History on main.
 
 ## Decisions
-- **Approved (existing):** D22–D41 in [DECISIONS](../autopilot/DECISIONS.md); no AI in lesson generation; human-only approval gates.
-- **Proposed:** P0 priority for VLP 2.0; registries, scene schema, layouts, phases A–F ([16](16-risks-and-decisions.md#decisions-requiring-owner-approval)).
+- **Approved:** D22–D41 in [DECISIONS](../autopilot/DECISIONS.md); **V2-D1** (P0 + Sprints 13–18 mapping), **V2-D2** (`ref1.mp4` & `ref2.mp4` confirmed), **V2-D3** (₹0 paid cloud AI; free open-source tools + local open-weight LLMs with deterministic fallback); human-only approval gates unchanged.
+- **Awaiting sign-off:** Phase A rubric thresholds (V2-D4), storyboard layouts (V2-D8), scene schema (V2-D5), rendering PoC deps (V2-D6), Sprint 12 sequencing (V2-D7) ([16](16-risks-and-decisions.md#decisions-requiring-owner-approval)).
 
 ## Priority and phases
 - Active priority: **P0 — VLP 2.0**.
 - Completed VLP 2.0 phases: none (documentation baseline only).
-- Pending: A (Sprint 13), B (14), C (15), D (16), E (17), F (18). See [14](14-implementation-roadmap.md).
+- **Complete:** Phase A (Sprint 13) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
+- **Pending:** B (Sprint 14), C (15), D (16), E (17), F (18). See [14](14-implementation-roadmap.md).
 
 ## Relevant modules
 `exam_profiles.py`, `exam_outline.py`, `exam_lesson.py`, `textbook_lesson.py`, `teaching.py`, `syllabus.py`, `lesson_segmentation.py`, `practice.py`, `educational_qa.py`, `image_mapping.py`, `visual_assets.py`, `crop.py`, `figures.py`, `chunks.py`, `render/*`, `tts.py`, `dashboard/planner.py`, `dashboard/batches.py`.
@@ -39,7 +40,7 @@ ruff check src tests && mypy src/vlp && pytest -q
 - Details: [03](03-reference-video-analysis.md).
 
 ## Next implementation task
-**Phase A — Architecture and quality baseline (proposed Sprint 13)**, only after owner approval. Prompt: [18](18-phase-a-implementation-prompt.md).
+**Phase B — Educational Content Intelligence (Sprint 14)**, after owner sign-off on Phase A deliverables. Gate & Prompt: [06-phase-b-readiness-prompt.md](phase-a/06-phase-b-readiness-prompt.md).
 
 ## Acceptance criteria for Phase A
 See [14 — Phase A](14-implementation-roadmap.md#phase-a--architecture-and-quality-baseline-p0-sprint-13).

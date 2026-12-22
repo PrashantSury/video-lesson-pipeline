@@ -1,5 +1,9 @@
 # Progress
 
+## Sprint 13 — VLP 2.0 Phase A: Architecture & Quality Baseline (2026-12-22)
+
+Owner approved **P0 VLP 2.0** mapped to **Sprints 13–18** and **free open-source + local open-weight LLM** scope (₹0 paid cloud AI, deterministic fallback mandatory). Completed [Phase A deliverables](../vlp-2.0/phase-a/README.md): real `ffprobe`/`qa.json` baseline measurements (`ref1.mp4`, `ref2.mp4`, and 3 box Version A Marathi renders + reproducible Windows PC commands for missing Balbharati maths PDFs), 10-dimension teacher quality rubric + Hard Gates G1–G6, 6 SVG Learning Studio storyboard wireframes, open-source + local LLM PoC plan, 8-lesson pilot matrix, Phase B readiness prompt, and [Sprint 13 learning note](../engineering-learning/sprint-notes/R-13.md). Documentation/preview only; zero production code, dependency, or workflow changes. Next: owner sign-off before Sprint 14 (Phase B).
+
 ## P0 VLP 2.0 documentation baseline (2026-12-22)
 
 Documented [VLP 2.0 — Content Intelligence & Rich Video Generation](../vlp-2.0/README.md) as the highest-priority initiative (Proposed). Documentation only; no production code, dependencies or workflows changed. Existing sprint items are kept and marked deferred, dependent or parallel in the [roadmap](../ROADMAP.md). Next: owner review, then [Phase A](../vlp-2.0/18-phase-a-implementation-prompt.md) after approval.

@@ -20,7 +20,7 @@
 1. ~~`/workspace/voice-refs/ref1.mp4` and `ref2.mp4` are the two named reference videos~~ — **Confirmed by owner** on 22 Dec 2026 (byte-for-byte SHA-256 match) and reviewed with full audio+visual analysis in [03](03-reference-video-analysis.md).
 2. "About three minutes" refers to current generated lessons such as the Sprint 9 acceptance runs.
 3. VLP 2.0 phases take new sprint numbers 13–18; existing sprint numbers are unchanged.
-4. Rule-based generation remains mandatory (no AI) unless the owner decides otherwise.
+4. ~~Rule-based generation remains mandatory (no AI)~~ — **Updated by owner on 22 Dec 2026 (V2-D3):** Paid cloud AI APIs remain forbidden (₹0 API cost), while **free open-source tools and local open-weight LLMs** (Ollama / `llama.cpp`) are approved in scope alongside mandatory deterministic fallback and validation.
 
 ## Missing evidence
 
@@ -34,9 +34,9 @@
 
 | ID | Decision | Needed before |
 |---|---|---|
-| V2-D1 | Approve P0 priority and deferral of Sprint 11 / Sprint 12 as proposed | Phase A |
-| V2-D2 | Confirm reference video identity or supply originals | Phase A |
-| V2-D3 | Keep rules-only generation (no AI) for content depth | Phase B |
+| V2-D1 | ~~Approve P0 priority and Sprints 13–18 mapping~~ — **Approved by owner (22 Dec 2026)** | Done |
+| V2-D2 | ~~Confirm reference video identity (`ref1.mp4`, `ref2.mp4`)~~ — **Confirmed by owner (22 Dec 2026)** | Done |
+| V2-D3 | ~~Rules-only vs AI~~ — **Decided by owner (22 Dec 2026):** ₹0 paid cloud AI; free open-source tools + **local open-weight LLMs** approved with deterministic fallback | Done |
 | V2-D4 | Approve content-depth profiles and benchmark thresholds | Phase B |
 | V2-D5 | Approve scene schema approach (additive v3 vs optional v2 fields) | Phase D/E |
 | V2-D6 | Approve any rendering PoC technology and any new dependency | Phase D |

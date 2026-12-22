@@ -26,3 +26,8 @@ Licences were checked from each project's `LICENSE` file on GitHub on 22 Dec 202
 - No new rendering framework becomes mandatory before a proof of concept compares it with the existing renderer on quality, Devanagari correctness, render time and editability.
 - Any new dependency needs an approved decision (AGENTS.md development rule 5).
 - Commercial use: permissive licences above (MIT, Apache-2.0, Unlicense) allow commercial use with notice obligations; AGPL components need care if VLP is distributed.
+
+## Approved Cost & Local LLM Policy (22 Dec 2026)
+
+- **Zero paid AI APIs:** All tools must be free and open-source.
+- **Local open-weight LLMs in scope:** Local runtimes (Ollama / `llama.cpp`) with Marathi-capable open-weight models (Gemma 3, Qwen 2.5, Sarvam-1 / Airavata) are included in the [Phase A Technology PoC Plan](phase-a/04-technology-poc-plan.md) behind strict JSON-schema and deterministic fallback guardrails.

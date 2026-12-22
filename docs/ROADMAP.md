@@ -22,7 +22,7 @@ These milestones identify code and historical reports. Individual unchecked task
 
 ## P0 — VLP 2.0: Content Intelligence & Rich Video Generation
 
-**Highest-priority initiative** (documented 22 Dec 2026, Proposed pending owner approval): [VLP 2.0 Learning Studio](vlp-2.0/README.md). Current generated videos are short and text-heavy, textbook crops are not reliably visible (S10-02), and themes change appearance rather than teaching. VLP 2.0 builds deterministic content intelligence, visual intelligence, editable scenes and educational QA. See the [handoff](vlp-2.0/17-development-handoff.md).
+**Highest-priority initiative** (**Owner-approved 22 Dec 2026**; mapped to **Sprints 13–18**; **Sprint 13 / Phase A complete**, awaiting owner sign-off before Sprint 14 / Phase B): [VLP 2.0 Learning Studio](vlp-2.0/README.md) · [Phase A deliverables](vlp-2.0/phase-a/README.md). Current generated videos are short and text-heavy, textbook crops are not reliably visible (S10-02), and themes change appearance rather than teaching. VLP 2.0 builds deterministic content intelligence with optional free **local open-weight LLM** enrichment (Ollama / `llama.cpp`, ₹0 API cost, zero paid cloud AI), visual intelligence, editable scenes and educational QA. See the [handoff](vlp-2.0/17-development-handoff.md).
 
 Non-critical feature expansion is paused until this foundation exists. Exceptions: critical security fixes, data-integrity issues and production-blocking defects.
 

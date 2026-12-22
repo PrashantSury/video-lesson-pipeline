@@ -1,5 +1,11 @@
 # Development handover
 
+## Sprint 13 — VLP 2.0 Phase A Handover (2026-12-22)
+
+- **Status:** Complete (docs, measurements, storyboards, PoC plan, and [R-13 learning note](../engineering-learning/sprint-notes/R-13.md)); awaiting owner sign-off before Sprint 14 (Phase B).
+- **Decisions recorded:** V2-D1 (P0 mapped to Sprints 13–18), V2-D2 (`ref1.mp4` & `ref2.mp4` confirmed), V2-D3 (₹0 paid cloud AI; free open-source tools + local open-weight LLMs via Ollama/`llama.cpp` with deterministic fallback).
+- **Next gate:** Review [Phase A Index](../vlp-2.0/phase-a/README.md) and sign off on [Phase B Readiness](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md).
+
 ## P0 VLP 2.0 documentation baseline (2026-12-22)
 
 Documented [VLP 2.0 — Content Intelligence & Rich Video Generation](../vlp-2.0/README.md) as the highest-priority initiative (Proposed). Documentation only; no production code, dependencies or workflows changed. Existing sprint items are kept and marked deferred, dependent or parallel in the [roadmap](../ROADMAP.md). Next: owner review, then [Phase A](../vlp-2.0/18-phase-a-implementation-prompt.md) after approval.

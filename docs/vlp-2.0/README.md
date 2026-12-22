@@ -1,8 +1,8 @@
 # VLP 2.0 — Learning Studio: Content Intelligence & Rich Video Generation
 
-**Status:** Proposed documentation baseline (22 Dec 2026). Documented against `origin/main` `741b9cc`. No production code changed.
+**Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 (Phase A) Complete** (`origin/main` `7c2b47e` audited; awaiting owner sign-off before Sprint 14 / Phase B). Zero production code or dependency changes in Phase A.
 **Priority:** **P0 — VLP 2.0: Content Intelligence & Rich Video Generation**, the highest-priority development work in the [active roadmap](../ROADMAP.md).
-**Gate:** Production implementation starts only after the owner's explicit approval (see [open decisions](16-risks-and-decisions.md#decisions-requiring-owner-approval)).
+**Scope Locked (22 Dec 2026):** Mapped to **Sprints 13–18**; **₹0 paid cloud AI APIs** — free open-source tools + optional **local open-weight LLMs** (Ollama / `llama.cpp`) alongside deterministic fallbacks. See [Phase A deliverables](phase-a/README.md) and [decisions](16-risks-and-decisions.md#decisions-requiring-owner-approval).
 
 ## Why P0
 

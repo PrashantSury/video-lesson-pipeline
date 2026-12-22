@@ -1,19 +1,19 @@
 # 14 — Implementation roadmap
 
-[Index](README.md) · All phases **Proposed**; each needs owner approval before starting.
+[Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A (Sprint 13) is **complete** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
 
 ## Sprint numbering
 
 Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exams & Polish](../autopilot/sprint-11/README.md) (proposed), [Sprint 12 — Slide Editor](../autopilot/sprint-12/README.md) (proposed). VLP 2.0 phases map to **new** numbers:
 
-| Phase | Proposed sprint | Priority |
-|---|---|---|
-| A — Architecture and quality baseline | Sprint 13 | P0 |
-| B — Educational Content Intelligence | Sprint 14 | P0 |
-| C — Visual Intelligence | Sprint 15 | P0 |
-| D — Rich rendering and animation | Sprint 16 | P1 |
-| E — Editable production workflow | Sprint 17 (builds on Sprint 12) | P1 |
-| F — QA and production readiness | Sprint 18 | P1 |
+| Phase | Sprint | Priority | Status |
+|---|---|---|---|
+| A — Architecture and quality baseline | Sprint 13 | P0 | **Complete** ([phase-a/](phase-a/README.md)) |
+| B — Educational Content Intelligence | Sprint 14 | P0 | Ready for sign-off ([prompt](phase-a/06-phase-b-readiness-prompt.md)) |
+| C — Visual Intelligence | Sprint 15 | P0 | Planned |
+| D — Rich rendering and animation | Sprint 16 | P1 | Planned |
+| E — Editable production workflow | Sprint 17 (builds on Sprint 12) | P1 | Planned |
+| F — QA and production readiness | Sprint 18 | P1 | Planned |
 
 ## Phases
 

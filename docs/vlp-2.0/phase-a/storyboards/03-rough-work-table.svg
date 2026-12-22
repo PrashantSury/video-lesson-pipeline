@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540">
+  <rect width="960" height="540" fill="#0F172A" rx="16"/>
+  <rect x="24" y="20" width="912" height="56" rx="10" fill="#1E293B"/>
+  <text x="44" y="55" fill="#F8FAFC" font-family="sans-serif" font-size="22" font-weight="700">Step-by-Step Solver · Digital Rough-Work Table (Mathematics)</text>
+  <rect x="690" y="32" width="230" height="32" rx="16" fill="#10B981"/>
+  <text x="805" y="53" fill="#0F172A" font-family="sans-serif" font-size="14" font-weight="700" text-anchor="middle">NUMERIC SYNC GATE: PASS</text>
+
+  <!-- Left: Word Problem + Heuristic -->
+  <rect x="24" y="96" width="420" height="340" rx="12" fill="#1E293B" stroke="#334155" stroke-width="2"/>
+  <text x="48" y="132" fill="#F59E0B" font-family="sans-serif" font-size="15" font-weight="700">WORD PROBLEM (शाब्दिक उदाहरण)</text>
+  <rect x="48" y="148" width="372" height="106" rx="8" fill="#0F172A" stroke="#475569"/>
+  <text x="64" y="180" fill="#F8FAFC" font-family="sans-serif" font-size="16">एका ग्रंथालयात ३,४५६ मराठी व २,०३५</text>
+  <text x="64" y="208" fill="#F8FAFC" font-family="sans-serif" font-size="16">इंग्रजी पुस्तके आहेत. एकूण पुस्तके किती?</text>
+  <text x="64" y="236" fill="#FEF08A" font-family="sans-serif" font-size="14" font-weight="700">Keyword highlighted: "एकूण" → Addition (+)</text>
+
+  <text x="48" y="288" fill="#38BDF8" font-family="sans-serif" font-size="15" font-weight="700">3-STEP HEURISTIC FLOW</text>
+  <rect x="48" y="302" width="112" height="44" rx="8" fill="#0F172A" stroke="#38BDF8"/>
+  <text x="104" y="329" fill="#E2E8F0" font-family="sans-serif" font-size="13" font-weight="700" text-anchor="middle">1. Read Clues</text>
+  <text x="172" y="329" fill="#F59E0B" font-family="sans-serif" font-size="18" font-weight="700">→</text>
+  <rect x="188" y="302" width="112" height="44" rx="8" fill="#FEF08A"/>
+  <text x="244" y="329" fill="#0F172A" font-family="sans-serif" font-size="13" font-weight="700" text-anchor="middle">2. Align Cols</text>
+  <text x="312" y="329" fill="#F59E0B" font-family="sans-serif" font-size="18" font-weight="700">→</text>
+  <rect x="328" y="302" width="92" height="44" rx="8" fill="#0F172A" stroke="#10B981"/>
+  <text x="374" y="329" fill="#10B981" font-family="sans-serif" font-size="13" font-weight="700" text-anchor="middle">3. Verify</text>
+  <text x="48" y="384" fill="#94A3B8" font-family="sans-serif" font-size="13">Ref benchmark: ref2.mp4 rough-work table</text>
+  <text x="48" y="406" fill="#94A3B8" font-family="sans-serif" font-size="13">Auto-checked: spoken = displayed = 5,491</text>
+
+  <!-- Right: Column-Aligned Digital Rough-Work Table -->
+  <rect x="466" y="96" width="470" height="340" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="3"/>
+  <text x="490" y="132" fill="#0F172A" font-family="sans-serif" font-size="16" font-weight="700">DIGITAL ROUGH-WORK TABLE (कच्चे काम)</text>
+
+  <!-- Table Header -->
+  <g font-family="sans-serif" text-anchor="middle">
+    <rect x="520" y="150" width="92" height="42" fill="#1E293B"/><text x="566" y="177" fill="#F8FAFC" font-size="16" font-weight="700">ह (Th)</text>
+    <rect x="614" y="150" width="92" height="42" fill="#1E293B"/><text x="660" y="177" fill="#F8FAFC" font-size="16" font-weight="700">श (H)</text>
+    <rect x="708" y="150" width="92" height="42" fill="#1E293B"/><text x="754" y="177" fill="#F8FAFC" font-size="16" font-weight="700">द (T)</text>
+    <rect x="802" y="150" width="92" height="42" fill="#1E293B"/><text x="848" y="177" fill="#F8FAFC" font-size="16" font-weight="700">ए (U)</text>
+
+    <!-- Carry Row -->
+    <rect x="520" y="194" width="92" height="36" fill="#FEF3C7"/><text x="566" y="218" fill="#92400E" font-size="15"> </text>
+    <rect x="614" y="194" width="92" height="36" fill="#FEF3C7"/><text x="660" y="218" fill="#92400E" font-size="15"> </text>
+    <rect x="708" y="194" width="92" height="36" fill="#FDE68A" stroke="#D97706" stroke-width="2"/><text x="754" y="218" fill="#B45309" font-size="16" font-weight="700">+1 (हातचा)</text>
+    <rect x="802" y="194" width="92" height="36" fill="#FEF3C7"/>
+
+    <!-- Row 1: 3 4 5 6 -->
+    <rect x="520" y="232" width="92" height="48" fill="#FFFFFF" stroke="#CBD5E1"/><text x="566" y="264" fill="#0F172A" font-size="24" font-weight="700">३</text>
+    <rect x="614" y="232" width="92" height="48" fill="#FFFFFF" stroke="#CBD5E1"/><text x="660" y="264" fill="#0F172A" font-size="24" font-weight="700">४</text>
+    <rect x="708" y="232" width="92" height="48" fill="#FFFFFF" stroke="#CBD5E1"/><text x="754" y="264" fill="#0F172A" font-size="24" font-weight="700">५</text>
+    <rect x="802" y="232" width="92" height="48" fill="#FFFFFF" stroke="#CBD5E1"/><text x="848" y="264" fill="#0F172A" font-size="24" font-weight="700">६</text>
+
+    <!-- Row 2: + 2 0 3 5 -->
+    <text x="498" y="314" fill="#0F172A" font-size="26" font-weight="700">+</text>
+    <rect x="520" y="282" width="92" height="48" fill="#FFFFFF" stroke="#CBD5E1"/><text x="566" y="314" fill="#0F172A" font-size="24" font-weight="700">२</text>
+    <rect x="614" y="282" width="92" height="48" fill="#FFFFFF" stroke="#CBD5E1"/><text x="660" y="314" fill="#0F172A" font-size="24" font-weight="700">०</text>
+    <rect x="708" y="282" width="92" height="48" fill="#FFFFFF" stroke="#CBD5E1"/><text x="754" y="314" fill="#0F172A" font-size="24" font-weight="700">३</text>
+    <rect x="802" y="282" width="92" height="48" fill="#FFFFFF" stroke="#CBD5E1"/><text x="848" y="314" fill="#0F172A" font-size="24" font-weight="700">५</text>
+
+    <!-- Answer Row: 5 4 9 1 -->
+    <rect x="520" y="336" width="92" height="54" fill="#D1FAE5" stroke="#10B981" stroke-width="2"/><text x="566" y="372" fill="#065F46" font-size="28" font-weight="700">५</text>
+    <rect x="614" y="336" width="92" height="54" fill="#D1FAE5" stroke="#10B981" stroke-width="2"/><text x="660" y="372" fill="#065F46" font-size="28" font-weight="700">४</text>
+    <rect x="708" y="336" width="92" height="54" fill="#D1FAE5" stroke="#10B981" stroke-width="2"/><text x="754" y="372" fill="#065F46" font-size="28" font-weight="700">९</text>
+    <rect x="802" y="336" width="92" height="54" fill="#D1FAE5" stroke="#10B981" stroke-width="2"/><text x="848" y="372" fill="#065F46" font-size="28" font-weight="700">१</text>
+  </g>
+  <text x="706" y="418" fill="#065F46" font-family="sans-serif" font-size="15" font-weight="700" text-anchor="middle">Final Verified Answer: ५,४९१ (पाच हजार चारशे एक्क्याण्णव)</text>
+
+  <!-- Narration Sync Bar -->
+  <rect x="24" y="454" width="912" height="64" rx="10" fill="#1E293B"/>
+  <text x="44" y="482" fill="#10B981" font-family="sans-serif" font-size="13" font-weight="700">GUARDRAIL: AUTOMATED SPOKEN-VS-DISPLAYED NUMBER CHECK PREVENTS ref2.mp4 01:35 MISMATCH</text>
+  <text x="44" y="505" fill="#F8FAFC" font-family="sans-serif" font-size="15">"सहा अधिक पाच अकरा, एकक स्थानी एक आणि दशक स्थानी हातचा एक... एकूण पाच हजार चारशे एक्क्याण्णव!"</text>
+</svg>

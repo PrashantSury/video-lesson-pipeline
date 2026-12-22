@@ -1,8 +1,8 @@
-# Active task - Owner review of P0 VLP 2.0 documentation (Phase A awaits approval)
+# Active task - Owner sign-off on Sprint 13 (VLP 2.0 Phase A) before Sprint 14 (Phase B)
 
-**P0 — VLP 2.0: Content Intelligence & Rich Video Generation** is now the highest-priority initiative: [index](vlp-2.0/README.md) · [handoff](vlp-2.0/17-development-handoff.md) · [phases](vlp-2.0/14-implementation-roadmap.md). The documentation baseline is proposed; no production code changed.
+**P0 — VLP 2.0: Content Intelligence & Rich Video Generation** is **owner-approved** (22 Dec 2026) and officially mapped to **Sprints 13–18** with free open-source tools + **local open-weight LLMs** in scope (₹0 paid cloud AI): [index](vlp-2.0/README.md) · [Phase A (Sprint 13)](vlp-2.0/phase-a/README.md) · [handoff](vlp-2.0/17-development-handoff.md) · [learning note](engineering-learning/sprint-notes/R-13.md).
 
-Next: owner reviews the VLP 2.0 docs and the [decisions needing approval](vlp-2.0/16-risks-and-decisions.md#decisions-requiring-owner-approval), including confirming the reference videos. After approval, start [Phase A — Architecture and quality baseline](vlp-2.0/18-phase-a-implementation-prompt.md). Do not start production implementation before approval.
+Next: owner reviews the completed **Sprint 13 (Phase A)** deliverables — [baseline report](vlp-2.0/phase-a/01-baseline-measurement-report.md), [teacher rubric](vlp-2.0/phase-a/02-teacher-quality-rubric.md), [SVG storyboards](vlp-2.0/phase-a/03-storyboard-previews.md), [open-source + local LLM PoC plan](vlp-2.0/phase-a/04-technology-poc-plan.md), and [pilot list](vlp-2.0/phase-a/05-pilot-lesson-list.md) — and signs off on [Phase B readiness](vlp-2.0/phase-a/06-phase-b-readiness-prompt.md) before starting Sprint 14 (Phase B). Do not start production implementation before sign-off.
 
 ## Previous active items (still open)
 

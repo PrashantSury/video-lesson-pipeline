@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540">
+  <rect width="960" height="540" fill="#0F172A" rx="16"/>
+  <rect x="24" y="20" width="912" height="56" rx="10" fill="#1E293B"/>
+  <text x="44" y="55" fill="#F8FAFC" font-family="sans-serif" font-size="22" font-weight="700">Exam Arena · Practice Challenge &amp; Recap (All Subjects)</text>
+  <rect x="720" y="32" width="200" height="32" rx="16" fill="#F59E0B"/>
+  <text x="820" y="53" fill="#0F172A" font-family="sans-serif" font-size="14" font-weight="700" text-anchor="middle">FINAL CHALLENGE</text>
+
+  <!-- Left: Quick Recap Card -->
+  <rect x="24" y="96" width="380" height="340" rx="12" fill="#1E293B" stroke="#334155" stroke-width="2"/>
+  <text x="48" y="136" fill="#10B981" font-family="sans-serif" font-size="16" font-weight="700">3-POINT QUICK RECAP</text>
+  <g font-family="sans-serif" font-size="15" fill="#E2E8F0">
+    <rect x="48" y="156" width="332" height="68" rx="8" fill="#0F172A" stroke="#10B981"/>
+    <text x="64" y="184" fill="#6EE7B7" font-weight="700">1. Spot Keywords First</text>
+    <text x="64" y="208">एकूण (+) · उरले (−) · प्रत्येकी (× / ÷)</text>
+
+    <rect x="48" y="238" width="332" height="68" rx="8" fill="#0F172A" stroke="#38BDF8"/>
+    <text x="64" y="266" fill="#7DD3FC" font-weight="700">2. Align Place-Value Columns</text>
+    <text x="64" y="290">Never skip zero in rough work.</text>
+
+    <rect x="48" y="320" width="332" height="68" rx="8" fill="#0F172A" stroke="#F59E0B"/>
+    <text x="64" y="348" fill="#FEF08A" font-weight="700">3. Sanity-Check Before OMR</text>
+    <text x="64" y="372">Estimate answer size in 5 seconds.</text>
+  </g>
+
+  <!-- Right: Unworked Challenge -->
+  <rect x="426" y="96" width="510" height="340" rx="12" fill="#1E293B" stroke="#F59E0B" stroke-width="3"/>
+  <text x="450" y="136" fill="#FEF08A" font-family="sans-serif" font-size="16" font-weight="700">YOUR TURN · COMMENT YOUR ANSWER BELOW!</text>
+  <rect x="450" y="156" width="462" height="96" rx="10" fill="#0F172A"/>
+  <text x="470" y="192" fill="#F8FAFC" font-family="sans-serif" font-size="18" font-weight="700">९६ ÷ ४ हे गणित मनातल्या मनात</text>
+  <text x="470" y="222" fill="#F8FAFC" font-family="sans-serif" font-size="18" font-weight="700">सोडवा (Hint: ८० + १६ चे विभाजन करा)</text>
+
+  <!-- Options in printed order -->
+  <g font-family="sans-serif" font-size="16" font-weight="700">
+    <rect x="450" y="272" width="220" height="48" rx="8" fill="#0F172A" stroke="#64748B"/><text x="474" y="302" fill="#F8FAFC">(A) २२</text>
+    <rect x="692" y="272" width="220" height="48" rx="8" fill="#0F172A" stroke="#64748B"/><text x="716" y="302" fill="#F8FAFC">(B) २४</text>
+    <rect x="450" y="332" width="220" height="48" rx="8" fill="#0F172A" stroke="#64748B"/><text x="474" y="362" fill="#F8FAFC">(C) २६</text>
+    <rect x="692" y="332" width="220" height="48" rx="8" fill="#0F172A" stroke="#64748B"/><text x="716" y="362" fill="#F8FAFC">(D) २८</text>
+  </g>
+  <text x="450" y="412" fill="#94A3B8" font-family="sans-serif" font-size="14">Options preserved in printed exam order · Answer checked in next episode</text>
+
+  <!-- Narration Sync Bar -->
+  <rect x="24" y="454" width="912" height="64" rx="10" fill="#1E293B"/>
+  <text x="44" y="482" fill="#F59E0B" font-family="sans-serif" font-size="13" font-weight="700">ENGAGEMENT CTA · SAFE FOR KIDS (NO PERSONAL DATA REQUESTS)</text>
+  <text x="44" y="505" fill="#F8FAFC" font-family="sans-serif" font-size="15">"हा शेवटचा प्रश्न तुमच्यासाठी! उत्तर कमेंटमध्ये नक्की लिहा आणि पुढच्या भागात बरोबर उत्तर तपासा."</text>
+</svg>
