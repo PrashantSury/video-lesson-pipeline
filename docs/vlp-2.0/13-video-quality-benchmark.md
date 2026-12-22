@@ -1,43 +1,26 @@
-# 13 — Video quality benchmark
+# 13 — Video quality benchmark (Sprint 13.1)
 
-[Index](README.md)
-
-## Versions
+[Index](README.md) · [Rubric](phase-a/02-teacher-quality-rubric.md) · [Pilot set](phase-a/05-pilot-lesson-list.md) · [Syllabus matrix](phase-a/07-syllabus-coverage-matrix.md)
 
 | Version | Meaning |
 |---|---|
-| A | Current VLP output |
-| B | Enhanced content + automatic visuals |
-| C | Enhanced content + visuals + animations |
+| A | Pinned existing VLP, real voice for matched objective |
+| B-content | Enhanced teaching plan, same renderer; content-only review if not voiced |
+| B | Enhanced content + automatic verified visuals, real voice |
+| C | B + purposeful progressive animation, real voice |
 
-## Sample set
+For each subject strategy and configured exam/level/paper/subject, pair the same source edition, objective scope, lesson language, assessment and comparable voice settings. Record exact revisions, artifacts and timing. Use teacher assessment blinded to version where practical. Reference MP4s are inspiration only; silent unrelated Marathi previews are historical technical observations, not matched voiced A. Missing source or baseline = BLOCKED/NOT TESTED, no improvement claim.
 
-1. Reference topic 1: place value and basic operations on numbers.
-2. Reference topic 2: even, odd, prime, composite, triangular and square numbers 1–100.
-3. One Marathi language lesson (e.g. poem) and one vocabulary lesson from MSCE class 4.
-4. One reasoning, one science/EVS and one English lesson where sources exist.
+| Measure | Proposed acceptance / record |
+|---|---|
+| Curriculum | 100% required objective concepts covered; blocked gaps visible, not counted as passed |
+| Accuracy | G1a/G1b and all applicable gates; accuracy 5/5 |
+| Learning depth | B and C aim ≥ A + 1 in explanation depth (cap 5); record ceilings |
+| Visual relevance | Count teacher-accepted visual scenes / plan-required visual scenes; proposed ≥90%, 100% verified assigned permitted figures visible; no decorative filler |
+| Practice | Subject-specific guided reasoning/interpretation/demo; approved answers or rubrics |
+| Voice/pacing | Actual transcript/time/teacher listening; no unresolved mismatches or silent release |
+| Overall | ≥40/50 voiced pilot, ≥42/50 release, all dimensions ≥3; compare each subject individually |
+| Duration | Quick 3–5, Standard 5–8, Deep 8–12, subject completeness; profile-aware QA |
+| Operational | Wall clock, memory, MB/min, cache hit rates, selective rerender time vs full, manual editing time and count |
 
-Baseline A for the two maths topics **does not exist yet** and must be rendered in Phase A from approved sources.
-
-## Metrics
-
-| Metric | Type | How measured | Proposed threshold (to confirm in Phase A) |
-|---|---|---|---|
-| Curriculum coverage | Automated + teacher | Objectives covered / planned | 100% of planned objectives addressed or warned |
-| Concept accuracy | Teacher | Errors found | 0 factual/maths errors |
-| Explanation depth | Teacher (rubric 1–5) | Rubric | B and C ≥ A + 1 |
-| Relevant visual coverage | Automated + teacher | Scenes with a relevant visual / scenes needing one | Set after baseline |
-| Worked example quality | Teacher | Steps correct and complete | No missing steps |
-| Examination relevance | Teacher | Exam-style practice present | Present where sources allow |
-| Narration quality | Teacher | Clarity, pacing | No regressions vs A |
-| Readability | Automated | Overflow, glyphs, text size | Existing QA passes |
-| Student engagement | Teacher | Rubric | B/C ≥ A |
-| Rendering time | Automated | Wall clock per minute of video | Record; no threshold yet |
-| Manual editing effort | Manual | Minutes/edits to reach acceptable | Record |
-| CPU / memory | Automated | Peak during render | Record |
-| Output file size | Automated | MB per minute | Record |
-| Incremental re-render | Automated | Time to re-render one changed scene | Less than full render |
-
-**No baseline measurements or quality scores are claimed in this document.** Only durations and structural observations in [03](03-reference-video-analysis.md) are recorded.
-
-Automated technical checks and teacher-reviewed educational quality are reported separately.
+Report per exam, level, paper, subject, objective and variant; denominators, status, failure reasons and evidence links; no overall mean substitutes for a failed subject. Full qualification requires verified objective coverage plus acceptance evidence across configured scope, coordinated with Sprint 11. Thresholds remain proposed pending owner approval; no Sprint 13.1 rendered benchmark or score claimed.

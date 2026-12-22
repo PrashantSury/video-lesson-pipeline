@@ -24,15 +24,20 @@
 | FR-16 | Educational QA: coverage, depth, visual relevance, sync, maths correctness | P0 start, P1 complete | A–F |
 | FR-17 | Bulk generation with per-lesson content and asset warnings | P1 | F |
 | FR-18 | Estimate duration from narration, concepts, animation, examples and questions | P0 | B |
+| FR-19 | Versioned verified syllabus objective ledger; block unsupported/ambiguous subject or edition; trace objective → scene → QA | P0 | B–F |
+| FR-20 | Subject-specific pedagogy, assessment, visual and validation strategies, including practical tasks | P0 | B–F |
+| FR-21 | Profile-aware duration QA with legacy compatibility and no filler/truncation | P0 | B |
+| FR-22 | Syllabus coverage view in Planner/dashboard with honest denominators and per-subject blockers | P1 (coverage data P0) | B/E |
+| FR-23 | Full verified applicable curriculum coverage and subject-level graduation before all-exams release | P0 release gate | F |
 
 ## Content-depth profiles
 
 | Profile | Guidance range | Typical content |
 |---|---|---|
-| Quick Revision | ~2–4 min | Key points, one example, recap |
-| Standard Learning | ~5–8 min | Explanation, examples, worked example, practice, recap |
-| Detailed Learning | ~8–15 min | Prerequisites, deeper explanation, several worked examples, mistakes, practice |
-| Masterclass | ~15–25 min | Full treatment with exam strategies and extended practice |
+| Quick Revision (`quick`) | ~3–5 min | Key ideas, relevant recall/application, recap |
+| Standard Learning (`standard`) | ~5–8 min | Explanation, subject-appropriate illustration, practice/recap |
+| Detailed Learning (`deep`) | ~8–12 min | Prerequisites, deeper explanation, varied demonstrations and practice |
+| Masterclass (`masterclass`, future opt-in) | ~15–25 min | Extended treatment where required |
 
 Ranges are configurable guidance, **not** targets. Duration follows educational need; never pad with repeated points or stretched pauses. A short complete topic may stay short with an honest note (existing behaviour).
 
@@ -50,3 +55,7 @@ Ranges are configurable guidance, **not** targets. Duration follows educational 
 | NFR-08 | Incremental rendering: unchanged scenes reused from cache |
 | NFR-09 | No unauthorised third-party media |
 | NFR-10 | No changes to `.github/workflows` without owner approval |
+
+## Duration policy (Sprint 13.1 proposal; V2-D4 approval needed)
+
+The Phase A rubric/readiness profile ranges above are the proposed canonical ranges (supersede prior illustrative ranges); masterclass is deferred until supported. Estimates use narration plus cues/pause budgets, not a minimum text quota. Sprint 14 must keep legacy lesson behavior for absent profile metadata and explicitly respect existing `short_complete`/`single_segment_over_target` exceptions; reconcile D39 segmentation and technical `duration_180_420s` with a versioned policy. Valid deep/standard lengths must not fail the old 420s ceiling solely due to the range; short complete content may pass documented exceptions, long content segments at objective boundaries, never padded/truncated. Still enforce actual technical limits and QA. Test boundaries 179/180/420/421s, a 600s deep lesson, invalid profile, short complete, and long indivisible segment. Record duration estimate, actual, profile and reason. Do not change approval gates.

@@ -38,3 +38,7 @@ Content coverage, source accuracy, visual relevance, audio completeness, narrati
 ## Approval boundary
 
 The dashboard never signs off, approves or uploads automatically. Existing human gates and publishing safeguards stay unchanged.
+
+## Curriculum coverage workspace (planned Sprint 17)
+
+Reuse the existing guided Planner, not a competing generator. Filter board/exam, year/edition, class, medium, paper/section, subject and objective. Show verified syllabus denominator and counts by planned, generated, QA passed, human-approved and published; report unknown, blocked, unsupported and stale separately. Drill from objective to source/page, planned scenes, video revision and quality evidence. Single/bulk generation use the same strategy contract. Empty or unverified syllabus must show unknown coverage, not zero or 100%. No dashboard sign-off/approval/upload automation; edits invalidate affected evidence and follow existing human gates.

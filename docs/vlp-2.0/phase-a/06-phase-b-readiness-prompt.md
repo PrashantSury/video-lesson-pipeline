@@ -1,60 +1,55 @@
-# 06 — Phase B (Sprint 14) Readiness Gate & Implementation Prompt
+# 06 — Sprint 14 readiness gate & implementation prompt (revised Sprint 13.1)
 
-[Phase A Index](README.md) · [Implementation Roadmap](../14-implementation-roadmap.md) · [Risks & Decisions](../16-risks-and-decisions.md)
+[Phase A](README.md) · [Roadmap](../14-implementation-roadmap.md) · [Decisions](../16-risks-and-decisions.md)
 
-## Owner Sign-Off Checklist Before Starting Sprint 14 (Phase B)
+## Required before implementation
 
-Phase A (Sprint 13) stops here cleanly. Please confirm these 4 items before starting Sprint 14:
+- Owner approves D4 rubric/depth and D5 additive schema, Wave 1 strategy scope, syllabus hierarchy/evidence rules and sources. D8 storyboard approval required before Phase C; D6 separate approval before dependency/PoC adoption.
+- Resolve S10-05 for affected Wave 1 profiles and verify source/edition/paper/subject/objectives; explicitly block unavailable scope. Inventory alone is not certification.
+- Capture matched voiced legacy A baselines before engine changes, or pin legacy SHA/source/config and get owner approval for deferred capture with blocked comparison. Never waive the baseline for graduation.
+- Review cross-subject storyboards, learning exercise and the [pilot plan](05-pilot-lesson-list.md). No implicit approval from the Sprint 13.1 documentation push.
 
-1. **Rubric & Thresholds (V2-D4):** Approve the [02 — Teacher Quality Rubric](02-teacher-quality-rubric.md) (Hard Gates G1–G6 + ≥ 40/50 pilot pass threshold).
-2. **Storyboards (V2-D8):** Approve the 6 Learning Studio layouts in [03 — Storyboard Previews](03-storyboard-previews.md) (or note any tweaks).
-3. **Pilot List:** Approve Wave 1 pilots (**P1** Number Sense, **P2** Place Value, **P3** Marathi Synonyms) in [05 — Pilot Lesson List](05-pilot-lesson-list.md).
-4. **Optional PC Baseline:** Run the Windows PC commands in [01 — Baseline Measurement Report](01-baseline-measurement-report.md#5-reproducible-windows-pc-commands-for-same-topic-version-a-baselines) whenever convenient so we have same-topic Version A numbers alongside `ref1.mp4` / `ref2.mp4`.
-
----
-
-## Ready-to-Use Sprint 14 (Phase B) Implementation Prompt
+## Sprint 14 prompt (use only after approval)
 
 ```text
-VLP 2.0 — Phase B (Sprint 14): Educational Content Intelligence
+VLP 2.0 Phase B — Educational Content Intelligence, Sprint 14
+Read AGENTS.md, docs/NEXT_TASK.md, docs/vlp-2.0/README.md, the
+Sprint 13.1 review, syllabus matrix, strategy registry, rubric, baseline,
+pilot plan, scene schema, roadmap, testing strategy and PoC plan.
 
-Repository: https://github.com/PrashantSury/video-lesson-pipeline
-Read first: AGENTS.md, docs/ROADMAP.md, docs/NEXT_TASK.md,
-docs/vlp-2.0/06-content-intelligence.md, docs/vlp-2.0/11-editable-scene-schema.md,
-docs/vlp-2.0/phase-a/README.md, docs/vlp-2.0/phase-a/02-teacher-quality-rubric.md,
-docs/vlp-2.0/phase-a/04-technology-poc-plan.md.
+Goal: P0 syllabus-driven content engine across all configured exams and
+subjects, not a math-specific content generator. Reuse existing exam/source
+registries, D36 objective mapping, teaching, practice, QA, chunks and lesson JSON.
 
-Goal
-Implement the VLP 2.0 Educational Content Intelligence engine so lessons generate
-structured, multi-stage exam-ready teaching plans (hook, roadmap, concept explanation,
-worked examples with step-by-step rough work, exam traps / common mistakes, thinking
-pauses, recap, and unworked practice challenge) with deterministic validation and
-optional local open-weight LLM enrichment (Ollama / llama.cpp, ₹0 API cost).
+1. Validate authoritative exam → level → paper → subject/strand → syllabus
+   objective → source/edition/evidence. Unknown, conflicting or missing
+   mappings block qualification; preserve provenance and actual assessment types.
+2. Define a configurable subject strategy contract and independent strategies
+   for Wave 1 mathematics, Marathi, English, reasoning, science; include
+   nonnumeric poetry/reading or practical fixtures. Scaffold remaining strategies
+   explicitly NOT IMPLEMENTED, never generic math/default as qualified coverage.
+3. Select meaningful hook, concept explanation, guided application,
+   misconception, practice/recap where appropriate to the objective. Preserve
+   required source lines and official options; show evidence, not invented PYQs.
+   Support Quick 3–5 / Standard 5–8 / Deep 8–12 min. Make duration QA profile-aware
+   for opted-in lessons; preserve legacy duration_180_420s/completeness behavior,
+   boundaries, cache invalidation and old JSON. No filler.
+4. Add only approved backward-compatible scene/lesson fields and source-backed
+   validators. G1a semantic script/scene integrity across languages and subjects;
+   G1b actual voiced audio remains NOT TESTED until verified, never pass from
+   script checks. Design actual-audio PoC with Whisper/faster-whisper, no dependency
+   until D6. Enforce G2–G7 as applicable through existing educational QA.
+5. Optional local open-weight LLM experiment only after separate D6 approval;
+   disabled by default, strict schema and deterministic fallback, ₹0 paid APIs.
+   Missing evidence blocks qualification even on fallback.
+6. Produce B-content outputs against pinned A for Wave 1, teacher rubric and
+   per-objective coverage ledger. Run tests for each strategy, unknown/missing
+   source, profile conflict, all duration boundaries, old JSON and QA preservation,
+   actual-audio status, every relevant assessment type and offline behavior.
+7. Update ledger, handoff, decisions, open issues and engineering learning R-14.
+   Run ruff check src tests && mypy src/vlp && pytest -q. Report actual results.
 
-Scope
-1. Add content-depth profiles (Quick 3-5 min, Standard 5-8 min, Deep 8-12 min) and
-   backward-compatible lesson/scene metadata fields.
-2. Build deterministic pedagogical planners for Mathematics (worked rough-work steps,
-   carry/borrow verification, common-mistake generators) and Marathi (vocabulary/poem
-   comprehension structure).
-3. Implement an optional local open-weight LLM adapter (Ollama local HTTP endpoint,
-   disabled by default / auto-fallback to deterministic rules when unavailable) with
-   strict Pydantic/JSON schema validation. No paid cloud AI APIs.
-4. Implement automated Hard Gate G1 (spoken-vs-displayed numeric consistency checker)
-   inside educational_qa.py so audio/visual number mismatches (like ref2.mp4 01:35)
-   fail QA automatically.
-5. Add focused unit + integration tests covering deterministic planning, local LLM
-   mocked adapter + offline fallback, G1 numeric-sync failures, and backward
-   compatibility with all existing lesson JSON files.
-6. Add Sprint 14 engineering learning note under docs/engineering-learning/sprint-notes/R-14.md.
-
-Out of scope
-Paid cloud AI APIs, new visual renderers (Phase C/D), Slide Editor UI (Sprint 12/Phase E),
-.github/workflows changes, approval/publishing gate changes.
-
-Rules
-- Local-first, ₹0 API cost, deterministic fallback mandatory, backward compatible.
-- Every commit authored and committed as Prashant Suryawanshi <prashant1993ds@gmail.com>.
-- Push to main only as a fast-forward after review; never force-push or use --no-verify.
-- Run: ruff check src tests && mypy src/vlp && pytest -q
+Out of scope: new renderer/animation, new dependencies without D6, source YAML
+mass changes, Slide Editor UI, paid cloud AI, .github/workflows and human gate
+changes. Do not commit/push without explicit owner direction for Sprint 14.
 ```

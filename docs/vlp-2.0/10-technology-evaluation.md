@@ -2,7 +2,7 @@
 
 [Index](README.md)
 
-Licences were checked from each project's `LICENSE` file on GitHub on 22 Dec 2026, except where marked *unverified*. Maintenance status, performance and Windows/WSL behaviour were **not** benchmarked here; Phase A runs the proof of concept.
+Licences were checked from each project's `LICENSE` file on GitHub on 22 Dec 2026, except where marked *unverified*. Maintenance status, performance and Windows/WSL behaviour were **not** benchmarked here; Phase A documents the PoC; execution in Sprints 14–16 requires approval. Historical licence checks are not independently reverified in Sprint 13.1; verify pinned releases/models and service terms before adoption.
 
 | Technology | Responsibility | Licence (checked) | Offline | Marathi | Integration | Recommendation |
 |---|---|---|---|---|---|---|
@@ -29,5 +29,8 @@ Licences were checked from each project's `LICENSE` file on GitHub on 22 Dec 202
 
 ## Approved Cost & Local LLM Policy (22 Dec 2026)
 
-- **Zero paid AI APIs:** All tools must be free and open-source.
+- **Zero paid AI APIs:** Prefer free/open-source local tools; distinguish open-weight models and existing online TTS from open-source software. Verify applicable licences and commercial use before adoption.
 - **Local open-weight LLMs in scope:** Local runtimes (Ollama / `llama.cpp`) with Marathi-capable open-weight models (Gemma 3, Qwen 2.5, Sarvam-1 / Airavata) are included in the [Phase A Technology PoC Plan](phase-a/04-technology-poc-plan.md) behind strict JSON-schema and deterministic fallback guardrails.
+
+
+Sprint 13.1: [PoC plan](phase-a/04-technology-poc-plan.md) adds HyperFrames/browser timelines, actual-audio ASR validation with Whisper/faster-whisper (not TTS), and authorized-only yt-dlp ingestion. All remain candidates, not installed or performance-tested.

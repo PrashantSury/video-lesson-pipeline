@@ -63,27 +63,10 @@ Per the standing rule (**no web crawling or downloading of textbook PDFs without
   - **Balbharati Class 4 & Class 5 Marathi Mathematics textbook PDFs** are **not** on the agent box; the full 86-PDF Balbharati library resides on the owner's Windows PC.
   - Because no Maths textbook PDF is on the box, **same-topic Version A renders for Number Sense (1–100) and Place Value & Basic Operations were NOT fabricated**.
 
-## 5. Reproducible Windows PC Commands for Same-Topic Version A Baselines
+## 5. Reproducible voiced baseline collection (Sprint 13.1)
 
-When ready on the Windows PC (where the Balbharati Maths PDFs live), run the existing VLP CLI into an isolated folder so nothing is approved or uploaded:
+Previous measurements above are historical, not independently re-run in Sprint 13.1. Reference identity follows file IDs (ref1 = number types, ref2 = place value); the reported audio mismatch is a candidate defect requiring independent listening/transcript evidence, not established by ffprobe. The 16% weightage is an observed reference claim, not syllabus evidence. Silent runs cannot establish narration quality. The legacy 180–420 second QA is recorded as observed, not the new duration policy.
 
-```powershell
-# 1. Pull latest main and activate the existing VLP virtual environment
-git pull origin main
-.\.venv\Scripts\Activate.ps1
+On the owner's PC, use an isolated project at the pinned pre-content-change revision (record exact SHA; retain existing project data and output). Run `vlp doctor`, then check `vlp --help` and the relevant command help at that revision; select verified source edition/pages/objective through the existing Planner or normal CLI plan → script → render pipeline. Do not guess page ranges or flags. Select real voice, not silent preview. Do not sign off, approve or upload. For each approved pilot, retain immutable lesson JSON, final MP4, chunk timings, qa.json, metadata.json, source references and voice configuration. Run `ffprobe -v error -show_format -show_streams -of json "<actual-final-mp4-path>"` and record wall-clock render time, RAM, crop coverage and teacher scores. Listen to actual audio and record timestamps/transcript when available.
 
-# 2. Generate + render Version A baseline for Topic 1: Number Sense (संख्याज्ञान)
-#    Replace <MATHS_PDF_PATH> with your local Class 4/5 Marathi Maths Balbharati PDF path.
-vlp textbook-lesson "<MATHS_PDF_PATH>" --pages 1-12 --out baseline-phase-a\topic1-number-sense\lesson.json
-vlp render baseline-phase-a\topic1-number-sense\lesson.json --out baseline-phase-a\topic1-number-sense\out
-
-# 3. Generate + render Version A baseline for Topic 2: Place Value & Operations (स्थानिक किंमत)
-vlp textbook-lesson "<MATHS_PDF_PATH>" --pages 13-26 --out baseline-phase-a\topic2-place-value\lesson.json
-vlp render baseline-phase-a\topic2-place-value\lesson.json --out baseline-phase-a\topic2-place-value\out
-
-# 4. Record objective metrics (do NOT approve or publish)
-ffprobe -v error -show_entries format=duration,size,bit_rate -of default=noprint_wrappers=1 baseline-phase-a\topic1-number-sense\out\final.mp4
-ffprobe -v error -show_entries format=duration,size,bit_rate -of default=noprint_wrappers=1 baseline-phase-a\topic2-place-value\out\final.mp4
-```
-
-Once run, copy the resulting `qa.json` and `ffprobe` outputs into this report to complete the same-topic A/B comparison before Phase D/F benchmarking.
+Before changing the production content engine, collect same-objective voiced A baselines for Wave 1, or explicitly preserve the legacy commit and source set for deferred capture with owner-approved blocked status. Baseline availability is mandatory for a comparative graduation claim; if not available, no improvement claim. Expand baseline pairs across all subject strategies and exam configurations before cross-subject release. No VLP 2.0 content or voice has yet been rendered or scored in Sprint 13.1.

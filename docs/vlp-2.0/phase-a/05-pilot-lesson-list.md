@@ -1,22 +1,31 @@
-# 05 — Pilot Lesson List Across Subjects & Exams (Phase A / Sprint 13)
+# 05 — Cross-subject pilot and graduation plan (Sprint 13.1)
 
-[Phase A Index](README.md) · [Subject & Exam Architecture](../08-subject-exam-architecture.md) · [Roadmap](../14-implementation-roadmap.md)
+[Phase A](README.md) · [Syllabus matrix](07-syllabus-coverage-matrix.md) · [Strategies](../08-subject-exam-architecture.md)
 
-These **8 pilot lessons** cover four subjects and three target examinations. They start with the two owner-confirmed Mathematics reference topics so VLP 2.0 can be directly A/B-tested against `ref1.mp4` and `ref2.mp4`, then expand across Marathi, Intelligence/Reasoning, and Science/EVS.
+These are **proposed candidates**, not verified syllabus coverage. Before production, resolve each against the actual official/current exam, level, paper, subject, edition and objective; replace candidates not in scope. Two mathematics references anchor comparison, not curriculum or design. P1–P8 IDs retained for traceability.
 
-| Pilot ID | Exam & Class | Subject | Topic (Marathi / English) | Depth Profile | Primary Scene Families | Benchmark / Source |
-|---|---|---|---|---|---|---|
-| **P1** | MSCE Scholarship Class 4 | Mathematics | **संख्याज्ञान (1 ते 100)** — Number Types | Standard (5–6 min) | Hook/Roadmap, Dot-Pattern Diagram, Worked PYQ, Recap | Direct A/B vs `ref1.mp4` (4:44) + Balbharati Class 4 Maths |
-| **P2** | MSCE Scholarship Class 4 | Mathematics | **स्थानिक किंमत व मूलभूत क्रिया** — Place Value & Operations | Standard (6–7 min) | Zero Cheat-Code, Digital Rough-Work Table, Exam Trap, Final Challenge | Direct A/B vs `ref2.mp4` (6:51) + Balbharati Class 4 Maths |
-| **P3** | MSCE Scholarship Class 4 | Marathi | **समानार्थी व विरुद्धार्थी शब्द** — Synonyms & Antonyms | Quick (4–5 min) | Concept Explorer, Compare & Contrast, Exam Arena | Direct A/B vs Version A `lesson-0501` / `0801` + box PDF `401060001.pdf` |
-| **P4** | MSCE Scholarship Class 4 | Marathi | **कविता आकलन** — Poem Comprehension | Standard (5–6 min) | Poetry Explorer, Visual Discovery, Worked MCQ | Direct A/B vs Version A `lesson-0201` + box PDF `401060001.pdf` |
-| **P5** | MSCE Scholarship Class 4 | Intelligence | **संख्या मालिका** — Number Series & Patterns | Standard (5–6 min) | 3-Step Heuristic, Thinking Pause, Spot the Mistake | MSCE Class 4 Paper 2 syllabus + PYQ patterns |
-| **P6** | JNVST Class 5 | Arithmetic | **अपूर्णांक व दशांश** — Fractions & Decimals | Deep (7–8 min) | Visual Fraction Bars, Step-by-Step Solver, Exam Trap | `sources/jnvst/class-5/` profile + `PYQ_English_2026.pdf` |
-| **P7** | MSCE Scholarship Class 7 | Mathematics | **शेकडेवारी व नफा-तोटा** — Percentage & Profit/Loss | Deep (7–8 min) | Real-Life Story, Formula Compare, Worked PYQ | `sources/msce-scholarship/class-7/` profile |
-| **P8** | JNVST / Scholarship | Science / EVS | **वनस्पतींचे भाग व प्रकाशसंश्लेषण** — Plant Parts & Photosynthesis | Standard (5–6 min) | Visual Discovery (labelled diagram), Concept Explorer, Recap | Permitted textbook crop / original SVG diagram |
+| Pilot | Candidate exam/level | Subject / topic | Depth | Teaching evidence |
+|---|---|---|---|---|
+| P1 | MSCE Class 4 | Mathematics: संख्याज्ञान (number types) | Standard | Classify numbers using patterns, worked examples, verify answers; reference ref1 |
+| P2 | MSCE Class 4 | Mathematics: स्थानिक किंमत व मूलभूत क्रिया | Standard | Place-value diagram and column operations; reference ref2 |
+| P3 | MSCE Class 4 | Marathi: समानार्थी व विरुद्धार्थी शब्द | Quick | Contextual vocabulary; existing unmatched baseline is not A/B evidence |
+| P4 | MSCE Class 4 | Marathi: कविता आकलन | Standard | Complete required lines, meaning, imagery and comprehension |
+| P5 | MSCE Class 4 | Intelligence: non-verbal or number patterns | Standard | Reveal reasoning, not just answer |
+| P6 | JNVST configured class-5 level | Arithmetic: fractions/decimals | Deep | Visual fraction model, application, verified assessment |
+| P7 | MSCE Class 7 | Mathematics: percentages/profit-loss | Deep | Real-world problem, solution and checks |
+| P8 | Homi Bhabha or SSC configured level | Science: plant structures/processes | Standard | Labeled diagram, observations, correct mechanism |
+| P9 | MSCE Class 4 Paper 2 candidate | English: grammar in context | Quick | Rule, contrasting sentences, correction |
+| P10 | SSC configured level | Hindi: पाठ/व्याकरण | Standard | Annotated passage, explanation, application |
+| P11 | SSC or CBSE configured level | History: chronology | Standard | Timeline, causes and consequences, source evidence |
+| P12 | SSC or CBSE configured level | Geography: map reading | Standard | Legend, locations, spatial interpretation |
+| P13 | SSC or CBSE configured level | Civics: civic institutions | Standard | Roles, relationships and case question |
+| P14 | CBSE configured level | Economics strand | Standard | Everyday choices, concept/graph where appropriate |
+| P15 | AISSEE configured level | General Knowledge | Quick | Dated sources, fact relationships and recall |
+| P16 | Elementary drawing configured level | Drawing: form/construction | Deep | Progressive demonstration and marking criteria |
+| P17 | Intermediate drawing configured level | Drawing: composition | Deep | Progressive composition, practical task/rubric |
+| P18 | Verified environmental studies profile | EVS: water use/cycle | Standard | Process + everyday observation; do not assume JNVST assesses EVS |
+| P19 | Verified language paper | Reading comprehension | Standard | Complete evidence excerpt, questions, inference and answer rationale |
 
-## Pilot Rollout Sequence
+Wave 1 (Sprint 14): P1, P2, P3, P5, P8, P9 — prove independent subject planning, not maths with cosmetic variants; add a poetry or practical fixture if the approved sources are available. Wave 2 (Sprints 15–16): all remaining strategy types, including non-numeric and practical visuals/voice. Wave 3 (Sprints 17–18 and coordinated Sprint 11): expand to every configured exam family, level, paper and applicable subject/assessment type as listed in the matrix. Pilot IDs alone are insufficient: track objective, evidence and actual outcomes in coverage ledger. 
 
-1. **Wave 1 (Sprint 14–15 — Core Proof):** P1, P2, P3 (direct A/B against `ref1.mp4`, `ref2.mp4`, and box Version A `lesson-0501`).
-2. **Wave 2 (Sprint 15–16 — Multi-Subject Proof):** P4, P5, P8 (Poetry, Intelligence, and Science diagram layouts).
-3. **Wave 3 (Sprint 17–18 — Cross-Exam Graduation):** P6, P7 (JNVST Class 5 and MSCE Class 7 depth profiles).
+For each qualified pilot, capture identical objective/edition/language/source A (legacy voiced), B-content, B-visual and C-voiced as appropriate; preserve version IDs and compare blind teacher ratings. Source unavailable or edition conflict = BLOCKED; do not substitute an unrelated video, guess syllabus or count it as coverage. Reference videos are quality inspiration only; no reuse of their language, slides, assets, branding or animation.

@@ -12,5 +12,7 @@ Track learning independently as unassessed, attempted, explained or revisit. Req
 
 ## Recent Sprint Learning Notes
 
+- **Sprint 13.1:** [R-13.1.md](sprint-notes/R-13.1.md) — domain modelling, Strategy, evidence contracts and release gates.
+
 - **Sprint 13 (VLP 2.0 Phase A):** [R-13.md](sprint-notes/R-13.md) — Architecture baseline, teacher rubric hard gates, and local open-weight LLM + deterministic fallback design.
 - **Sprint 10.8:** [R-10.8.md](sprint-notes/R-10.8.md) — Educational quality assurance and stabilization.

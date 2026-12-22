@@ -1,6 +1,6 @@
 # 14 — Implementation roadmap
 
-[Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A (Sprint 13) is **complete** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
+[Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A documentation (Sprint 13 + 13.1) is **complete; evidence/sign-off pending** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
 
 ## Sprint numbering
 
@@ -8,8 +8,8 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 
 | Phase | Sprint | Priority | Status |
 |---|---|---|---|
-| A — Architecture and quality baseline | Sprint 13 | P0 | **Complete** ([phase-a/](phase-a/README.md)) |
-| B — Educational Content Intelligence | Sprint 14 | P0 | Ready for sign-off ([prompt](phase-a/06-phase-b-readiness-prompt.md)) |
+| A — Architecture and quality baseline | Sprint 13 + 13.1 | P0 | **Docs complete; readiness blocked** ([phase-a/](phase-a/README.md)) |
+| B — Educational Content Intelligence | Sprint 14 | P0 | Blocked pending readiness gate ([prompt](phase-a/06-phase-b-readiness-prompt.md)) |
 | C — Visual Intelligence | Sprint 15 | P0 | Planned |
 | D — Rich rendering and animation | Sprint 16 | P1 | Planned |
 | E — Editable production workflow | Sprint 17 (builds on Sprint 12) | P1 | Planned |
@@ -21,10 +21,10 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 - **Objectives:** confirm evidence, measure baseline, agree quality targets and design direction.
 - **Scope:** repository audit refresh; reference video confirmation and narration analysis; same-topic baseline renders; educational quality rubric; storyboard previews; technology PoC plan; pilot selection.
 - **Out of scope:** production feature code, new dependencies.
-- **Dependencies:** owner supplies/confirms reference videos and sources for maths topics.
+- **Dependencies:** owner confirms applicable official syllabus and sources across subject strategies; reference identity confirmed.
 - **Deliverables:** baseline report with Version A measurements, rubric, storyboards, pilot list.
 - **Proposed modules:** analysis scripts under a scratch/output folder only.
-- **Acceptance:** Version A measured for both reference topics; teacher rubric agreed; references identified.
+- **Acceptance:** matched voiced A baselines for approved Wave 1 or pinned legacy capture plan with blocked status; subject/exam matrix audited; rubric and strategy scope agreed.
 - **Testing:** measurement scripts reproducible; no production code change.
 - **Risks:** missing references; no teacher reviewer available.
 - **Effort:** small–medium (estimate; not measured).
@@ -42,8 +42,8 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 - **Testing:** unit tests per template, compatibility tests, benchmark B-content comparison.
 - **Risks:** deterministic limits on prose subjects.
 - **Effort:** medium–large.
-- **Exit:** teacher review accepts pilot content.
-- **Demo:** before/after lesson for one maths and one Marathi topic.
+- **Exit:** teacher review accepts cross-subject pilot content; registry denies unknown/unsupported mappings; no claimed syllabus coverage without evidence.
+- **Demo:** before/after independent maths, language, reasoning and science strategies; add practical/non-numeric fixture.
 
 ### Phase C — Visual Intelligence (P0, Sprint 15)
 - **Objectives:** relevant visuals appear automatically.
@@ -56,7 +56,7 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 - **Testing:** `trace_assets` on rendered frames, golden images for diagrams.
 - **Risks:** few verified crops; rights limits.
 - **Effort:** medium–large.
-- **Exit:** visual coverage target met on pilots.
+- **Exit:** visual coverage target met per subject, including poem, map, timeline, science and practical demo; real permitted crop traces.
 - **Demo:** lesson with textbook figure and generated diagram.
 
 ### Phase D — Rich rendering and animation (P1, Sprint 16)
@@ -70,11 +70,11 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 - **Risks:** performance on Windows CPU; Devanagari in browser rendering.
 - **Effort:** large.
 - **Exit:** owner accepts PoC outcome.
-- **Demo:** animated worked example.
+- **Demo:** animated teaching beats across numeric, language, science and practical/social studies examples; actual voiced sync.
 
 ### Phase E — Editable production workflow (P1, Sprint 17)
 - **Objectives:** edit scenes in the dashboard without losing work.
-- **Scope:** storyboard preview, Planner integration, Slide Editor enhancements, asset replacement, scene revisions, selective re-render.
+- **Scope:** storyboard preview, Planner integration, Slide Editor enhancements, asset replacement, scene revisions, selective re-render, syllabus coverage dashboard and per-subject blocked/review status.
 - **Out of scope:** slide insertion/deletion/reordering unless separately approved.
 - **Dependencies:** Sprint 12 Slide Editor; Phases B–D.
 - **Acceptance:** manual edits persist through regeneration; only changed scenes re-render.
@@ -88,9 +88,9 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 - **Objectives:** reliable bulk production of rich videos.
 - **Scope:** automated educational checks, visual QA, audio QA, cross-subject pilots, batch generation, performance benchmark, regression, production docs.
 - **Dependencies:** B–E.
-- **Acceptance:** pilots across subjects pass automated checks and teacher review; bulk warnings accurate.
+- **Acceptance:** every configured exam/level/paper/applicable subject strategy has verified syllabus and objective ledger evidence, matched voiced pilots pass G1a/G1b–G7 and teacher review, bulk warnings accurate.
 - **Effort:** medium.
-- **Exit:** owner release decision; Sprint 11 all-exam validation can follow or run in parallel on the new content.
+- **Exit:** owner release decision; Sprint 11 all-exam validation must be completed before universal release; may run in parallel once approved.
 - **Demo:** bulk batch with QA report.
 
 Minimum quality validation starts in Phase A and continues in every phase.
@@ -100,8 +100,11 @@ Minimum quality validation starts in Phase A and continues in every phase.
 | Item | Relation to P0 | Note |
 |---|---|---|
 | Sprint 10 owner review gates (R-10.4 storyboard, S10-01, S10-02, S10-05) | Parallel; S10-02 feeds Phase C | Human checks remain open |
-| Sprint 11 — All Exams & Polish | Deferred / dependent | Validate across exams after the content foundation; registry work can inform Phase B |
+| Sprint 11 — All Exams & Polish | Deferred / dependent | Resolve registry/profile conflicts before qualifying affected content; validate across exams after content foundation and before universal release |
 | Sprint 12 — Slide Editor | Dependent; can run in parallel if approved | Phase E builds on it |
 | Dashboard follow-ups (Batch History review, Planner checks) | Parallel, low priority | Owner review only |
 | Non-critical feature expansion | Paused | Until content foundation exists |
 | Security, data-integrity, production-blocking fixes | Exception | Always allowed |
+
+
+Sprint 13.1 is a P0 documentation/readiness correction, not code implementation. Check [review](phase-a/08-sprint-13.1-review.md), [coverage matrix](phase-a/07-syllabus-coverage-matrix.md) and [Sprint 14 gate](phase-a/06-phase-b-readiness-prompt.md). No later sprint is authorized solely by this correction.

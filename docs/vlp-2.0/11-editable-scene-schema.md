@@ -75,3 +75,7 @@ Science — labelled diagram:
 - Migration is additive: a v1/v2 lesson gains scene fields only when regenerated or edited, with a backup (`previous-lesson.json` pattern).
 - Validation extends `lesson.py` rules: known layouts, asset IDs exist in the registry, diagram specs well-formed, cues referenced exist.
 - Compatibility tests render every existing fixture lesson before and after the change.
+
+## Syllabus and semantic cue extension (proposal for V2-D5)
+
+Add optional versioned `curriculum_ref` (exam/board, edition, medium, level, paper/section, subject/strand, objective IDs, source digest), `strategy_ref`, `visual_intent`, `assessment_format`, `semantic_cues` (cue ID, concept/value role, normalized expected operand/result/unit/label, display target, time span), `coverage_status`, and evidence references. Reuse existing `objective_refs` rather than maintaining two authorities. G1a checks linked values, not all digits on every frame. G1b uses voiced output timestamps/ASR plus reviewed uncertain cases; signed-off artifact identity matters. Decide additive schema before Sprint 14 persistence, not after introducing fields. Examples in this document are illustrations, not validated runtime fixtures.

@@ -31,6 +31,7 @@
 | 11.9 | Acceptance testing and release validation |
 | 11.10 | Release management and operational handover |
 | 13 (VLP 2.0 Phase A) | Architecture baseline, measurable SLIs/rubrics, local LLM + fallback boundaries ([R-13](sprint-notes/R-13.md)) |
+| 13.1 (P0 correction) | Syllabus domain model, strategy registry, evidence-state model, fair benchmarks and release gates ([R-13.1](sprint-notes/R-13.1.md)) |
 | 14 (VLP 2.0 Phase B) | Content intelligence, schema validation, deterministic math verification & local LLM adapter |
 | 15 (VLP 2.0 Phase C) | Visual intelligence, SVG diagram generation & layout-to-subject routing |
 | 16 (VLP 2.0 Phase D) | Rich rendering, progressive beat animation & chunk-cache performance |

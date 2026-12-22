@@ -2,7 +2,7 @@
 
 [Phase A Index](README.md) · [Technology Evaluation](../10-technology-evaluation.md) · [Content Intelligence](../06-content-intelligence.md)
 
-**Cost Invariant (Owner-Approved 22 Dec 2026):** **₹0 ongoing API cost.** Paid cloud AI APIs (OpenAI, Anthropic, Gemini API, etc.) are strictly excluded. VLP 2.0 combines **deterministic Python rules** with **optional local open-weight LLMs** running on the owner's own machine, plus **100% free open-source visual and TTS tools**.
+**Cost Invariant (Owner-Approved 22 Dec 2026):** **₹0 ongoing API cost.** Paid cloud AI APIs (OpenAI, Anthropic, Gemini API, etc.) are strictly excluded. VLP 2.0 combines **deterministic Python rules** with **optional local open-weight LLMs** running on the owner's own machine, plus **candidate free/open-source visual tools and eligible TTS options (license and service terms to be verified)**.
 
 > **Phase A Scope Note:** Zero dependencies were installed or added to `pyproject.toml` in Sprint 13. Each PoC below is scoped for Sprint 14–16 execution only after owner sign-off.
 
@@ -13,7 +13,7 @@
 - **Contract:** Local LLM acts strictly as a *drafting and pedagogical enrichment assistant* outputting structured JSON matching VLP's Lesson/Scene schema.
 - **Deterministic Guardrails (Non-Negotiable):**
   1. Every arithmetic calculation, carry/borrow table, and MCQ answer key is verified by deterministic Python math/schema validators — the LLM is never trusted for arithmetic truth.
-  2. Every spoken Marathi number is validated against on-screen digits (Gate G1).
+  2. Validate scripts and displayed semantics (G1a); actual audio/transcript checks (G1b) require a separate voiced PoC. Verify source-backed facts/interpretations across subjects.
   3. If Ollama is offline, slow, or returns invalid JSON after 1 retry, VLP falls back cleanly to the deterministic rule-based template generator so offline/headless CI and low-RAM runs never break.
 
 ### Candidate Local Open-Weight Models to Benchmark (Windows PC)
@@ -41,8 +41,8 @@
 
 | Engine | Cost & Network | Marathi Support | PoC Verification |
 |---|---|---|---|
-| **`edge-tts`** (current VLP default) | Free, requires internet | High quality (`mr-IN-AarohiNeural`, `mr-IN-ManoharNeural`) | Baseline reference for naturalness & timing |
-| **Piper TTS / MMS-TTS Marathi (`facebook/mms-tts-mar`)** | 100% free & offline | Needs owner listening test for Marathi prosody & clarity | Test offline fallback when internet is unavailable; verify licence terms before bundling |
+| **`edge-tts`** (current VLP default) | Existing online service; zero-price availability and terms not guaranteed | High quality (`mr-IN-AarohiNeural`, `mr-IN-ManoharNeural`) | Baseline reference for naturalness & timing |
+| **Piper TTS / MMS-TTS Marathi (`facebook/mms-tts-mar`)** | Offline candidate; model and distribution terms pending | Needs owner listening test for Marathi prosody & clarity | Test offline fallback when internet is unavailable; verify licence terms before bundling |
 | **Silent preview mode** (existing) | Free, instant, offline | N/A (subtitle/timing check only) | Keep intact for CI and fast layout previews |
 
 ## 4. PoC Execution Guardrails
@@ -50,3 +50,13 @@
 1. Run every PoC inside an isolated scratch/branch workspace; never alter `src/vlp/` production defaults until the owner approves the PoC report (Decision V2-D6).
 2. Measure real wall-clock render time, RAM peak, Marathi glyph fidelity, and chunk cache hit rate.
 3. Keep `ruff check src tests && mypy src/vlp && pytest -q` 100% green at all times.
+
+## 5. HyperFrames, audio validation and approved reference ingest (Sprint 13.1)
+
+Evaluate HyperFrames as a **candidate** HTML/CSS/browser timeline adapter, not an approved dependency. Verify the exact upstream project, release, license, prerequisites (browser/Node), Windows/Linux offline operation and reproducibility before installation. Test timeline-to-chunk integration, Marathi/Hindi shaping, caption legibility, deterministic frames, editable structured scene JSON and fallback to Pillow/FFmpeg. Compare with SVG/FFmpeg and, for selected math motion, Manim. Use at least four cross-subject fixtures: annotated poem, science diagram, historical timeline/map and stepwise calculation or drawing; assess actual learning relevance, not just motion. FFmpeg remains the final mux/stitch baseline; inspect codec/build licensing before distribution.
+
+Whisper/faster-whisper: optional local **ASR**, not TTS. Benchmark actual voiced audio on Marathi, Hindi and English, including pronunciation, numbers, names, units, silence and timing. Store transcript, segment timestamps, normalization, expected script/visual references, mismatch and confidence; low-confidence cases require listening. No automatic PASS from script alone. Verify model license and hardware cost. Measure accuracy by language/subject and false accept/reject cases.
+
+yt-dlp: optional authorized reference-ingest only (owner-provided/local originals preferred). Verify platform terms, permissions, project license and network necessity; no downloading or reusing third-party assets without rights and no inclusion in production rendering. Never depend on it for syllabi or content truth.
+
+For every candidate, document pinned release/model, license and commercial/distribution restrictions, installation footprint, offline/network requirements, CPU/RAM/GPU measurements, output fidelity, rendering time and fallbacks. Local weights (including MMS/Gemma etc.) are not automatically open source or commercially reusable. No paid API, no dependency or production default change without D6 approval. The 45-second LLM target and other timings are proposed evaluation targets, not measured results; run multilingual and multi-subject sample sets and report denominators and failures. A deterministic but incomplete strategy must block qualification rather than silently produce generic textbook summaries.

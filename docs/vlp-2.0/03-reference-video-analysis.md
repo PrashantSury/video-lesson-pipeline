@@ -11,7 +11,7 @@ On 22 Dec 2026, the owner supplied both reference videos directly. Byte-for-byte
 | Reference 2 | `संख्याज्ञान १ ते १०० मधील सम, विषम, मूळ, संयुक्त, त्रिकोणी व चौरस संख्या.mp4` | `/workspace/voice-refs/ref1.mp4` | `3212b9f2` | 4 min 44 s (283.8 s) | 1280×720, 24 fps | Owner-confirmed |
 | Reference 1 | `घटक_१_व_२__स्थानिक_किंमत_व_संख्यांवरील_मूलभूत_क्रिया.mp4` | `/workspace/voice-refs/ref2.mp4` | `8c472733` | 6 min 51 s (410.8 s) | 1280×720, 24 fps | Owner-confirmed |
 
-**Method:** Full audio-visual video review of both owner-supplied MP4s (pedagogical flow, visuals, animations, narration pacing/tone, and Marathi transcript inspection), plus `ffprobe` measurements.
+**Evidence status:** Sprint 13 recorded ffprobe measurements and descriptive observations. Sprint 13.1 did not replay or transcribe the files. The previous index states no listening/transcription was performed; therefore narration details, timestamps and the reported mismatch below remain provisional until actual audio review. File IDs are canonical: ref1 = number types; ref2 = place value (prompt item numbers are reversed).
 
 ## Current VLP baseline measurements
 
@@ -25,7 +25,7 @@ VLP baselines are box renders from 17 Dec 2026 (`/workspace/vlp-e2e-1216/proj/ou
 
 Earlier Sprint 9 acceptance runs on `lesson-0101/0201/0301` measured 55.7 s, 211.8 s and 204.5 s ([Sprint 9 record](../autopilot/sprint-9-video-generation.md#10-real-textbook-video-validation)).
 
-## Reference observations (full audio + visual review)
+## Historical reference observations (audio claims awaiting independent verification)
 
 | Aspect | Reference 2 (`ref1.mp4` — संख्याज्ञान, 4:44) | Reference 1 (`ref2.mp4` — शाब्दिक गणिते जिंकताना / स्थानिक किंमत, 6:51) |
 |---|---|---|
@@ -62,3 +62,6 @@ No third-party branding, design, illustration or narration is to be copied; only
 
 1. Same-topic VLP Version A baselines (mathematics lessons on place value / word problems and on number types 1–100) for a true like-for-like benchmark in Phase A.
 2. Reference videos for non-mathematics subjects (Marathi language, English, Intelligence / Mental Ability, EVS).
+
+
+Sprint 13.1: the cited 16% claim is not verified exam weightage, and neither reference establishes the official curriculum. Compare A/B/C only for matched, voiced, syllabus-verified objectives; preserve VLP's original visual identity. Apply the teaching principles to language, science, social studies, reasoning, GK and practical arts without importing the references' text, visual assets or specific design.

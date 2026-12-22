@@ -59,3 +59,9 @@ Legend — **Now**: implemented / partial / missing. Priority: P0 content founda
 | Selective re-rendering | Chunk cache, `base_sha256`, re-stitch | CLI only | Dashboard scene re-render | `chunks.py` | Slide Editor (Sprint 12) | P1 | Sprint 12 | Only changed scenes re-render | Fingerprint tests |
 | Educational quality assurance | Integrity gate (D41) | No depth/visual-relevance checks | Coverage, depth, visual relevance, sync checks | `educational_qa.py` | New advisory checks | P0 (start) | Benchmark rubric | Warnings for thin/visual-poor lessons | Fixture tests + teacher review |
 | Bulk generation | Planner bulk, Batch view, history | Produces current thin output | Bulk with content/visual stages and warnings | Batch infrastructure | Stage reporting | P1 | B, C | Bulk run reports content and asset warnings per lesson | Batch tests |
+
+## Sprint 13.1 gap audit (ef8b650)
+
+- 11 exam families / 15 levels / 21 paper configurations; only maths, marathi, english and intelligence strategy YAMLs present. The full [inventory](phase-a/07-syllabus-coverage-matrix.md) separates configuration from verified evidence, including MSCE and JNVST profile conflicts. D36 objective mapping is opt-in; make it the basis of syllabus-first planning, not a parallel system.
+- Existing Phase A storyboard specimens and benchmarks are math-heavy; baseline renders are silent Marathi samples, not matched voiced comparisons. The rubric must be subject-sensitive. Existing QA `duration_180_420s` conflicts with proposed depth profiles; G1 must distinguish semantic script matching from actual voice checks.
+- Local LLM policy, preview availability and PoC plans required reconciliation. No runtime change made; original capability inventory remains historical. This sprint adds proposals, not implemented strategies or verified syllabus coverage.

@@ -1,8 +1,8 @@
-# Active task - Owner sign-off on Sprint 13 (VLP 2.0 Phase A) before Sprint 14 (Phase B)
+# Active task — Sprint 13.1 readiness review before Sprint 14
 
-**P0 — VLP 2.0: Content Intelligence & Rich Video Generation** is **owner-approved** (22 Dec 2026) and officially mapped to **Sprints 13–18** with free open-source tools + **local open-weight LLMs** in scope (₹0 paid cloud AI): [index](vlp-2.0/README.md) · [Phase A (Sprint 13)](vlp-2.0/phase-a/README.md) · [handoff](vlp-2.0/17-development-handoff.md) · [learning note](engineering-learning/sprint-notes/R-13.md).
+**P0 — VLP 2.0** documentation correction completed. [Sprint 13.1 review](vlp-2.0/phase-a/08-sprint-13.1-review.md) · [Coverage inventory](vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) · [Sprint 14 readiness & prompt](vlp-2.0/phase-a/06-phase-b-readiness-prompt.md) · [Learning](engineering-learning/sprint-notes/R-13.1.md).
 
-Next: owner reviews the completed **Sprint 13 (Phase A)** deliverables — [baseline report](vlp-2.0/phase-a/01-baseline-measurement-report.md), [teacher rubric](vlp-2.0/phase-a/02-teacher-quality-rubric.md), [SVG storyboards](vlp-2.0/phase-a/03-storyboard-previews.md), [open-source + local LLM PoC plan](vlp-2.0/phase-a/04-technology-poc-plan.md), and [pilot list](vlp-2.0/phase-a/05-pilot-lesson-list.md) — and signs off on [Phase B readiness](vlp-2.0/phase-a/06-phase-b-readiness-prompt.md) before starting Sprint 14 (Phase B). Do not start production implementation before sign-off.
+Next: owner verifies official syllabus/objectives/edition for Wave 1, resolves relevant S10-05 conflicts, approves rubric/depth/schema/pilot scope, provides matched voiced baseline evidence or approves pinned legacy capture with blocked comparative status, and reviews storyboards. No production implementation or new dependencies until the relevant approval. Every subject/exam must qualify against its actual syllabus; no maths-only template. Preserve human gates and existing source YAMLs.
 
 ## Previous active items (still open)
 

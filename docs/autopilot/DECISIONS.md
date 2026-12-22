@@ -1,5 +1,9 @@
 # Decision log
 
+## VLP 2.0 Sprint 13.1 (owner direction, 22 Dec 2026)
+
+**V2-D9 Required:** follow verified syllabus for every configured exam/level/paper/subject; independent subject strategies and evidence; do not qualify unsupported mappings or impose a numerical teaching template. V2-D1–D3 unchanged; D4/D5/D6/D7/D8 approvals still pending. See [decisions](../vlp-2.0/16-risks-and-decisions.md) and [matrix](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md). Documentation and static previews authorized only.
+
 **Approved · Planner drawer · 2026-12-22**
 
 The owner requested a lesson drawer and live theme previews. Use the same confirmation and per-lesson saves for one lesson and a batch. A preview may override the theme in memory only. Keep image matching automatic and retain advanced image details. The four study palettes use Chai layouts with the existing chai_hybrid Mukta fonts. Keeping the global font map unchanged preserves existing render hashes.

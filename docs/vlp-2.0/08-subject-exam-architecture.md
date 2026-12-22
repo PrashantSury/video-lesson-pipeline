@@ -4,7 +4,7 @@
 
 ## Principle
 
-Subject-agnostic and examination-agnostic: paper counts, subjects, syllabus and question patterns come from configuration and official sources, never from code.
+**P0 syllabus-first, subject- and examination-agnostic** (Sprint 13.1). Mathematics is one strategy, never the default. Paper counts, subjects, syllabus and question patterns come from verified edition-specific configuration and official sources, never from code. See the [complete configuration and syllabus-gap matrix](phase-a/07-syllabus-coverage-matrix.md).
 
 ## Proposed registries
 
@@ -12,9 +12,9 @@ Subject-agnostic and examination-agnostic: paper counts, subjects, syllabus and 
 
 **Subject Strategy Registry** — extends `sources/subjects/*.yaml`. One strategy per subject family: scene roles, pedagogical templates, preferred layouts, diagram types, validation rules, language rules.
 
-Adding an examination = add `sources/<exam>/exam.yaml` (+ level profiles). No change to renderer, batch processor or stitching engine.
+Adding an examination means verified profiles/objectives, subject mappings, sources and validation fixtures; an unsupported subject may require a new strategy plugin, but never a renderer, batch or stitching redesign.
 
-## Configured examinations (from `sources/*/exam.yaml` and level folders on `741b9cc`)
+## Historical configuration snapshot (from `sources/*/exam.yaml` and level folders on `741b9cc`)
 
 | Exam folder | Name | Medium | Levels / papers | Subjects listed in level files | Exam profile present |
 |---|---|---|---|---|---|
@@ -50,3 +50,27 @@ Known open issue **S10-05**: edition/profile reconciliation for `jnvst/class-5` 
 | Drawing | Drawing elementary/intermediate | No | Model drawing steps and rubric (human review) |
 
 Olympiads: IOQM is configured. Other examinations named in the brief are onboarded through the same registry once configured.
+
+## Canonical hierarchy and strategy contract (Sprint 13.1)
+
+Board / examination → academic year / syllabus edition → level → medium → optional paper / section → subject / strand → chapter → topic → subtopic → learning objective. Model optional or nested paper/section and cross-cutting objectives without inventing paper numbers; use shared source references and edition-scoped IDs. Extend D36 syllabus mapping, `exam_registry.py`, `exam_profiles.py`, `syllabus.py` rather than creating a competing registry. Conflicting, inaccessible or unverified evidence blocks exam-aligned claims; use explicit unknowns.
+
+Proposed strategy contract (not implemented): `resolve(profile, objective, medium)` returns a versioned strategy or unsupported; `plan(objective, sources, depth)` returns ordered scene roles, content blocks, source refs, visual intent, narration cues/semantic values, practice format, coverage and warnings; `validate(plan)` returns structured blocking/review/info findings. Strategy has declared language capabilities, prerequisites, supported objective types, approved template/example bank, layout/diagram preferences, applicable rubric dimension anchors and validation rules. A general planner orchestrates strategies and adapter interfaces; it does not inspect exam names or select arithmetic for unknown subjects. Use `arithmetic → maths`, `mental-ability/intelligence → reasoning` only where verified; `language/language-1/language-2` must resolve actual medium/subject; `social-science` resolves history, geography, civics or economics by objective. No implicit English/Marathi substitution.
+
+| Strategy | Teaching sequence / learning objective | Visual + narration intent | Assessment / validation |
+|---|---|---|---|
+| Mathematics | Meaning → model → worked method → misconception → application | Diagrams, rough work, spoken-value cues | Compute steps/units; verified keys; diverse problem types |
+| Marathi | Read complete stanza/passage → vocabulary → contextual meaning → inference | Verified crop, scene/story imagery, phrase highlights; preserve dialect and pronunciation | Source-supported meanings, grammar, stanza order and comprehension |
+| Hindi | Read → meanings → sentence/grammar examples → application | Devanagari, context illustration; language-specific speech rules | Grammar/usage and text integrity; reviewed interpretations |
+| English | Context → vocabulary/rule → contrasting examples → application | Sentence highlights, optionally pronunciation audio, picture vocabulary | Grammar, context and comprehension; no forced number demos |
+| Reasoning | Observe pattern → compare → infer/eliminate → reveal | Figure grids, spatial transformations, timed prompts | Validate unique supported answer and figure geometry; ambiguity flagged |
+| Science | Observe → label → explain mechanism → apply / experiment | Labelled processes, original diagrams, safe demonstrations | Scientific terminology, sequence, causal relationships, practical criteria |
+| EVS | Observe daily life → relationships → application | Local-context images, cycles, observation charts | Environment facts, source-grounded behavior; exam applicability verified |
+| History | Context → events in order → causes/effects → evidence | Timelines, permitted maps/images, narrative cues | Chronology, names, sources, distinguish interpretations |
+| Geography | Locate → identify features → process → compare | Permitted map with legend/scale where relevant; diagrams | Location, labels, orientation, source edition |
+| Civics | Institution/concept → roles → example → situation | Role/relationship diagrams, case scenarios | Jurisdiction and current syllabus facts with review |
+| Economics | Concept → simple model → example → comparison | Tables, graphs or household examples; units | Terminology, units and assumptions; no unsupported current facts |
+| General knowledge | Verified dated facts → context → recall | Fact cards and permitted illustrations | Date/authority, outdated facts flagged |
+| Drawing | Materials → shapes → construction → refinement → practice | Progressive original sketch steps and close-ups | Proportion, sequence, practical rubric; no invented MCQs |
+
+For all strategies: choose only applicable scene roles and depth; preserve official question order and keys; original or ambiguous assessments require review. Return a clear blocker or `needs_review` rather than a low-quality generic fallback. New subjects use this contract and tests before claiming support.

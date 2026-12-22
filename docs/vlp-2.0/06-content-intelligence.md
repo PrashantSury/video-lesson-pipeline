@@ -6,7 +6,7 @@
 
 - **Paid cloud AI APIs:** Strictly forbidden (₹0 ongoing API cost).
 - **Free open-source + local open-weight LLMs:** Approved in scope (e.g., Ollama / `llama.cpp` running locally on the owner's machine) as an optional pedagogical drafting/enrichment layer.
-- **Deterministic fallback & validation (mandatory):** Every arithmetic calculation, carry/borrow step, MCQ answer key, and spoken-vs-displayed number (Hard Gate G1) is validated deterministically in Python. When a local LLM is unavailable, VLP falls back cleanly to deterministic rule-based templates.
+- **Deterministic fallback & validation (mandatory):** Verify computable mathematics and answer keys deterministically; validate semantic narration-script values against the intended scene cue (G1a). Actual rendered speech is a separate G1b audio check with ASR/human review; neither schema nor text matching proves spoken accuracy. When a local LLM is unavailable, VLP falls back cleanly to deterministic rule-based templates.
 
 
 ## Responsibilities
@@ -47,4 +47,8 @@ Poetry and literary interpretation, open-ended comprehension, disputed or missin
 
 ## Optional AI
 
-Any AI-assisted content generation is a **separate architectural decision requiring owner approval**. It is not part of the VLP 2.0 baseline.
+V2-D3 permits optional local open-weight LLM drafting (disabled by default), with model-specific licence, local endpoint, source-grounded schema/domain validation, bounded retry/timeouts and deterministic fallback. New dependencies, selected model and PoC outcome require their own approval. No paid cloud AI; no claim of factual correctness from valid JSON. Missing content banks or unsupported objectives remain explicitly blocked/review-needed, even in fallback.
+
+## Sprint 14 non-Mathematics parity
+
+Implement a versioned strategy contract and a representative content vertical slice for maths, Marathi poetry/vocabulary, English grammar/comprehension, reasoning and science/EVS. Validate approved syllabus objective mappings; permit explicit synthetic fixtures for unavailable sources, never pretend they are curriculum-approved. Extend Hindi, history, geography, civics, economics, GK and drawing through the same contract by the release gate. Derive question format and scene roles from subject objective rather than always adding mathematical worked steps, exam traps or fixed scene counts. Missing evidence/strategies block curriculum-verified generation or mark preview-only. See [strategy contract](08-subject-exam-architecture.md) and [pilots](phase-a/05-pilot-lesson-list.md).

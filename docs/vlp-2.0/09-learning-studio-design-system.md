@@ -45,4 +45,4 @@ Existing layout families (`illustrated_classroom`, `concept_board`, `exam_challe
 
 ## Representative design previews
 
-**Not produced in this documentation task.** Static preview frames (storyboards) for at least Mathematics, Marathi, Reasoning and Science are a Phase A deliverable, using synthetic or permitted content, and need owner storyboard review (as with R-10.4).
+[Phase A storyboards](phase-a/03-storyboard-previews.md) now include the original six and cross-subject static previews; owner review pending. Add layout families for annotated passage/poetry, language comparison, non-verbal pattern, labeled scientific process, timeline, schematic map, civic relationship, economic concept, dated fact card and progressive practical demonstration. Route by verified teaching objective and assessment type; theme only changes appearance. Static wireframes are not actual animations or approved render evidence.

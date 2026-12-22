@@ -1,6 +1,6 @@
 # VLP 2.0 — Learning Studio: Content Intelligence & Rich Video Generation
 
-**Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 (Phase A) Complete** (`origin/main` `7c2b47e` audited; awaiting owner sign-off before Sprint 14 / Phase B). Zero production code or dependency changes in Phase A.
+**Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 + 13.1 documentation complete; Phase A evidence and sign-off pending** (`ef8b650` audited for correction; Sprint 14 not approved). Zero production code or dependency changes in Phase A.
 **Priority:** **P0 — VLP 2.0: Content Intelligence & Rich Video Generation**, the highest-priority development work in the [active roadmap](../ROADMAP.md).
 **Scope Locked (22 Dec 2026):** Mapped to **Sprints 13–18**; **₹0 paid cloud AI APIs** — free open-source tools + optional **local open-weight LLMs** (Ollama / `llama.cpp`) alongside deterministic fallbacks. See [Phase A deliverables](phase-a/README.md) and [decisions](16-risks-and-decisions.md#decisions-requiring-owner-approval).
 
@@ -49,6 +49,11 @@ Non-critical feature expansion is paused until this content-quality foundation e
 
 ## Honesty notes
 
-- Both reference videos were supplied by the owner on 22 Dec 2026, confirmed byte-for-byte identical to `/workspace/voice-refs/ref1.mp4` (`3212b9f2`, 4:44) and `ref2.mp4` (`8c472733`, 6:51), and reviewed with full audio and visual analysis. See [03](03-reference-video-analysis.md).
+- Both reference videos were supplied by the owner on 22 Dec 2026, confirmed byte-for-byte identical to `/workspace/voice-refs/ref1.mp4` (`3212b9f2`, 4:44) and `ref2.mp4` (`8c472733`, 6:51), with historical observations recorded; actual audio claims are provisional pending independent listening/transcript evidence. See [03](03-reference-video-analysis.md).
 - No narration was transcribed (Whisper is not installed on the box) and no audio was listened to.
 - No quality scores or benchmark measurements are claimed beyond the measurements recorded in [03](03-reference-video-analysis.md).
+
+
+## Sprint 13.1 — Syllabus-first across subjects
+
+[Correction record](phase-a/08-sprint-13.1-review.md) · [Configured exam/paper coverage inventory](phase-a/07-syllabus-coverage-matrix.md) · [Revised Sprint 14 readiness](phase-a/06-phase-b-readiness-prompt.md). Mathematics references are quality inspiration, not the template for every subject. Verify the actual followed syllabus and assessment for each exam/level/paper/subject. No universal release before Sprint 11 reconciliation and full per-subject qualification.

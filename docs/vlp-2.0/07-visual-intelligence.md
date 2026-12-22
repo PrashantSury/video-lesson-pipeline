@@ -35,3 +35,7 @@ PDF → Figure Extraction → Asset Registry → Concept Matching → Scene Assi
 ## Safety
 
 Human figure verification and reuse-rights gates stay unchanged. Unverified assets fall back to text-only.
+
+## Multi-subject placement and fallback
+
+Use visual intent from each objective/strategy: preserve poetry lines alongside verified crops; highlight grammar spans; use non-verbal pattern grids, scientific labels/process arrows, chronology, permitted map labels/legend, civic/economic relationships, original drawing steps or GK fact illustrations. Match source/edition/chapter and relevance before ranking; explain low-confidence matches. If no permitted crop, generate an appropriate original validated visual when supported; otherwise structured text with explicit missing-visual warning. Never use unverified crops or call an asset integrated unless frame trace and human evidence confirm the intended scene. S10-02 remains open.

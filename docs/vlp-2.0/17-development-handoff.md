@@ -1,12 +1,12 @@
 # 17 — Development handoff
 
-[Index](README.md) · Updated 22 Dec 2026 against `741b9cc`.
+[Index](README.md) · Sprint 13.1 correction against `ef8b650` (22 Dec 2026).
 
 ## Product vision
 VLP becomes a Learning Studio that automatically produces accurate, curriculum-aligned, visually engaging, content-rich, editable exam-prep videos. See [01](01-product-vision.md).
 
 ## Current repository state
-- `origin/main` at `741b9cc` (Sprint 12 Slide Editor plan documented, not implemented).
+- Pre-correction `origin/main` at `ef8b650` (Sprint 12 Slide Editor plan documented, not implemented).
 - Sprint 8, 9, 9.1 done; expanded Sprint 10 implemented and tested with owner review gates open; Planner Concept B, Batch view and Batch History on main.
 
 ## Decisions
@@ -16,7 +16,7 @@ VLP becomes a Learning Studio that automatically produces accurate, curriculum-a
 ## Priority and phases
 - Active priority: **P0 — VLP 2.0**.
 - Completed VLP 2.0 phases: none (documentation baseline only).
-- **Complete:** Phase A (Sprint 13) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
+- **Documentation complete; evidence and readiness open:** Phase A (Sprint 13 + 13.1) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
 - **Pending:** B (Sprint 14), C (15), D (16), E (17), F (18). See [14](14-implementation-roadmap.md).
 
 ## Relevant modules
@@ -26,7 +26,7 @@ VLP becomes a Learning Studio that automatically produces accurate, curriculum-a
 S10-01 live portal limits; S10-02 crop visibility unverified on real frames; S10-03 browser evidence; S10-04 Windows PDF rejection; S10-05 profile reconciliation ([KNOWN_ISSUES](../autopilot/KNOWN_ISSUES.md)).
 
 ## Test status
-No tests run for this documentation-only change. Last recorded full runs are in the [Sprint 10 ledger](../autopilot/sprint-10/PROGRESS.md).
+No runtime tests run for this documentation-only correction; repository checkout unavailable in this session. Static validation of changed links, inventory and SVGs performed separately. Last recorded full runs are in the [Sprint 10 ledger](../autopilot/sprint-10/PROGRESS.md).
 
 ## Commands
 ```bash
@@ -35,12 +35,12 @@ ruff check src tests && mypy src/vlp && pytest -q
 ```
 
 ## Reference assets
-- Owner-confirmed references: `/workspace/voice-refs/ref1.mp4` (4:44, `3212b9f2`) and `/workspace/voice-refs/ref2.mp4` (6:51, `8c472733`) — on the agent box, not in the repo; full audio+visual analysis recorded in [03](03-reference-video-analysis.md).
+- Owner-confirmed references: `/workspace/voice-refs/ref1.mp4` (4:44, `3212b9f2`) and `/workspace/voice-refs/ref2.mp4` (6:51, `8c472733`) — on the agent box, not in the repo; historical observations recorded; independent audio review pending in [03](03-reference-video-analysis.md).
 - Baselines: `/workspace/vlp-e2e-1216/proj/output/class4-scholarship-marathi/{lesson-0201,lesson-0501,lesson-0801}/final.mp4`.
 - Details: [03](03-reference-video-analysis.md).
 
 ## Next implementation task
-**Phase B — Educational Content Intelligence (Sprint 14)**, after owner sign-off on Phase A deliverables. Gate & Prompt: [06-phase-b-readiness-prompt.md](phase-a/06-phase-b-readiness-prompt.md).
+**Phase B — Educational Content Intelligence (Sprint 14)**, only after the revised Phase A evidence/readiness gate and owner approval. Gate & Prompt: [06-phase-b-readiness-prompt.md](phase-a/06-phase-b-readiness-prompt.md).
 
 ## Acceptance criteria for Phase A
 See [14 — Phase A](14-implementation-roadmap.md#phase-a--architecture-and-quality-baseline-p0-sprint-13).
@@ -49,3 +49,6 @@ See [14 — Phase A](14-implementation-roadmap.md#phase-a--architecture-and-qual
 1. ~~Are `ref1`/`ref2` the intended reference videos?~~ Confirmed by owner (22 Dec 2026).
 2. Who performs teacher review for the benchmark?
 3. Should Sprint 12 Slide Editor proceed in parallel with Phases B–C?
+
+
+Sprint 13.1: [review and open evidence](phase-a/08-sprint-13.1-review.md) · [coverage matrix](phase-a/07-syllabus-coverage-matrix.md). Required: resolve scope conflicts, verify official objectives and asset rights, preserve matched voiced A, select independent strategies, no silent/unknown/incomplete scope counted as passed.

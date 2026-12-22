@@ -1,5 +1,15 @@
 # Open issues
 
+## Sprint 13.1 evidence blockers (open)
+
+- V2-13.1-01: verified current syllabi/objectives, weights and S10-05 reconciliation missing for affected scope; [inventory](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) records configuration, not official proof.
+- V2-13.1-02: matched voiced A/B/C and teacher scores not available; existing silent previews are technical evidence only.
+- V2-13.1-03: legacy duration gate conflicts with proposed profiles; profile-aware compatibility tests needed in Sprint 14.
+- V2-13.1-04: actual-audio validation, approved renderer/TTS/ASR PoCs, cross-subject storyboard owner review and real permitted-crop frame evidence remain open.
+- V2-13.1-05: universal release requires evidence by each exam, level, paper, subject/assessment strategy and objective, not global averages.
+
+[Correction and gate](../vlp-2.0/phase-a/08-sprint-13.1-review.md).
+
 | Owner task | Uncertainty | Resolution |
 |---|---|---|
 | Planner previews | A draft may have fewer than three eligible placements. | Show only available placements and keep sample theme thumbnails accessible. Check saved crop details if a placement fails. |

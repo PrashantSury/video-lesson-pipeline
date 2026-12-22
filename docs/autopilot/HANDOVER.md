@@ -1,5 +1,9 @@
 # Development handover
 
+## Sprint 13.1 — Documentation correction (2026-12-22)
+
+[Review](../vlp-2.0/phase-a/08-sprint-13.1-review.md) · [Matrix](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) · [Readiness](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). This supersedes the previous readiness status below: Phase A document delivery complete, official syllabus reconciliation and matched voiced baselines/sign-off pending. Do not start Sprint 14 without explicit approval. Sprints 11/12 remain proposed and dependent; Sprint 11 all-exam validation required for universal release.
+
 ## Sprint 13 — VLP 2.0 Phase A Handover (2026-12-22)
 
 - **Status:** Complete (docs, measurements, storyboards, PoC plan, and [R-13 learning note](../engineering-learning/sprint-notes/R-13.md)); awaiting owner sign-off before Sprint 14 (Phase B).

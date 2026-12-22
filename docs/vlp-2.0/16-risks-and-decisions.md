@@ -17,16 +17,16 @@
 
 ## Assumptions
 
-1. ~~`/workspace/voice-refs/ref1.mp4` and `ref2.mp4` are the two named reference videos~~ — **Confirmed by owner** on 22 Dec 2026 (byte-for-byte SHA-256 match) and reviewed with full audio+visual analysis in [03](03-reference-video-analysis.md).
+1. ~~`/workspace/voice-refs/ref1.mp4` and `ref2.mp4` are the two named reference videos~~ — **Confirmed by owner** on 22 Dec 2026 (byte-for-byte SHA-256 match) with historical observations recorded in [03](03-reference-video-analysis.md).
 2. "About three minutes" refers to current generated lessons such as the Sprint 9 acceptance runs.
 3. VLP 2.0 phases take new sprint numbers 13–18; existing sprint numbers are unchanged.
 4. ~~Rule-based generation remains mandatory (no AI)~~ — **Updated by owner on 22 Dec 2026 (V2-D3):** Paid cloud AI APIs remain forbidden (₹0 API cost), while **free open-source tools and local open-weight LLMs** (Ollama / `llama.cpp`) are approved in scope alongside mandatory deterministic fallback and validation.
 
 ## Missing evidence
 
-- Original reference files by name; narration transcripts; sync analysis.
-- Same-topic VLP baselines for the reference maths topics.
-- Design previews (not produced).
+- Independent actual-audio review/transcripts and sync evidence (reference identities already confirmed).
+- Matched voiced baselines for all approved pilot subject strategies, including both reference maths topics.
+- Static previews delivered; teacher/owner approval and rendered-frame validation pending.
 - Technology performance/maintenance benchmarks and some licence details (Piper current repo, PyMuPDF distribution terms).
 - Official syllabus re-verification for exams without profiles.
 
@@ -38,7 +38,11 @@
 | V2-D2 | ~~Confirm reference video identity (`ref1.mp4`, `ref2.mp4`)~~ — **Confirmed by owner (22 Dec 2026)** | Done |
 | V2-D3 | ~~Rules-only vs AI~~ — **Decided by owner (22 Dec 2026):** ₹0 paid cloud AI; free open-source tools + **local open-weight LLMs** approved with deterministic fallback | Done |
 | V2-D4 | Approve content-depth profiles and benchmark thresholds | Phase B |
-| V2-D5 | Approve scene schema approach (additive v3 vs optional v2 fields) | Phase D/E |
-| V2-D6 | Approve any rendering PoC technology and any new dependency | Phase D |
+| V2-D5 | Approve scene schema approach (additive v3 vs optional v2 fields) | Before Phase B schema changes |
+| V2-D6 | Approve any rendering PoC technology and any new dependency | Before any new dependency/PoC adoption |
 | V2-D7 | Approve Sprint 12 Slide Editor before Phase E | Phase E |
 | V2-D8 | Approve Learning Studio layouts after storyboard review | Phase C |
+
+| V2-D9 | **Required by owner (22 Dec 2026):** all subjects/exams syllabus-driven; no mathematics-first universal template; documentation correction approved, runtime work not approved | All phases |
+
+Syllabus drift and undefined objectives block qualification; the [matrix](phase-a/07-syllabus-coverage-matrix.md) is a config inventory, not official syllabus certification. No verified evidence means no claim of coverage. Actual audio and profile-aware QA are open implementation requirements.
