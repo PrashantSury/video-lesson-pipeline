@@ -39,6 +39,14 @@ def _post_form(srv, path: str, fields: dict[str, str]):
         return exc.code, json.loads(exc.read().decode() or "{}")
 
 
+@pytest.mark.parametrize("name", ["forest_study", "clear_sky", "lilac_notes", "exam_focus"])
+def test_study_theme_previews(name):
+    entry = next(item for item in list_themes() if item["name"] == name)
+    assert entry["vibe"] and entry["best_for"]
+    for scene in ("hook", "steps"):
+        assert render_theme_preview(name, scene).startswith(b"\x89PNG")
+
+
 def test_list_themes_and_preview_png_cache():
     themes = list_themes()
     names = [t["name"] for t in themes]

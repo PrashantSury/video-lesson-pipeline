@@ -316,7 +316,13 @@ class FontBook:
 
     def __init__(self, style: dict[str, Any], theme: str, report: RenderReport | None = None):
         fonts = style["fonts"]
-        family = fonts.get(theme) or fonts["cards"]
+        family = fonts.get(theme)
+        if not family:
+            # Share a parent's fonts without changing the style hash of existing lessons.
+            from vlp.render.theme import THEMES
+
+            parent = getattr(THEMES.get(theme), "font_theme", "cards")
+            family = fonts.get(parent) or fonts["cards"]
         self.regular = str(font_path(family["regular"]))
         self.bold = str(font_path(family["bold"]))
         self.fallbacks = [str(font_path(f)) for f in fonts.get("fallbacks", [])]

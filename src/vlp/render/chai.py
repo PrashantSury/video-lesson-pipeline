@@ -16,7 +16,7 @@ arrows and ticks are drawn, never taken from a font (Mukta has no arrow glyph).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Any
 
@@ -368,3 +368,62 @@ def backdrop_cache_info() -> Any:
 
 
 __all__ = ["ChaiDark", "ChaiHybrid", "ChaiLight", "ChaiTheme", "backdrop", "backdrop_cache_info", "mode_for"]
+
+
+def _study_palette(base: Palette, name: str, paper: str, ink: str, accent: str, tint: str) -> Palette:
+    dark = base is DARK
+    bg, text, key, soft = map(hex2rgb, (paper, ink, accent, tint))
+    return replace(
+        base, name=name, bg=bg, head=text, body=text, chip_text=text, chip_stroke=key,
+        muted=hex2rgb("#C6D9D6" if dark else "#485568"),
+        cream=key, pill_fill=None if dark else soft, accent_line=key, prog=key, track=soft,
+        # Circled answers are painted over existing text, so keep the tint transparent.
+        tip_fill=(*soft, 28), tip_stroke=key, card_fill=soft if dark else (255, 255, 255),
+        card_stroke=key, colours={**base.colours, "black": text, "blue": text, "orange": key},
+        timer={"fill": bg, "outline": key, "pie": soft, "text": text},
+    )
+
+
+class StudyTheme(ChaiTheme):
+    """Use Chai typography and scene layouts on a quiet, solid writing surface."""
+
+    font_theme = "chai_hybrid"
+
+    def canvas(self, w: int, h: int) -> Image.Image:
+        return Image.new("RGB", (w, h), self.palette.bg)
+
+
+@register_theme
+class ForestStudy(StudyTheme):
+    name = "forest_study"
+    mode = "dark"
+    vibe = "Forest green with ivory type and yellow emphasis"
+    best_for = "Teacher-led explanations and grammar"
+    palette = _study_palette(DARK, name, "#103B34", "#FFFBE9", "#FFE080", "#205049")
+
+
+@register_theme
+class ClearSky(StudyTheme):
+    name = "clear_sky"
+    mode = "light"
+    vibe = "Cool white with crisp blue headings and highlights"
+    best_for = "Daytime viewing and worked examples"
+    palette = _study_palette(LIGHT, name, "#F6FAFF", "#102B50", "#004DA8", "#D8ECFF")
+
+
+@register_theme
+class LilacNotes(StudyTheme):
+    name = "lilac_notes"
+    mode = "light"
+    vibe = "Soft lavender paper with plum ink and rose highlights"
+    best_for = "Reading passages and early vocabulary"
+    palette = _study_palette(LIGHT, name, "#F5F0FF", "#342046", "#842351", "#FFDEEB")
+
+
+@register_theme
+class ExamFocus(StudyTheme):
+    name = "exam_focus"
+    mode = "dark"
+    vibe = "High-contrast midnight navy with bright cyan cues"
+    best_for = "Timed questions and exam revision"
+    palette = _study_palette(DARK, name, "#071328", "#FFFFFF", "#6CEBFF", "#193352")

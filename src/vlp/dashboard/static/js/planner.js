@@ -825,34 +825,45 @@ export function syllabusPanel(data) {
   return panel;
 }
 
-function confirmVideos(view, series, episodes, crops, generate) {
+function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
+  const {series, series_theme} = plan;
   if (view.querySelector(".video-confirm")) return;
   const count = episodes.length + (episodes.length === 1 ? " lesson" : " lessons");
   const dialog = el("dialog", null, "video-confirm");
-  const title = el("h2", "Generating " + count);
+  if (drawer) dialog.classList.add("lesson-drawer");
+  const title = el("h2", drawer ? drawer.row.topic : "Generating " + count);
   title.id = "video-confirm-title";
   dialog.setAttribute("aria-labelledby", title.id);
   const frames = el("div", null, "video-frames");
   const empty = el("p", "No slide previews available.");
-  // Prefer different lessons before showing more slides from one lesson.
-  for (let index = 0; index < 3 && frames.childElementCount < 3; index++) {
-    for (const episode of episodes) {
-      const crop = crops.get(episode)?.[index];
-      if (!crop) continue;
-      const card = el("figure");
-      const img = el("img");
-      img.alt = "Draft placement for " + episode;
-      img.addEventListener("error", () => {
-        card.remove();
-        empty.hidden = !!frames.childElementCount;
-      });
-      card.append(img, el("figcaption", episode));
-      frames.append(card);
-      img.src = "/api/lesson-image?" + new URLSearchParams({series, episode, crop, placement: "1"});
-      if (frames.childElementCount === 3) break;
+  function drawFrames(theme) {
+    frames.replaceChildren();
+    empty.textContent = "No slide previews available.";
+    // Prefer different lessons before showing more slides from one lesson.
+    for (let index = 0; index < 3 && frames.childElementCount < 3; index++) {
+      for (const episode of episodes) {
+        const crop = crops.get(episode)?.[index];
+        if (!crop) continue;
+        const card = el("figure");
+        const img = el("img");
+        img.alt = "Draft placement for " + episode;
+        img.addEventListener("error", () => {
+          if (card.parentNode !== frames) return;
+          card.remove();
+          empty.textContent = "Preview unavailable. Check image details and slide layout.";
+          empty.hidden = !!frames.childElementCount;
+        });
+        card.append(img, el("figcaption", episode));
+        frames.append(card);
+        const params = new URLSearchParams({series, episode, crop, placement: "1"});
+        if (theme) params.set("theme", theme);
+        img.src = "/api/lesson-image?" + params;
+        if (frames.childElementCount === 3) break;
+      }
     }
+    empty.hidden = !!frames.childElementCount;
   }
-  empty.hidden = !!frames.childElementCount;
+  drawFrames("");
   const themes = el("fieldset");
   const options = el("div", null, "video-themes");
   const hint = el("p", "Loading themes…");
@@ -866,22 +877,57 @@ function confirmVideos(view, series, episodes, crops, generate) {
   actions.append(back, confirm);
   const content = el("div", null, "video-options");
   content.append(el("h3", "Draft slide previews"), frames, empty, themes);
-  dialog.append(title, content, status, actions);
+  if (drawer) {
+    const {row, details, voice, home} = drawer;
+    const wasOpen = details.open;
+    const info = el("p", [row.episode, row.display_status || row.status].filter(Boolean).join(" · "));
+    const total = row.images?.length || 0;
+    const placed = (row.images || []).filter(item => item.can_preview).length;
+    const summary = el("p", total ? "Image previews available: " + placed + " of " + total : "No images matched yet.");
+    details.open = true;
+    const tools = details.querySelector(".lesson-tools");
+    content.prepend(details, summary);
+    if (row.next_action) content.prepend(el("p", row.next_action, "drawer-next"));
+    content.append(el("h3", "Lesson tools"), tools);
+    const narration = voice.cloneNode(true);
+    narration.removeAttribute("id");
+    narration.value = voice.value;
+    const label = el("label", "Voice ");
+    label.append(narration);
+    narration.onchange = () => { drawer.voiceValue = narration.value; };
+    drawer.voiceValue = narration.value;
+    back.textContent = "Close";
+    confirm.textContent = "Make video";
+    confirm.disabled = !drawer.selectable;
+    if (drawer.selectable) actions.prepend(label);
+    dialog.append(title, info, actions, status, content);
+    dialog.addEventListener("close", () => {
+      details.append(tools);
+      details.open = wasOpen;
+      home.append(details);
+    });
+  } else {
+    dialog.append(title, content, status, actions);
+  }
   view.append(dialog);
   dialog.addEventListener("close", () => dialog.remove());
   dialog.addEventListener("cancel", event => {
-    if (confirm.disabled) event.preventDefault();
+    if (back.disabled) event.preventDefault();
   });
   back.onclick = () => dialog.close();
   dialog.showModal();
 
-  function addChoice(name, label) {
+  function addChoice(name, label, description = "") {
     const choice = el("label");
+    if (description) choice.title = description;
     const radio = el("input");
     radio.type = "radio";
     radio.name = "video-theme";
     radio.value = name;
     radio.checked = !name;
+    radio.addEventListener("change", () => {
+      if (radio.checked) drawFrames(name);
+    });
     if (name) {
       const img = el("img");
       img.alt = "";
@@ -893,14 +939,14 @@ function confirmVideos(view, series, episodes, crops, generate) {
     options.append(choice);
   }
   addChoice("", "Keep current themes");
-  fetch("/api/themes?" + new URLSearchParams({series})).then(responseData).then(data => {
+  fetch("/api/themes").then(responseData).then(data => {
     if (!dialog.open) return;
     const catalog = Array.isArray(data.themes) ? data.themes.filter(t => t?.name) : [];
     if (!catalog.length) throw new Error();
-    hint.textContent = "Choosing a theme saves it to the selected lessons only.";
-    for (const {name} of catalog) {
+    hint.textContent = "Confirming saves the theme to the selected lessons before generation.";
+    for (const {name, vibe, best_for} of catalog) {
       const label = name.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
-      addChoice(name, label + (name === data.series_theme ? " (series default)" : ""));
+      addChoice(name, label + (name === series_theme ? " (series default)" : ""), [vibe, best_for].filter(Boolean).join(" · "));
     }
   }).catch(() => {
     hint.textContent = "Themes unavailable. Your current settings will be used.";
@@ -911,6 +957,8 @@ function confirmVideos(view, series, episodes, crops, generate) {
     if (confirm.disabled) return;
     const theme = options.querySelector("input:checked").value;
     confirm.disabled = back.disabled = themes.disabled = true;
+    content.inert = true;
+    actions.inert = true;
     try {
       while (theme && savedCount < episodes.length) {
         const episode = episodes[savedCount];
@@ -924,6 +972,7 @@ function confirmVideos(view, series, episodes, crops, generate) {
     } catch (error) {
       status.textContent = "Could not save theme for " + episodes[savedCount] + ". " + error.message +
         " Saved " + savedCount + " of " + episodes.length + ". No videos started.";
+      content.inert = actions.inert = false;
       confirm.disabled = back.disabled = false;
       themes.disabled = savedCount > 0;
       return;
@@ -1174,7 +1223,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
       .filter(text => text !== row.next_action);
     const details = el("details", null, "lesson-details");
     const alerts = warnings.length === 1 ? " (1 alert)" : warnings.length ? " (" + warnings.length + " alerts)" : "";
-    const title = el("summary", "Lesson details" + alerts
+    const title = el("summary", "Quick view"
       + (row.images?.length ? " · Images: " + row.images.length : ""));
     details.append(title);
     details.open = expanded.has(row.episode);
@@ -1184,11 +1233,27 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
       else expanded.delete(row.episode);
     });
     for (const warning of warnings) details.append(el("small", warning, "planner-reason"));
-    if (row.images?.length) details.append(imagePanel(data.series, row));
+    const tools = el("div", null, "lesson-tools");
+    if (row.images?.length) tools.append(imagePanel(data.series, row));
     const metaBox = examPrepMeta(row);
     if (metaBox) details.append(metaBox);
     if (row.textbook) details.append(textbookLine(data.series, row));
-    lesson.append(details);
+    const open = el("button", "Details" + alerts, "btn planner-details");
+    open.type = "button";
+    open.setAttribute("aria-label", "Details for " + row.topic);
+    open.setAttribute("aria-haspopup", "dialog");
+    open.onclick = () => {
+      if (saving) return;
+      const drawer = {row, details, voice, home: lesson, selectable: selectable(row)};
+      confirmVideos(view, data, [row.episode], crops, () => {
+        void change({action: "run_selected", episodes: JSON.stringify([row.episode]), voice: drawer.voiceValue});
+      }, drawer);
+    };
+    tr.addEventListener("click", event => {
+      if (!event.target.closest("button, a, input, label, select, textarea, details, form") &&
+          !selectCell.contains(event.target)) open.click();
+    });
+    lesson.append(open, details);
     const rowActions = el("div", null, "planner-row-actions");
     let formRow = null;
     if (row.form) {
@@ -1203,19 +1268,18 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
           finish.setAttribute("aria-expanded", "false");
           return;
         }
-        formRow = document.createElement("tr");
+        formRow = document.createElement("div");
         formRow.className = "planner-form-row";
-        const cell = document.createElement("td");
-        cell.colSpan = 5;
+        const cell = el("div");
         cell.append(lessonForm(row, values => change({
           action: "save_lesson", episode: row.episode, lesson: JSON.stringify(values),
         }), () => finish.click()));
         formRow.append(cell);
-        tr.after(formRow);
+        finish.after(formRow);
         finish.setAttribute("aria-expanded", "true");
         cell.querySelector("input, textarea")?.focus();
       });
-      rowActions.append(finish);
+      details.append(finish);
     }
     const check = el("button", "Check lesson", "btn planner-check");
     check.type = "button";
@@ -1279,7 +1343,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
           return;
         }
         editor = topicEditor(row, topic => change({action: "edit_topic", episode: row.episode, topic}), () => edit.click());
-        lesson.append(editor);
+        tools.append(editor);
         edit.setAttribute("aria-expanded", "true");
         editor.querySelector("input")?.focus();
       });
@@ -1290,7 +1354,8 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
       watch.href = "#approval/" + mediaKey({series: data.series, id: row.episode});
       rowActions.append(watch);
     }
-    details.append(rowActions);
+    tools.append(rowActions);
+    details.append(tools);
     const state = el("td", row.display_status || row.status, "planner-state");
     if (row.continue_run) {
       state.append(document.createElement("br"));
@@ -1378,7 +1443,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     if (saving) return;
     const current = ++pageRequest;
     function editing() {
-      if (!body.querySelector(".planner-lesson-form, .planner-topic-form")) return false;
+      if (!view.querySelector(".planner-lesson-form, .planner-topic-form, .lesson-drawer")) return false;
       drawControls();
       feedback.textContent = "Save or cancel the open editor before changing the list.";
       return true;
@@ -1603,6 +1668,8 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     saving = true;
     ++pageRequest;
     controls.inert = true;
+    const drawer = view.querySelector(".lesson-drawer");
+    if (drawer) drawer.inert = true;
     message.textContent = "Saving planner changes…";
     message.removeAttribute("role");
     try {
@@ -1636,10 +1703,13 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     } catch (error) {
       if (viewId !== requestId || !container.isConnected || !isCurrent()) return;
       message.textContent = error.message || "Planner change failed.";
+      const drawerError = drawer?.querySelector(":scope > [role=alert]");
+      if (drawerError) drawerError.textContent = message.textContent;
       message.setAttribute("role", "alert");
     } finally {
       saving = false;
       controls.inert = false;
+      if (drawer) drawer.inert = false;
     }
   }
 
@@ -1671,7 +1741,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     }
     if (saving) return;
     const selectedVoice = voice.value;
-    confirmVideos(view, data.series, episodes, crops, () => {
+    confirmVideos(view, data, episodes, crops, () => {
       void change({action: "run_selected", episodes: JSON.stringify(episodes), voice: selectedVoice});
     });
   });

@@ -124,6 +124,9 @@ The default render canvas is 1920×1080. Font sizes and colors still follow the 
 
 ## 4. Preview and choose a slide theme
 
+In Planner, click a lesson or its **Details** button. Review the automatic image placements, choose a theme and check the voice. **Make video** starts just that lesson, even if other rows are selected. For a batch, check rows across pages and use **Make videos** in the main view. Choosing a theme updates the draft previews. Closing before generation leaves theme settings alone. If there are no usable crops, compare the sample thumbnails instead.
+
+
 Run `vlp themes` to list the installed themes and see the default. To compare them visually, generate a contact sheet from the repository root:
 
 ```powershell

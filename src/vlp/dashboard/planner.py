@@ -951,6 +951,7 @@ class Plan:
         return {
             "series": self.key,
             "series_options": self.keys,
+            "series_theme": self.series.data.get("theme"),
             "syllabus": self.syllabus,
             "syllabus_error": self.syllabus_error,
             "revision": self.rev,

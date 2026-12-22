@@ -435,7 +435,7 @@ assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource l
   assert.match($(".list-actions").textContent, /2 selected/);
   const posts = [];
   globalThis.fetch = async (url, options) => {
-    if (url === "/api/themes?series=example") return {ok:true, text:async()=>JSON.stringify({
+    if (url === "/api/themes") return {ok:true, text:async()=>JSON.stringify({
       themes:[{name:"chai_light"}], series_theme:"chai_light"
     })};
     if (options?.method !== "POST") return priorFetch(url, options);
@@ -450,6 +450,7 @@ assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource l
   assert.match($(".video-themes img").src, /themes.preview.chai_light[?]scene=hook/);
   $(".video-themes input[value=chai_light]").click();
   assert.equal(posts.length, 0);
+  assert($$(".video-frames img").every(img => img.src.includes("theme=chai_light")));
   $(".video-actions .btn-primary").click();
   await tick();
   assert.deepEqual(posts.map(([url,f])=>[url,f.episode,f.theme]), [
@@ -502,6 +503,14 @@ assert($(".planner-progress-list").textContent.includes("content/lessons/example
 assert.match($('.planner-progress-row[data-episode="ex02"]').textContent,/draft created/);
 assert.equal($("#planner-voice").value,"edge");
 assert.equal($("#planner-start button").disabled,false);
+$('.planner-table input[data-episode="ex02"]').closest("tr").querySelector("strong").click();
+await tick();
+assert($(".lesson-drawer[open]"));
+$(".lesson-drawer .video-actions .btn-primary").click();
+await tick();
+assert.deepEqual(JSON.parse(plannerChanges.at(-1).get("episodes")), ["ex02"]);
+assert.equal(plannerChanges.at(-1).get("voice"), "edge");
+plannerChanges.pop();
 $("#planner-start").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
 await tick();
 assert.equal($(".video-confirm h2").textContent, "Generating 1 lesson");
@@ -564,7 +573,9 @@ assert(!$(".planner-view").textContent.includes("Offline provider"));
 assert(!$(".planner-view").textContent.includes("Script action"));
 assert(!$(".planner-view").textContent.includes("Manual draft"));
 assert($('#planner-generation-action option[value="plan-only"]').disabled);
-$(".planner-finish").click();
+$(".planner-finish").closest("tr").querySelector(".planner-details").click();
+await tick();
+$(".lesson-drawer .planner-finish").click();
 assert($(".planner-lesson-form"));
 $("#lesson-ex01-title").value = "Title";
 $("#lesson-ex01-hook").value = "नमस्कार";

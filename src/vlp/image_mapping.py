@@ -249,7 +249,7 @@ def update(series: Series, episode: str, edit: tuple[str, str, str], version: st
         atomic_write_json(path, data)
 
 
-def placement(series: Series, episode: str, key: str) -> bytes:
+def placement(series: Series, episode: str, key: str, theme: str | None = None) -> bytes:
     """Draw a temporary review frame. Never write the draft figure into the lesson."""
     from vlp.pipeline import Pipeline
     from vlp.render.compositor import Compositor
@@ -265,7 +265,7 @@ def placement(series: Series, episode: str, key: str) -> bytes:
         raise LessonError("Choose an available slide first.")
     index = next(i for i, s in enumerate(lesson.slides) if s.get("content_id") == row["target"])
     lesson.slides[index]["figure"] = row["name"]
-    pipe = Pipeline(series)
+    pipe = Pipeline(series, theme=theme)
     comp = Compositor(lesson, pipe.style_for(lesson), pipe.theme(lesson))
     built = comp.build_slide(index, {"start": 0, "cues": {"ans": 0}, "timers": []})
     frame = comp.frame(built, 1)

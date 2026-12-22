@@ -26,7 +26,8 @@ from vlp.render.theme import THEMES, UnknownThemeError, check_theme, make_theme,
 from vlp.render.thumbnail import render_thumbnail
 
 NEW = ["masterji", "amber_glow", "editorial_cream", "workbook", "classroom", "neon_blue", "chalkboard", "glass_purple"]
-ALL = ["chai_hybrid", "chai_dark", "chai_light", *NEW, "whiteboard", "cards"]
+STUDY = ["forest_study", "clear_sky", "lilac_notes", "exam_focus"]
+ALL = ["chai_hybrid", "chai_dark", "chai_light", *STUDY, *NEW, "whiteboard", "cards"]
 
 
 # ---------------------------------------------------------------- registry
@@ -34,7 +35,7 @@ def test_all_themes_are_registered_in_display_order():
     assert theme_names() == ALL
     assert set(THEMES) == set(ALL)
     assert DEFAULT_THEME == "chai_hybrid" == DEFAULT_STYLE["theme"]
-    for name in NEW:
+    for name in NEW + STUDY:
         book = FontBook(DEFAULT_STYLE, name, RenderReport())
         assert Path(book.regular).name == "Mukta-Regular.ttf"  # HarfBuzz-shaped Mukta, like the ChaiCode themes
         th = make_theme(name, book, 1920, 1080)
@@ -43,7 +44,7 @@ def test_all_themes_are_registered_in_display_order():
 
 
 # ---------------------------------------------------------------- every scene type + thumbnail in every new theme
-@pytest.mark.parametrize("theme", NEW)
+@pytest.mark.parametrize("theme", NEW + STUDY)
 def test_every_scene_type_renders_in_each_new_theme(theme, tmp_path):
     report = RenderReport()
     comp = compositor(theme, report)
@@ -76,6 +77,14 @@ def test_new_themes_have_distinct_canvases_and_brightness():
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             assert np.abs(seen[a] - seen[b]).mean() > 8, (a, b)  # every theme looks different
+
+
+@pytest.mark.parametrize("name", STUDY)
+def test_study_theme_circled_answer_preserves_underlying_text(name):
+    # The answer is already drawn when the compositor paints the surrounding pill.
+    theme = make_theme(name, FontBook(DEFAULT_STYLE, name, RenderReport()), 1920, 1080)
+    assert isinstance(theme, chai.StudyTheme)
+    assert theme.palette.tip_fill[3] <= 40
 
 
 def test_signature_details():

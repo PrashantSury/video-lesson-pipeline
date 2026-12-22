@@ -20,6 +20,24 @@ async function exercise(browser, width) {
   await page.getByRole("button", {name:"Next", exact:true}).click();
   await select("ex101").check();
   assert.equal(await q(".planner-table tbody tr").count(), 1);
+  await q(".planner-details").click();
+  const drawer = q(".lesson-drawer");
+  await drawer.waitFor();
+  const choices = drawer.locator(".video-themes");
+  await choices.locator("input[value=forest_study]").waitFor({timeout:90000});
+  for (const name of ["forest_study", "clear_sky", "lilac_notes", "exam_focus"]) {
+    await choices.locator("input[value=" + name + "]").check();
+    const frame = drawer.locator(".video-frames img");
+    assert.match(await frame.getAttribute("src"), new RegExp("theme=" + name));
+    await frame.evaluate(node => node.decode());
+  }
+  assert(await drawer.evaluate(node => node.scrollWidth <= node.clientWidth));
+  await drawer.locator(".video-options").evaluate(node => { node.scrollTop = 0; });
+  for (const img of await choices.locator("img").all()) await img.evaluate(node => node.decode());
+  await page.screenshot({path:"output/drawer-" + width + ".png"});
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({state:"hidden"});
+  assert(await select("ex101").isChecked());
   await q(".lesson-details > summary").click();
   await q(".lesson-images > summary").click();
   await page.getByText("Preview placement", {exact:true}).click();
@@ -47,7 +65,6 @@ async function exercise(browser, width) {
   await q("#planner-start button").click();
   const dialog = page.getByRole("dialog", {name:"Generating 2 lessons"});
   await dialog.waitFor();
-  // The real theme catalog computes status for all 101 fixture lessons.
   await dialog.locator(".video-themes img").first().waitFor({timeout: 90000});
   assert.equal(await dialog.locator(".video-frames img").count(), 2);
   for (const img of await dialog.locator("img").all()) await img.evaluate(node => node.decode());

@@ -2,11 +2,11 @@
 
 ## Planner video confirmation
 
-Make videos opens a native dialog for one or more lessons. It uses up to three eligible placements from pages loaded in this view. Theme thumbnails show the hook scene. The placement images show the current draft and do not change when a theme is chosen.
+Click a lesson or Details for a single-lesson drawer. Quick view keeps inline expansion and the bulk controls available. The drawer moves the existing lesson controls into the dialog and restores them on close to preserve editor state. Make videos still uses the cross-page selection. Both views show up to three eligible placements from loaded pages and redraw them when a theme changes. A sample hook thumbnail is available even without crops.
 
 Keep current themes skips writes. An explicit choice saves each selected lesson before the existing run_selected request. If a save fails, retry resumes at the failed lesson. Leaving after a partial save preserves earlier saves. Add PDF remains in the Resource Library, accessible via Open resource library.
 
-Regression coverage lives in tests/dashboard_ui.mjs and tests/dashboard_101.cjs. Next, check the dialog with the owner's preferred themes and confirm the selection before starting any real run.
+The [verification ledger](PROGRESS.md) records 1,344 passing tests, six environment skips and the two Chrome widths. Regression coverage lives in tests/dashboard_ui.mjs and tests/dashboard_101.cjs. Next, check the dialog with the owner's preferred themes and confirm the selection before starting any real run.
 
 Windows verification passed with `node --experimental-default-type=module tests/dashboard_ui.mjs` and `python tests/dashboard_101.py` using the local Playwright installation. Chrome loaded both placements and the theme thumbnails, kept Generate visible and preserved selection after Escape at 360 and 1440 px.
 

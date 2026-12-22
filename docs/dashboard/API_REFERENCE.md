@@ -4,6 +4,8 @@ Use URLs relative to the displayed loopback origin. HTML and JSON are uncached. 
 
 | Method and path | Result |
 |---|---|
+| GET /api/lesson-image?series=S&episode=E&crop=C&placement=1&theme=T | The optional registered theme affects this preview only. Omit it for normal theme resolution. |
+| GET /api/themes | Lightweight catalog for the picker. The Planner snapshot includes the optional series_theme for labeling. |
 | GET / and GET /ui/ | With no run selected, / redirects to the dashboard shell. The Planner is a SPA view. /ui redirects to /ui/. CSS and modules use explicit paths under /ui/ |
 | GET /api/snapshot | Object with episodes and skipped_series count. Rows retain series, id, topic, language, state, open_review, hash and nullable drift, and add display_status, source_readiness, next_action and preview_only |
 | GET /api/health | Array of name, status and note strings. OAuth is unchecked. Worker reports lease observations |

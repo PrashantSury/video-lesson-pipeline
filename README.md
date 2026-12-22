@@ -125,10 +125,14 @@ slide; the legacy `whiteboard` and `cards` themes are unchanged. `[[x]]` marks t
 The dark/light backdrops are rendered once and cached. These themes draw a `03 / 08` counter and progress bar, so a
 chunk's hash includes its position (inserting a slide re-renders the slides after it).
 
-More looks, all selectable by name (same layouts, cached canvases, Mukta text, vector arrows):
+More looks, all selectable by name (shared layouts, Mukta text, vector arrows):
 
 | theme | look | good for |
 | --- | --- | --- |
+| `forest_study` | forest green, ivory text and yellow emphasis | grammar and teacher-led explanations |
+| `clear_sky` | white and blue with cool highlights | worked examples |
+| `lilac_notes` | lavender paper, plum ink and rose highlights | reading and vocabulary |
+| `exam_focus` | midnight navy and bright cyan | timed practice and revision |
 | `masterji` | warm dark, orange underline under the `[[key phrase]]`, curved hand-drawn arrows, slashed-out wrong options | worked examples, MCQ elimination |
 | `amber_glow` | black-amber canvas, warm halo and orbit line, glowing amber-gold cards | exam tricks, maths shortcuts |
 | `editorial_cream` | cream paper, terracotta watercolour washes, navy ink, terracotta badges | grammar, reading passages |

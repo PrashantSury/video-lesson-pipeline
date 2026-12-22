@@ -205,7 +205,10 @@ def test_real_directive_and_draft_preview(project):
     args = Namespace(episode="ex01", pad=4, dpi=300, ocr_lang=None, no_trim=True, dry_run=False, force=False, directive="bird")
     crop.prepare(series, args, directive)
     original = path.read_bytes()
-    assert mapping.placement(series, "ex01", "bird").startswith(b"\x89PNG")
+    default = mapping.placement(series, "ex01", "bird")
+    assert default.startswith(b"\x89PNG")
+    themed = mapping.placement(series, "ex01", "bird", "lilac_notes")
+    assert themed.startswith(b"\x89PNG") and themed != default
     assert path.read_bytes() == original
     assert mapping.refresh(series, "ex01", data, data)
     row = data["meta"]["image_assignments"]["bird"]

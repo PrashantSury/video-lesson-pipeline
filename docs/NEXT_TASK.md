@@ -1,6 +1,6 @@
 # Active task - Sprint 10 complete (ready for owner review & Sprint 11)
 
-Dashboard follow-up: review the [Planner confirmation dialog](dashboard/HANDOVER.md#planner-video-confirmation) for one lesson and a batch. Use Back to edit to exit without saving or generating.
+Dashboard follow-up — review the [Planner drawer and bulk confirmation](dashboard/HANDOVER.md#planner-video-confirmation) on an existing draft with multiple placements. Try a theme and close without generating. See the [test ledger](dashboard/PROGRESS.md) for verification results.
 
 All Sprint 10 implementation items (`10.0`, `R-10.1A`–`E`, `R-10.2A`–`K`, and `R-10.3`–`R-10.8`) are **implemented and tested** on `sprint-10` and synced to `main`. Preserve the local Marathi series YAML edit.
 

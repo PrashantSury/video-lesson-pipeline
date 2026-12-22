@@ -1,5 +1,10 @@
 # Decision log
 
+**Approved · Planner drawer · 2026-12-22**
+
+The owner requested a lesson drawer and live theme previews. Use the same confirmation and per-lesson saves for one lesson and a batch. A preview may override the theme in memory only. Keep image matching automatic and retain advanced image details. The four study palettes use Chai layouts with the existing chai_hybrid Mukta fonts. Keeping the global font map unchanged preserves existing render hashes.
+
+
 **Approved · Planner confirmation · 2026-12-21**
 
 The owner chose per-lesson theme saves on confirmation. Leave series defaults, unselected lessons and the generation pipeline unchanged. PDF management belongs in the Resource Library.

@@ -279,8 +279,11 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         return
                     if path == "/api/lesson-image":
                         try:
-                            show = image_mapping.placement if query.get("placement") == ["1"] else image_mapping.preview
-                            png = show(chosen, episode, query.get("crop", [""])[0])
+                            crop = query.get("crop", [""])[0]
+                            if query.get("placement") == ["1"]:
+                                png = image_mapping.placement(chosen, episode, crop, query.get("theme", [""])[0])
+                            else:
+                                png = image_mapping.preview(chosen, episode, crop)
                         except (OSError, ValueError, KeyError, TypeError):
                             self.send(404, "text/plain", b"Image preview unavailable. Check the crop and slide layout.")
                         else:

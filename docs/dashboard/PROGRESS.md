@@ -2,6 +2,14 @@
 
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
+## Planner drawer and study themes · 2026-12-22
+
+Single-lesson and bulk confirmation share live placement previews. Added Forest Study, Clear Sky, Lilac Notes and Exam Focus. All 28 sample scenes rendered with no missing glyphs or overflow. Visually checked bilingual hook and steps samples, including the translucent circled answer.
+
+The editable install succeeded. Ruff passed and mypy reported no issues in 107 files. Pytest passed 1,344 tests with six environment skips (Tesseract, symlinks, RAQM). Use a fresh short pytest base directory on Windows. The default temporary path produced four source promotion failures before this change. The offline DOM harness and synthetic 101-lesson Chrome checks passed at 360 and 1440 px. The browser fixture substitutes synthetic images. Real crop rendering and draft immutability are covered separately by the image mapping tests.
+
+Next, inspect a draft with several eligible placements in the owner's preferred theme. No real generation or upload was started.
+
 Historical checklist follows. Use the current ledger for expanded scope.
 
 ## Phase 9 Part 3 — 9E guarded publishing
