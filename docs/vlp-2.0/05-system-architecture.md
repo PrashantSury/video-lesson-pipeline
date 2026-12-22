@@ -1,0 +1,41 @@
+# 05 — System architecture
+
+[Index](README.md)
+
+## Target flow
+
+```text
+Approved sources (sources/, boards/)
+  → Examination Profile Registry      (exam_profiles.py, exam-profile.yaml)
+  → Subject Strategy Registry         (sources/subjects/*.yaml + new strategies)
+  → Educational Content Intelligence  (extends exam_outline.py / exam_lesson.py)
+  → Pedagogical planning              (plan: objectives, scene roles, depth profile)
+  → Visual Intelligence               (figure registry, matcher, SVG diagrams)
+  → Editable scene specification      (lesson JSON + optional scene fields)
+  → Narration and animation timeline  (tts.py cues → scene timeline)
+  → Rendering                         (existing Pillow renderer; optional adapter after PoC)
+  → Quality assurance                 (qa.py, educational_qa.py + new checks)
+  → Human review / approval           (unchanged gates)
+  → Video
+```
+
+## Components
+
+| Component | Responsibility | Existing base | New? |
+|---|---|---|---|
+| Examination Profile Registry | Exam structure, papers, subjects, patterns from official sources | `exam_profiles.py`, `exam_registry.py` | Extend |
+| Subject Strategy Registry | Teaching pattern per subject family | `sources/subjects/*.yaml` | Extend |
+| Content Intelligence | Rich, source-backed content blocks | `exam_outline.py`, `exam_lesson.py`, `textbook_lesson.py` | Extend |
+| Pedagogical planner | Lesson-level plan and depth profile | `teaching.py`, `syllabus.py`, `lesson_segmentation.py` | New thin layer |
+| Visual Intelligence | Asset registry, matching, diagrams, visual QA | `crop.py`, `figures.py`, `image_mapping.py`, `visual_assets.py`, `figure_provenance.py` | Extend + diagram module |
+| Scene specification | Editable source of truth | `lesson.py` schema v1/v2 | Optional additive fields |
+| Renderer | Frames, chunks, stitching | `render/*`, `chunks.py`, `pipeline.py` | Keep; adapter only after PoC |
+| QA | Technical + educational | `qa.py`, `educational_qa.py`, `review.py` | Extend |
+| Dashboard | Planner, Batch, Chunks QA, future Slide Editor | `dashboard/*` | Extend |
+
+## Rules
+
+- Add stages **inside** the existing pipeline; no parallel rendering pipeline.
+- Every new stage writes provenance and is covered by input fingerprints so unchanged scenes reuse caches.
+- Manual edits are protected (existing approved/user-authored protection in generation).
+- A new exam or subject is added by configuration, not renderer changes.

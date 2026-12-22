@@ -173,7 +173,7 @@ Read [Textbook visuals](docs/TEXTBOOK_VISUALS.md). Check review warnings and qa.
 
 ## Development (changing VLP itself)
 
-Must read: this file, [README.md](README.md), [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md).
+Must read: this file, [README.md](README.md), [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md). For VLP 2.0 work (P0), also read [docs/vlp-2.0/README.md](docs/vlp-2.0/README.md) and the [VLP 2.0 handoff](docs/vlp-2.0/17-development-handoff.md) before implementing changes.
 Read when relevant: [docs/autopilot/sprint-10/REQUIREMENTS.md](docs/autopilot/sprint-10/REQUIREMENTS.md), [docs/autopilot/sprint-10/PROGRESS.md](docs/autopilot/sprint-10/PROGRESS.md), [docs/autopilot/ARCHITECTURE.md](docs/autopilot/ARCHITECTURE.md), [docs/autopilot/DECISIONS.md](docs/autopilot/DECISIONS.md), [docs/autopilot/HANDOVER.md](docs/autopilot/HANDOVER.md) and [docs/dashboard/HANDOVER.md](docs/dashboard/HANDOVER.md). Prior chats are unnecessary.
 
 Verify before and after every change (exactly what CI runs):

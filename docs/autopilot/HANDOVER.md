@@ -1,5 +1,10 @@
 # Development handover
 
+## P0 VLP 2.0 documentation baseline (2026-12-22)
+
+Documented [VLP 2.0 — Content Intelligence & Rich Video Generation](../vlp-2.0/README.md) as the highest-priority initiative (Proposed). Documentation only; no production code, dependencies or workflows changed. Existing sprint items are kept and marked deferred, dependent or parallel in the [roadmap](../ROADMAP.md). Next: owner review, then [Phase A](../vlp-2.0/18-phase-a-implementation-prompt.md) after approval.
+
+
 The [Planner confirmation update](../dashboard/HANDOVER.md#planner-video-confirmation) is a separate owner-approved dashboard change. Sprint 11 remains proposed.
 
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)

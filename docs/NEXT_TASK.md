@@ -1,4 +1,12 @@
-# Active task - Sprint 10 complete (ready for owner review & Sprint 11)
+# Active task - Owner review of P0 VLP 2.0 documentation (Phase A awaits approval)
+
+**P0 — VLP 2.0: Content Intelligence & Rich Video Generation** is now the highest-priority initiative: [index](vlp-2.0/README.md) · [handoff](vlp-2.0/17-development-handoff.md) · [phases](vlp-2.0/14-implementation-roadmap.md). The documentation baseline is proposed; no production code changed.
+
+Next: owner reviews the VLP 2.0 docs and the [decisions needing approval](vlp-2.0/16-risks-and-decisions.md#decisions-requiring-owner-approval), including confirming the reference videos. After approval, start [Phase A — Architecture and quality baseline](vlp-2.0/18-phase-a-implementation-prompt.md). Do not start production implementation before approval.
+
+## Previous active items (still open)
+
+### Active task - Sprint 10 complete (ready for owner review & Sprint 11)
 
 [Planner Concept B (B.1–B.6)](planner-redesign/PROGRESS.md) is **complete** and pushed to `main` (`d1fd6db..a14eff8`). 70 focused pytest cases, all 10 Node DOM suites, Ruff, and mypy (107 files) pass. Owner manual browser checks remain open for additional widths, dark mode, zoom and assistive technology. No API or approval changes.
 

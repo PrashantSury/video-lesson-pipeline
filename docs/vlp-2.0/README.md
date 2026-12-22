@@ -1,0 +1,54 @@
+# VLP 2.0 — Learning Studio: Content Intelligence & Rich Video Generation
+
+**Status:** Proposed documentation baseline (22 Dec 2026). Documented against `origin/main` `741b9cc`. No production code changed.
+**Priority:** **P0 — VLP 2.0: Content Intelligence & Rich Video Generation**, the highest-priority development work in the [active roadmap](../ROADMAP.md).
+**Gate:** Production implementation starts only after the owner's explicit approval (see [open decisions](16-risks-and-decisions.md#decisions-requiring-owner-approval)).
+
+## Why P0
+
+VLP already plans, renders, checks and guards videos well, but the output itself is the weak point:
+
+- Reported and measured videos are short: the Sprint 9 acceptance runs were **56 s, 3 min 32 s and 3 min 24 s**; box baseline renders measured **3 min 13 s, 1 min 25 s and 2 min 8 s** ([analysis](03-reference-video-analysis.md)).
+- Explanations are thin: sampled generated Marathi slides repeat the same source sentence under one word, with no worked reasoning ([current state](02-current-state-assessment.md)).
+- Textbook crops are extracted and traceable, but not reliably visible in generated videos (open issue **S10-02**).
+- Themes change appearance, not teaching quality.
+- Relevant diagrams and illustrations are not generated automatically.
+- Narration/visual synchronisation and exam-oriented teaching structure need improvement.
+- Bulk generation should produce content-rich videos without extensive manual fixing.
+
+Non-critical feature expansion is paused until this content-quality foundation exists. **Exceptions:** critical security fixes, data-integrity issues and production-blocking defects.
+
+## Documents
+
+| # | Document | Covers |
+|---|---|---|
+| 01 | [Product vision](01-product-vision.md) | Current vs target pipeline, principles, non-goals |
+| 02 | [Current-state assessment](02-current-state-assessment.md) | Documentation audit, capability inventory, **current-to-target capability matrix** |
+| 03 | [Reference video analysis](03-reference-video-analysis.md) | Reference videos vs current VLP output, evidence and gaps |
+| 04 | [Functional requirements](04-functional-requirements.md) | Functional and non-functional requirements, content-depth profiles |
+| 05 | [System architecture](05-system-architecture.md) | Target components, data flow, reuse map |
+| 06 | [Educational Content Intelligence](06-content-intelligence.md) | Deterministic content engine, templates, limits |
+| 07 | [Visual Intelligence](07-visual-intelligence.md) | Figure lifecycle, matching, SVG diagrams, visual QA |
+| 08 | [Subject and examination architecture](08-subject-exam-architecture.md) | Registries, **exam and subject coverage matrix** |
+| 09 | [Learning Studio design system](09-learning-studio-design-system.md) | Theme vs layout vs scene vs animation, 10 layouts, guidelines |
+| 10 | [Technology evaluation](10-technology-evaluation.md) | Open-source options, licences, recommendations |
+| 11 | [Editable scene schema](11-editable-scene-schema.md) | Lesson JSON extensions, examples, migration |
+| 12 | [Dashboard integration](12-dashboard-integration.md) | Planner, Slide Editor, Batch view, QA |
+| 13 | [Video quality benchmark](13-video-quality-benchmark.md) | A/B/C benchmark plan, metrics, thresholds |
+| 14 | [Implementation roadmap](14-implementation-roadmap.md) | Phases A–F, sprint mapping, **deferred items**, phase acceptance |
+| 15 | [Testing strategy](15-testing-strategy.md) | Automated vs teacher-reviewed checks per phase |
+| 16 | [Risks and decisions](16-risks-and-decisions.md) | Risks, assumptions, missing evidence, approvals needed |
+| 17 | [Development handoff](17-development-handoff.md) | Resume point for the next developer or agent |
+| 18 | [Phase A implementation prompt](18-phase-a-implementation-prompt.md) | Ready-to-use prompt for the first phase |
+
+## Reading order for a new session
+
+1. [AGENTS.md](../../AGENTS.md) → [roadmap](../ROADMAP.md) → [active task](../NEXT_TASK.md)
+2. This index → [handoff](17-development-handoff.md) → [roadmap phases](14-implementation-roadmap.md)
+3. The phase-specific documents named in the handoff.
+
+## Honesty notes
+
+- Reference videos were **not** supplied with their original file names. Two candidate files found on the box (`/workspace/voice-refs/ref1.mp4`, `ref2.mp4`) were analysed from sampled frames; identity is inferred from on-screen titles. See [03](03-reference-video-analysis.md).
+- No narration was transcribed (Whisper is not installed on the box) and no audio was listened to.
+- No quality scores or benchmark measurements are claimed beyond the measurements recorded in [03](03-reference-video-analysis.md).

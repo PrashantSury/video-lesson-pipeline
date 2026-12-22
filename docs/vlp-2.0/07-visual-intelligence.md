@@ -1,0 +1,37 @@
+# 07 — Visual Intelligence Engine
+
+[Index](README.md) · Proposed (Phase C)
+
+## Lifecycle
+
+```text
+PDF → Figure Extraction → Asset Registry → Concept Matching → Scene Assignment → Rendering → Visual QA
+```
+
+| Stage | What happens | Existing base |
+|---|---|---|
+| Figure extraction | Page images, crops, bounding boxes | `crop.py`, `figures.py`, `page_extraction.py` |
+| Asset registry | One record per asset: source file, page, bbox, PNG hash, rights, human verification state | `figure_provenance.py`, `visual_assets.py` |
+| Concept matching | Match asset captions/nearby text/keywords to scene concepts; rank | `image_mapping.py` |
+| Scene assignment | Choose layout slot; record intended scene ID | `image_mapping.py`, Planner placement |
+| Rendering | Place asset in slide/scene | `render/figure_layout.py`, compositor |
+| Visual QA | Confirm asset pixels are present in the intended rendered chunk | `visual_assets.trace_assets()` |
+
+**Rule:** a successfully cropped image is not "integrated" until it appears in its intended rendered scene (`visible_in_render: True`). This directly addresses open issue **S10-02**.
+
+## Capabilities
+
+- Textbook figure discovery and existing crop integration.
+- Figure metadata with source page and bounding box.
+- Concept-to-figure matching and relevance ranking (keyword/caption overlap, page proximity, section match).
+- Automatic scene placement with layout-aware sizing.
+- Generated SVG diagrams: number lines, place-value charts, fraction bars, step ladders, flow charts, simple graphs, Venn diagrams, timelines.
+- Mathematical visualisations, scientific diagrams (labelled parts), reasoning patterns (series, matrices), maps (only from permitted sources), contextual language illustrations (authored/permitted icon sets only).
+- Fallback order: verified textbook figure → generated diagram → structured text layout. Never decorative filler (D38).
+- Asset caching keyed by source hash + crop + render settings.
+- Visual quality validation: resolution at placement size, clipping, contrast, small text.
+- Human review for uncertain matches and all rights/verification gates.
+
+## Safety
+
+Human figure verification and reuse-rights gates stay unchanged. Unverified assets fall back to text-only.

@@ -20,10 +20,18 @@ These milestones identify code and historical reports. Individual unchecked task
 |9|6b446e3 through d1eea94 [structured generation](autopilot/sprint-9-video-generation.md), aac9260 through 55b9f5d [9.1 identity, fingerprints and duration corrections](autopilot/sprint-9.1-integration-corrections.md).|
 |Original 10|7f1ff8f [crop mapping and Planner controls](autopilot/sprint-10-image-mapping.md). Browser, human crop and remote matrix evidence outstanding.|
 
+## P0 — VLP 2.0: Content Intelligence & Rich Video Generation
+
+**Highest-priority initiative** (documented 22 Dec 2026, Proposed pending owner approval): [VLP 2.0 Learning Studio](vlp-2.0/README.md). Current generated videos are short and text-heavy, textbook crops are not reliably visible (S10-02), and themes change appearance rather than teaching. VLP 2.0 builds deterministic content intelligence, visual intelligence, editable scenes and educational QA. See the [handoff](vlp-2.0/17-development-handoff.md).
+
+Non-critical feature expansion is paused until this foundation exists. Exceptions: critical security fixes, data-integrity issues and production-blocking defects.
+
 ## Delivery sequence
 
-1. [Expanded Sprint 10](autopilot/sprint-10/README.md) begins with 10.0 documentation review. Then dashboard usability → universal sources → syllabus planning → layouts → assets → generation → practice → stabilization. Resolve reported source visibility and crop gaps against actual evidence.
-2. After the [transition gate](autopilot/sprint-10/README.md#transition-gate) and explicit owner approval, [Sprint 11 — All Exams & Polish](autopilot/sprint-11/README.md) validates every configured level before the [release decision](autopilot/sprint-11/RELEASE_CHECKLIST.md).
-3. Optional post-render workflow (Proposed): [Sprint 12 — Slide Editor & Planner Integration](autopilot/sprint-12/README.md) adds in-dashboard single-slide editing and incremental chunk re-rendering from Planner Concept B and Chunks QA (not content generation).
+1. [Expanded Sprint 10](autopilot/sprint-10/README.md) (implemented; owner review gates open) begins with 10.0 documentation review. Then dashboard usability → universal sources → syllabus planning → layouts → assets → generation → practice → stabilization. Resolve reported source visibility and crop gaps against actual evidence.
+2. Deferred / dependent on the P0 content foundation: after the [transition gate](autopilot/sprint-10/README.md#transition-gate) and explicit owner approval, [Sprint 11 — All Exams & Polish](autopilot/sprint-11/README.md) validates every configured level before the [release decision](autopilot/sprint-11/RELEASE_CHECKLIST.md).
+3. Dependent on P0; may run in parallel if approved. Optional post-render workflow (Proposed): [Sprint 12 — Slide Editor & Planner Integration](autopilot/sprint-12/README.md) adds in-dashboard single-slide editing and incremental chunk re-rendering from Planner Concept B and Chunks QA (not content generation).
+
+4. **P0 — VLP 2.0** proposed phases: A baseline (Sprint 13) → B content intelligence (14) → C visual intelligence (15) → D animation (16) → E editable workflow (17) → F QA and readiness (18). See the [VLP 2.0 roadmap](vlp-2.0/14-implementation-roadmap.md).
 
 The roadmap owns sequence. Sprint specifications own requirements and their ledgers own status. Architecture pages explain mechanisms, decisions record rationale, handovers preserve context and AGENTS.md governs agent conduct.

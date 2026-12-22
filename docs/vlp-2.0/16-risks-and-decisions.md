@@ -1,0 +1,44 @@
+# 16 — Risks and decisions
+
+[Index](README.md)
+
+## Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Deterministic generation cannot add depth for prose topics | Thin Marathi/English lessons remain | Authored template banks; honest warnings; teacher edits |
+| Few human-verified textbook crops | Visual coverage low | Generated diagrams; prioritise crop verification (S10-02) |
+| Reference evidence incomplete | Baseline comparison weak | Owner confirms references; Phase A narration analysis |
+| New renderer hurts Devanagari or performance | Regressions | PoC; keep existing renderer fallback |
+| edge-tts needs internet | Offline renders fail | Evaluate local TTS; silent preview path exists |
+| Schema changes break old lessons | Lost compatibility | Additive fields, compatibility tests |
+| Scope growth / credit usage | Delays, cost | Small phases, approval gates |
+| Exam profile gaps (S10-05, missing profiles) | Wrong exam framing | Resolve profiles before cross-exam rollout |
+
+## Assumptions
+
+1. `/workspace/voice-refs/ref1.mp4` and `ref2.mp4` are the two named reference videos (inferred from on-screen titles).
+2. "About three minutes" refers to current generated lessons such as the Sprint 9 acceptance runs.
+3. VLP 2.0 phases take new sprint numbers 13–18; existing sprint numbers are unchanged.
+4. Rule-based generation remains mandatory (no AI) unless the owner decides otherwise.
+
+## Missing evidence
+
+- Original reference files by name; narration transcripts; sync analysis.
+- Same-topic VLP baselines for the reference maths topics.
+- Design previews (not produced).
+- Technology performance/maintenance benchmarks and some licence details (Piper current repo, PyMuPDF distribution terms).
+- Official syllabus re-verification for exams without profiles.
+
+## Decisions requiring owner approval
+
+| ID | Decision | Needed before |
+|---|---|---|
+| V2-D1 | Approve P0 priority and deferral of Sprint 11 / Sprint 12 as proposed | Phase A |
+| V2-D2 | Confirm reference video identity or supply originals | Phase A |
+| V2-D3 | Keep rules-only generation (no AI) for content depth | Phase B |
+| V2-D4 | Approve content-depth profiles and benchmark thresholds | Phase B |
+| V2-D5 | Approve scene schema approach (additive v3 vs optional v2 fields) | Phase D/E |
+| V2-D6 | Approve any rendering PoC technology and any new dependency | Phase D |
+| V2-D7 | Approve Sprint 12 Slide Editor before Phase E | Phase E |
+| V2-D8 | Approve Learning Studio layouts after storyboard review | Phase C |
