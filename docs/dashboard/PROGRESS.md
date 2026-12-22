@@ -1,5 +1,16 @@
 # Dashboard progress
 
+## Dedicated Batch view · 2026-12-22
+
+Implemented locally on `main` at baseline `31ffb85`. [Handover](HANDOVER.md#dedicated-batch-view) records the control decisions and remaining limitations. Owner authorized push after review.
+
+- Editable installation succeeded with isolated build dependencies. Ruff passed and mypy found no issues in 107 files.
+- Focused pytest with `-k "dashboard or planner"` and a short disposable base directory passed 116 tests, skipped 2 symlink checks and deselected 1,233.
+- Node DOM harness passed. Covered start success, rejection and invalid response, direct and remembered routes, empty and unavailable runs, counts, queue order, preview, history, controls, worker conflict, duplicate suppression, transient errors, stale responses, cleanup and terminal snapshots.
+- Headless Chrome passed with synthetic production responses. Confirmed selection across pages, themes, placement previews, hash navigation, reload, Back to Planner, voice persistence and Batch width checks at 360, 768 and 1440 px. The local server logged canceled image transfers on navigation. Browser assertions passed.
+- Full pytest in the sandbox encountered temporary-directory permission errors. The normal Windows path produced six failures. With the recommended short base directory, four path-sensitive failures cleared. Of 1,351 collected tests, 1,343 passed, six skipped and two failed. Both failures in `tests/test_render_looks.py` (lines 211 and 287) expect `chai_hybrid` despite the existing `whiteboard` override in `content/lessons/example/ex01.json` at HEAD. Left the fixture and rendering tests unchanged.
+- Next review the [manual checks](TESTING.md#dedicated-batch-view) and reconcile the example theme expectations separately. No live production, human approval or upload exercised.
+
 [Planner Concept B (B.1–B.6)](../planner-redesign/PROGRESS.md) is **complete** and pushed to `main` (`d1fd6db..a14eff8`). 70 focused pytest cases, all 10 Node DOM suites, Ruff, and mypy (107 files) pass. Owner manual browser checks remain open for additional widths, dark mode, zoom and assistive technology. No API or approval changes.
 
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)

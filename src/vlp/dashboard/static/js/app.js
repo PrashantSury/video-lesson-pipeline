@@ -1,7 +1,7 @@
 import { renderBoard } from "./board.js";
 import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.js";
 import { setupReview, timeline } from "./review.js";
-import { istTime, showPlanner } from "./planner.js";
+import { istTime, showPlanner, batchPanel, stopBatch, batchRun } from "./planner.js";
 import { showChunks, showQuota } from "./views.js";
 import { showLibrary } from "./library.js";
 import { initTheme } from "./theme.js";
@@ -13,6 +13,7 @@ const titles = {
   quota: "YouTube Quota",
   health: "Health & Doctor",
   planner: "Lesson Planner",
+  batch: "Batch",
   sources: "Examination Resource Library",
 };
 
@@ -22,6 +23,7 @@ function escapeHtml(value) {
   return span.innerHTML;
 }
 
+let selectedRun = "";
 let selectedMedia = "";
 let liveTimer = null;
 let liveDelay = 30000;
@@ -285,8 +287,9 @@ function viewMessage(container, message, error = false) {
 let currentView;
 let revision = 0;
 function navigate(view, key, replace = false) {
-  if (key !== undefined) selectedMedia = key;
-  const target = ["approval", "chunks"].includes(view) ? selectedMedia : "";
+  if (view === "batch") selectedRun = batchRun(key);
+  else if (key !== undefined) selectedMedia = key;
+  const target = view === "batch" ? selectedRun : ["approval", "chunks"].includes(view) ? selectedMedia : "";
   setRoute(view, target, replace);
   document.querySelector(".episode-drawer[open]")?.close();
   switchView(view);
@@ -294,6 +297,7 @@ function navigate(view, key, replace = false) {
 }
 
 async function switchView(view) {
+  stopBatch();
   currentView = view;
   const request = ++revision;
   const status = document.querySelector(".demo-label");
@@ -364,6 +368,9 @@ async function switchView(view) {
   } else if (view === "sources") {
     status.textContent = "Local sources";
     await showLibrary(container, () => request === revision && currentView === "sources");
+  } else if (view === "batch") {
+    status.textContent = "Local batch";
+    container.replaceChildren(batchPanel(selectedRun));
   } else if (view === "planner") {
     status.textContent = "Loading...";
     await showPlanner(container, "", () => request === revision && currentView === "planner");

@@ -1,5 +1,11 @@
 # Verification playbook
 
+## Dedicated Batch view
+
+Run `node --experimental-default-type=module tests/dashboard_ui.mjs` for route, confirmation, control, progress and polling scenarios. The loopback control test in `tests/test_dashboard.py` uses a simulated child. The Chrome exercise below intercepts production and Batch calls with synthetic responses and checks the return to Planner. No live lesson or external service is required.
+
+For manual review on a disposable project, select two eligible lessons with a silent voice. Cancel confirmation once and check the selection. Confirm, reload the Batch URL and inspect the active stage and waiting order. Pause, allow the current step to finish, then resume. Expand Details and History during a refresh. Inspect the connection warning while offline and reconnect. Open Watch for a rendered lesson. Return to Planner and check the series, voice, theme, selection and run link. Check an invalid ID and the empty state in a fresh browser profile. Inspect keyboard navigation, zoom and dark mode. Leave all human gates untouched.
+
 ## Sprint 10.1E
 
 With local Chrome, Node and an existing playwright-core installation, set `NODE_PATH` to its

@@ -2,6 +2,20 @@
 
 [Planner Concept B (B.1–B.6)](../planner-redesign/PROGRESS.md) is **complete** and pushed to `main` (`d1fd6db..a14eff8`). 70 focused pytest cases, all 10 Node DOM suites, Ruff, and mypy (107 files) pass. Owner manual browser checks remain open for additional widths, dark mode, zoom and assistive technology. No API or approval changes.
 
+## Dedicated Batch view
+
+Owner authorized pushing the reviewed implementation on `main`. Start with [Planner and Batch](README.md#planner-and-batch) and the [test playbook](TESTING.md#dedicated-batch-view).
+
+### Decisions and implementation notes
+
+Keep Planner confirmation and theme/image editing intact. Use `#batch/<run_id>` and the existing navigation, settings, lesson history and preview helpers. Read the authoritative lesson list from `GET /api/batch?run=...`. The database enforces one episode per run and returns position order. Split the backend working group by status so queued rows are never counted as running. Other runs supply history only.
+
+The live `POST /pause?run=...` route accepts a token and signals the worker even while its child slot is occupied. Planner mutations require an idle child, so use `POST /api/planner` with `action=continue` only for Resume. This keeps series ownership, changed-input checks, project lock and child exclusion on the server. No new API or worker. No production Stop, individual retry, approval or upload control was introduced.
+
+### Known issues and next action
+
+The snapshot exposes position and stage, without a retry deadline or stage percentage. Delayed retries may yield to eligible lessons. History is bounded and is not a per-step log. Episode previews refer to available media, without an archive per attempt. The existing optional Planner publishing feature remains outside Batch. Review the [verification ledger](PROGRESS.md) and try a synthetic run before deciding whether to accept the changes.
+
 ## Planner video confirmation
 
 Click a lesson or Details for a single-lesson drawer. Quick view keeps inline expansion and the bulk controls available. The drawer moves the existing lesson controls into the dialog and restores them on close to preserve editor state. Make videos still uses the cross-page selection. Both views show up to three eligible placements from loaded pages and redraw them when a theme changes. A sample hook thumbnail is available even without crops.

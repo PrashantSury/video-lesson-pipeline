@@ -2,7 +2,7 @@
 
 [Planner Concept B (B.1–B.6)](planner-redesign/PROGRESS.md) is **complete** and pushed to `main` (`d1fd6db..a14eff8`). 70 focused pytest cases, all 10 Node DOM suites, Ruff, and mypy (107 files) pass. Owner manual browser checks remain open for additional widths, dark mode, zoom and assistive technology. No API or approval changes.
 
-Dashboard follow-up — review the [Planner drawer and bulk confirmation](dashboard/HANDOVER.md#planner-video-confirmation) on an existing draft with multiple placements. Try a theme and close without generating. See the [test ledger](dashboard/PROGRESS.md) for verification results.
+Dashboard follow-up — review the [Dedicated Batch view](dashboard/HANDOVER.md#dedicated-batch-view) and its [test results](dashboard/PROGRESS.md). The owner authorized pushing the reviewed Batch changes. Also review the [Planner drawer and bulk confirmation](dashboard/HANDOVER.md#planner-video-confirmation) on an existing draft with multiple placements. Try a theme and close without generating. See the [test ledger](dashboard/PROGRESS.md) for verification results.
 
 All Sprint 10 implementation items (`10.0`, `R-10.1A`–`E`, `R-10.2A`–`K`, and `R-10.3`–`R-10.8`) are **implemented and tested** on `sprint-10` and synced to `main`. Preserve the local Marathi series YAML edit.
 

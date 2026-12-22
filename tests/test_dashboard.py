@@ -313,6 +313,15 @@ def test_http_loopback_gate_and_controls(project, batch, monkeypatch):
             assert request("POST", "/resume", body, **headers)[0] == 303
             assert request("POST", "/resume", body, **headers)[0] == 409
             assert request("POST", "/approve", body, **headers)[0] == 404
+            # A running child accepts a cooperative pause but blocks a second launch.
+            assert request("POST", f"/pause?run={run}", body, **headers)[0] == 303
+            paused = json.loads(request("GET", f"/api/batch?run={run}")[1])
+            assert paused["paused"] and paused["can_resume"] and not paused["active"]
+            resume = body + "&" + urlencode({"series": "example", "action": "continue", "run": run})
+            assert request("POST", "/api/planner", resume, **headers)[0] == 409
+            assert len(launches) == 1
+            assert request("POST", f"/stop?run={run}", body, **headers)[0] == 404
+            assert len(json.loads(request("GET", f"/api/batch?run={run}")[1])["lessons"]) == 1
             assert launches[0][0][-3:] == ["resume", "--run", run]
         finally:
             server.shutdown()

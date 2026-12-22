@@ -105,6 +105,40 @@ async function exercise(browser, width) {
   await active(3);
   await back.click();
   assert(await select("ex001").isChecked());
+  // All production requests below are synthetic. Never launch a child or call a voice service.
+  await page.route("**/api/planner?*", route => {
+    if (route.request().method() !== "POST") return route.continue();
+    assert.equal(new URLSearchParams(route.request().postData()).get("action"), "run_selected");
+    return route.fulfill({json:{action:"run_selected", run_id:"demo", skipped:[]}});
+  });
+  await page.route("**/api/batch?run=demo", route => route.fulfill({json:{
+    run_id:"demo", series:"example", status:"running", active:true, can_pause:true,
+    voice:"silent", preview_only:true, created_utc:"2026-12-22T10:30:00Z",
+    lessons:["running", "queued"].map((status,i) => ({
+      episode:i ? "ex101" : "ex001", topic:"त्रिकोणाचे गुणधर्म आणि उदाहरणे", stage:"render",
+      status, group:"working", attempt:1
+    }))
+  }}));
+  await next.click();
+  await q("#planner-voice").selectOption("silent");
+  await q("#planner-start button").first().click();
+  await q(".video-confirm .video-actions .btn-primary").click();
+  await page.waitForURL(url => url.hash === "#batch/demo");
+  await q(".batch-group[data-status=Working] li").waitFor();
+  await page.reload();
+  for (const size of [width, 768]) {
+    await page.setViewportSize({width:size, height:840});
+    await q(".batch-group[data-status=Working] li").waitFor();
+    assert.equal(await q(".batch-group[data-status=Waiting] li").count(), 1);
+    assert(await q("#view-container").evaluate(node => node.scrollWidth <= node.clientWidth));
+    await page.screenshot({path:"output/batch-" + size + ".png"});
+  }
+  await q(".planner-batch-back").click();
+  await q("#planner-run-summary").waitFor({state:"attached"});
+  assert.equal(await q("#planner-series").inputValue(), "example");
+  assert.equal(await q("#planner-voice").inputValue(), "silent");
+  assert(await select("ex001").isChecked());
+  assert.match(await q(".list-selected p").textContent(), /ex001.*ex101/);
   assert.deepEqual(errors, []);
   console.log(width, "px, 100 rows in", elapsed, "ms, page 2 crop and selection passed");
   await page.close();
