@@ -65,3 +65,7 @@ No third-party branding, design, illustration or narration is to be copied; only
 
 
 Sprint 13.1: the cited 16% claim is not verified exam weightage, and neither reference establishes the official curriculum. Compare A/B/C only for matched, voiced, syllabus-verified objectives; preserve VLP's original visual identity. Apply the teaching principles to language, science, social studies, reasoning, GK and practical arts without importing the references' text, visual assets or specific design.
+
+## Sprint 13.3 — Expanded external reference set
+
+[Full audit and evidence contract](phase-a/10-sprint-13.3-syllabus-driven-content.md) adds five newly supplied uploads: place value/operations 410.807 s, classification 263.361 s, number types 283.841 s, number/letter series 306.852 s, reading comprehension 364.042 s. All 1280×720/24 fps, audio track present; 7 sparse frames per video reviewed, actual audio NOT TESTED. Two maths uploads match prior title/duration, not byte-verified again. IQ reference shows rule tables, illustrated grouping and elimination; number/letter series shows different pattern tasks; comprehension uses clue-to-inference and visual prompts. The displayed animal grouping in classification around 02:10 conflates habitat with biological taxonomy (crocodiles/turtles are reptiles); accuracy must be independently validated. The five are inspiration, not sources, answer keys, teacher scores or matched VLP A/B/C evidence; no branding, artwork, text or narration reused.

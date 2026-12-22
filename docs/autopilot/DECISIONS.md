@@ -1,5 +1,9 @@
 # Decision log
 
+## VLP 2.0 Sprint 13.3 (22 Dec 2026; proposed refinements)
+
+Owner requests documentation of high-quality subjects without dedicated textbooks (IQ syllabus available per owner) and push. [Q133-01–08](../vlp-2.0/phase-a/10-sprint-13.3-syllabus-driven-content.md) propose objective-scoped textbook/syllabus/combined mode, independently approved content/rule bank, generated question provenance and validation separate from official key, and original geometry/voice evidence. This clarifies V2-D9: missing required evidence blocks; a textbook is not universally required. No schema/implementation decision approved beyond documentation; V2-D1–D3, D9, D36–D41 and pending D4/D5/D6/D7/D8 intact. No new paid/mandatory AI, provider changes, dependencies, source registry edits or human gate changes.
+
 ## VLP 2.0 Sprint 13.2 (22 Dec 2026; proposed refinements)
 
 Owner requested review of four actual VLP videos and correction of documentation. [Q132-01–08](../vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) propose content, pacing, visual and rendered artifact requirements with objective-level traceability. This is documentation only; V2-D1–D3, D9 and D36–D41 unchanged. No new implementation decisions Approved; D4/D5/D6/D7/D8 still pending, and Sprint 14 awaits explicit owner approval. No migration, dependency or human gate change.

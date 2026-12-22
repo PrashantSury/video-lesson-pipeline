@@ -50,3 +50,7 @@ Existing layout families (`illustrated_classroom`, `concept_board`, `exam_challe
 ## Sprint 13.2 layout acceptance
 
 [Observed actual outputs](phase-a/09-sprint-13.2-video-audit.md) use multiple themes with similar single-line cards/grid quizzes. Retain typography and progress cues; select layout from source-linked teaching role, not theme. Poetry: complete stanza + highlighted phrase + meaning + relevant imagery where needed; prose: contextual passage, character/event relationships and evidence-based prompt; choose equivalent independent layouts for other subject strategies. Distinguish purposeful reveal whitespace from persistent empty template rows. Verify stable frames and legibility, then timed reveal; changing theme must not alter content, source coverage, question order, answer timing or semantic cues. Do not copy reference platform artwork/design. Q132-05/06/07 remain proposed.
+
+## Sprint 13.3 original reasoning layouts
+
+[Reference audit](phase-a/10-sprint-13.3-syllabus-driven-content.md) adds classification comparison board, number/letter strip, rule/difference line, shape transformation grid, question + ordered options + explanatory reveal, evidence-clue flow for comprehension. Use original VLP colors/typography, visual geometry tied to actual problem data, stable labels and read/think/reveal timing. Textbook-driven/combined optional crop does not change layout selection; for textbookless IQ, original diagrams are purposeful teaching evidence. Not copied from third-party videos and no rendered acceptance yet.

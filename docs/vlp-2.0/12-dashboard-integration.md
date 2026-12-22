@@ -46,3 +46,7 @@ Reuse the existing guided Planner, not a competing generator. Filter board/exam,
 ## Sprint 13.2 reviewability (future Phase E)
 
 Use existing Planner/Batch/Chunks QA and future approved editor, not an unrelated content workflow. Surface objective/unit coverage (missing/blocked), generic-practice warnings, actual visual assignment/trace/fallback, timings and audio evidence status with scene ID and seek timestamp from [Q132 regression criteria](phase-a/09-sprint-13.2-video-audit.md). Let the owner edit an approved scene and selectively re-render; maintain revisions and approval invalidation; don't auto-verify sources, figures, answers or human gates. No UI implemented in Sprint 13.2.
+
+## Sprint 13.3 — Source-mode visibility (future approved UI)
+
+Show verified source mode and evidence for each objective/lesson; distinction between textbook not applicable and missing required syllabus, book, bank, unsupported generator or key/review gap. Planner preview should expose concept coverage, original vs official practice, visual plan and review flags; batch progress and Chunks QA show generator validation/actual-frame/audible status with seekable scene references. Source selection must preserve existing sources catalog and approval/rights. Keep existing legacy flow and no new dashboard UI until approved phase. [Q133-08](phase-a/10-sprint-13.3-syllabus-driven-content.md).

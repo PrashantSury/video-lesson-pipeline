@@ -22,7 +22,7 @@ These milestones identify code and historical reports. Individual unchecked task
 
 ## P0 — VLP 2.0: Content Intelligence & Rich Video Generation
 
-**Highest-priority initiative** (**Owner-approved 22 Dec 2026**; mapped to **Sprints 13–18**; **Sprint 13 + 13.1 + 13.2 documentation complete**, readiness evidence and owner sign-off pending before Sprint 14 / Phase B): [VLP 2.0 Learning Studio](vlp-2.0/README.md) · [Phase A deliverables](vlp-2.0/phase-a/README.md). Current generated videos are short and text-heavy, textbook crops are not reliably visible (S10-02), and themes change appearance rather than teaching. VLP 2.0 builds deterministic content intelligence with optional free **local open-weight LLM** enrichment (Ollama / `llama.cpp`, ₹0 API cost, zero paid cloud AI), visual intelligence, editable scenes and educational QA. See the [handoff](vlp-2.0/17-development-handoff.md).
+**Highest-priority initiative** (**Owner-approved 22 Dec 2026**; mapped to **Sprints 13–18**; **Sprint 13 + 13.1 + 13.2 + 13.3 documentation complete**, readiness evidence and owner sign-off pending before Sprint 14 / Phase B): [VLP 2.0 Learning Studio](vlp-2.0/README.md) · [Phase A deliverables](vlp-2.0/phase-a/README.md). Current generated videos are short and text-heavy, textbook crops are not reliably visible (S10-02), and themes change appearance rather than teaching. VLP 2.0 builds deterministic content intelligence with optional free **local open-weight LLM** enrichment (Ollama / `llama.cpp`, ₹0 API cost, zero paid cloud AI), visual intelligence, editable scenes and educational QA. See the [handoff](vlp-2.0/17-development-handoff.md).
 
 Non-critical feature expansion is paused until this foundation exists. Exceptions: critical security fixes, data-integrity issues and production-blocking defects.
 
@@ -32,7 +32,7 @@ Non-critical feature expansion is paused until this foundation exists. Exception
 2. Deferred / dependent on the P0 content foundation: after the [transition gate](autopilot/sprint-10/README.md#transition-gate) and explicit owner approval, [Sprint 11 — All Exams & Polish](autopilot/sprint-11/README.md) validates every configured level before the [release decision](autopilot/sprint-11/RELEASE_CHECKLIST.md).
 3. Dependent on P0; may run in parallel if approved. Optional post-render workflow (Proposed): [Sprint 12 — Slide Editor & Planner Integration](autopilot/sprint-12/README.md) adds in-dashboard single-slide editing and incremental chunk re-rendering from Planner Concept B and Chunks QA (not content generation).
 
-4. **P0 — VLP 2.0** proposed phases: A baseline and cross-subject correction (Sprint 13 + 13.1 + 13.2) → B content intelligence (14) → C visual intelligence (15) → D animation (16) → E editable workflow (17) → F QA and readiness (18). See the [VLP 2.0 roadmap](vlp-2.0/14-implementation-roadmap.md).
+4. **P0 — VLP 2.0** proposed phases: A baseline and cross-subject correction (Sprint 13 + 13.1 + 13.2 + 13.3) → B content intelligence (14) → C visual intelligence (15) → D animation (16) → E editable workflow (17) → F QA and readiness (18). See the [VLP 2.0 roadmap](vlp-2.0/14-implementation-roadmap.md).
 
 The roadmap owns sequence. Sprint specifications own requirements and their ledgers own status. Architecture pages explain mechanisms, decisions record rationale, handovers preserve context and AGENTS.md governs agent conduct.
 
@@ -40,3 +40,5 @@ The roadmap owns sequence. Sprint specifications own requirements and their ledg
 Sprint 13.1 requires syllabus-first subject strategies and [every configured exam/level/paper inventory](vlp-2.0/phase-a/07-syllabus-coverage-matrix.md); [readiness correction](vlp-2.0/phase-a/08-sprint-13.1-review.md) governs Sprint 14. Sprint 11 all-exam validation is required before universal release, not optional afterwards.
 
 Sprint 13.2 [actual-video audit](vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) strengthens the quality contract based on four VLP uploads: source-unit completeness, context, objective-specific assessment, visual mapping and stable frame/audio pacing checks. P0 still spans every subject/exam with verified syllabus; no implementation approval inferred.
+
+Sprint 13.3 [syllabus-driven content and subject intelligence](vlp-2.0/phase-a/10-sprint-13.3-syllabus-driven-content.md) adds three proposed objective-scoped source modes, eligibility without a textbook where approved syllabus/teaching banks suffice, deterministic IQ/classification/number-letter patterns, source/solver provenance and original visual models. Five external references broaden benchmark inspiration (not source evidence); P0 remains all subjects/exams. No runtime implementation approved until readiness.

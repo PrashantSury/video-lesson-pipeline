@@ -1,6 +1,6 @@
 # 17 — Development handoff
 
-[Index](README.md) · Sprint 13.2 actual-video audit against `047863a` (22 Dec 2026).
+[Index](README.md) · Sprint 13.3 syllabus-driven content and code/docs audit against `c7c252e` (22 Dec 2026).
 
 ## Product vision
 VLP becomes a Learning Studio that automatically produces accurate, curriculum-aligned, visually engaging, content-rich, editable exam-prep videos. See [01](01-product-vision.md).
@@ -16,7 +16,7 @@ VLP becomes a Learning Studio that automatically produces accurate, curriculum-a
 ## Priority and phases
 - Active priority: **P0 — VLP 2.0**.
 - Completed VLP 2.0 phases: none (documentation baseline only).
-- **Documentation complete; evidence and readiness open:** Phase A (Sprint 13 + 13.1 + 13.2) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
+- **Documentation complete; evidence and readiness open:** Phase A (Sprint 13 + 13.1 + 13.2 + 13.3) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
 - **Pending:** B (Sprint 14), C (15), D (16), E (17), F (18). See [14](14-implementation-roadmap.md).
 
 ## Relevant modules
@@ -56,3 +56,7 @@ Sprint 13.1: [review and open evidence](phase-a/08-sprint-13.1-review.md) · [co
 ## Sprint 13.2 resume point
 
 [Audit](phase-a/09-sprint-13.2-video-audit.md) records 4 actual Marathi MP4 outputs and Q132-01–08, duration, displayed slides, timestamps, strengths and scope limitations; source/revision/voice/QA not verified. Evidence observations are not benchmark scores. Owner to recover source/lesson/voice/QA/chunk metadata locally, reconcile syllabus and review proposed unit fidelity, teaching depth, contextual assessments, visual need/placement, timing and regression contract across all applicable strategies. Include poetry/prose in Wave 1 or explicit blocked real cases plus synthetic fixtures. Re-read updated [Sprint 14 gate/prompt](phase-a/06-phase-b-readiness-prompt.md) after owner approval. No production code, dependency or workflow changes. Full verification unavailable in this session (no checkout; direct Git HTTPS certificate error); only documentation checks. Do not commit outputs/source text or bypass human gates.
+
+## Sprint 13.3 resume point
+
+[Source-mode and five-reference analysis](phase-a/10-sprint-13.3-syllabus-driven-content.md) records actual code gap: auto exam lesson generation relies on PDF chapter lookup; intelligence subject profile has empty MCQ templates; existing D36 syllabus and D40 practice are foundations only. Proposed Q133-01–08 require textbook/syllabus/combined modes, validated local banks, deterministic original IQ questions with truthful provenance and teaching layouts, actual no-textbook pilot, geometry/audio/quality checks, edit/review/invalidation. Owner identifies exact IQ syllabus edition/paper/medium/objectives, verifies permitted concept banks and decides schema/QA/human review scope; retain S10-05, Q132, all independent subject strategies and matched-baseline protocol. Review [Sprint 14 readiness](phase-a/06-phase-b-readiness-prompt.md); do not start runtime work without explicit approval. No local checkout (direct Git HTTPS certificate error); full tests not run. Docs-only validation and remote SHA verification, no runtime/source/dependency/workflow change.

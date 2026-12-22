@@ -9,6 +9,7 @@ Verified syllabus registry + approved sources (sources/, boards/)
   → Examination Profile Registry      (exam_profiles.py, exam-profile.yaml)
   → Edition-specific objective ledger (D36)
   → Subject Strategy Registry         (sources/subjects/*.yaml + new strategies)
+  → Source-mode resolver + approved concept/rule bank (proposed, objective-scoped)
   → Educational Content Intelligence  (extends exam_outline.py / exam_lesson.py)
   → Pedagogical planning              (plan: objectives, scene roles, depth profile)
   → Visual Intelligence               (figure registry, matcher, SVG diagrams)
@@ -44,3 +45,7 @@ Verified syllabus registry + approved sources (sources/, boards/)
 ## Cross-subject boundary
 
 Resolve the exam/level/medium/edition and objective first; derive strategy by subject and objective, not by hardcoded exam. Planning may emit visual intent without a renderer dependency. Strategy produces semantic content and assessment data, including practical/drawing formats (D40); renderer consumes scene specification only. Validation uses subject-specific invariants and universal source/rights/approval checks. Persist objective coverage, provenance, warnings and dependency fingerprints in the existing lesson/state mechanisms, not a separate incompatible pipeline. See [strategy contract](08-subject-exam-architecture.md) and [coverage ledger](phase-a/07-syllabus-coverage-matrix.md).
+
+## Sprint 13.3 source-mode extension (proposed)
+
+[Specification and Q133](phase-a/10-sprint-13.3-syllabus-driven-content.md). Resolve verified objectives before attempting textbook lookup. Use the existing registry/scoped evidence, with distinct source-mode selector for textbook, syllabus plus approved bank, and combined. For the syllabus-only path call strategy to produce semantic teaching/practice data and checked rule proof without a PDF chapter; do not synthesize a textbook or repurpose syllabus page as factual proof. Existing provider selection remains separate. Shared core builds existing lesson/chunk scene plan; original question ID/recipe is distinct from official key/ref, validated against bank and human review contract. Include source/strategy/bank/generator version, seed/parameters, mode, asset, language and cues in existing dependency fingerprints; invalidate impacted evidence/change approval safely. No new source tree, pipelines, renderer or dependencies approved.

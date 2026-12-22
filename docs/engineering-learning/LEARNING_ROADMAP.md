@@ -33,6 +33,7 @@
 | 13 (VLP 2.0 Phase A) | Architecture baseline, measurable SLIs/rubrics, local LLM + fallback boundaries ([R-13](sprint-notes/R-13.md)) |
 | 13.1 (P0 correction) | Syllabus domain model, strategy registry, evidence-state model, fair benchmarks and release gates ([R-13.1](sprint-notes/R-13.1.md)) |
 | 13.2 (Actual video audit) | Artifact-driven requirements, ordered coverage, semantic vs rendered verification, regression test design ([R-13.2](sprint-notes/R-13.2.md)) |
+| 13.3 (Syllabus-driven mode) | Strategy/source-mode selection, versioned teaching banks, deterministic generators, domain invariants & typed provenance ([R-13.3](sprint-notes/R-13.3.md)) |
 | 14 (VLP 2.0 Phase B) | Content intelligence, schema validation, deterministic math verification & local LLM adapter |
 | 15 (VLP 2.0 Phase C) | Visual intelligence, SVG diagram generation & layout-to-subject routing |
 | 16 (VLP 2.0 Phase D) | Rich rendering, progressive beat animation & chunk-cache performance |

@@ -76,3 +76,7 @@ For other strategies: mathematics uses manipulatives, decomposition, reasoning a
 ## 7. Documentation validation
 
 Review against the pinned main revision; changed files only under docs/ as Markdown. Static validation: 29 Markdown files (2 new), no unresolved relative file links, balanced fenced code blocks, docs-only commit scope. No local Git checkout or runtime tooling available: direct HTTPS Git access failed certificate verification; no Ruff/mypy/pytest run or runtime pass claimed. Remote CI, if triggered, is separate evidence.
+
+## Follow-up
+
+[Sprint 13.3](10-sprint-13.3-syllabus-driven-content.md) adds five external reference-video observations and three objective-scoped generation modes, especially textbook-independent IQ. It does not replace the four actual VLP regression observations or matched-baseline/actual-audio requirements. Missing required evidence remains BLOCKED; no textbook is required in a legitimately eligible syllabus-driven mode.

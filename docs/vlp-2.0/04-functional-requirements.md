@@ -73,3 +73,18 @@ See [Q132-01–08](phase-a/09-sprint-13.2-video-audit.md) for evidence, negative
 | FR-28 | Regression evidence per artifact/scene/objective; distinguish plan, technical render, actual-audio and teacher pass | P0 / B–F |
 
 All proposed criteria require relevant phase/decision approval; no new dependency, no automatic human approval.
+
+## Sprint 13.3 syllabus-driven requirements (proposed)
+
+[Q133-01–08](phase-a/10-sprint-13.3-syllabus-driven-content.md) extend FR-01–06/11/16/19/20/23–28. Mode B accepts verified syllabus and approved teaching/rule evidence without a dedicated textbook; only missing **required** evidence blocks.
+
+| ID | Requirement | Priority / phase |
+|---|---|---|
+| FR-29 | Resolve textbook-based, syllabus-based or combined-source mode per verified objective; preserve legacy source behavior and explicit blocker/N/A reasons | P0 / B |
+| FR-30 | Versioned, reviewed concept/rule/example/assessment bank with source/author/rights/locale and typed evidence, never fabricated official references | P0 / B |
+| FR-31 | Deterministic subject-specific IQ/mental ability generators, seeded repeatability, bounded difficulty and unique supported solutions/options, clear original vs official question origin | P0 / B |
+| FR-32 | Original semantic-data-derived reasoning diagrams and accessible rendered label/answer/cue validation; crop N/A when not appropriate, existing D38 otherwise | P0 / C/D |
+| FR-33 | Verify actual textbook-independent quality through approved classification + number/letter-series pilots, per-objective coverage and matched or explicitly blocked comparative evidence; no math/IQ-only release | P0 / B–F |
+| FR-34 | Expose source-mode, teaching-bank, generator/validation, source-availability status and revision fingerprints for Planner/Batch/QA and editable scenes | P0 data / B, Phase E UI/F |
+
+All are proposed under pending owner approvals; no new mandatory model, dependency, fake source or human gate changes.

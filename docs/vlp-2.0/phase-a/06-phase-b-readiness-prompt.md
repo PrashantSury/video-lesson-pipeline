@@ -1,4 +1,4 @@
-# 06 — Sprint 14 readiness gate & implementation prompt (revised Sprint 13.1 + 13.2)
+# 06 — Sprint 14 readiness gate & implementation prompt (revised Sprint 13.1 + 13.2 + 13.3)
 
 [Phase A](README.md) · [Roadmap](../14-implementation-roadmap.md) · [Decisions](../16-risks-and-decisions.md)
 
@@ -7,14 +7,16 @@
 - Owner approves D4 rubric/depth and D5 additive schema, Wave 1 strategy scope, syllabus hierarchy/evidence rules and sources. D8 storyboard approval required before Phase C; D6 separate approval before dependency/PoC adoption.
 - Resolve S10-05 for affected Wave 1 profiles and verify source/edition/paper/subject/objectives; explicitly block unavailable scope. Inventory alone is not certification.
 - Capture matched voiced legacy A baselines before engine changes, or pin legacy SHA/source/config and get owner approval for deferred capture with blocked comparison. Never waive the baseline for graduation.
-- Review cross-subject storyboards, learning exercise, [pilot plan](05-pilot-lesson-list.md) and [Sprint 13.2 actual-output audit](09-sprint-13.2-video-audit.md). Approve Q132-01–08 acceptance contract, including source-unit, objective-specific assessment and locale/age pacing review; link four current MP4s to local source/edition/objective/revision/lesson JSON/QA/chunks/voice evidence, or explicitly record unavailable evidence and preserve approved pinned capture plan. Actual audio NOT TESTED. No implicit approval from Sprint 13.1/13.2 documentation.
+- Review cross-subject storyboards, learning exercise, [pilot plan](05-pilot-lesson-list.md) and [Sprint 13.2 actual-output audit](09-sprint-13.2-video-audit.md). Approve Q132-01–08 acceptance contract, including source-unit, objective-specific assessment and locale/age pacing review; link four current MP4s to local source/edition/objective/revision/lesson JSON/QA/chunks/voice evidence, or explicitly record unavailable evidence and preserve approved pinned capture plan. Actual audio NOT TESTED. No implicit approval from Sprint 13.1/13.2/13.3 documentation.
+- Review [Sprint 13.3 source modes and five external references](10-sprint-13.3-syllabus-driven-content.md). Verify owner-local IQ syllabus PDF (exact authority/edition/level/medium/paper/objectives), approve concept/rule bank, teaching evidence/rights, generated-question origin/verification design and source-mode/typed evidence schema; select eligible classification/number/letter P5a/b/c in addition to earlier independent strategies. A missing non-required textbook is N/A; missing required syllabus/bank/source/strategy blocks. Attempt legacy without textbook or pin explicit blocked comparison with owner-approved deferral. No actual IQ source or voice verified in the review.
 
 ## Sprint 14 prompt (use only after approval)
 
 ```text
 VLP 2.0 Phase B — Educational Content Intelligence, Sprint 14
 Read AGENTS.md, docs/NEXT_TASK.md, docs/vlp-2.0/README.md, the
-Sprint 13.1 review, Sprint 13.2 video audit (Q132-01–08), syllabus matrix,
+Sprint 13.1 review, Sprint 13.2 video audit (Q132-01–08), Sprint 13.3
+source-mode specification (Q133-01–08), syllabus matrix,
 strategy registry, rubric, baseline,
 pilot plan, scene schema, roadmap, testing strategy and PoC plan.
 
@@ -25,11 +27,23 @@ registries, D36 objective mapping, teaching, practice, QA, chunks and lesson JSO
 1. Validate authoritative exam → level → paper → subject/strand → syllabus
    objective → source/edition/evidence. Unknown, conflicting or missing
    mappings block qualification; preserve provenance and actual assessment types.
+   Add objective-scoped source-mode resolution (textbook-based, syllabus-based,
+   combined-source); for verified textbookless eligibility use approved versioned
+   teaching/rule bank + syllabus, not a textbook lookup or fake chapter/page.
+   Missing required source, syllabus, bank, unsupported strategy or conflict
+   blocks; a non-required textbook is N/A. Preserve legacy behavior and D36;
+   source mode is independent of AI provider. Add only approved typed evidence
+   and stable original-generated question IDs, never fake official references.
 2. Define a configurable subject strategy contract and independent strategies
    for Wave 1 mathematics, Marathi, English, reasoning, science; include
-   both Marathi poetry and prose/reading stress cases (P4/P19), plus practical
-   fixtures where appropriate. Missing approved sources = synthetic mechanics only;
-   real production qualification BLOCKED. Scaffold remaining strategies
+   both Marathi poetry and prose/reading stress cases (P4/P19), classification
+   and number/letter sequence P5a/b/c (textbookless), plus practical fixtures
+   where appropriate. Use verified scope and approved versioned concept/rule
+   banks; original generated assessment uses seeded bounded rule solver,
+   unique supported option within declared rule family, rationale, locale,
+   category fact checks and human review. Keep official question/key order,
+   withhold disputed/missing answers; no fake PYQ or human approval. Missing required approved evidence =
+   synthetic mechanics only; real production qualification BLOCKED. Scaffold remaining strategies
    explicitly NOT IMPLEMENTED, never generic math/default as qualified coverage.
 3. Select meaningful hook, concept explanation, guided application,
    misconception, practice/recap where appropriate to the objective. Preserve
@@ -39,7 +53,11 @@ registries, D36 objective mapping, teaching, practice, QA, chunks and lesson JSO
    Explain meaning/why/how, guided context and objective-specific practice with
    rationale; flag generic repeated exam lists and recall-only practice for a
    comprehension objective (not a recall-only objective). Recap objective takeaways.
-   Plan visual intent and timed reading/observation/question/reason beats. Show
+   Plan visual intent and timed reading/observation/question/reason beats.
+   For IQ emit original semantic geometry/arrays/letter grids/solution data
+   for Phase C (no textbook crop required if N/A); real visual/frame, motion,
+   actual voice in C/D/F. Preserve same semantic values, source or approved
+   bank/rule digest, locale, parameter/seed and cache/approval invalidation. Show
    evidence, not invented PYQs. Q132-01–04 and semantic part of Q132-07/08 in B;
    actual crop, motion and audio verification stay in C/D/F.
    Support Quick 3–5 / Standard 5–8 / Deep 8–12 min. Make duration QA profile-aware
@@ -57,8 +75,13 @@ registries, D36 objective mapping, teaching, practice, QA, chunks and lesson JSO
    per-objective coverage ledger. Run tests for each strategy, unknown/missing
    source, profile conflict, all duration boundaries, old JSON and QA preservation,
    actual-audio status, every relevant assessment type and offline behavior.
-   Add synthetic Q132 negative/positive fixtures and per-objective regression
-   manifest; reproduce observed patterns without committing source text or MP4s.
+   Add synthetic Q132 and Q133 negative/positive fixtures and per-objective
+   regression manifest; positive no-textbook B-content; negatives missing
+   syllabus/bank, wrong source mode/ref, unverified category, impossible or
+   ambiguous patterns/options, unknown locale, stale bank, deterministic seeded
+   replay and supported question types. Attempt real owner-local verified IQ
+   B-content; record legacy baseline unavailable/blocked (never fake A).
+   Verify independent other-subject pilots; do not commit source text or MP4s.
 7. Update ledger, handoff, decisions, open issues and engineering learning R-14.
    Run ruff check src tests && mypy src/vlp && pytest -q. Report actual results.
 

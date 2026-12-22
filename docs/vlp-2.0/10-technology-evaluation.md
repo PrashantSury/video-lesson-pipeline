@@ -34,3 +34,7 @@ Licences were checked from each project's `LICENSE` file on GitHub on 22 Dec 202
 
 
 Sprint 13.1: [PoC plan](phase-a/04-technology-poc-plan.md) adds HyperFrames/browser timelines, actual-audio ASR validation with Whisper/faster-whisper (not TTS), and authorized-only yt-dlp ingestion. All remain candidates, not installed or performance-tested.
+
+## Sprint 13.3 source-mode independence
+
+No new technology decision. The textbookless reasoning path is achievable with Python rules/approved banks, same lesson JSON, validated semantic geometry and the existing renderer/FFmpeg. Evaluate SVG/Manim/HyperFrames only at approved Phase C/D PoC; use Whisper/faster-whisper only for approved actual-audio validation (not a content authority). yt-dlp remains a separately scoped, rights/terms-checked reference-ingestion PoC, not required for generation and no automatic third-party copying. Optional local open-weight LLM may enrich approved evidence only; no paid cloud API or hidden dependency. [Q133](phase-a/10-sprint-13.3-syllabus-driven-content.md).

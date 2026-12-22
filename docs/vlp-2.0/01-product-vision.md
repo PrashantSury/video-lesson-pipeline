@@ -36,3 +36,7 @@ VLP should automatically produce educationally rich, visually engaging, editable
 ## Syllabus coverage is the release objective
 
 Every configured examination and applicable subject gets the same standard of teaching quality, not the same slide template. Full verified curriculum coverage (not video count or runtime) is the release criterion. A missing syllabus, unsupported strategy or unverified source is an explicit blocker; mathematics reference films are inspiration only. See [syllabus inventory](phase-a/07-syllabus-coverage-matrix.md).
+
+## Syllabus-driven, not textbook-dependent
+
+[Sprint 13.3 source modes](phase-a/10-sprint-13.3-syllabus-driven-content.md) clarify that a dedicated government textbook is optional for objectives whose strategy can use the verified syllabus plus approved concept/rule banks or other permitted teaching evidence. Support textbook-based, syllabus-based and combined-source lessons; do not invent a source chapter, teaching fact or past question. Extend across all configured subjects and assessments according to verified objectives and evidence. The same original VLP visual identity, editable lessons and human gates apply.

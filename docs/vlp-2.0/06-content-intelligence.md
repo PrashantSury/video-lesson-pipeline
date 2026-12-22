@@ -39,7 +39,7 @@ Rules locate source material; templates decide **where** explanation, example, p
 - Cannot reliably write new explanations for prose-heavy topics (stories, poems, history narratives) beyond the source text.
 - Cannot judge whether an explanation is pedagogically clear; teacher review stays required.
 - Real-life examples and common mistakes need authored banks; empty banks mean the slot is skipped with a warning, never invented.
-- Original questions need human answer verification.
+- Original questions need human answer verification; deterministic solver/generator checks are necessary but not a replacement for the existing review path.
 
 ## Human-authored or review-needed cases
 
@@ -64,3 +64,13 @@ Source evidence → required ordered units → syllabus objectives → independe
 - Detect duplicate generic exam lists across unrelated objectives, bare source lines masquerading as explanations, and meaningful assessment variety gaps; flag teacher review rather than treating token overlap as semantic proof. Recap concept meaning, not merely a compulsory duplicate of every source line.
 - Plan readable beats including pause and answer rationale; actual frame/audio check later. Plan purposeful visual (or documented text-only) before choosing theme; do not add illustrations without teaching purpose.
 - Use existing strategy, practice and QA surfaces. Add only approved optional metadata/validators, deterministic fallback and synthetic test doubles. Local LLM may enrich only under approved opt-in; do not invent examples/answers, silently drop required units or assert teacher pass. All subjects use their own pedagogy and syllabus evidence.
+
+## Sprint 13.3 textbook-independent content strategy
+
+[Q133-01–08](phase-a/10-sprint-13.3-syllabus-driven-content.md) clarify required evidence vs textbook availability. A verified syllabus plus approved concept/rule bank/other permitted teaching evidence and supported subject strategy permits textbookless generation. Missing syllabus, unsupported objective, empty/unreviewed bank, required source/key conflict or ambiguous output still blocks/needs review. Do not fabricate pedagogical explanations from syllabus headings alone.
+
+1. Resolve source mode per verified objective: textbook-based → source-unit fidelity; syllabus-based → approved bank concept/rule + original computed examples; combined-source → both where applicable. Legacy chapter flow unchanged; no automatic switch around a missing required source.
+2. Generate a semantically typed teaching plan: concept, guided rule discovery, worked solution, misconception where relevant, practice with rationale and takeaway. Use one versioned semantic record for values, diagram intents, narration and question options; no generic term glossary or forced MCQ.
+3. Version approved local knowledge banks, source/author/licence/reviewer/digest and generator contracts/seed/parameters/locale/difficulty; represent official versus original-generated questions separately. Official keys win; withhold missing/disputed keys; original generated answers checked by solver and human review. No unknown source or license accepted.
+4. Initial reasoning generator coverage: classification, number series and letter sequence; bounded rule families, option uniqueness/potential competing rule checks, locale-specific alphabet order, verified factual categories. Extend other candidate generators only for applicable approved scope. Maintain original maths, language, science and remaining strategies.
+5. Plan visual intent and pedagogical pacing before render; C/D verify generated geometry, actual narration and frames; no crop required if not applicable. Local LLM enrichment optional under D6; deterministic fallback bank-based, not invented. All Q132 requirements continue.

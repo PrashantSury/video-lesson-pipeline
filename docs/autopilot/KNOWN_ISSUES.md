@@ -1,5 +1,14 @@
 # Open issues
 
+## Sprint 13.3 textbook-independent generation gaps (open)
+
+- V2-13.3-01: auto exam builder requires chapter lookup/read; a generic intelligence profile with empty MCQ templates is not a textbookless generator. Q133-01; preserve existing manual/template paths.
+- V2-13.3-02: owner reports IQ syllabus PDF available, not inspected; exact edition, scope, paper/medium, teaching bank rights/review and S10-05 unresolved. Missing non-required textbook N/A, missing required evidence BLOCKED. Q133-02/03.
+- V2-13.3-03: original reasoning questions require bounded valid rule/option/rationale, locale checks and human review; scientific grouping error noted in external reference. Q133-04/05.
+- V2-13.3-04: original semantic-data-derived visuals and actual voice evidence, comparison and fully qualified textbookless pilot pending. Q133-06/07/08; legacy A may be BLOCKED, not fabricated.
+
+[Scope and evidence](../vlp-2.0/phase-a/10-sprint-13.3-syllabus-driven-content.md).
+
 ## Sprint 13.2 output-derived defects / evidence gaps (open)
 
 - V2-13.2-01: sampled poetry/prose teaching shows short isolated fragments and glossary; ordered source-unit completeness, contextual meaning and exact dialect fidelity unverified. Q132-01/02.

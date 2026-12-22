@@ -3,7 +3,7 @@
 [VLP 2.0 Index](../README.md) · [Roadmap](../../ROADMAP.md) · [Handoff](../17-development-handoff.md) · [Learning Note](../../engineering-learning/sprint-notes/R-13.md)
 
 **Sprint:** Sprint 13 (VLP 2.0 Phase A, Priority **P0**)  
-**Status:** Sprint 13 documentation delivered; Sprint 13.1 cross-subject correction and Sprint 13.2 actual-video audit delivered. Phase A evidence/readiness gate remains OPEN; Sprint 14 not approved.  
+**Status:** Sprint 13 documentation delivered; Sprint 13.1 cross-subject correction and Sprint 13.2 actual-video audit and Sprint 13.3 syllabus-driven content specification delivered. Phase A evidence/readiness gate remains OPEN; Sprint 14 not approved.  
 **Baseline commit audited:** `7c2b47e` on `origin/main` (22 Dec 2026)  
 **Code / dependency changes:** None (strictly within Phase A scope; zero production code, zero runtime dependencies, zero `.github/workflows/` edits).
 
@@ -46,3 +46,9 @@
 - [09 — Actual VLP video audit](09-sprint-13.2-video-audit.md): four uploaded Marathi MP4s, measured durations and timestamped evidence, Q132-01–08 proposed acceptance contract across all subject strategies.
 - [Engineering learning note](../../engineering-learning/sprint-notes/R-13.2.md).
 - [ ] Owner links these uploads to source/edition, objective, generation revision, lesson JSON, actual voice and QA/chunk artifacts and reviews the proposed regressions; unknowns remain BLOCKED/NOT TESTED. Wave 1 must contain a poetry and prose vertical slice or explicit unavailable-source blockers plus synthetic fixtures. No Sprint 14 approval inferred.
+
+## Sprint 13.3 additions
+
+- [10 — Syllabus-driven content and subject intelligence](10-sprint-13.3-syllabus-driven-content.md): five external reference uploads (two mathematics, two IQ, one reading-comprehension), metadata, timestamped teaching observations, code gap, three proposed source modes, versioned approved banks, candidate IQ generators and Q133-01–08 acceptance cases.
+- [Engineering learning note](../../engineering-learning/sprint-notes/R-13.3.md).
+- [ ] Owner supplies/identifies verified IQ syllabus PDF/edition/paper/medium/objectives and approved teaching evidence/banks for textbook-independent pilots; approves mode contract, schema/validation/review design and P5a/b/c scope. A missing non-required textbook does not block; missing required evidence does. All earlier readiness and human gates remain open. No implementation approval inferred.

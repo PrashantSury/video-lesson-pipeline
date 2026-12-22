@@ -1,5 +1,9 @@
 # Progress
 
+## Sprint 13.3 — P0 syllabus-driven subject intelligence (2026-12-22)
+
+Reviewed five external reference uploads (2 maths, 2 reasoning, 1 comprehension) and actual code/docs on `c7c252e`. [Specification](../vlp-2.0/phase-a/10-sprint-13.3-syllabus-driven-content.md) documents 720p/24 fps metadata, sampled timestamps, classification accuracy warning, auto exam textbook dependency, empty IQ MCQ template list and Q133-01–08 (three source modes, approved concept/rule bank, deterministic original questions, original visuals/voice and evidence). Owner-reported IQ syllabus PDF not inspected; actual audio NOT TESTED. Revised [Sprint 14 prompt](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md), pilots, rubric, testing/roadmap, learning. Docs-only; full runtime verification not run (no checkout; Git HTTPS cert failure). Phase A evidence/owner approvals open. No code/dependencies/workflows/source changes.
+
 ## Sprint 13.2 — P0 current-output evidence correction (2026-12-22)
 
 Reviewed four user-provided actual VLP videos against main `047863a`; [audit](../vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) records metadata, timestamped visual observations and proposed Q132-01–08, with revised [readiness prompt](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). All four 1080p/30 fps; actual voice/source/QA/profile unverified, no matched score. Documentation only; tests planned, not executed. No local checkout (Git HTTPS certificate error), no Ruff/mypy/pytest run. Docs validation separate. Phase A evidence and owner sign-off open; Sprint 14 not approved. No runtime/dependency/workflow/source change.
