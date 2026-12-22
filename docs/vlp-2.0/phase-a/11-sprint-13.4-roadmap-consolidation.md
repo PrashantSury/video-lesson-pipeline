@@ -1,6 +1,6 @@
 # Sprint 13.4 — P0 roadmap consolidation: integrate All Exams & Polish and Slide Editor
 
-[Phase A](README.md) · [Consolidated roadmap](../14-implementation-roadmap.md) · [Sprint 14 readiness](06-phase-b-readiness-prompt.md)
+[Phase A](README.md) · [Consolidated roadmap](../14-implementation-roadmap.md) · [Sprint 14 readiness](06-phase-b-readiness-prompt.md) · [Execution plan](../19-execution-plan.md)
 
 **Owner decision, 22 Dec 2026:** remove Sprints 11 and 12 as standalone delivery milestones; accommodate their complete scope in the existing VLP 2.0 roadmap (Sprints 13–18). Prior plan reviewed at main `116ea5e092197b1a8f80be10c9874ad775e5efb3`. This is a Phase A documentation/sequencing correction only (not another implementation sprint). No change to completed Sprints 8–10, Q132/Q133, P0 educational content priority, existing human gates or dependency approvals. No original functionality/acceptance exercise deleted. Do not implement a separate 11/12 sprint, run one in parallel, or renumber Sprints 14–18.
 

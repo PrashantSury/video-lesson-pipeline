@@ -1,6 +1,6 @@
 # Video Lesson Pipeline through All Exams & Polish
 
-[Active next task](NEXT_TASK.md) · [Audit](autopilot/sprint-10/DOCUMENTATION_AUDIT.md) · [Open issues](autopilot/KNOWN_ISSUES.md) · [Learning](engineering-learning/README.md)
+[Active next task](NEXT_TASK.md) · [Execution plan](vlp-2.0/19-execution-plan.md) · [Audit](autopilot/sprint-10/DOCUMENTATION_AUDIT.md) · [Open issues](autopilot/KNOWN_ISSUES.md) · [Learning](engineering-learning/README.md)
 
 VLP helps teachers prepare students for configured examinations in languages including Marathi. The target planner starts with syllabus objectives and verified weightage. Textbooks explain concepts, previous papers show patterns, checked keys support answers, practice builds fluency and permitted visuals clarify difficult ideas. A practical task may need a rubric or model drawing.
 
@@ -38,7 +38,7 @@ Non-critical feature expansion is paused until this foundation exists. Exception
 
 **Standalone Sprints 11 and 12 are retired by owner decision.** Retain original [all-exams specification](autopilot/sprint-11/README.md) and [editor specification](autopilot/sprint-12/README.md) for traceability only. See the authoritative [requirement transfer map](vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) and [VLP 2.0 phase roadmap](vlp-2.0/14-implementation-roadmap.md). No implementation authorization from roadmap approval alone; each phase gate remains mandatory. Security, data integrity and production blockers handled throughout.
 
-The roadmap owns sequence. Sprint specifications own requirements and their ledgers own status. Architecture pages explain mechanisms, decisions record rationale, handovers preserve context and AGENTS.md governs agent conduct.
+The roadmap owns sequence; the [VLP 2.0 execution plan](vlp-2.0/19-execution-plan.md) owns the start/stop protocol, ordered work packages and current entry checks. Sprint specifications own requirements and their ledgers own status. Architecture pages explain mechanisms, decisions record rationale, handovers preserve context and AGENTS.md governs agent conduct.
 
 
 Sprint 13.1 requires syllabus-first subject strategies and [every configured exam/level/paper inventory](vlp-2.0/phase-a/07-syllabus-coverage-matrix.md); [readiness correction](vlp-2.0/phase-a/08-sprint-13.1-review.md) governs Sprint 14. All-exam validation is now required in Sprint 18 before universal release, not a separate sprint.

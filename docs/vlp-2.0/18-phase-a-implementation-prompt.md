@@ -1,6 +1,6 @@
-# 18 — Phase A implementation prompt (proposed Sprint 13)
+# 18 — Historical Phase A implementation prompt (Sprint 13)
 
-[Index](README.md) · Use only after the owner approves Phase A.
+[Index](README.md) · **Historical baseline brief — not the active task.** Sprint 13–13.4 documentation delivered; do not restart it. Use [execution plan](19-execution-plan.md) and [NEXT_TASK](../NEXT_TASK.md) for unresolved Phase A readiness; use [Sprint 14 readiness/prompt](phase-a/06-phase-b-readiness-prompt.md) only as directed there. Initial prompt retained for traceability.
 
 ```text
 VLP 2.0 — Phase A: Architecture and Quality Baseline (proposed Sprint 13)

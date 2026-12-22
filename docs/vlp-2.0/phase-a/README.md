@@ -2,6 +2,8 @@
 
 [VLP 2.0 Index](../README.md) · [Roadmap](../../ROADMAP.md) · [Handoff](../17-development-handoff.md) · [Learning Note](../../engineering-learning/sprint-notes/R-13.md)
 
+**Next action:** [pre-Sprint 14 execution checklist](../19-execution-plan.md) / [NEXT_TASK](../../NEXT_TASK.md). Complete open readiness, not repeat the completed documentation project. Baseline CI must be reconciled and green before B implementation.
+
 **Sprint:** Sprint 13 (VLP 2.0 Phase A, Priority **P0**)  
 **Status:** Sprint 13 documentation delivered; Sprint 13.1 cross-subject correction and Sprint 13.2 actual-video audit and Sprint 13.3 syllabus-driven content specification and Sprint 13.4 roadmap consolidation delivered. Phase A evidence/readiness gate remains OPEN; Sprint 14 not approved.  
 **Baseline commit audited:** `7c2b47e` on `origin/main` (22 Dec 2026)  
@@ -32,7 +34,7 @@
 - [x] Missing Balbharati Class 4/5 Marathi Maths PDFs on the agent box explicitly flagged with baseline collection protocol.
 - [x] Teacher rubric, original and expanded SVG storyboards, PoC plan, and cross-subject pilot matrix delivered.
 - [x] Sprint 13 engineering learning note added under [R-13.md](../../engineering-learning/sprint-notes/R-13.md).
-- [ ] **Owner sign-off required:** Approve rubric thresholds/schema, storyboard layouts, Wave 1 pilot list, verified syllabus evidence and matched voiced legacy baseline capture/pinned blocked plan before starting Sprint 14 (Phase B).
+- [ ] **Owner sign-off required:** Approve rubric thresholds/schema, review storyboard direction (D8 formal layout adoption before Sprint 15), Wave 1 pilot list, verified syllabus evidence and matched voiced legacy baseline capture/pinned blocked plan before starting Sprint 14 (Phase B).
 
 
 ## Sprint 13.1 additions

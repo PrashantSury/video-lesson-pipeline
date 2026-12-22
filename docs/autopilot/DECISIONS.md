@@ -1,5 +1,9 @@
 # Decision log
 
+## Execution-plan clarification (22 Dec 2026; no new technical approval)
+
+At owner request, [19 — Execution plan](../vlp-2.0/19-execution-plan.md) operationalizes approved V2-D10: preflight then readiness, followed by scoped 14 → 15 → 16 → 17 → 18 and owner phase exits. Existing design and dependency decisions remain pending as recorded (D4/D5 before relevant B implementation, D8 before C layout adoption, D6 before PoC/dependency adoption, D7 before E). No implementation/push/release authority is granted by this clarification. Work package labels are internal checklist IDs only.
+
 ## V2-D10 — Approved roadmap sequencing (owner, 22 Dec 2026)
 
 Remove Sprints 11 and 12 as standalone milestones; consolidate all R-11.1–10 and 12.1–3 into VLP 2.0 [transfer map](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md). Pre-14 scoped config/resource readiness; 14 content; 15–16 media/voice; 17 integrated editor/UX; 18 full all-exams and release. Original detailed specs/acceptance/IDs retained as historical traceability. Supersedes standalone sequence and V2-D7 scheduling question; Phase E editor design/implementation approval still pending, all other decisions/gates unchanged. Scheduling/documentation approved only; do not infer runtime approval or mark transferred requirements done.

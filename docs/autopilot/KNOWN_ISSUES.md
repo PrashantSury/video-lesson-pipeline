@@ -1,5 +1,9 @@
 # Open issues
 
+## Current pre-Sprint 14 baseline blocker
+
+**V2-PREFLIGHT-01 — OPEN:** [CI run 51132916325](https://github.com/PrashantSury/video-lesson-pipeline/actions/runs/51132916325) on `a1f9ec53`: Ruff/mypy succeeded, pytest failed on all four Windows/Linux Python 3.11/3.12 jobs. Both `tests/test_render_looks.py::test_switching_theme_changes_every_chunk_hash` and `::test_render_and_chunks_accept_theme_and_reject_unknown` expect `chai_hybrid`, actual `whiteboard`. [Preceding run 51129560805](https://github.com/PrashantSury/video-lesson-pipeline/actions/runs/51129560805) on `116ea5e` also failed all four jobs; inspected Windows 3.11 log has identical failures. The 13.4 diff is Markdown-only. Investigate actual theme precedence/config/fixture and intended default; obtain owner authorization for smallest appropriate fix, do not blindly change tests/default; verify focused and full tests plus CI. **Blocks production implementation of Sprint 14, not read-only Phase A evidence.** [Execution plan A-READY-01](../vlp-2.0/19-execution-plan.md). No source change or resolution in this doc update.
+
 ## Sprint 13.4 consolidation status
 
 All earlier issues remain open/closed as recorded. Standalone Sprints 11/12 retired, not their defects or acceptance criteria. [Transfer map](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) assigns S10-05 and required-resource checks to readiness; S10-02 to visual proof; transferred editor work to 17 and all-exam qualification to 18. No new evidence pass.

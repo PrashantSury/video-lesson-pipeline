@@ -2,6 +2,8 @@
 
 [Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A documentation (Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4) is **complete; evidence/sign-off pending** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
 
+**Execution:** use [19 — Execution plan](19-execution-plan.md) for the immediate preflight, ordered packages, exact entry/exit and checkpoint protocol. [NEXT_TASK](../NEXT_TASK.md) is the live pointer. This roadmap does not authorize starting runtime work.
+
 ## Sprint numbering
 
 Sprints 8–10 retain completed history. **Owner removed Sprints 11 and 12 as standalone milestones on 22 Dec 2026.** All their requirements transfer into Phase A readiness and B–F per [consolidation map](phase-a/11-sprint-13.4-roadmap-consolidation.md). Original specifications remain historical acceptance records, not separate dependencies. VLP 2.0 phase numbers remain 13–18:

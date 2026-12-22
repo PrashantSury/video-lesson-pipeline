@@ -1,8 +1,10 @@
 # 06 — Sprint 14 readiness gate & implementation prompt (revised Sprint 13.1 + 13.2 + 13.3 + 13.4)
 
-[Phase A](README.md) · [Roadmap](../14-implementation-roadmap.md) · [Decisions](../16-risks-and-decisions.md)
+[Phase A](README.md) · [Roadmap](../14-implementation-roadmap.md) · [Decisions](../16-risks-and-decisions.md) · [Execution plan and current start gate](../19-execution-plan.md)
 
 ## Required before implementation
+
+- Begin with A-READY-01–06 in the [execution plan](../19-execution-plan.md) and the [live next task](../../NEXT_TASK.md). Baseline CI is red at reviewed `a1f9ec53` (V2-PREFLIGHT-01); reproduce and stabilize with explicit owner authorization, preserve intended defaults and verify green before production feature work. Read-only readiness work may proceed. Record actual Phase A exit and explicit B scope approval before executing B1–B4. Do not treat this prompt as permission.
 
 - [Owner-approved consolidation](11-sprint-13.4-roadmap-consolidation.md): standalone Sprints 11 and 12 retired. Verify scoped R-11.1/2 official exam/edition/preparation/admission level/paper/section/subject/medium/pattern/required resource readiness for Wave 1 and R-11.3 mapped objectives/prerequisites; textbook N/A only for eligible Q133 modes. Preserve Sprint 10 applicable transition gates and explicit blocked scopes. Do not wait for irrelevant whole-population checks; every later wave verifies its required evidence first; Sprint 18 full all-exam closure. Editor and dashboard UX in 17 after B–D, not a prerequisite to 14.
 
@@ -16,7 +18,9 @@
 
 ```text
 VLP 2.0 Phase B — Educational Content Intelligence, Sprint 14
-Read AGENTS.md, docs/NEXT_TASK.md, docs/vlp-2.0/README.md, the
+Read AGENTS.md, docs/NEXT_TASK.md, docs/vlp-2.0/README.md,
+docs/vlp-2.0/19-execution-plan.md (A-READY-01–06 complete, B owner
+approval recorded; execute B1–B4 in order), the
 Sprint 13.1 review, Sprint 13.2 video audit (Q132-01–08), Sprint 13.3
 source-mode specification (Q133-01–08), Sprint 13.4 roadmap consolidation
 and inherited R-11.1–10/12.1–3 ownership, syllabus matrix,

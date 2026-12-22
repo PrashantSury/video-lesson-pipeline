@@ -39,12 +39,13 @@ Non-critical feature expansion is paused until this content-quality foundation e
 | 15 | [Testing strategy](15-testing-strategy.md) | Automated vs teacher-reviewed checks per phase |
 | 16 | [Risks and decisions](16-risks-and-decisions.md) | Risks, assumptions, missing evidence, approvals needed |
 | 17 | [Development handoff](17-development-handoff.md) | Resume point for the next developer or agent |
-| 18 | [Phase A implementation prompt](18-phase-a-implementation-prompt.md) | Ready-to-use prompt for the first phase |
+| 18 | [Historical Phase A implementation prompt](18-phase-a-implementation-prompt.md) | Original baseline brief; do not restart completed documentation |
+| 19 | [Execution plan — START HERE](19-execution-plan.md) | Current preflight, ordered Sprint 14–18 packages, entry/exit gates, handoff and resume instruction |
 
 ## Reading order for a new session
 
 1. [AGENTS.md](../../AGENTS.md) → [roadmap](../ROADMAP.md) → [active task](../NEXT_TASK.md)
-2. This index → [handoff](17-development-handoff.md) → [roadmap phases](14-implementation-roadmap.md)
+2. This index → [execution plan](19-execution-plan.md) → [handoff](17-development-handoff.md) → [roadmap phases](14-implementation-roadmap.md)
 3. The phase-specific documents named in the handoff.
 
 ## Honesty notes

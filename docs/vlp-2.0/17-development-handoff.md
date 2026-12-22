@@ -1,12 +1,12 @@
 # 17 — Development handoff
 
-[Index](README.md) · Sprint 13.4 roadmap consolidation against `116ea5e` (22 Dec 2026).
+[Index](README.md) · [Execution plan](19-execution-plan.md) · 22 Dec 2026 (execution plan reviewed at `a1f9ec53`).
 
 ## Product vision
 VLP becomes a Learning Studio that automatically produces accurate, curriculum-aligned, visually engaging, content-rich, editable exam-prep videos. See [01](01-product-vision.md).
 
 ## Current repository state
-- Pre-correction `origin/main` at `ef8b650` (Sprint 12 Slide Editor plan documented, not implemented).
+- Execution-plan base `origin/main` at `a1f9ec53` (13.4 docs-only consolidation; standalone 11/12 retired; editor not implemented). Reconcile current remote before acting.
 - Sprint 8, 9, 9.1 done; expanded Sprint 10 implemented and tested with owner review gates open; Planner Concept B, Batch view and Batch History on main.
 
 ## Decisions
@@ -26,7 +26,7 @@ VLP becomes a Learning Studio that automatically produces accurate, curriculum-a
 S10-01 live portal limits; S10-02 crop visibility unverified on real frames; S10-03 browser evidence; S10-04 Windows PDF rejection; S10-05 profile reconciliation ([KNOWN_ISSUES](../autopilot/KNOWN_ISSUES.md)).
 
 ## Test status
-No runtime tests run for this documentation-only correction; repository checkout unavailable in this session. Static validation of changed links, inventory and SVGs performed separately. Last recorded full runs are in the [Sprint 10 ledger](../autopilot/sprint-10/PROGRESS.md).
+No local runtime tests run for the documentation-only execution-plan update; direct Git HTTPS certificate verification failed. Reviewed remote [CI run 51132916325](https://github.com/PrashantSury/video-lesson-pipeline/actions/runs/51132916325): Ruff/mypy passed, pytest failed on all four jobs (V2-PREFLIGHT-01). Previous [Sprint 10 ledger](../autopilot/sprint-10/PROGRESS.md) records historical test evidence only. Refresh actual CI before start.
 
 ## Commands
 ```bash
@@ -40,7 +40,7 @@ ruff check src tests && mypy src/vlp && pytest -q
 - Details: [03](03-reference-video-analysis.md).
 
 ## Next implementation task
-**Phase B — Educational Content Intelligence (Sprint 14)**, only after the revised Phase A evidence/readiness gate and owner approval. Gate & Prompt: [06-phase-b-readiness-prompt.md](phase-a/06-phase-b-readiness-prompt.md).
+**Immediate action: A-READY-01, read-only preflight and Phase A readiness**, per [execution plan](19-execution-plan.md) / [NEXT_TASK](../NEXT_TASK.md). Latest reviewed CI run 51132916325 failed on all four jobs with two default-theme pytest assertions; Ruff/mypy passed; the previous revision was also red. See V2-PREFLIGHT-01. Reproduce and propose smallest authorized stabilization; no local full suite executed (checkout unavailable). **Phase B — Educational Content Intelligence (Sprint 14)** is next only after readiness, green baseline and explicit scope approval. Use [06-phase-b-readiness-prompt.md](phase-a/06-phase-b-readiness-prompt.md), B1 first. No independent 11/12.
 
 ## Acceptance criteria for Phase A
 See [14 — Phase A](14-implementation-roadmap.md#phase-a--architecture-and-quality-baseline-p0-sprint-13).

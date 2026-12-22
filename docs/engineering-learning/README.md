@@ -1,6 +1,6 @@
 # Learn by Building
 
-[Roadmap consolidation learning R-13.4](sprint-notes/R-13.4.md): former standalone Sprint 11/12 exercises now follow their [owning phases](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md). Track readiness and learning independently.
+[Roadmap consolidation learning R-13.4](sprint-notes/R-13.4.md): former standalone Sprint 11/12 exercises now follow their [owning phases](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md). Track readiness and learning independently. For VLP 2.0 use the [execution plan](../vlp-2.0/19-execution-plan.md) package order; learning exercises and focused designs precede authorized implementation. Resume the first incomplete authorized package; do not recreate standalone 11/12 exercises as sprint dependencies.
 
 Use the [roadmap](LEARNING_ROADMAP.md) and [Java analogies](JAVA_SPRING_BOOT_MAPPING.md) for each future implementation group. Python remains the production runtime.
 
