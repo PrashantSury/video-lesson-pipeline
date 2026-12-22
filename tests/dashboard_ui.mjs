@@ -517,6 +517,29 @@ assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource l
   assert.equal(posts[2][1].episode, "lesson-11");
   assert.equal(posts[3][1].action, "run_selected");
   assert.deepEqual(JSON.parse(posts[3][1].episodes), ["lesson-10","lesson-11"]);
+  // B.3: drawer theme override, catalog failure fallback, focus return, and off-page placement notice
+  all[0].theme = "chai_dark";
+  setPage(0);
+  globalThis.fetch = async (url, options) => {
+    if (url === "/api/themes") return {ok:false, text:async () => '{"error":"Catalog down"}'};
+    return priorFetch(url, options);
+  };
+  await showPlanner(host, "example");
+  const detailsOpener = $(".planner-details");
+  detailsOpener.click();
+  await tick();
+  assert($(".lesson-drawer"));
+  assert.match($(".lesson-drawer").textContent, /Theme override: chai dark/);
+  assert.match($(".lesson-drawer").textContent, /Themes unavailable\. Your current settings will be used\./);
+  assert.equal($('.lesson-drawer .video-themes input[value=""]').checked, true);
+  assert.equal($(".lesson-drawer .video-actions .btn-primary").disabled, false);
+  $(".lesson-drawer .video-actions button").click();
+  assert.equal(document.activeElement, detailsOpener);
+  // Off-page placement notice: lesson-10 loaded (page 0), lesson-11 not loaded
+  $("#planner-start").dispatchEvent(new Event("submit",{cancelable:true}));
+  await tick();
+  assert.match($(".video-confirm").textContent, /off-page selection: lesson-11/);
+  $(".video-confirm .video-actions button").click();
   globalThis.fetch = priorFetch;
   click("Reset");
   await tick();

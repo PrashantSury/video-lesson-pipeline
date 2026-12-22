@@ -94,12 +94,13 @@ function populateImages(panel, series, row) {
       box.append(preview);
     }
     const error = el("p", "", "planner-reason");
+    error.setAttribute("role", "alert");
     async function saveImage(mode, target = "") {
       const token = document.querySelector('meta[name="csrf-token"]')?.content;
       try {
         const result = await fetch("/api/lesson-image", {method: "POST",
           body: new URLSearchParams({...args, token, mode, target, version: row.image_version})});
-        if (!result.ok) throw new Error((await result.json()).error);
+        await responseData(result);
         location.reload();
       } catch (e) {
         error.textContent = e.message || "Could not save this change. Refresh and try again.";
@@ -845,6 +846,13 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   dialog.setAttribute("aria-labelledby", title.id);
   const frames = el("div", null, "video-frames");
   const empty = el("p", "No slide previews available.");
+  const offPage = episodes.filter(episode => !crops.has(episode));
+  const offPageNote = el("p", offPage.length
+    ? "Slide previews unavailable for off-page selection: "
+      + offPage.slice(0, 6).join(", ") + (offPage.length > 6 ? " (+" + (offPage.length - 6) + " more)" : "")
+      + ". Visit their page in Choose Lessons to load draft placements."
+    : "", "planner-summary");
+  offPageNote.hidden = !offPage.length;
   function drawFrames(theme) {
     frames.replaceChildren();
     empty.textContent = "No slide previews available.";
@@ -885,17 +893,25 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   back.type = confirm.type = "button";
   actions.append(back, confirm);
   const content = el("div", null, "video-options");
-  content.append(el("h3", "Draft slide previews"), frames, empty, themes);
+  content.append(el("h3", "Draft slide previews"), frames, empty, offPageNote, themes);
+  const opener = drawer?.opener || document.activeElement;
   if (drawer) {
     const {row, details, voice, home} = drawer;
     const wasOpen = details.open;
     const info = el("p", [row.episode, row.display_status || row.status].filter(Boolean).join(" · "));
+    const themeMeta = row.theme
+      ? "Theme override: " + String(row.theme).replaceAll("_", " ")
+      : series_theme
+        ? "Using series theme: " + String(series_theme).replaceAll("_", " ")
+        : "";
+    const themeLine = themeMeta ? el("p", themeMeta, "planner-summary") : null;
     const total = row.images?.length || 0;
     const placed = (row.images || []).filter(item => item.can_preview).length;
     const summary = el("p", total ? "Image previews available: " + placed + " of " + total : "No images matched yet.");
     details.open = true;
     const tools = details.querySelector(".lesson-tools");
     content.prepend(details, summary);
+    if (themeLine) content.prepend(themeLine);
     if (row.next_action) content.prepend(el("p", row.next_action, "drawer-next"));
     content.append(el("h3", "Lesson tools"), tools);
     const narration = voice.cloneNode(true);
@@ -919,7 +935,10 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
     dialog.append(title, content, status, actions);
   }
   view.append(dialog);
-  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (opener?.isConnected && typeof opener.focus === "function") opener.focus({preventScroll: true});
+  });
   dialog.addEventListener("cancel", event => {
     if (back.disabled) event.preventDefault();
   });
@@ -1458,7 +1477,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     open.setAttribute("aria-haspopup", "dialog");
     open.onclick = () => {
       if (saving) return;
-      const drawer = {row, details, voice, home: lesson, selectable: selectable(row)};
+      const drawer = {row, details, voice, home: lesson, opener: open, selectable: selectable(row)};
       confirmVideos(view, data, [row.episode], crops, () => {
         void change({action: "run_selected", episodes: JSON.stringify([row.episode]), voice: drawer.voiceValue});
       }, drawer);

@@ -88,4 +88,17 @@ Minimal Chai-variable styles were added in `src/vlp/dashboard/static/css/base.cs
 | Node DOM harness (hierarchy breadcrumb, `No paper` filter, paperless option label, `Select visible` skipping uploaded rows) | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed (all 10 suites) |
 | Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
 
-B.3 awaits owner approval.
+## B.3 implementation and checks
+
+Targeted hardening in `src/vlp/dashboard/static/js/planner.js` with no backend/API changes:
+- **Focus return:** `confirmVideos()` records `drawer?.opener || document.activeElement` (with `Details` button passed explicitly on row click) and restores focus to the opener on dialog `close` if it is still connected.
+- **Off-page placements:** tracks `episodes` missing from the loaded-page `crops` map and displays a plain-language notice (`Slide previews unavailable for off-page selection: ...`) instead of silently showing only `No slide previews available.`.
+- **Theme override & catalog failure:** drawer displays `Theme override: <name>` when `row.theme` is set (or `Using series theme: <name>` otherwise). On `/api/themes` failure, `Keep current themes` stays checked and confirmation remains enabled.
+- **Asset conflict errors:** `imagePanel()` now uses `responseData(result)` and `role="alert"` on its error element so non-JSON proxy/server failures and version conflicts surface cleanly.
+
+| Coverage | Evidence |
+| --- | --- |
+| Drawer theme override, catalog failure fallback, focus return, off-page placement notice, partial theme-save failure/retry | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed (all 10 suites) |
+| Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
+
+B.4 awaits owner approval.
