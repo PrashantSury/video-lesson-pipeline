@@ -771,11 +771,13 @@ const sorts = {position: "Production position", topic: "Topic", episode: "Lesson
 const pageKey = series => "planner-list." + series;
 const expandedBySeries = new Map();
 
-export async function showPlanner(container, preferredSeries = "", isCurrent = () => true) {
+export async function showPlanner(container, preferredSeries = "", isCurrent = () => true, resetSeries = false) {
   const loadId = ++requestId;
   const query = new URLSearchParams(location.search);
-  const series = preferredSeries || selectedSeries || query.get("series") || saved("planner-series");
-  container.textContent = "Loading planner…";
+  const series = resetSeries ? "" : preferredSeries || selectedSeries || query.get("series") || saved("planner-series");
+  const loading = el("p", "Loading planner…", "planner-guide");
+  loading.setAttribute("role", "status");
+  container.replaceChildren(loading);
   try {
     const state = listState(pageKey(series), sorts);
     const response = await fetch("/api/planner?" + new URLSearchParams({series, ...state}));
@@ -783,20 +785,27 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
     if (loadId !== requestId || !container.isConnected || !isCurrent()) return;
     selectedSeries = data.series;
     save("planner-series", data.series);
-    renderPlanner(container, data, loadId, isCurrent, state);
+    renderPlanner(container, data, loadId, isCurrent, state, resetSeries);
   } catch (error) {
     if (loadId !== requestId || !container.isConnected || !isCurrent()) return;
     const noSeries = /existing series/i.test(error.message || "");
+    if (series && noSeries) {
+      selectedSeries = "";
+      save("planner-series", "");
+      return showPlanner(container, "", isCurrent, true);
+    }
     const message = el("p", noSeries ? "There is no series yet. Press New series to create the first one."
       : error.message || "Planner unavailable.", "planner-error");
     message.setAttribute("role", "alert");
     const view = el("div", null, "planner-view");
-    view.append(message, startHere({onCreated: key => {
+    const setup = el("section");
+    setup.append(message, startHere({onCreated: key => {
       openLessonsFor = key;
       selectedSeries = key;
       save("planner-series", key);
       void showPlanner(container, key, isCurrent);
     }}));
+    guidedWorkspace(view, {}, [setup], 1);
     container.replaceChildren(view);
   }
 }
@@ -982,7 +991,123 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   };
 }
 
-function renderPlanner(container, data, viewId, isCurrent, state) {
+// Keep the existing forms mounted so navigation never discards an edit.
+function guidedWorkspace(view, data, panels, initial, review) {
+  const names = ["Select Series", "Choose Lessons", "Themes & Preview", "Confirm", "Monitor"];
+  const nav = el("nav", null, "planner-steps");
+  nav.setAttribute("aria-label", "Planner workflow");
+  const guide = el("section", null, "planner-guide");
+  const heading = el("h2");
+  heading.tabIndex = -1;
+  const hint = el("span");
+  hint.setAttribute("role", "status");
+  guide.append(heading, hint);
+  const context = el("div", null, "planner-context");
+  const change = el("button", "Change series", "btn");
+  context.append(el("strong", data.series || "No series selected"), change);
+  const side = el("aside", null, "planner-context-card");
+  const total = el("strong");
+  const ids = el("p");
+  side.append(total, ids);
+  const bar = el("div", null, "planner-actions");
+  const status = el("span");
+  const back = el("button", "Back", "btn");
+  const next = el("button", null, "btn btn-primary");
+  bar.append(status, back, next);
+  let step = initial;
+  let previous = 2;
+  let selected = [];
+  let empty = false;
+  const buttons = names.map((name, index) => {
+    const button = el("button");
+    button.append(el("b", String(index + 1)), el("span", name));
+    button.addEventListener("click", () => go(index + 1));
+    nav.append(button);
+    return button;
+  });
+  const content = el("div", null, "planner-content");
+  for (const panel of panels) if (panel) content.append(panel);
+  const layout = el("div", null, "planner-layout");
+  layout.append(content, side);
+  view.append(nav, context, guide, layout, bar);
+
+  function draw() {
+    const count = selected.length;
+    const valid = !!data.series;
+    const labels = ["Choose a series", empty ? "No lessons found" : "Choose lessons",
+      "Set up production", "Confirm videos", "Monitor production"];
+    const hints = [
+      valid ? "Check the series and its resources before choosing lessons." : "Create a series to start planning.",
+      empty ? "Reset the filters or add lessons below." : count
+        ? "Review the selected IDs or continue to choose a voice and theme."
+        : "Select lessons in production order. Uploaded lessons are excluded.",
+      "Choose a voice, then review themes and draft placements. Use the separate form for lessons or slide plans.",
+      "Check the previews and theme before starting a batch.",
+      "Open a batch for details. Human review is required before publishing.",
+    ];
+    heading.textContent = labels[step - 1];
+    hint.textContent = hints[step - 1];
+    buttons.forEach((button, index) => {
+      const n = index + 1;
+      button.disabled = (!valid && n > 1) || (!count && (n === 3 || n === 4)) || (n === 4 && step !== 3 && step !== 4);
+      if (n === step) button.setAttribute("aria-current", "step");
+      else button.removeAttribute("aria-current");
+      const done = n < step && (n === 1 ? valid : n === 2 ? count > 0 : n === 3 && step === 4);
+      button.classList.toggle("is-complete", done);
+      button.children[0].textContent = done ? "✓" : String(n);
+      button.setAttribute("aria-label", (done ? "Completed, " : "") + n + ". " + names[index]);
+    });
+    panels.forEach((panel, index) => {
+      if (panel) panel.hidden = index + 1 !== (step === 4 ? 3 : step);
+    });
+    change.hidden = step === 1;
+    const summary = count + " selected";
+    total.textContent = step === 1 ? "Series overview" : summary;
+    ids.textContent = count ? selected.join(", ") : "Select lessons to see their IDs here.";
+    if (step === 1) ids.textContent = valid ? data.available_count + " available of " + data.total_count : "No lessons yet";
+    status.textContent = step === 1 ? data.series || "Series required" : summary;
+    back.hidden = step === 1;
+    next.disabled = !valid || (step === 2 && !count);
+    next.textContent = ["Continue to lessons", count ? "Continue to themes & preview" : "Select lessons to continue",
+      "Review & confirm videos", "Edit settings", "Choose lessons"][step - 1];
+  }
+
+  function go(target) {
+    if (buttons[target - 1].disabled) return;
+    if (target === 4) {
+      review();
+      return;
+    }
+    if (target === 5 && step !== 5) previous = step;
+    step = target;
+    draw();
+    heading.focus({preventScroll: true});
+    view.scrollIntoView?.({block: "start"});
+  }
+  change.onclick = () => go(1);
+  back.onclick = () => go(step === 5 ? previous : step - 1);
+  next.onclick = () => go(step === 5 ? 2 : step === 4 ? 3 : step + 1);
+  draw();
+  return {
+    side,
+    update(values, noRows) {
+      selected = values;
+      empty = noRows;
+      draw();
+    },
+    confirming(dialog) {
+      const origin = step;
+      step = 4;
+      draw();
+      dialog.addEventListener("close", () => {
+        step = origin;
+        draw();
+      }, {once: true});
+    },
+  };
+}
+
+function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = false) {
   const summary = data.summary || data.rows;
   const selectable = row => row.display_status !== "Uploaded" && row.status !== "uploaded";
   const eligible = summary.filter(selectable).map(row => row.episode);
@@ -1012,14 +1137,18 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
   toolbar.append(seriesLabel, el(
     "p", `${data.available_count} available · ${data.total_count} lessons`, "planner-summary",
   ));
-  view.append(toolbar);
+  const setup = el("section");
+  const lessons = el("section");
+  const settings = el("section");
+  const monitor = el("section");
+  setup.append(toolbar);
   const openRun = new URLSearchParams(location.search).get("run");
-  if (openRun && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(openRun)) {
-    view.append(batchPanel(openRun, data.series, fields => change(fields)));
+  if (!resetSeries && openRun && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(openRun)) {
+    monitor.append(batchPanel(openRun, data.series, fields => change(fields)));
   } else batchPoll?.stop();
   const openLessons = openLessonsFor === data.series;
   openLessonsFor = "";
-  view.append(startHere({
+  setup.append(startHere({
     series: data.series,
     lessonCount: data.total_count,
     openLessons,
@@ -1033,7 +1162,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
   }));
   const libraryLink = el("a", "Open resource library", "btn");
   libraryLink.href = "#sources";
-  view.append(libraryLink);
+  setup.append(libraryLink);
 
   const start = document.createElement("form");
   start.className = "planner-start";
@@ -1142,7 +1271,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
   topics.addEventListener("input", refreshIdPreview);
   refreshIdPreview();
 
-  const message = el("p", "Changes affect future planner batches only.", "planner-message");
+  const message = el("p", null, "planner-message");
   message.setAttribute("role", "status");
 
   const generationForm = document.createElement("form");
@@ -1188,7 +1317,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
   provider.addEventListener("change", syncProvider);
   generationForm.append(providerLabel, actionLabel, generationButton, providerHelp);
   syncProvider();
-  const generationStatus = el("p", "Lessons you create and videos you make show their progress here.", "planner-generation-status");
+  const generationStatus = el("p", null, "planner-generation-status");
   generationStatus.setAttribute("role", "status");
   const generationJobs = el("div", null, "planner-generation-jobs");
 
@@ -1427,11 +1556,13 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     }));
   }
   const crops = new Map();
+  let workspace;
   function drawPage(result) {
     for (const row of result.rows) {
       crops.set(row.episode, (row.images || []).filter(item => item.can_preview).slice(0, 3).map(item => item.key));
     }
     currentPage = result;
+    workspace?.update(selectedEpisodeIds(), !result.rows.length);
     state.page = result.page ?? 0;
     drawControls();
     body.replaceChildren(...result.rows.map(lessonRow));
@@ -1487,9 +1618,15 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
   checkResult.setAttribute("aria-live", "polite");
   checkResult.hidden = true;
   const syllabus = syllabusPanel(data);
-  if (syllabus) view.append(syllabus);
-  view.append(start, add, generationForm, generationStatus, generationJobs, message, checkResult, queue, recent,
-    approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
+  lessons.append(queue, add);
+  settings.append(start, generationForm);
+  monitor.append(generationJobs, recent, approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
+  const initial = monitor.querySelector("#planner-batch") ? 5 : openLessons || resetSeries ? 1 : 2;
+  if (resetSeries) message.textContent = "The previous series is unavailable. Check the series before continuing.";
+  workspace = guidedWorkspace(view, data, [setup, lessons, settings, null, monitor], initial,
+    () => start.requestSubmit());
+  if (syllabus) workspace.side.append(syllabus);
+  view.querySelector(".planner-guide").append(message, checkResult, generationStatus);
   container.replaceChildren(view);
 
   function selectedEpisodeIds() {
@@ -1498,6 +1635,7 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
 
   function updateGenerateButton() {
     const count = selection.selected.size;
+    workspace.update(selectedEpisodeIds(), !currentPage.rows.length);
     selectedCount.textContent = count + " selected across all pages";
     selectedList.hidden = !count;
     selectedIds.textContent = selectedEpisodeIds().join(", ");
@@ -1744,6 +1882,8 @@ function renderPlanner(container, data, viewId, isCurrent, state) {
     confirmVideos(view, data, episodes, crops, () => {
       void change({action: "run_selected", episodes: JSON.stringify(episodes), voice: selectedVoice});
     });
+    const dialog = view.querySelector(".video-confirm");
+    if (dialog) workspace.confirming(dialog);
   });
 }
 

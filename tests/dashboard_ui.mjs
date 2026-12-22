@@ -367,6 +367,20 @@ assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource l
   };
   const host = document.querySelector(".planner-view").parentElement;
   const click = label => $$(".planner-queue button").find(b => b.textContent === label).click();
+  const fetchPlanner = globalThis.fetch;
+  const missing = {ok:false, text:async () => JSON.stringify({error:"Select an existing series."})};
+  globalThis.fetch = async (url, options) => url.startsWith("/api/planner?") ? missing : fetchPlanner(url, options);
+  await showPlanner(host, "missing");
+  assert.equal($(".planner-guide h2").textContent, "Choose a series");
+  assert($(".planner-actions .btn-primary").disabled);
+  globalThis.fetch = async (url, options) => url.includes("series=missing") ? missing : fetchPlanner(url, options);
+  await showPlanner(host, "missing");
+  assert.match($(".planner-message").textContent, /previous series is unavailable/);
+  assert(!$(".planner-actions .btn-primary").disabled);
+  globalThis.fetch = fetchPlanner;
+  plannerData = {...original, rows:[]};
+  await showPlanner(host, "example");
+  assert.equal($(".planner-guide h2").textContent, "No lessons found");
   all[0].silent_preview = true;
   all[0].can_run = true;
   all[1].can_import_workspace = true;
@@ -862,6 +876,7 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   await planner.showPlanner($("#view-container"));
   await tick();
   assert($("#planner-batch"));
+  assert.equal($(".planner-guide h2").textContent, "Monitor production");
   assert.match($("#planner-batch").textContent, /Silent preview: cannot be approved or uploaded/);
   assert(scheduled.slice(timersBefore).some(item => item.delay === 5000));
   $("#planner-batch .planner-batch-pause").click();

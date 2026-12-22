@@ -1,5 +1,7 @@
 # Dashboard progress
 
+[Planner Concept B.1](../planner-redesign/PROGRESS.md) adds guided navigation around the existing controls. Review the 360 and 1440 px captures before authorising B.2. No API or approval changes.
+
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
 ## Planner drawer and study themes · 2026-12-22

@@ -1,5 +1,7 @@
 # Dashboard handover
 
+[Planner Concept B.1](../planner-redesign/PROGRESS.md) adds guided navigation around the existing controls. Review the 360 and 1440 px captures before authorising B.2. No API or approval changes.
+
 ## Planner video confirmation
 
 Click a lesson or Details for a single-lesson drawer. Quick view keeps inline expansion and the bulk controls available. The drawer moves the existing lesson controls into the dialog and restores them on close to preserve editor state. Make videos still uses the cross-page selection. Both views show up to three eligible placements from loaded pages and redraw them when a theme changes. A sample hook thumbnail is available even without crops.
