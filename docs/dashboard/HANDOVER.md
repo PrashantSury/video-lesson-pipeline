@@ -2,6 +2,16 @@
 
 [Planner Concept B (B.1–B.6)](../planner-redesign/PROGRESS.md) is **complete** and pushed to `main` (`d1fd6db..a14eff8`). 70 focused pytest cases, all 10 Node DOM suites, Ruff, and mypy (107 files) pass. Owner manual browser checks remain open for additional widths, dark mode, zoom and assistive technology. No API or approval changes.
 
+## Batch History
+
+Approved extension on local `main` after `64a1ee1`. See [usage](README.md#batch-history), [test playbook](TESTING.md#batch-history) and [progress](PROGRESS.md).
+
+**Decision.** The jobs feed is limited to one series and 50 results. Use loopback-only `GET /api/batches` for complete history. Read SQLite with `mode=ro`, group by run and job status, release the connection, then resolve current metadata once per series. No migration, secondary store or worker changes. The shared run classifier prevents differences between the list and details. Reads use the existing local GET host check. Mutations retain origin, token, lock and worker checks.
+
+**Implementation notes.** The endpoint validates page, size, search, status, exam, series, paper, from and to. Page numbers are zero-based. Date bounds apply to the IST start day. The shared list controls store the applied query separately from the remembered active ID. Request checks prevent late responses from replacing a newer page. Historical details reuse the live renderer without saving over Planner preferences. A review of an old run can include newer attempts, so history identifies other runs.
+
+**Limits.** Each list request aggregates retained jobs and filters summaries in memory before slicing a page. The history endpoint never scans generated videos. Counts, voice and start are persisted. Current labels and media can change. No reliable historical theme, end time, elapsed duration or preflight exclusion list exists in these records. Review on a disposable project before any live retry.
+
 ## Dedicated Batch view
 
 Owner authorized pushing the reviewed implementation on `main`. Start with [Planner and Batch](README.md#planner-and-batch) and the [test playbook](TESTING.md#dedicated-batch-view).

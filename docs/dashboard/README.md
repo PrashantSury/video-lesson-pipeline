@@ -23,6 +23,16 @@ Each lesson counts once. Waiting includes queued, paused and retry-wait lessons 
 
 There is no production Stop or individual retry API. For a failed lesson, address its reported cause, then check eligibility in Planner before confirming a new run. Running batches refresh every five seconds while visible. A temporary error keeps the last snapshot and backs off to one minute. Use Refresh after external changes to an inactive run.
 
+### Batch History
+
+**Active Batch** opens the run just started in Planner or the last active selection remembered by this browser. **Batch History** (`#batch/history`) lists all retained production runs, including ongoing runs, newest first. Search by run ID, series key or title. Filter by exam, series, paper, status and inclusive start dates in India Standard Time. Pages contain 10, 25 or 50 runs. The browser remembers the last applied filters and page. Use Reset to clear them.
+
+**View Batch** opens `#batch/history/<run_id>`. The same details component shows the saved jobs, reasons, other attempts and current episode media. **Back to Batch History** restores the list. Opening a historical run does not change the remembered active selection or Planner series and voice. The list loads on demand. Only a displayed live run needs regular polling. Switching tabs stops its timer.
+
+History survives restarts while the project's `output/autopilot.db` remains available. There is no file-based reconstruction. Counts refer to lessons recorded in the run, excluding any Planner selections rejected before creation. The stored start and voice belong to the run. Title, exam, paper and subject come from current series settings when available. Historical themes, confirmed finish times and total durations are unavailable. Last update can reflect a later retry. The available video is the current episode output and may differ from the original. A missing video leaves its job record intact.
+
+Historical controls follow the server's eligibility flags. Resume asks for confirmation because retrying with current inputs can replace existing episode videos. It uses the same child slot, project lock and changed-input checks. Cancel to keep the review read-only. Completed runs offer no worker controls. There are no approval, sign-off or upload actions in either tab.
+
 **Publishing (opt-in).** Start with `.venv/Scripts/vlp.exe autopilot dashboard --enable-publish` to turn on the Planner's **Publish to YouTube** panel. Select episodes you already approved in a terminal, choose private or unlisted, preview (a dry run that lists eligible and ineligible videos with reasons, channel, audience, playlist, quota and rights), type the confirmation phrase and confirm. Run `vlp auth` in a terminal first; the dashboard never signs in, approves or signs off. Restart without the flag when you are done. See [SECURITY.md](SECURITY.md).
 
 **Chunks QA** uses the rendered contact sheet and timeline. Select a slide to seek the video. The first chunk includes opening silence. The full sheet also includes answer reveals. Card themes affect only this view. Cached, dirty and custom status compares files against current CLI settings. Missing clips and unavailable comparisons are labelled separately. If the timeline and stitch manifest disagree, seeking and thumbnails are disabled. Imported videos may have no generated slides.

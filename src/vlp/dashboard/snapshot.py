@@ -479,6 +479,18 @@ def run_series_key(project: Project, run_id: str) -> str | None:
     return series.name if IDENT.fullmatch(series.name) else None
 
 
+def batch_status(statuses: set[str], paused: bool) -> str:
+    """Use the same run classification for the index and the individual snapshot."""
+    stopped = {"needs_input", "failed"}
+    if statuses and statuses <= stopped | {"ready_for_review", "skipped"}:
+        if statuses <= stopped:
+            return "failed"
+        return "partial" if statuses & stopped else "completed"
+    if "running" in statuses:
+        return "running"
+    return "paused" if paused or "paused" in statuses else "queued"
+
+
 def batch_view(project: Project, run_id: str, now: float) -> dict[str, Any] | None:
     """Live tracking of one batch for the Planner. None when the batch does not exist. Read-only."""
     from vlp.dashboard.inputs import resume_selection
@@ -554,15 +566,7 @@ def batch_view(project: Project, run_id: str, now: float) -> dict[str, Any] | No
             "history": history.get(episode, []),
         })
     statuses = {lesson["status"] for lesson in lessons}
-    resolved = counts["needs_you"] + counts["failed"] + counts["ready"] + counts["unchanged"]
-    stopped = counts["needs_you"] + counts["failed"]
-    state = (
-        "failed" if lessons and resolved == len(lessons) and stopped == len(lessons) else
-        "partial" if lessons and resolved == len(lessons) and stopped else
-        "completed" if lessons and resolved == len(lessons) else
-        "running" if "running" in statuses else
-        "paused" if "paused" in statuses or data["state"] == "paused" else "queued"
-    )
+    state = batch_status(statuses, data["state"] == "paused")
     return {
         "run_id": run_id, "series": series.name if series is not None else None,
         "status": state, "paused": data["state"] == "paused", "voice": run["tts"] or "unknown",

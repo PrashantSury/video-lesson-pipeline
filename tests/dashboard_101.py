@@ -16,6 +16,7 @@ from vlp import image_mapping
 from vlp.config import Project
 from vlp.dashboard.app import create_server
 from vlp.dashboard.planner import Plan
+from vlp.orchestrator.checkpoints import WorkflowStore
 
 snapshot = Plan.snapshot
 
@@ -50,6 +51,14 @@ def main():
         data = yaml.safe_load(Path("content/series/example.yaml").read_bytes())
         data.update(episodes=[dict(id=f"ex{i:03}", topic=f"त्रिकोणाचे गुणधर्म आणि उदाहरणे {i}") for i in range(1, 102)])
         (root / "content/series/example.yaml").write_text(yaml.safe_dump(data), encoding="utf8")
+        # Seed only the disposable project, separately from the current Planner series.
+        old = dict(data, name="older", playlist={"title": "Earlier lessons"}, episodes=data["episodes"][:1])
+        (root / "content/series/older.yaml").write_text(yaml.safe_dump(old), encoding="utf8")
+        store = WorkflowStore(Project(root).output_dir / "autopilot.db")
+        for _ in range(11):
+            run = store.start("content/series/older.yaml", ["ex001"], config={"tts": "silent"})
+            with store._transaction() as db:
+                db.execute("UPDATE jobs SET status='ready_for_review', stage='preview' WHERE run_id=?", (run,))
         Path("output").mkdir(exist_ok=True)
         with (
             patch.object(Plan, "snapshot", fixture_rows),

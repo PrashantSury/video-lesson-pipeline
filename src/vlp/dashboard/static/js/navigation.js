@@ -15,6 +15,9 @@ export function save(key, value) {
 export function parseRoute(hash) {
   const [view, series, episode, ...extra] = hash.replace(/^#/, "").split("/");
   if (views.includes(view) && series === undefined) return { view, key: "" };
+  if (view === "batch" && series === "history" && !extra.length && ident.test(episode || "")) {
+    return {view, key: "history/" + episode};
+  }
   if (view === "batch") return {view, key: ident.test(series || "") && episode === undefined ? series : "!"};
   if (["approval", "chunks"].includes(view) && series && episode && !extra.length &&
       ident.test(series) && ident.test(episode)) return { view, key: series + "/" + episode };

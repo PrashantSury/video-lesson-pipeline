@@ -45,7 +45,8 @@ export function distinctMessages(messages) {
   return [...new Set(messages.filter(item => typeof item === "string").map(item => item.trim()).filter(Boolean))];
 }
 
-export function listControls({key, state, sorts, statuses, result, onChange}) {
+export function listControls({key, state, sorts, statuses, result, onChange,
+  filters = [], placeholder = "Topic or lesson ID", pageSizes = sizes}) {
   state = {...state, page: result.page ?? 0};
   write(key, state);
   const form = document.createElement("form");
@@ -55,7 +56,7 @@ export function listControls({key, state, sorts, statuses, result, onChange}) {
     const label = document.createElement("label");
     label.append(title, input);
     input.name = name;
-    input.value = state[name];
+    input.value = state[name] ?? "";
     form.append(label);
   }
   function button(text, action, disabled = false) {
@@ -78,18 +79,33 @@ export function listControls({key, state, sorts, statuses, result, onChange}) {
   const search = document.createElement("input");
   search.type = "search";
   search.maxLength = 200;
-  search.placeholder = "Topic or lesson ID";
+  search.placeholder = placeholder;
   field("Search", search, "search");
   button("Search");
   const status = choice("Status", "status", [["", "All statuses"],
     ...[...new Set([...statuses, state.status])].filter(Boolean).sort().map(s => [s, s])]);
-  const sort = choice("Sort by", "sort", Object.entries(sorts));
-  const direction = choice("Order", "direction", [["asc", "Ascending"], ["desc", "Descending"]]);
-  const size = choice("Per page", "size", sizes.map(n => [String(n), String(n)]));
-  button("Reset", () => onChange({page: 0, search: "", status: "", sort: Object.keys(sorts)[0], direction: "asc", size: state.size}));
+  const extra = new Map();
+  for (const {label, name, values} of filters) {
+    if (values) {
+      const options = [...new Set([...values, state[name]])].filter(Boolean);
+      extra.set(name, choice(label, name, [["", "All"], ...options.map(value => [value, value])]));
+    } else {
+      const input = document.createElement("input");
+      input.type = "date";
+      field(label, input, name);
+      input.addEventListener("change", () => apply(0));
+      extra.set(name, input);
+    }
+  }
+  const sort = sorts && choice("Sort by", "sort", Object.entries(sorts));
+  const direction = sorts && choice("Order", "direction", [["asc", "Ascending"], ["desc", "Descending"]]);
+  const size = choice("Per page", "size", pageSizes.map(n => [String(n), String(n)]));
+  button("Reset", () => onChange({page: 0, search: "", status: "", size: state.size,
+    ...(sorts ? {sort: Object.keys(sorts)[0], direction: "asc"} : {})}));
   function apply(page) {
-    onChange({page, size: Number(size.value), search: search.value.trim(),
-      status: status.value, sort: sort.value, direction: direction.value});
+    onChange({page, size: Number(size.value), search: search.value.trim(), status: status.value,
+      ...Object.fromEntries([...extra].map(([name, input]) => [name, input.value])),
+      ...(sorts ? {sort: sort.value, direction: direction.value} : {})});
   }
   form.addEventListener("submit", event => { event.preventDefault(); apply(0); });
   const pager = document.createElement("div");

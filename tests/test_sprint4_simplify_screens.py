@@ -515,3 +515,58 @@ def test_checklist_handles_missing_details():
     assert "Video length" not in lesson_checklist({"duration_seconds": {"duration_min": 0, "duration_max": 5}})
     assert "Video length" not in lesson_checklist({"duration_seconds": {"duration_min": 9, "duration_max": 5}})
     assert "## Research notes" not in lesson_checklist({"research_text": "   "})
+
+
+def test_batch_history_restarts_filters_and_worker_isolation(project, monkeypatch):
+    launches = []
+    with server(project, monkeypatch, launches) as port:
+        assert json.loads(call(port, "GET", "/api/batches")[2])["rows"] == []
+        assert not (project.output_dir / "autopilot.db").exists()
+    db = store(project)
+    runs = []
+    for i in range(27):
+        run = db.start("content/series/example.yaml", ["ex01", "ex02"], config={"tts": "silent"})
+        runs.append(run)
+        with db._transaction() as conn:
+            conn.execute("UPDATE runs SET created_utc=? WHERE run_id=?", (i * 86400, run))
+            conn.execute("UPDATE jobs SET status='skipped' WHERE run_id=?", (run,))
+    set_job(project, runs[-1], "ex01", "running")
+    set_job(project, runs[-1], "ex02", "queued")
+    set_job(project, runs[-2], "ex01", "ready_for_review")
+    set_job(project, runs[-2], "ex02", "failed", "QA_FAILED")
+    set_job(project, runs[-3], "ex01", "needs_input", "DRAFT")
+    original = [dict(job) for job in db.jobs(runs[-1])]
+    for _ in range(2):
+        with server(project, monkeypatch, launches) as port:
+            def listing(**fields):
+                code, _, body = call(port, "GET", "/api/batches?" + urlencode(fields))
+                assert code == 200
+                return json.loads(body)
+
+            page = listing()
+            assert page["totalElements"] == 27 and page["totalPages"] == 3
+            assert [r["run_id"] for r in page["rows"]] == runs[::-1][:10]
+            assert page["rows"][0]["counts"]["working"] == page["rows"][0]["counts"]["waiting"] == 1
+            assert page["rows"][1]["counts"]["ready"] == page["rows"][1]["counts"]["failed"] == 1
+            assert page["rows"][2]["counts"]["needs_you"] == page["rows"][2]["counts"]["done"] == 1
+            assert page["rows"][0]["voice"] == "silent"
+            assert page["rows"][0]["subject"] == "reasoning"
+            assert listing(size=25, page=1)["rows"][0]["run_id"] == runs[1]
+            assert len(listing(size=50)["rows"]) == 27
+            assert listing(page=500)["page"] == 2
+            assert listing(search="EXAMPLE LESSONS", exam="demo-exam", series="example",
+                           paper="paper-1", status="partial")["totalElements"] == 2
+            assert listing(search=runs[2].upper())["totalElements"] == 1
+            assert listing(paper="other")["rows"] == []
+            assert listing(**{"from": "1970-01-02", "to": "1970-01-02"})["rows"][0]["run_id"] == runs[1]
+            for bad in ("size=100", "page=-1", "page=1&page=2", "status=madeup", "foo=x",
+                        "from=2026-02-30", "from=2026-12-01&to=2026-01-01", "search=" + "x" * 201):
+                assert call(port, "GET", "/api/batches?" + bad)[0] == 400
+            assert call(port, "GET", "/api/batches", headers={"Host": "invalid.test"})[0] == 403
+            details = json.loads(call(port, "GET", "/api/batch?run=" + runs[-2])[2])
+            assert details["status"] == page["rows"][1]["status"] == "partial"
+            assert not details["lessons"][0]["preview"]
+            assert details["lessons"][1]["message"]
+            assert details["lessons"][1]["history"]
+    assert [dict(job) for job in db.jobs(runs[-1])] == original
+    assert not launches

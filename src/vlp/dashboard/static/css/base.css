@@ -672,3 +672,23 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
   .planner-batch-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .planner-batch, .batch-group, .planner-batch-row { padding: 8px; }
 }
+
+.batch-workspace { max-width: 1080px; margin-inline: auto; }
+.batch-tabs, .batch-record header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.batch-tabs { margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.batch-tabs a { padding: 10px 6px; text-decoration: none; }
+.batch-tabs a[aria-current] { border-bottom: 3px solid var(--accent); font-weight: 700; }
+.batch-history .list-controls { margin-top: 14px; }
+.batch-history .list-controls select { max-width: 100%; }
+.batch-results { display: grid; gap: 12px; }
+.batch-record { padding: 14px; background: var(--bg-elevated); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow-wrap: anywhere; min-width: 0; }
+.batch-record h3 { flex: 1 1 180px; margin: 0; }
+.batch-record code { display: block; margin-top: 8px; color: var(--text-muted); }
+.batch-record p { font-size: 13px; margin: 8px 0 0; }
+@media (max-width: 480px) {
+  .batch-history .list-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .batch-history .list-controls label, .batch-history .list-controls input { min-width: 0; width: 100%; }
+  .batch-history .list-pager { grid-column: 1 / -1; }
+  .batch-history .list-pager { flex-wrap: wrap; margin: 0; }
+}

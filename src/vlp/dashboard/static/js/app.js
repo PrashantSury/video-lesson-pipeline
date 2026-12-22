@@ -1,7 +1,8 @@
 import { renderBoard } from "./board.js";
 import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.js";
 import { setupReview, timeline } from "./review.js";
-import { istTime, showPlanner, batchPanel, stopBatch, batchRun } from "./planner.js";
+import { istTime, showPlanner, stopBatch, batchRun } from "./planner.js";
+import { batchWorkspace } from "./batch-history.js";
 import { showChunks, showQuota } from "./views.js";
 import { showLibrary } from "./library.js";
 import { initTheme } from "./theme.js";
@@ -370,7 +371,7 @@ async function switchView(view) {
     await showLibrary(container, () => request === revision && currentView === "sources");
   } else if (view === "batch") {
     status.textContent = "Local batch";
-    container.replaceChildren(batchPanel(selectedRun));
+    container.replaceChildren(batchWorkspace(selectedRun, () => request === revision));
   } else if (view === "planner") {
     status.textContent = "Loading...";
     await showPlanner(container, "", () => request === revision && currentView === "planner");

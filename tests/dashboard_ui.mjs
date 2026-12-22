@@ -1067,6 +1067,85 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   assert(!live.querySelector(".planner-batch-resume").disabled);
   globalThis.fetch = initialFetch;
   planner.stopBatch();
+  // History shares details and polling but never takes over the saved active run.
+  const activeRun = planner.batchRun("");
+  const requests = [];
+  let empty = false;
+  const old = {run_id:"old", created_utc:"2026-12-21T12:00:00Z", series:"other", exam:"Exam", paper:"P1", title:"Earlier lessons",
+    voice:"silent", status:"completed", counts:{total:2, ready:2, needs_you:0, failed:0, working:0, waiting:0, done:0}};
+  globalThis.fetch = async (url, options) => {
+    if (url.startsWith("/api/batches?")) {
+      const params = new URLSearchParams(url.split("?")[1]);
+      requests.push(params);
+      return {ok:true, json:async () => ({rows:empty ? [] : [old], page:Number(params.get("page")),
+        size:Number(params.get("size")), totalElements:empty ? 0 : 12, totalPages:empty ? 0 : 2,
+        statuses:["completed"], options:{exam:["Exam"],series:["other"],paper:["P1"]}})};
+    }
+    if (url === "/api/batch?run=old") return {ok:true, text:async () => JSON.stringify({...old,
+      active:false, can_pause:false, can_resume:false, lessons:[
+        good.data.lessons[0], {...good.data.lessons[0], episode:"gone", preview:false}
+      ]})};
+    return initialFetch(url, options);
+  };
+  async function route(hash) {
+    history.replaceState(null, "", "/ui/" + hash);
+    window.dispatchEvent(new Event("popstate"));
+    await tick();
+  }
+  await route("#batch/history");
+  assert.equal(requests.at(-1).get("size"), "10");
+  assert.equal($(".batch-history [name=search]").value, "");
+  assert.deepEqual($$(".batch-history [name=size] option").map(o => o.value), ["10","25","50"]);
+  assert.match($(".batch-record").textContent, /2026/);
+  assert.equal($(".batch-record a").getAttribute("href"), "#batch/history/old");
+  for (const [name, value] of Object.entries({exam:"Exam", series:"other", paper:"P1", status:"completed",
+      from:"2026-01-01", to:"2026-12-31"})) {
+    change(".batch-history [name=" + name + "]", value);
+    await tick();
+    assert.equal(requests.at(-1).get(name), value);
+  }
+  $(".batch-history [name=search]").value = "Earlier";
+  $(".batch-history form").dispatchEvent(new Event("submit", {cancelable:true}));
+  await tick();
+  $(".batch-history .list-pager button:last-child").click();
+  await tick();
+  assert.equal(requests.at(-1).get("page"), "1");
+  const historyTimer = scheduled.length;
+  await route("#batch/history/old");
+  assert(!$(".planner-batch-controls button"));
+  assert.equal($(".planner-watch").getAttribute("href"), "#approval/other/ex01");
+  assert.match($("#planner-batch").textContent, /Video unavailable/);
+  assert($(".progress-history"));
+  assert.equal(planner.batchRun(""), activeRun);
+  assert.equal(localStorage.getItem("vlp.ui.planner-series"), "example");
+  assert(!scheduled.slice(historyTimer).some(item => item.delay === 5000));
+  await route("#batch/history");
+  assert.equal(requests.at(-1).get("page"), "1");
+  assert.equal(requests.at(-1).get("search"), "Earlier");
+  assert.equal($(".batch-history [name=paper]").value, "P1");
+  empty = true;
+  $$(".batch-history button").find(b => b.textContent === "Reset").click();
+  await tick();
+  assert.match($(".batch-history").textContent, /No batches yet/);
+  // A historical resume is explicit and reuses the same run. Cancel never starts work.
+  globalThis.fetch = initialFetch;
+  batchResponse = {status:200, data:paused};
+  const previousConfirm = window.confirm;
+  const resumes = [];
+  const archived = planner.batchPanel("abcdef1234", {
+    historical:true, poll:false, act:fields => resumes.push(fields)
+  });
+  await tick();
+  window.confirm = () => false;
+  archived.querySelector(".planner-batch-resume").click();
+  assert.equal(resumes.length, 0);
+  window.confirm = message => message.includes("replace existing episode videos");
+  archived.querySelector(".planner-batch-resume").click();
+  await tick();
+  assert.deepEqual(resumes, [{action:"continue", run:"abcdef1234"}]);
+  window.confirm = previousConfirm;
+  planner.stopBatch();
+  globalThis.fetch = initialFetch;
   localStorage.removeItem("vlp.ui.batch-run");
   assert.match(planner.batchPanel(planner.batchRun("")).textContent, /No batch selected/);
   assert.match(planner.batchPanel("!").textContent, /Invalid batch ID/);

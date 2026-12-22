@@ -30,6 +30,7 @@ from filelock import FileLock, Timeout
 from vlp import image_mapping, textbook_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
+from vlp.dashboard.batches import batch_history
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
 from vlp.dashboard.inputs import resume_selection
 from vlp.dashboard.lesson_form import is_untouched_draft
@@ -103,6 +104,7 @@ UI_FILES = {
     "/ui/index.html": "text/html",
     "/ui/css/base.css": "text/css",
     "/ui/css/themes.css": "text/css",
+    "/ui/js/batch-history.js": "text/javascript",
     "/ui/js/board.js": "text/javascript",
     "/ui/js/navigation.js": "text/javascript",
     "/ui/js/review.js": "text/javascript",
@@ -217,6 +219,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         200, "application/json",
                         json.dumps(Plan(project, query.get("series", [""])[0]).snapshot(page)).encode(),
                     )
+                    return
+                if path == "/api/batches":
+                    filters = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                    self.send(200, "application/json", json.dumps(batch_history(project, filters)).encode())
                     return
                 if path == "/api/batch":
                     view = batch_view(project, run_id, now) if run_id else None

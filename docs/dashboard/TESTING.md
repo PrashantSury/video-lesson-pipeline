@@ -1,5 +1,11 @@
 # Verification playbook
 
+## Batch History
+
+Run `pytest tests/test_sprint4_simplify_screens.py -k batch_history` with the disposable short base path below. The test starts a server without a database, seeds 27 synthetic runs, restarts twice, compares the index with persisted details and verifies that reads leave an active worker's jobs unchanged. The DOM harness exercises the controls, remembered filters, navigation, preview links, missing videos, historical Resume confirmation and completed-run polling.
+
+The Chrome exercise creates 11 finished runs in a temporary second series. It uses the real listing and historical detail APIs. Only the new production submission and simulated live snapshot are intercepted. Search, filter by exam, open page two, refresh, inspect a completed run without media, then switch to Active Batch and return to Planner. Check that the active run, voice and selected lessons survive.
+
 ## Dedicated Batch view
 
 Run `node --experimental-default-type=module tests/dashboard_ui.mjs` for route, confirmation, control, progress and polling scenarios. The loopback control test in `tests/test_dashboard.py` uses a simulated child. The Chrome exercise below intercepts production and Batch calls with synthetic responses and checks the return to Planner. No live lesson or external service is required.

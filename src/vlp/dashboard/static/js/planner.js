@@ -190,12 +190,16 @@ const IST = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true,
 });
 
+const IST_WITH_YEAR = new Intl.DateTimeFormat("en-IN", {
+  ...IST.resolvedOptions(), year: "numeric",
+});
+
 // Every time on the Planner is shown in India Standard Time. Accepts ISO text or epoch seconds.
-export function istTime(value) {
+export function istTime(value, withYear = false) {
   if (value == null || value === "" || typeof value === "boolean") return "";
   const date = typeof value === "number" ? new Date(value * 1000) : new Date(String(value));
   if (Number.isNaN(date.getTime())) return "";
-  return IST.format(date).replace(/\b(am|pm)\b/, part => part.toUpperCase()) + " IST";
+  return (withYear ? IST_WITH_YEAR : IST).format(date).replace(/\b(am|pm)\b/, part => part.toUpperCase()) + " IST";
 }
 
 export function batchHref(run) {
@@ -278,12 +282,12 @@ function filterBar(counts, current, onPick, labels = PROGRESS_FILTERS) {
   return bar;
 }
 
-function historyBox(items) {
+function historyBox(items, otherRuns = false) {
   const box = el("details", null, "progress-history");
-  box.append(el("summary", `History (${items.length} older)`));
+  box.append(el("summary", otherRuns ? `History (${items.length} other run${items.length === 1 ? "" : "s"})` : `History (${items.length} older)`));
   const list = el("ul");
   for (const item of items) {
-    const when = istTime(item.updated);
+    const when = istTime(item.updated, otherRuns);
     list.append(el("li", [item.what, item.label, when].filter(Boolean).join(" · ")
       + (item.message ? " — " + item.message : "")));
   }
@@ -2196,6 +2200,7 @@ function rememberRun(run, series) {
 }
 
 export function batchRun(key) {
+  if (key?.startsWith("history/") && ident.test(key.slice(8))) return key;
   const run = key || saved("batch-run");
   return !run || ident.test(run) ? run : "!";
 }
@@ -2225,13 +2230,13 @@ const groups = {
   needs_input: "Needs you", ready_for_review: "Ready", failed: "Failed", skipped: "Done",
 };
 
-export function batchPanel(run, {act = batchAction, poll = true} = {}) {
+export function batchPanel(run, {act = batchAction, poll = true, historical = false} = {}) {
   stopBatch();
   activeJobsPoll?.stop();
   const section = el("section", null, "planner-batch");
   section.id = "planner-batch";
-  const back = el("a", "Back to Planner", "planner-batch-back");
-  back.href = "#planner";
+  const back = el("a", historical ? "Back to Batch History" : "Back to Planner", "planner-batch-back");
+  back.href = historical ? "#batch/history" : "#planner";
   const notice = el("p", startNotice?.run === run ? startNotice.text : "", "planner-batch-note");
   startNotice = null;
   const warning = el("p", "", "planner-error");
@@ -2276,6 +2281,9 @@ export function batchPanel(run, {act = batchAction, poll = true} = {}) {
 
   async function change(action) {
     if (stopped || pendingRuns.has(run)) return;
+    if (historical && action === "continue" && !window.confirm(
+      "Resume this run with current lesson inputs? Eligible lessons may replace existing episode videos."
+    )) return;
     pendingRuns.add(run);
     version++;
     loading = false;
@@ -2303,8 +2311,8 @@ export function batchPanel(run, {act = batchAction, poll = true} = {}) {
     const counts = {"Waiting":0, "Working":0, "Needs you":0, "Ready":0, "Failed":0, "Done":0};
     for (const lesson of view.lessons) counts[groups[lesson.status]]++;
     const heading = el("header");
-    const when = [view.created_utc && "Started " + istTime(view.created_utc),
-      view.updated_utc && "Updated " + istTime(view.updated_utc)].filter(Boolean).join(" · ");
+    const when = [view.created_utc && "Started " + istTime(view.created_utc, historical),
+      view.updated_utc && "Updated " + istTime(view.updated_utc, historical)].filter(Boolean).join(" · ");
     heading.append(el("h2", "Batch " + run.slice(0, 8) + " · " + view.status),
       el("p", [view.series || "Series unavailable", view.lessons.length + (view.lessons.length === 1 ? " lesson" : " lessons"),
         view.preview_only ? "Silent preview" : "Voice · " + view.voice, when].filter(Boolean).join(" · "),
@@ -2315,7 +2323,8 @@ export function batchPanel(run, {act = batchAction, poll = true} = {}) {
     controls = [[pause, view.can_pause], [resume, view.can_resume && !counts.Working]];
     pause.onclick = () => change("pause");
     resume.onclick = () => change("continue");
-    actions.append(pause, resume);
+    if (!historical || view.can_pause) actions.append(pause);
+    if (!historical || view.can_resume) actions.append(resume);
     heading.append(actions);
     if (view.paused && counts.Working) heading.append(el("p", "Pause requested. Running steps can finish."));
     if (counts["Needs you"] || counts.Failed || view.can_resume) {
@@ -2350,12 +2359,15 @@ export function batchPanel(run, {act = batchAction, poll = true} = {}) {
           : (STAGE_LABEL[lesson.stage] || lesson.stage) + " · ";
         const status = lesson.worker_stale ? "worker stopped responding" : LESSON_STATUS[lesson.status] || lesson.status;
         item.append(el("strong", `${lesson.topic} (${lesson.episode})`), el("span", where + status, "planner-batch-state"));
-        if (lesson.updated_utc) item.append(el("small", "Updated " + istTime(lesson.updated_utc)));
+        if (lesson.updated_utc) item.append(el("small", "Updated " + istTime(lesson.updated_utc, historical)));
         if (lesson.message) item.append(el("small", lesson.message, "planner-reason"));
         if (lesson.left_waiting) item.append(el("small", "Nothing changed yet since it stopped, so Resume leaves it waiting.",
           "planner-retry-note"));
+        if (historical && lesson.status === "ready_for_review" && !lesson.preview) {
+          item.append(el("small", "Video unavailable. The saved job result is still shown."));
+        }
         if (lesson.preview && view.series) {
-          const watch = el("a", "Watch video", "planner-watch");
+          const watch = el("a", historical ? "Watch current episode video" : "Watch video", "planner-watch");
           watch.href = "#approval/" + mediaKey({series: view.series, id: lesson.episode});
           item.append(watch);
         }
@@ -2368,7 +2380,7 @@ export function batchPanel(run, {act = batchAction, poll = true} = {}) {
             what: `Batch ${old.run_id.slice(0, 8)}`, updated: old.updated_utc, message: old.message,
             label: ["ready_for_review", "skipped"].includes(old.status) ? LESSON_STATUS[old.status] || old.status
               : `${STAGE_LABEL[old.stage] || old.stage} · ${LESSON_STATUS[old.status] || old.status}`,
-          }))));
+          })), historical));
         }
         for (const node of item.querySelectorAll("details")) {
           node.open = expanded.has(lesson.episode + "/" + node.className);
@@ -2395,7 +2407,7 @@ export function batchPanel(run, {act = batchAction, poll = true} = {}) {
       if (next.run_id !== run || !Array.isArray(next.lessons) ||
           next.lessons.some(item => !Object.hasOwn(groups, item.status))) throw new Error("Unexpected batch data.");
       warning.textContent = "";
-      if (!view || view.series !== next.series) {
+      if (!historical && (!view || view.series !== next.series)) {
         rememberRun(run, next.series);
         if (next.series && ["silent", "edge"].includes(next.voice)) save("planner-voice-" + next.series, next.voice);
       }

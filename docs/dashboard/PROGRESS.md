@@ -1,5 +1,15 @@
 # Dashboard progress
 
+## Batch History · 2026-12-22
+
+Local extension of `64a1ee1`. [Handover](HANDOVER.md#batch-history) and [verification steps](TESTING.md#batch-history).
+
+- Added the validated read-only history index, shared run status rules, Active Batch and Batch History navigation, search, filters, pagination and saved list context. Historical controls use the same worker and require confirmation before Resume.
+- The targeted restart test passed with 27 runs across two server instances. Covered missing database, newest-first ordering, filter validation, counts, pagination, missing media and unchanged worker jobs.
+- Node DOM suite passed, including history selection isolation, date filters, previews, completed-run polling and Resume cancellation. Headless Chrome passed with an 11-run disposable database and the real history endpoint at 360 and 1440 px. Verified page-two refresh and return to the active run. The active layout was also exercised at 768 px. Browser navigation canceled some pending image transfers in the local server log.
+- Full pytest with a short temporary path before the extension had 1,343 passed, six skipped and two failed. The extended suite had 1,344 passed, six skipped and the same two failures. Both are existing `tests/test_render_looks.py` assertions expecting `chai_hybrid` when the committed lesson selects `whiteboard`. Ruff passed. Mypy passed on 108 files.
+- Next review the historical metadata limits and recovery wording with the owner. No live worker, real retry, approval or upload was used for this feature.
+
 ## Dedicated Batch view · 2026-12-22
 
 Implemented locally on `main` at baseline `31ffb85`. [Handover](HANDOVER.md#dedicated-batch-view) records the control decisions and remaining limitations. Owner authorized push after review.

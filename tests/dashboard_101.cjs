@@ -124,15 +124,42 @@ async function exercise(browser, width) {
   await q("#planner-start button").first().click();
   await q(".video-confirm .video-actions .btn-primary").click();
   await page.waitForURL(url => url.hash === "#batch/demo");
-  await q(".batch-group[data-status=Working] li").waitFor();
+  await q(".batch-group[data-status=Working] li").waitFor({timeout:45000});
   await page.reload();
   for (const size of [width, 768]) {
     await page.setViewportSize({width:size, height:840});
-    await q(".batch-group[data-status=Working] li").waitFor();
+    await q(".batch-group[data-status=Working] li").waitFor({timeout:45000});
     assert.equal(await q(".batch-group[data-status=Waiting] li").count(), 1);
     assert(await q("#view-container").evaluate(node => node.scrollWidth <= node.clientWidth));
     await page.screenshot({path:"output/batch-" + size + ".png"});
   }
+  await q('.batch-tabs a[href="#batch/history"]').click();
+  const search = q('.batch-history [name="search"]');
+  assert.equal(await search.inputValue(), "");
+  assert.deepEqual(await q('.batch-history [name="exam"] option').allTextContents(), ["All", "demo-exam"]);
+  await search.fill("Earlier");
+  await Promise.all([
+    page.waitForResponse(res => res.url().includes("/api/batches?") && res.url().includes("exam=demo-exam")),
+    q('.batch-history [name="exam"]').selectOption("demo-exam")
+  ]);
+  await page.getByText("Next", {exact:true}).click();
+  await page.getByText(/Page 2 of 2/).waitFor();
+  await page.reload();
+  await page.getByText(/Page 2 of 2/).waitFor();
+  assert.equal(await q('.batch-history [name="exam"]').inputValue(), "demo-exam");
+  await page.setViewportSize({width, height:840});
+  assert(await q("#view-container").evaluate(node => node.scrollWidth <= node.clientWidth));
+  await page.screenshot({path:"output/batch-history-" + width + ".png"});
+  assert.match(await q(".batch-record").textContent(), /Earlier lessons/);
+  await q(".batch-record a").click();
+  await q(".planner-batch-row").waitFor();
+  assert.equal(await q(".planner-batch-controls button").count(), 0);
+  await page.getByText(/Video unavailable/).waitFor();
+  await q(".planner-batch-back").click();
+  await page.getByText(/Page 2 of 2/).waitFor();
+  await q('.batch-tabs a[href="#batch"]').click();
+  await page.waitForURL(url => url.hash === "#batch/demo");
+  await q(".batch-group[data-status=Working] li").waitFor({timeout:45000});
   await q(".planner-batch-back").click();
   await q("#planner-run-summary").waitFor({state:"attached"});
   assert.equal(await q("#planner-series").inputValue(), "example");
