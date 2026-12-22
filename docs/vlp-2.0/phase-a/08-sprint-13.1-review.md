@@ -22,3 +22,7 @@ Reviewed main revision `ef8b6504d95bbeb1d8bf4f2f65d1cb1e826a535b`. Static invent
 ## Validation
 
 Static checks: every changed Markdown relative file link resolves against the repository tree or the staged documentation set; all 21 paper configuration paths are included, 11 families / 15 levels; all 12 newly added SVGs parse as XML with 960×540 viewBox. All changed files are confined to docs/ (.md or .svg); the original six SVGs are unchanged. No full runtime suite was executed because this session has no local repository checkout or installed verification tools. No rendered-preview/mobile typography approval claimed. Remote CI, if triggered, is separate evidence.
+
+## Follow-up
+
+Sprint 13.2 independently audits four owner-supplied actual VLP videos: [timestamped findings and proposed quality corrections](09-sprint-13.2-video-audit.md). All Sprint 13.1 syllabus, matched-voice, technology and owner approval gates remain intact.

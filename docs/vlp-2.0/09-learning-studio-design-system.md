@@ -46,3 +46,7 @@ Existing layout families (`illustrated_classroom`, `concept_board`, `exam_challe
 ## Representative design previews
 
 [Phase A storyboards](phase-a/03-storyboard-previews.md) now include the original six and cross-subject static previews; owner review pending. Add layout families for annotated passage/poetry, language comparison, non-verbal pattern, labeled scientific process, timeline, schematic map, civic relationship, economic concept, dated fact card and progressive practical demonstration. Route by verified teaching objective and assessment type; theme only changes appearance. Static wireframes are not actual animations or approved render evidence.
+
+## Sprint 13.2 layout acceptance
+
+[Observed actual outputs](phase-a/09-sprint-13.2-video-audit.md) use multiple themes with similar single-line cards/grid quizzes. Retain typography and progress cues; select layout from source-linked teaching role, not theme. Poetry: complete stanza + highlighted phrase + meaning + relevant imagery where needed; prose: contextual passage, character/event relationships and evidence-based prompt; choose equivalent independent layouts for other subject strategies. Distinguish purposeful reveal whitespace from persistent empty template rows. Verify stable frames and legibility, then timed reveal; changing theme must not alter content, source coverage, question order, answer timing or semantic cues. Do not copy reference platform artwork/design. Q132-05/06/07 remain proposed.

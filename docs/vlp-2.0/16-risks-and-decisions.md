@@ -42,7 +42,10 @@
 | V2-D6 | Approve any rendering PoC technology and any new dependency | Before any new dependency/PoC adoption |
 | V2-D7 | Approve Sprint 12 Slide Editor before Phase E | Phase E |
 | V2-D8 | Approve Learning Studio layouts after storyboard review | Phase C |
-
 | V2-D9 | **Required by owner (22 Dec 2026):** all subjects/exams syllabus-driven; no mathematics-first universal template; documentation correction approved, runtime work not approved | All phases |
 
 Syllabus drift and undefined objectives block qualification; the [matrix](phase-a/07-syllabus-coverage-matrix.md) is a config inventory, not official syllabus certification. No verified evidence means no claim of coverage. Actual audio and profile-aware QA are open implementation requirements.
+
+## Sprint 13.2 proposals and missing evidence
+
+[Q132-01–08](phase-a/09-sprint-13.2-video-audit.md) proposed under pending V2-D4/D5, D6 for technology and D8 for layouts; not a newly Approved implementation decision. Source-unit omissions, context-free vocabulary and repeated generic practice risk weak syllabus alignment despite attractive renders. Visual absence can originate at extraction, rights, matching, layout or render; trace rather than guess. Fast slide changes may be intentional or too rushed: compare planned vs actual cues, voice and teacher judgement. Missing data: generation revision, source editions, lesson/chunk/QA/voice evidence and complete listening for all four uploads. No new dependencies or scope approvals.

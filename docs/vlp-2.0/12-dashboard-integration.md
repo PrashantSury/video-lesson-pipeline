@@ -42,3 +42,7 @@ The dashboard never signs off, approves or uploads automatically. Existing human
 ## Curriculum coverage workspace (planned Sprint 17)
 
 Reuse the existing guided Planner, not a competing generator. Filter board/exam, year/edition, class, medium, paper/section, subject and objective. Show verified syllabus denominator and counts by planned, generated, QA passed, human-approved and published; report unknown, blocked, unsupported and stale separately. Drill from objective to source/page, planned scenes, video revision and quality evidence. Single/bulk generation use the same strategy contract. Empty or unverified syllabus must show unknown coverage, not zero or 100%. No dashboard sign-off/approval/upload automation; edits invalidate affected evidence and follow existing human gates.
+
+## Sprint 13.2 reviewability (future Phase E)
+
+Use existing Planner/Batch/Chunks QA and future approved editor, not an unrelated content workflow. Surface objective/unit coverage (missing/blocked), generic-practice warnings, actual visual assignment/trace/fallback, timings and audio evidence status with scene ID and seek timestamp from [Q132 regression criteria](phase-a/09-sprint-13.2-video-audit.md). Let the owner edit an approved scene and selectively re-render; maintain revisions and approval invalidation; don't auto-verify sources, figures, answers or human gates. No UI implemented in Sprint 13.2.

@@ -1,5 +1,14 @@
 # Open issues
 
+## Sprint 13.2 output-derived defects / evidence gaps (open)
+
+- V2-13.2-01: sampled poetry/prose teaching shows short isolated fragments and glossary; ordered source-unit completeness, contextual meaning and exact dialect fidelity unverified. Q132-01/02.
+- V2-13.2-02: repeated generic exam-category list and largely vocabulary MCQs in sampled frames; objective-specific practice and rationale need review. Q132-03.
+- V2-13.2-03: rapid early slide progression and no meaningful crop/illustration in sampled teaching frames; exact pacing, crop lifecycle and visibility unknown. Q132-04/05/06; S10-02 open.
+- V2-13.2-04: audio tracks present but actual narration not auditioned; no source/QA/voice/config/revision/chunks to establish matched A. Q132-07/08. All are open, not proven runtime root causes.
+
+[Audit](../vlp-2.0/phase-a/09-sprint-13.2-video-audit.md).
+
 ## Sprint 13.1 evidence blockers (open)
 
 - V2-13.1-01: verified current syllabi/objectives, weights and S10-05 reconciliation missing for affected scope; [inventory](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) records configuration, not official proof.

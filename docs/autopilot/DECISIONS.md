@@ -1,5 +1,9 @@
 # Decision log
 
+## VLP 2.0 Sprint 13.2 (22 Dec 2026; proposed refinements)
+
+Owner requested review of four actual VLP videos and correction of documentation. [Q132-01–08](../vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) propose content, pacing, visual and rendered artifact requirements with objective-level traceability. This is documentation only; V2-D1–D3, D9 and D36–D41 unchanged. No new implementation decisions Approved; D4/D5/D6/D7/D8 still pending, and Sprint 14 awaits explicit owner approval. No migration, dependency or human gate change.
+
 ## VLP 2.0 Sprint 13.1 (owner direction, 22 Dec 2026)
 
 **V2-D9 Required:** follow verified syllabus for every configured exam/level/paper/subject; independent subject strategies and evidence; do not qualify unsupported mappings or impose a numerical teaching template. V2-D1–D3 unchanged; D4/D5/D6/D7/D8 approvals still pending. See [decisions](../vlp-2.0/16-risks-and-decisions.md) and [matrix](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md). Documentation and static previews authorized only.

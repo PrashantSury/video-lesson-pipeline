@@ -1,4 +1,4 @@
-# 02 — Teacher-facing quality rubric (Sprint 13.1)
+# 02 — Teacher-facing quality rubric (Sprint 13.1 + 13.2)
 
 [Phase A](README.md) · [Benchmark](../13-video-quality-benchmark.md) · [Syllabus matrix](07-syllabus-coverage-matrix.md)
 
@@ -45,3 +45,7 @@ Subject lenses: languages preserve all required source lines, context, meaning, 
 ## Teacher review record
 
 Record video/lesson and revision ID, exam/level/paper/subject/objective, source edition/pages, selected depth, duration and voice, actual audio evidence and timestamps, G1a–G7 status and evidence, all ten scores, reviewer/date, total, defects and corrective actions, verdict (PASS/REVISE/REJECT), and owner signoff status.
+
+## Sprint 13.2 scoring anchors
+
+Apply [Q132-01–08](09-sprint-13.2-video-audit.md) as proposed evidence requirements, not additional independent points. For curriculum integrity, compare ordered required source units (lines/stanzas, passages, concept/diagram/steps), not only title or chapter match; record exclusions with evidence. For explanation depth/guided learning, a bare excerpt or repeated glossary cannot earn an explanation-quality pass for a comprehension objective; evaluate meaning, contextual examples/guided application and intentional recap. For exam relevance, generic lists and repeated recall-only questions do not establish application/inference coverage; verify objective-specific formats, evidence and rationale. For visuals/readability, inspect stable frames, relevant visual need, crop trace/placement or justified text-only fallback. For narration/pacing/engagement, review first full readable state, actual speech, pause and explained answer hold; distinguish progressively highlighted options from answer reveal. Do not score unsupported dimensions from sparse video sampling. Thresholds and locale-aware timing tolerance still await V2-D4.

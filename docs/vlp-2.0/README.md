@@ -1,6 +1,6 @@
 # VLP 2.0 — Learning Studio: Content Intelligence & Rich Video Generation
 
-**Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 + 13.1 documentation complete; Phase A evidence and sign-off pending** (`ef8b650` audited for correction; Sprint 14 not approved). Zero production code or dependency changes in Phase A.
+**Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 + 13.1 + 13.2 documentation complete; Phase A evidence and sign-off pending** (four owner-supplied VLP videos audited against `047863a`; Sprint 14 not approved). Zero production code or dependency changes in Phase A.
 **Priority:** **P0 — VLP 2.0: Content Intelligence & Rich Video Generation**, the highest-priority development work in the [active roadmap](../ROADMAP.md).
 **Scope Locked (22 Dec 2026):** Mapped to **Sprints 13–18**; **₹0 paid cloud AI APIs** — free open-source tools + optional **local open-weight LLMs** (Ollama / `llama.cpp`) alongside deterministic fallbacks. See [Phase A deliverables](phase-a/README.md) and [decisions](16-risks-and-decisions.md#decisions-requiring-owner-approval).
 
@@ -57,3 +57,7 @@ Non-critical feature expansion is paused until this content-quality foundation e
 ## Sprint 13.1 — Syllabus-first across subjects
 
 [Correction record](phase-a/08-sprint-13.1-review.md) · [Configured exam/paper coverage inventory](phase-a/07-syllabus-coverage-matrix.md) · [Revised Sprint 14 readiness](phase-a/06-phase-b-readiness-prompt.md). Mathematics references are quality inspiration, not the template for every subject. Verify the actual followed syllabus and assessment for each exam/level/paper/subject. No universal release before Sprint 11 reconciliation and full per-subject qualification.
+
+## Sprint 13.2 — Actual VLP output audit
+
+[Timestamped audit of four VLP Marathi outputs](phase-a/09-sprint-13.2-video-audit.md): 2:18–3:32, 14–24 displayed slides, 1080p/30fps, audio streams present (speech unverified). They already render countdowns, text progression and themes, yet sampled prose/poetry teaching is fragment/glossary-heavy, generic exam slides repeat, and no explanatory visual is observed in sampled teaching frames. Q132-01–08 require source-unit fidelity, unique teaching roles, objective-specific assessments, pacing, actual visual placement, purposeful layouts, actual voice and regression evidence. Proposed acceptance criteria strengthen Sprint 14–18, without changing approved syllabus-first breadth, dependencies or human gates. No comparative benchmark or quality victory claimed.

@@ -1,5 +1,9 @@
 # Progress
 
+## Sprint 13.2 — P0 current-output evidence correction (2026-12-22)
+
+Reviewed four user-provided actual VLP videos against main `047863a`; [audit](../vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) records metadata, timestamped visual observations and proposed Q132-01–08, with revised [readiness prompt](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). All four 1080p/30 fps; actual voice/source/QA/profile unverified, no matched score. Documentation only; tests planned, not executed. No local checkout (Git HTTPS certificate error), no Ruff/mypy/pytest run. Docs validation separate. Phase A evidence and owner sign-off open; Sprint 14 not approved. No runtime/dependency/workflow/source change.
+
 ## Sprint 13.1 — P0 syllabus-first correction (2026-12-22)
 
 Documentation and static storyboard changes only: [review](../vlp-2.0/phase-a/08-sprint-13.1-review.md), [coverage matrix](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md), revised [Sprint 14 gate](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). All configured subject/exam scope, matched voiced A, duration QA, G1a/G1b, technology PoC and 12 additional original SVG previews addressed in requirements. Evidence gaps remain open. No runtime code/dependencies/workflow/source YAML changed. Sprint 14 unapproved. Full runtime suite not run (no checkout); documentation validation performed separately.

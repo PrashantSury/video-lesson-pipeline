@@ -1,6 +1,6 @@
 # 14 — Implementation roadmap
 
-[Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A documentation (Sprint 13 + 13.1) is **complete; evidence/sign-off pending** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
+[Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A documentation (Sprint 13 + 13.1 + 13.2) is **complete; evidence/sign-off pending** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
 
 ## Sprint numbering
 
@@ -8,7 +8,7 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 
 | Phase | Sprint | Priority | Status |
 |---|---|---|---|
-| A — Architecture and quality baseline | Sprint 13 + 13.1 | P0 | **Docs complete; readiness blocked** ([phase-a/](phase-a/README.md)) |
+| A — Architecture and quality baseline | Sprint 13 + 13.1 + 13.2 | P0 | **Docs complete; readiness blocked** ([phase-a/](phase-a/README.md)) |
 | B — Educational Content Intelligence | Sprint 14 | P0 | Blocked pending readiness gate ([prompt](phase-a/06-phase-b-readiness-prompt.md)) |
 | C — Visual Intelligence | Sprint 15 | P0 | Planned |
 | D — Rich rendering and animation | Sprint 16 | P1 | Planned |
@@ -108,3 +108,7 @@ Minimum quality validation starts in Phase A and continues in every phase.
 
 
 Sprint 13.1 is a P0 documentation/readiness correction, not code implementation. Check [review](phase-a/08-sprint-13.1-review.md), [coverage matrix](phase-a/07-syllabus-coverage-matrix.md) and [Sprint 14 gate](phase-a/06-phase-b-readiness-prompt.md). No later sprint is authorized solely by this correction.
+
+## Sprint 13.2 actual-output refinements
+
+[Evidence and Q132 acceptance contract](phase-a/09-sprint-13.2-video-audit.md) extend Phase A. B (14): source-unit/line/passage integrity, contextual explanation, strategy/objective-specific assessment, semantic cues and beat budgets; include both poetry/prose alongside independent non-language strategies. C (15): visual-intent/rights/placement/frame traces and meaningful teaching layout; D (16): stable readable states, actual voice/interaction timing and rationale reveal with approved renderer PoCs; E (17): edit/seek/evidence and selective rerender; F (18): cross-subject regression, matched A/B/C/teacher graduation. Keep original sequencing, scope and P0 priority, no production authorization inferred. Source/voice/QA for supplied examples remain unverified.

@@ -1,6 +1,6 @@
 # 17 — Development handoff
 
-[Index](README.md) · Sprint 13.1 correction against `ef8b650` (22 Dec 2026).
+[Index](README.md) · Sprint 13.2 actual-video audit against `047863a` (22 Dec 2026).
 
 ## Product vision
 VLP becomes a Learning Studio that automatically produces accurate, curriculum-aligned, visually engaging, content-rich, editable exam-prep videos. See [01](01-product-vision.md).
@@ -16,7 +16,7 @@ VLP becomes a Learning Studio that automatically produces accurate, curriculum-a
 ## Priority and phases
 - Active priority: **P0 — VLP 2.0**.
 - Completed VLP 2.0 phases: none (documentation baseline only).
-- **Documentation complete; evidence and readiness open:** Phase A (Sprint 13 + 13.1) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
+- **Documentation complete; evidence and readiness open:** Phase A (Sprint 13 + 13.1 + 13.2) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
 - **Pending:** B (Sprint 14), C (15), D (16), E (17), F (18). See [14](14-implementation-roadmap.md).
 
 ## Relevant modules
@@ -52,3 +52,7 @@ See [14 — Phase A](14-implementation-roadmap.md#phase-a--architecture-and-qual
 
 
 Sprint 13.1: [review and open evidence](phase-a/08-sprint-13.1-review.md) · [coverage matrix](phase-a/07-syllabus-coverage-matrix.md). Required: resolve scope conflicts, verify official objectives and asset rights, preserve matched voiced A, select independent strategies, no silent/unknown/incomplete scope counted as passed.
+
+## Sprint 13.2 resume point
+
+[Audit](phase-a/09-sprint-13.2-video-audit.md) records 4 actual Marathi MP4 outputs and Q132-01–08, duration, displayed slides, timestamps, strengths and scope limitations; source/revision/voice/QA not verified. Evidence observations are not benchmark scores. Owner to recover source/lesson/voice/QA/chunk metadata locally, reconcile syllabus and review proposed unit fidelity, teaching depth, contextual assessments, visual need/placement, timing and regression contract across all applicable strategies. Include poetry/prose in Wave 1 or explicit blocked real cases plus synthetic fixtures. Re-read updated [Sprint 14 gate/prompt](phase-a/06-phase-b-readiness-prompt.md) after owner approval. No production code, dependency or workflow changes. Full verification unavailable in this session (no checkout; direct Git HTTPS certificate error); only documentation checks. Do not commit outputs/source text or bypass human gates.

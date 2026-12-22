@@ -1,4 +1,4 @@
-# 13 — Video quality benchmark (Sprint 13.1)
+# 13 — Video quality benchmark (Sprint 13.1 + 13.2)
 
 [Index](README.md) · [Rubric](phase-a/02-teacher-quality-rubric.md) · [Pilot set](phase-a/05-pilot-lesson-list.md) · [Syllabus matrix](phase-a/07-syllabus-coverage-matrix.md)
 
@@ -24,3 +24,7 @@ For each subject strategy and configured exam/level/paper/subject, pair the same
 | Operational | Wall clock, memory, MB/min, cache hit rates, selective rerender time vs full, manual editing time and count |
 
 Report per exam, level, paper, subject, objective and variant; denominators, status, failure reasons and evidence links; no overall mean substitutes for a failed subject. Full qualification requires verified objective coverage plus acceptance evidence across configured scope, coordinated with Sprint 11. Thresholds remain proposed pending owner approval; no Sprint 13.1 rendered benchmark or score claimed.
+
+## Sprint 13.2 regression observations and stronger measures
+
+Four current-output MP4s are documented in the [actual-video audit](phase-a/09-sprint-13.2-video-audit.md); these are not matched A/B/C or fully teacher-scored. For future matching, add required source-unit coverage (covered/required with approved exclusions), teaching/assessment evidence per objective (guided, assessed, rationale, duplicate flags), required/accepted/visible visual scene denominator with text-only rationale, actual first-full-read/pause/reveal/feedback durations and G1b evidence. Quantify meaningful learning and reviewer-needed repairs rather than raw slide count, rendering resolution, images total or minutes. Record same-lesson paired comparisons for all relevant strategies; compare theme variants only for readability, not content growth. Q132-01–08 proposed, no release claim.

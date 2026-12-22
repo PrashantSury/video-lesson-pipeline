@@ -59,3 +59,17 @@ Ranges are configurable guidance, **not** targets. Duration follows educational 
 ## Duration policy (Sprint 13.1 proposal; V2-D4 approval needed)
 
 The Phase A rubric/readiness profile ranges above are the proposed canonical ranges (supersede prior illustrative ranges); masterclass is deferred until supported. Estimates use narration plus cues/pause budgets, not a minimum text quota. Sprint 14 must keep legacy lesson behavior for absent profile metadata and explicitly respect existing `short_complete`/`single_segment_over_target` exceptions; reconcile D39 segmentation and technical `duration_180_420s` with a versioned policy. Valid deep/standard lengths must not fail the old 420s ceiling solely due to the range; short complete content may pass documented exceptions, long content segments at objective boundaries, never padded/truncated. Still enforce actual technical limits and QA. Test boundaries 179/180/420/421s, a 600s deep lesson, invalid profile, short complete, and long indivisible segment. Record duration estimate, actual, profile and reason. Do not change approval gates.
+
+## Sprint 13.2 evidence-derived requirements (proposed)
+
+See [Q132-01–08](phase-a/09-sprint-13.2-video-audit.md) for evidence, negative/positive scenarios and phases. These extend FR-01/02/04/06/16/18/19/20/21 rather than introducing a duplicate engine.
+
+| ID | Requirement | Priority / phase |
+|---|---|---|
+| FR-24 | Required ordered source-unit coverage with source vs explanation separate; preserve dialect and full selected excerpts, account for exclusions | P0 / B |
+| FR-25 | Objective- and strategy-specific guided explanation, assessment mapping, answer reasons and takeaways; detect bare excerpts, generic repeated lists and shallow recall for non-recall objectives | P0 / B |
+| FR-26 | Evidence-based beat pacing plan, reading/observation/answer pause and rendered narration/answer timing, no arbitrary padding | P0 / B; D/F verification |
+| FR-27 | Per-beat visual intent, human-verified crop/validated original visual, fallback reason and real-frame verification of required visuals | P0 / C |
+| FR-28 | Regression evidence per artifact/scene/objective; distinguish plan, technical render, actual-audio and teacher pass | P0 / B–F |
+
+All proposed criteria require relevant phase/decision approval; no new dependency, no automatic human approval.

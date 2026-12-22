@@ -3,7 +3,7 @@
 [VLP 2.0 Index](../README.md) · [Roadmap](../../ROADMAP.md) · [Handoff](../17-development-handoff.md) · [Learning Note](../../engineering-learning/sprint-notes/R-13.md)
 
 **Sprint:** Sprint 13 (VLP 2.0 Phase A, Priority **P0**)  
-**Status:** Sprint 13 documentation delivered; Sprint 13.1 cross-subject correction delivered. Phase A evidence/readiness gate remains OPEN; Sprint 14 not approved.  
+**Status:** Sprint 13 documentation delivered; Sprint 13.1 cross-subject correction and Sprint 13.2 actual-video audit delivered. Phase A evidence/readiness gate remains OPEN; Sprint 14 not approved.  
 **Baseline commit audited:** `7c2b47e` on `origin/main` (22 Dec 2026)  
 **Code / dependency changes:** None (strictly within Phase A scope; zero production code, zero runtime dependencies, zero `.github/workflows/` edits).
 
@@ -40,3 +40,9 @@
 - [07 — Syllabus coverage inventory](07-syllabus-coverage-matrix.md): all configured exam families, levels and papers; gaps explicitly blocked.
 - [08 — Review and correction record](08-sprint-13.1-review.md): fixes, outstanding evidence and readiness.
 - [Engineering learning note](../../engineering-learning/sprint-notes/R-13.1.md).
+
+## Sprint 13.2 additions
+
+- [09 — Actual VLP video audit](09-sprint-13.2-video-audit.md): four uploaded Marathi MP4s, measured durations and timestamped evidence, Q132-01–08 proposed acceptance contract across all subject strategies.
+- [Engineering learning note](../../engineering-learning/sprint-notes/R-13.2.md).
+- [ ] Owner links these uploads to source/edition, objective, generation revision, lesson JSON, actual voice and QA/chunk artifacts and reviews the proposed regressions; unknowns remain BLOCKED/NOT TESTED. Wave 1 must contain a poetry and prose vertical slice or explicit unavailable-source blockers plus synthetic fixtures. No Sprint 14 approval inferred.

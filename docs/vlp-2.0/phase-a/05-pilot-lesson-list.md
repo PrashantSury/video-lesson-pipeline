@@ -1,4 +1,4 @@
-# 05 — Cross-subject pilot and graduation plan (Sprint 13.1)
+# 05 — Cross-subject pilot and graduation plan (Sprint 13.1 + 13.2)
 
 [Phase A](README.md) · [Syllabus matrix](07-syllabus-coverage-matrix.md) · [Strategies](../08-subject-exam-architecture.md)
 
@@ -26,6 +26,10 @@ These are **proposed candidates**, not verified syllabus coverage. Before produc
 | P18 | Verified environmental studies profile | EVS: water use/cycle | Standard | Process + everyday observation; do not assume JNVST assesses EVS |
 | P19 | Verified language paper | Reading comprehension | Standard | Complete evidence excerpt, questions, inference and answer rationale |
 
-Wave 1 (Sprint 14): P1, P2, P3, P5, P8, P9 — prove independent subject planning, not maths with cosmetic variants; add a poetry or practical fixture if the approved sources are available. Wave 2 (Sprints 15–16): all remaining strategy types, including non-numeric and practical visuals/voice. Wave 3 (Sprints 17–18 and coordinated Sprint 11): expand to every configured exam family, level, paper and applicable subject/assessment type as listed in the matrix. Pilot IDs alone are insufficient: track objective, evidence and actual outcomes in coverage ledger. 
+Wave 1 (Sprint 14, proposed refinement): P1, P2, P3, P4, P5, P8, P9 and P19 — prove independent subject planning, not maths with cosmetic variants. Require both poetry and prose/reading vertical slices; use synthetic fixtures for missing source mechanics and mark real qualification BLOCKED, rather than silently substitute. Scope remains subject to owner approval. Wave 2 (Sprints 15–16): all remaining strategy types, including non-numeric and practical visuals/voice. Wave 3 (Sprints 17–18 and coordinated Sprint 11): expand to every configured exam family, level, paper and applicable subject/assessment type as listed in the matrix. Pilot IDs alone are insufficient: track objective, evidence and actual outcomes in coverage ledger.
 
 For each qualified pilot, capture identical objective/edition/language/source A (legacy voiced), B-content, B-visual and C-voiced as appropriate; preserve version IDs and compare blind teacher ratings. Source unavailable or edition conflict = BLOCKED; do not substitute an unrelated video, guess syllabus or count it as coverage. Reference videos are quality inspiration only; no reuse of their language, slides, assets, branding or animation.
+
+## Sprint 13.2 actual-output regression candidates
+
+[Four sampled outputs](09-sprint-13.2-video-audit.md) provide P4 variants (बाभूळ, तिरंगा, सरावन मईन्यात) and a P19 Marathi prose variant (मला माझ्या आईचा अभिमान वाटतो). Match source edition/objective and metadata on the owner's PC before assigning a baseline ID; not additional certified syllabus topics. For P4 and P19 demonstrate complete source-unit coverage, guided contextual interpretation, meaningful visual intent and non-glossary assessment appropriate to the verified objective; use Q132-01–08 including timing evidence, not only slide counts. P3 remains a deliberately vocabulary-focused control. All other strategies and Wave 2/3 coverage remain mandatory.

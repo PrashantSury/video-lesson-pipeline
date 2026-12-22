@@ -1,5 +1,9 @@
 # Development handover
 
+## Sprint 13.2 — Four VLP videos audited (2026-12-22)
+
+[Evidence audit](../vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) and [updated Sprint 14 gate](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). Base: `047863a`. Q132-01–08 proposed to require ordered source-unit coverage, richer contextual explanation, objective-specific practice, beat pacing, actual visual placement, voice and artifact regression. Marathi examples are not universal subject evidence; other strategies remain required. Owner must retrieve matching generation/source/profile/QA/voice artifacts, verify syllabus, review Q132 and Wave 1 candidates, approve rubric/schema before Phase B. No runtime tests run, no local checkout, Git HTTPS failed cert verification. Docs-only; no new dependencies or source/workflow/gate changes. No Sprint 14 approval or measured quality improvement.
+
 ## Sprint 13.1 — Documentation correction (2026-12-22)
 
 [Review](../vlp-2.0/phase-a/08-sprint-13.1-review.md) · [Matrix](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) · [Readiness](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). This supersedes the previous readiness status below: Phase A document delivery complete, official syllabus reconciliation and matched voiced baselines/sign-off pending. Do not start Sprint 14 without explicit approval. Sprints 11/12 remain proposed and dependent; Sprint 11 all-exam validation required for universal release.

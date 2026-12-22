@@ -52,3 +52,15 @@ V2-D3 permits optional local open-weight LLM drafting (disabled by default), wit
 ## Sprint 14 non-Mathematics parity
 
 Implement a versioned strategy contract and a representative content vertical slice for maths, Marathi poetry/vocabulary, English grammar/comprehension, reasoning and science/EVS. Validate approved syllabus objective mappings; permit explicit synthetic fixtures for unavailable sources, never pretend they are curriculum-approved. Extend Hindi, history, geography, civics, economics, GK and drawing through the same contract by the release gate. Derive question format and scene roles from subject objective rather than always adding mathematical worked steps, exam traps or fixed scene counts. Missing evidence/strategies block curriculum-verified generation or mark preview-only. See [strategy contract](08-subject-exam-architecture.md) and [pilots](phase-a/05-pilot-lesson-list.md).
+
+## Sprint 13.2 content-quality contract
+
+[Actual-output evidence and Q132-01–04/07/08](phase-a/09-sprint-13.2-video-audit.md) require explicit pedagogical planning, not merely the existing slide sequence with a longer narration.
+
+Source evidence → required ordered units → syllabus objectives → independent subject strategy → teaching beats (literal source, explanation, guided example/interpretation, appropriate practice/rationale and takeaway) → visual intent and pacing plan → semantic QA → existing lesson/chunk renderer.
+
+- Preserve source unit IDs and boundaries. Keep dialect/literal text separately from standard-language gloss/editorial explanation. Support split across scenes only when order and context remain intact; unknown OCR or missing unit blocks qualification.
+- For each objective distinguish taught, guided, assessed, recapped and blocked/unavailable; a generic heading, title or glossary is not proof of an explained objective. For comprehension ask source-based inference/application with reason; vocabulary-only objectives may legitimately use word-meaning checks. Sourced options/answers remain unmodified.
+- Detect duplicate generic exam lists across unrelated objectives, bare source lines masquerading as explanations, and meaningful assessment variety gaps; flag teacher review rather than treating token overlap as semantic proof. Recap concept meaning, not merely a compulsory duplicate of every source line.
+- Plan readable beats including pause and answer rationale; actual frame/audio check later. Plan purposeful visual (or documented text-only) before choosing theme; do not add illustrations without teaching purpose.
+- Use existing strategy, practice and QA surfaces. Add only approved optional metadata/validators, deterministic fallback and synthetic test doubles. Local LLM may enrich only under approved opt-in; do not invent examples/answers, silently drop required units or assert teacher pass. All subjects use their own pedagogy and syllabus evidence.

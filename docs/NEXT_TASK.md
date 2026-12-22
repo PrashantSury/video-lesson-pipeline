@@ -1,8 +1,8 @@
-# Active task — Sprint 13.1 readiness review before Sprint 14
+# Active task — Sprint 13.2 actual-video review before Sprint 14
 
-**P0 — VLP 2.0** documentation correction completed. [Sprint 13.1 review](vlp-2.0/phase-a/08-sprint-13.1-review.md) · [Coverage inventory](vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) · [Sprint 14 readiness & prompt](vlp-2.0/phase-a/06-phase-b-readiness-prompt.md) · [Learning](engineering-learning/sprint-notes/R-13.1.md).
+**P0 — VLP 2.0** Sprint 13.2 documentation correction completed. [Actual VLP video audit](vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) · [Sprint 13.2 learning](engineering-learning/sprint-notes/R-13.2.md) · [Sprint 13.1 review](vlp-2.0/phase-a/08-sprint-13.1-review.md) · [Coverage inventory](vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) · [Sprint 14 readiness & prompt](vlp-2.0/phase-a/06-phase-b-readiness-prompt.md) · [Learning](engineering-learning/sprint-notes/R-13.1.md).
 
-Next: owner verifies official syllabus/objectives/edition for Wave 1, resolves relevant S10-05 conflicts, approves rubric/depth/schema/pilot scope, provides matched voiced baseline evidence or approves pinned legacy capture with blocked comparative status, and reviews storyboards. No production implementation or new dependencies until the relevant approval. Every subject/exam must qualify against its actual syllabus; no maths-only template. Preserve human gates and existing source YAMLs.
+Next: owner reviews Q132-01–08, retrieves metadata/source/QA/chunks/voice for four uploaded VLP examples (audio NOT TESTED), selects poetry and prose candidates in addition to independent other Wave 1 strategies (unavailable sources = BLOCKED), verifies official syllabus/objectives/edition for Wave 1, resolves relevant S10-05 conflicts, approves rubric/depth/schema/pilot scope, provides matched voiced baseline evidence or approves pinned legacy capture with blocked comparative status, and reviews storyboards. No production implementation or new dependencies until the relevant approval. Every subject/exam must qualify against its actual syllabus; no maths-only template. Preserve human gates and existing source YAMLs.
 
 ## Previous active items (still open)
 
