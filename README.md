@@ -379,4 +379,4 @@ Follow the [worked examples](docs/TEXTBOOK_VISUALS.md#four-synthetic-examples) t
 
 ## Engineering navigation
 
-Start with the [roadmap](docs/ROADMAP.md) and [active task](docs/NEXT_TASK.md). Follow [agent instructions](AGENTS.md), [Sprint 10](docs/autopilot/sprint-10/README.md), [All Exams & Polish](docs/autopilot/sprint-11/README.md) and [Learn by Building](docs/engineering-learning/README.md).
+Start with the [roadmap](docs/ROADMAP.md) and [active task](docs/NEXT_TASK.md). Follow [agent instructions](AGENTS.md), [Sprint 10](docs/autopilot/sprint-10/README.md), [VLP 2.0 consolidated roadmap](docs/vlp-2.0/14-implementation-roadmap.md) and [Learn by Building](docs/engineering-learning/README.md).

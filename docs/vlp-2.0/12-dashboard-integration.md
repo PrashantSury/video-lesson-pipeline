@@ -12,7 +12,7 @@
 - Missing asset / unverified crop warnings.
 - Single and bulk generation.
 
-## Slide Editor (depends on [Sprint 12](../autopilot/sprint-12/README.md))
+## Integrated Slide Editor (Sprint 17; inherited [12.1–3 requirements](../autopilot/sprint-12/README.md))
 
 - Edit content and narration.
 - Replace textbook crops with another verified crop.
@@ -22,7 +22,7 @@
 - Preview a scene, re-render changed scenes, re-stitch.
 - Restore previous revisions.
 
-Sprint 12 is proposed and not implemented. Phase E builds on it rather than creating a second editor.
+No standalone Sprint 12. Phase E implements the complete single editor and inherited 12.1–3 scope after B–D schema/render/voice contracts; approval still pending. [Complete editor and R-11.6 UX contract](phase-a/11-sprint-13.4-roadmap-consolidation.md#3-sprint-17--one-integrated-editor-and-dashboard): core API (auth, lock, SHA, eligibility, no-op, changed chunk/artifacts), supported scene/kind forms and quick actions, source/figure read-only context plus authorized asset/layout edits, Planner return state, manual edit/voice persistence, accessibility/mobile/keyboard/full journey and regression. No editor mutation bypassing verification or protected fields. Full stabilization/acceptance in 18.
 
 ## Batch view
 

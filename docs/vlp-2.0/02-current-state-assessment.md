@@ -13,8 +13,8 @@
 | Sprint 8 | [outlines](../autopilot/sprint-8-outlines.md), [8.1](../autopilot/sprint-8.1-refinement.md), [follow-up](../autopilot/sprint-8-follow-up.md), [8.3 gate](../autopilot/sprint-8.3-final-quality-gate.md) | Done: exam profiles and outlines |
 | Sprint 9 / 9.1 | [Sprint 9](../autopilot/sprint-9-video-generation.md), [9.1](../autopilot/sprint-9.1-integration-corrections.md) | Done: deterministic exam-prep lesson JSON and video generation |
 | Sprint 10 (original and expanded) | [image mapping](../autopilot/sprint-10-image-mapping.md), [expanded Sprint 10](../autopilot/sprint-10/README.md), [ledger](../autopilot/sprint-10/PROGRESS.md) | Implemented and tested; owner review gates open (R-10.4 storyboard, S10-01, S10-02, S10-05) |
-| Sprint 11 | [All Exams & Polish](../autopilot/sprint-11/README.md) | Proposed, not started |
-| Sprint 12 | [Slide Editor & Planner Integration](../autopilot/sprint-12/README.md) | Proposed, not started; **Slide Editor is not implemented** (only CLI chunk editing and Chunks QA exist) |
+| Historical R-11.1–10 | [All Exams & Polish](../autopilot/sprint-11/README.md) | Standalone sprint retired; transferred and open (pre-14 readiness, 14–18), no implementation claim |
+| Historical 12.1–3 | [Slide Editor & Planner Integration](../autopilot/sprint-12/README.md) | Standalone sprint retired; open in 17 with 18 regression; **Slide Editor not implemented** (only CLI chunk editing and Chunks QA exist) |
 | Dashboard / Planner | [dashboard](../dashboard/README.md), [Planner redesign](../planner-redesign/PROGRESS.md) | Planner Concept B complete; Batch view and Batch History added |
 
 ## Capability inventory (from code on `741b9cc`)
@@ -35,7 +35,7 @@
 | Dashboard jobs, batch, history | `dashboard/generation_jobs.py`, `batches.py`, `planner.py` | Implemented |
 | Human gates and publishing | `manifest.py`, `review.py`, `upload.py`, `publish.py` | Implemented |
 | Animation, diagram generation, scene timelines | — | Not implemented |
-| Slide Editor UI | — | Proposed (Sprint 12) |
+| Slide Editor UI | — | Planned in Sprint 17 (transferred 12.1–3) |
 
 ## Current-to-target capability matrix
 
@@ -56,7 +56,7 @@ Legend — **Now**: implemented / partial / missing. Priority: P0 content founda
 | Subject-specific strategies | 4 subject YAMLs | Other subjects fall back or unsupported | Strategy per subject family | Subject YAMLs | Subject Strategy Registry | P0 | Exam profiles | Each configured subject maps to a strategy or is flagged | Coverage matrix test |
 | Examination-specific configuration | Exam profiles for 3 levels | Other exams lack profiles | Registry over all configured exams | `exam_profiles`, `exam_registry` | Examination Profile Registry | P0 | Official sources | No hardcoded counts/subjects | Config-driven tests |
 | Editable scenes | Lesson JSON v1/v2, chunk export/apply | No scene metadata | Scene spec with layouts, assets, timeline | Lesson schema | Optional v3 fields | P1 | Schema decision | v1/v2 load unchanged | Compatibility tests |
-| Selective re-rendering | Chunk cache, `base_sha256`, re-stitch | CLI only | Dashboard scene re-render | `chunks.py` | Slide Editor (Sprint 12) | P1 | Sprint 12 | Only changed scenes re-render | Fingerprint tests |
+| Selective re-rendering | Chunk cache, `base_sha256`, re-stitch | CLI only | Dashboard scene re-render | `chunks.py` | Integrated Slide Editor | P1 | Sprint 17 | Only changed scenes re-render | Fingerprint tests |
 | Educational quality assurance | Integrity gate (D41) | No depth/visual-relevance checks | Coverage, depth, visual relevance, sync checks | `educational_qa.py` | New advisory checks | P0 (start) | Benchmark rubric | Warnings for thin/visual-poor lessons | Fixture tests + teacher review |
 | Bulk generation | Planner bulk, Batch view, history | Produces current thin output | Bulk with content/visual stages and warnings | Batch infrastructure | Stage reporting | P1 | B, C | Bulk run reports content and asset warnings per lesson | Batch tests |
 
@@ -73,3 +73,5 @@ Legend — **Now**: implemented / partial / missing. Priority: P0 content founda
 ## Sprint 13.3 — Textbook-independent IQ gap
 
 Static code review at `c7c252e`: `exam_lesson.build_exam_lesson` calls `textbook_lesson.find_chapter` and `read_pages` before auto exam-prep construction/fingerprinting; `exam_outline.build_outline` is chapter-oriented. `sources/subjects/intelligence.yaml` supplies generic sections but an empty `mcq_templates` list. D36 `syllabus.py` already extracts local syllabus and maps verified source evidence; D40 `practice.py` handles assessment/withholding, not a stand-alone puzzle generation engine. Other manual/template paths remain available. This identifies an actual gap in the automatic rich IQ path, not proof no IQ episode can be authored today. [Five external reference review and Q133-01–08](phase-a/10-sprint-13.3-syllabus-driven-content.md) propose objective-scoped textbook/syllabus/combined modes, approved teaching/rule banks, solver/visual checks and versioned evidence. Owner-reported IQ syllabus PDF not inspected; no actual textbookless pilot has been run.
+
+[13.4 roadmap transfer](phase-a/11-sprint-13.4-roadmap-consolidation.md) changes scheduling, not the implemented capability inventory. Scope preserved, no runtime code changes.

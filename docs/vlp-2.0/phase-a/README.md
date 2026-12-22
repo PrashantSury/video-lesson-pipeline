@@ -3,13 +3,13 @@
 [VLP 2.0 Index](../README.md) · [Roadmap](../../ROADMAP.md) · [Handoff](../17-development-handoff.md) · [Learning Note](../../engineering-learning/sprint-notes/R-13.md)
 
 **Sprint:** Sprint 13 (VLP 2.0 Phase A, Priority **P0**)  
-**Status:** Sprint 13 documentation delivered; Sprint 13.1 cross-subject correction and Sprint 13.2 actual-video audit and Sprint 13.3 syllabus-driven content specification delivered. Phase A evidence/readiness gate remains OPEN; Sprint 14 not approved.  
+**Status:** Sprint 13 documentation delivered; Sprint 13.1 cross-subject correction and Sprint 13.2 actual-video audit and Sprint 13.3 syllabus-driven content specification and Sprint 13.4 roadmap consolidation delivered. Phase A evidence/readiness gate remains OPEN; Sprint 14 not approved.  
 **Baseline commit audited:** `7c2b47e` on `origin/main` (22 Dec 2026)  
 **Code / dependency changes:** None (strictly within Phase A scope; zero production code, zero runtime dependencies, zero `.github/workflows/` edits).
 
 ## Owner-Approved Scope Locked in Sprint 13 (22 Dec 2026)
 
-1. **P0 Priority & Sprint Mapping Approved:** VLP 2.0 Phases A–F officially map to **Sprints 13–18** (`Sprint 13 = Phase A`, `Sprint 14 = Phase B`, `Sprint 15 = Phase C`, `Sprint 16 = Phase D`, `Sprint 17 = Phase E`, `Sprint 18 = Phase F`). Existing Sprints 8–12 retain their numbers and status.
+1. **P0 Priority & Sprint Mapping Approved:** VLP 2.0 Phases A–F officially map to **Sprints 13–18** (`Sprint 13 = Phase A`, `Sprint 14 = Phase B`, `Sprint 15 = Phase C`, `Sprint 16 = Phase D`, `Sprint 17 = Phase E`, `Sprint 18 = Phase F`). Completed Sprints 8–10 retain their numbers/status. Standalone Sprints 11/12 were subsequently retired by the owner; all their requirements transferred to VLP 2.0 per [13.4](11-sprint-13.4-roadmap-consolidation.md).
 2. **Free Open-Source + Local Open-Weight LLM Scope Approved:** Paid cloud AI APIs remain strictly forbidden (zero ongoing API cost). Free open-source tools **and local open-weight LLM models** (such as Ollama / `llama.cpp` running locally on the owner's machine) are approved in scope alongside deterministic rule-based fallbacks.
 3. **Reference Videos Confirmed:** `/workspace/voice-refs/ref1.mp4` (4:44) and `/workspace/voice-refs/ref2.mp4` (6:51) are owner-confirmed byte-for-byte matches for the two benchmark videos ([03-reference-video-analysis.md](../03-reference-video-analysis.md)).
 
@@ -52,3 +52,9 @@
 - [10 — Syllabus-driven content and subject intelligence](10-sprint-13.3-syllabus-driven-content.md): five external reference uploads (two mathematics, two IQ, one reading-comprehension), metadata, timestamped teaching observations, code gap, three proposed source modes, versioned approved banks, candidate IQ generators and Q133-01–08 acceptance cases.
 - [Engineering learning note](../../engineering-learning/sprint-notes/R-13.3.md).
 - [ ] Owner supplies/identifies verified IQ syllabus PDF/edition/paper/medium/objectives and approved teaching evidence/banks for textbook-independent pilots; approves mode contract, schema/validation/review design and P5a/b/c scope. A missing non-required textbook does not block; missing required evidence does. All earlier readiness and human gates remain open. No implementation approval inferred.
+
+## Sprint 13.4 — Roadmap consolidation
+
+- [11 — Owner-approved requirement transfer map](11-sprint-13.4-roadmap-consolidation.md) preserves R-11.1–10 and 12.1–3 as open evidence IDs, not independent sprints. No new runtime milestone.
+- [ ] R-11.1/2 scoped Wave 1 configuration and required-resource readiness, applicable R-11.3 objective mapping and preceding gates; approve actual scope/source-mode/strategy, schema/rubric, reference/baseline evidence before 14. Full all-exam closure in 18.
+- [Learning note](../../engineering-learning/sprint-notes/R-13.4.md). Phase E implementation remains subject to design approval; no separate 12 gate.

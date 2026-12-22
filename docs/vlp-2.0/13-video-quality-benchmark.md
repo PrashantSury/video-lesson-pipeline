@@ -23,7 +23,7 @@ For each subject strategy and configured exam/level/paper/subject, pair the same
 | Duration | Quick 3–5, Standard 5–8, Deep 8–12, subject completeness; profile-aware QA |
 | Operational | Wall clock, memory, MB/min, cache hit rates, selective rerender time vs full, manual editing time and count |
 
-Report per exam, level, paper, subject, objective and variant; denominators, status, failure reasons and evidence links; no overall mean substitutes for a failed subject. Full qualification requires verified objective coverage plus acceptance evidence across configured scope, coordinated with Sprint 11. Thresholds remain proposed pending owner approval; no Sprint 13.1 rendered benchmark or score claimed.
+Report per exam, level, paper, subject, objective and variant; denominators, status, failure reasons and evidence links; no overall mean substitutes for a failed subject. Full qualification requires verified objective coverage plus acceptance evidence across configured scope, closed in Sprint 18 under the [transfer map](phase-a/11-sprint-13.4-roadmap-consolidation.md). Thresholds remain proposed pending owner approval; no Sprint 13.1 rendered benchmark or score claimed.
 
 ## Sprint 13.2 regression observations and stronger measures
 

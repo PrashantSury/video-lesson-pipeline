@@ -98,8 +98,8 @@ Keep P1/P2 maths, P3/4 Marathi, P8 science, P9 English and P19 reading. Expand P
 - **Sprint 14 (B):** source-mode resolver, approved bank/strategy contracts, source-unit coverage, generated assessment validation and B-content pilots. No new animation/renderer dependencies, source changes or editor UI.
 - **Sprint 15 (C):** source-mode-appropriate required visuals; original geometry/diagrams without fictitious crops; teacher and rendered-frame evidence.
 - **Sprint 16 (D):** narration sync, progression, actual audio verification and approved rich renderer PoC only.
-- **Sprint 17 (E):** artifact-linked editing/preview/re-render; existing human gates and Sprint 12 dependency unchanged.
-- **Sprint 18 (F):** actual verified objective coverage for all applicable subjects/exams, matched quality evidence, bulk and performance tests. Sprint 11 cross-exam validation required for universal release. No new sprint numbers, tool promises, dependencies, paid APIs, public claims, source edits or production implementation in 13.3.
+- **Sprint 17 (E):** artifact-linked editing/preview/re-render; existing human gates unchanged; [13.4](11-sprint-13.4-roadmap-consolidation.md) integrates the editor directly in 17.
+- **Sprint 18 (F):** actual verified objective coverage for all applicable subjects/exams, matched quality evidence, bulk and performance tests. Inherited all-exam validation closes within 18 before universal release per [13.4](11-sprint-13.4-roadmap-consolidation.md). No new sprint numbers, tool promises, dependencies, paid APIs, public claims, source edits or production implementation in 13.3.
 
 ### Validation
 

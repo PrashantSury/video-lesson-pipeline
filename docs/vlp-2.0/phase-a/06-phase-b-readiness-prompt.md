@@ -1,13 +1,15 @@
-# 06 — Sprint 14 readiness gate & implementation prompt (revised Sprint 13.1 + 13.2 + 13.3)
+# 06 — Sprint 14 readiness gate & implementation prompt (revised Sprint 13.1 + 13.2 + 13.3 + 13.4)
 
 [Phase A](README.md) · [Roadmap](../14-implementation-roadmap.md) · [Decisions](../16-risks-and-decisions.md)
 
 ## Required before implementation
 
+- [Owner-approved consolidation](11-sprint-13.4-roadmap-consolidation.md): standalone Sprints 11 and 12 retired. Verify scoped R-11.1/2 official exam/edition/preparation/admission level/paper/section/subject/medium/pattern/required resource readiness for Wave 1 and R-11.3 mapped objectives/prerequisites; textbook N/A only for eligible Q133 modes. Preserve Sprint 10 applicable transition gates and explicit blocked scopes. Do not wait for irrelevant whole-population checks; every later wave verifies its required evidence first; Sprint 18 full all-exam closure. Editor and dashboard UX in 17 after B–D, not a prerequisite to 14.
+
 - Owner approves D4 rubric/depth and D5 additive schema, Wave 1 strategy scope, syllabus hierarchy/evidence rules and sources. D8 storyboard approval required before Phase C; D6 separate approval before dependency/PoC adoption.
 - Resolve S10-05 for affected Wave 1 profiles and verify source/edition/paper/subject/objectives; explicitly block unavailable scope. Inventory alone is not certification.
 - Capture matched voiced legacy A baselines before engine changes, or pin legacy SHA/source/config and get owner approval for deferred capture with blocked comparison. Never waive the baseline for graduation.
-- Review cross-subject storyboards, learning exercise, [pilot plan](05-pilot-lesson-list.md) and [Sprint 13.2 actual-output audit](09-sprint-13.2-video-audit.md). Approve Q132-01–08 acceptance contract, including source-unit, objective-specific assessment and locale/age pacing review; link four current MP4s to local source/edition/objective/revision/lesson JSON/QA/chunks/voice evidence, or explicitly record unavailable evidence and preserve approved pinned capture plan. Actual audio NOT TESTED. No implicit approval from Sprint 13.1/13.2/13.3 documentation.
+- Review cross-subject storyboards, learning exercise, [pilot plan](05-pilot-lesson-list.md) and [Sprint 13.2 actual-output audit](09-sprint-13.2-video-audit.md). Approve Q132-01–08 acceptance contract, including source-unit, objective-specific assessment and locale/age pacing review; link four current MP4s to local source/edition/objective/revision/lesson JSON/QA/chunks/voice evidence, or explicitly record unavailable evidence and preserve approved pinned capture plan. Actual audio NOT TESTED. No implicit implementation approval from Sprint 13.1–13.4 documentation.
 - Review [Sprint 13.3 source modes and five external references](10-sprint-13.3-syllabus-driven-content.md). Verify owner-local IQ syllabus PDF (exact authority/edition/level/medium/paper/objectives), approve concept/rule bank, teaching evidence/rights, generated-question origin/verification design and source-mode/typed evidence schema; select eligible classification/number/letter P5a/b/c in addition to earlier independent strategies. A missing non-required textbook is N/A; missing required syllabus/bank/source/strategy blocks. Attempt legacy without textbook or pin explicit blocked comparison with owner-approved deferral. No actual IQ source or voice verified in the review.
 
 ## Sprint 14 prompt (use only after approval)
@@ -16,7 +18,8 @@
 VLP 2.0 Phase B — Educational Content Intelligence, Sprint 14
 Read AGENTS.md, docs/NEXT_TASK.md, docs/vlp-2.0/README.md, the
 Sprint 13.1 review, Sprint 13.2 video audit (Q132-01–08), Sprint 13.3
-source-mode specification (Q133-01–08), syllabus matrix,
+source-mode specification (Q133-01–08), Sprint 13.4 roadmap consolidation
+and inherited R-11.1–10/12.1–3 ownership, syllabus matrix,
 strategy registry, rubric, baseline,
 pilot plan, scene schema, roadmap, testing strategy and PoC plan.
 
@@ -24,7 +27,10 @@ Goal: P0 syllabus-driven content engine across all configured exams and
 subjects, not a math-specific content generator. Reuse existing exam/source
 registries, D36 objective mapping, teaching, practice, QA, chunks and lesson JSON.
 
-1. Validate authoritative exam → level → paper → subject/strand → syllabus
+1. Reconcile approved Wave 1 R-11.1/2 configuration/resource readiness and
+   applicable R-11.3 objective mapping before content; preserve evidence, unknowns,
+   N/A and blockers. Do not implement editor/whole-exam polish here; 17 and 18
+   own those transferred groups. Validate authoritative exam → level → paper → subject/strand → syllabus
    objective → source/edition/evidence. Unknown, conflicting or missing
    mappings block qualification; preserve provenance and actual assessment types.
    Add objective-scoped source-mode resolution (textbook-based, syllabus-based,
@@ -76,7 +82,8 @@ registries, D36 objective mapping, teaching, practice, QA, chunks and lesson JSO
    source, profile conflict, all duration boundaries, old JSON and QA preservation,
    actual-audio status, every relevant assessment type and offline behavior.
    Add synthetic Q132 and Q133 negative/positive fixtures and per-objective
-   regression manifest; positive no-textbook B-content; negatives missing
+   regression manifest; positive no-textbook B-content; attach R-11.3/4 content
+   pilot and inherited readiness evidence by original ID, not whole-exam pass; negatives missing
    syllabus/bank, wrong source mode/ref, unverified category, impossible or
    ambiguous patterns/options, unknown locale, stale bank, deterministic seeded
    replay and supported question types. Attempt real owner-local verified IQ

@@ -1,5 +1,9 @@
 # Development handover
 
+## Sprint 13.4 — Consolidated roadmap (22 Dec 2026)
+
+Owner-directed removal of standalone Sprints 11/12, all 13 requirement groups transferred ([mapping](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md)). Before Sprint 14: scoped R-11.1/2 readiness and prior Q132/Q133 gates; 14 content, 15–16 visual/audio/representative pilots, 17 editor/UX, 18 all-exams/QA/performance/security/operational release. Former source specs/ledger/checklist stay for evidence, not independent work. Phase E editor design approval pending, Phase B not approved. No runtime tests/no checkout; direct Git HTTPS cert failure. Docs only.
+
 ## Sprint 13.3 — Syllabus-driven content readiness (2026-12-22)
 
 Base `c7c252e`; [five-reference/code audit and Q133](../vlp-2.0/phase-a/10-sprint-13.3-syllabus-driven-content.md) + [Sprint 14 gate](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). Owner confirms IQ syllabus PDF available but dedicated govt book absent; no PDF inspected. Existing auto exam generation is textbook-based; D36 syllabus mapping and generic intelligence template do not establish textbookless content intelligence. Proposal: per-objective source mode A/B/C, reviewed concept/rule banks, generated vs official evidence, P5a/b/c classification/number/letter sequence validations, original diagram/voice checks, actual baseline failure recorded rather than fabricated. Owner to verify exact source/edition/profile and banks, approve mode/schema/rubric/review strategy and Wave 1; preserve Sprint 13.2 evidence, non-IQ strategies, V2-D3 and all human gates. No approved runtime work, no actual audio/teacher result, no local checkout; Git HTTPS cert failure, runtime suite not run. Documentation checks and remote SHA separate.
@@ -10,7 +14,7 @@ Base `c7c252e`; [five-reference/code audit and Q133](../vlp-2.0/phase-a/10-sprin
 
 ## Sprint 13.1 — Documentation correction (2026-12-22)
 
-[Review](../vlp-2.0/phase-a/08-sprint-13.1-review.md) · [Matrix](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) · [Readiness](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). This supersedes the previous readiness status below: Phase A document delivery complete, official syllabus reconciliation and matched voiced baselines/sign-off pending. Do not start Sprint 14 without explicit approval. Sprints 11/12 remain proposed and dependent; Sprint 11 all-exam validation required for universal release.
+[Review](../vlp-2.0/phase-a/08-sprint-13.1-review.md) · [Matrix](../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) · [Readiness](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md). This supersedes the previous readiness status below: Phase A document delivery complete, official syllabus reconciliation and matched voiced baselines/sign-off pending. Do not start Sprint 14 without explicit approval. Standalone Sprints 11/12 subsequently retired per [13.4](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md); all mandatory all-exam validation closes in 18.
 
 ## Sprint 13 — VLP 2.0 Phase A Handover (2026-12-22)
 
@@ -23,7 +27,7 @@ Base `c7c252e`; [five-reference/code audit and Q133](../vlp-2.0/phase-a/10-sprin
 Documented [VLP 2.0 — Content Intelligence & Rich Video Generation](../vlp-2.0/README.md) as the highest-priority initiative (Proposed). Documentation only; no production code, dependencies or workflows changed. Existing sprint items are kept and marked deferred, dependent or parallel in the [roadmap](../ROADMAP.md). Next: owner review, then [Phase A](../vlp-2.0/18-phase-a-implementation-prompt.md) after approval.
 
 
-The [Planner confirmation update](../dashboard/HANDOVER.md#planner-video-confirmation) is a separate owner-approved dashboard change. Sprint 11 remains proposed.
+The [Planner confirmation update](../dashboard/HANDOVER.md#planner-video-confirmation) is a separate owner-approved dashboard change. Former all-exam requirements now transferred to VLP 2.0; implementation pending.
 
 [Roadmap](../ROADMAP.md) · [Active task](../NEXT_TASK.md) · [Current ledger](../autopilot/sprint-10/PROGRESS.md)
 
@@ -100,7 +104,7 @@ All three silent Marathi previews passed QA after resuming the
 same batch following a stale workflow lease. See output/s10-local for evidence.
 Review the draft placements and printed text. Browser click-through, human
 crop verification and four-environment remote CI are outstanding. Preserve
-the existing PyMuPDF bound and human gates. Await independent review before Sprint 11.
+the existing PyMuPDF bound and human gates. Await independent review before applicable VLP 2.0 work (formerly Sprint 11).
 
 ## Sprint 9.1 — Final stabilization (2026-12-18)
 

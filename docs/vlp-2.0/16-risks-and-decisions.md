@@ -40,7 +40,7 @@
 | V2-D4 | Approve content-depth profiles and benchmark thresholds | Phase B |
 | V2-D5 | Approve scene schema approach (additive v3 vs optional v2 fields) | Before Phase B schema changes |
 | V2-D6 | Approve any rendering PoC technology and any new dependency | Before any new dependency/PoC adoption |
-| V2-D7 | Approve Sprint 12 Slide Editor before Phase E | Phase E |
+| V2-D7 | Editor sequencing in Sprint 17 decided by owner via 13.4; approve integrated editor design/implementation (former 12.1–3, R-11.6) before Phase E | Phase E |
 | V2-D8 | Approve Learning Studio layouts after storyboard review | Phase C |
 | V2-D9 | **Required by owner (22 Dec 2026):** all subjects/exams syllabus-driven; no mathematics-first universal template; documentation correction approved, runtime work not approved | All phases |
 
@@ -53,3 +53,7 @@ Syllabus drift and undefined objectives block qualification; the [matrix](phase-
 ## Sprint 13.3 proposed mode and bank decisions
 
 [Q133-01–08](phase-a/10-sprint-13.3-syllabus-driven-content.md) refine V2-D9 syllabus-first and pending D4/D5; decision proposal: allow textbook-based, syllabus-based with approved bank and combined-source modes per objective. Missing required evidence fails closed; government textbook absence alone must not block eligible IQ generation. Risks: official syllabus mistaken for teaching evidence, factually bad reasoning category, ambiguous finite patterns/options, generator version drift, fake PYQ/source IDs, unreviewed bank rights and hidden fallback. Use bounded rules, versioned evidence and teacher/human review. Owner-reported IQ PDF not inspected; exact source/edition/paper and topic eligibility, human review scope, required bank evidence and mode/schema decisions still need approval. D6 tool/deps separate. No new Approved implementation decision.
+
+## V2-D10 — Owner-approved roadmap consolidation (22 Dec 2026)
+
+[Decision and transfer](phase-a/11-sprint-13.4-roadmap-consolidation.md): retire standalone Sprints 11/12, integrate all requirements into Phase A Wave 1 readiness, 14–16 content/visual/voice, 17 editor/UX, 18 all-exam QA/release. V2-D7 standalone sequence superseded, Phase E design and implementation approval still pending. No lost requirements, no new runtime permission, no gate waiver, no change to V2-D3 or pending D4/D5/D6/D8. Old specs retained, no source/workflow/dependency change.

@@ -22,22 +22,26 @@ These milestones identify code and historical reports. Individual unchecked task
 
 ## P0 — VLP 2.0: Content Intelligence & Rich Video Generation
 
-**Highest-priority initiative** (**Owner-approved 22 Dec 2026**; mapped to **Sprints 13–18**; **Sprint 13 + 13.1 + 13.2 + 13.3 documentation complete**, readiness evidence and owner sign-off pending before Sprint 14 / Phase B): [VLP 2.0 Learning Studio](vlp-2.0/README.md) · [Phase A deliverables](vlp-2.0/phase-a/README.md). Current generated videos are short and text-heavy, textbook crops are not reliably visible (S10-02), and themes change appearance rather than teaching. VLP 2.0 builds deterministic content intelligence with optional free **local open-weight LLM** enrichment (Ollama / `llama.cpp`, ₹0 API cost, zero paid cloud AI), visual intelligence, editable scenes and educational QA. See the [handoff](vlp-2.0/17-development-handoff.md).
+**Highest-priority initiative** (**Owner-approved 22 Dec 2026**; mapped to **Sprints 13–18**; **Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4 documentation complete**, readiness evidence and owner sign-off pending before Sprint 14 / Phase B): [VLP 2.0 Learning Studio](vlp-2.0/README.md) · [Phase A deliverables](vlp-2.0/phase-a/README.md). Current generated videos are short and text-heavy, textbook crops are not reliably visible (S10-02), and themes change appearance rather than teaching. VLP 2.0 builds deterministic content intelligence with optional free **local open-weight LLM** enrichment (Ollama / `llama.cpp`, ₹0 API cost, zero paid cloud AI), visual intelligence, editable scenes and educational QA. See the [handoff](vlp-2.0/17-development-handoff.md).
 
 Non-critical feature expansion is paused until this foundation exists. Exceptions: critical security fixes, data-integrity issues and production-blocking defects.
 
 ## Delivery sequence
 
-1. [Expanded Sprint 10](autopilot/sprint-10/README.md) (implemented; owner review gates open) begins with 10.0 documentation review. Then dashboard usability → universal sources → syllabus planning → layouts → assets → generation → practice → stabilization. Resolve reported source visibility and crop gaps against actual evidence.
-2. Deferred / dependent on the P0 content foundation: after the [transition gate](autopilot/sprint-10/README.md#transition-gate) and explicit owner approval, [Sprint 11 — All Exams & Polish](autopilot/sprint-11/README.md) validates every configured level before the [release decision](autopilot/sprint-11/RELEASE_CHECKLIST.md).
-3. Dependent on P0; may run in parallel if approved. Optional post-render workflow (Proposed): [Sprint 12 — Slide Editor & Planner Integration](autopilot/sprint-12/README.md) adds in-dashboard single-slide editing and incremental chunk re-rendering from Planner Concept B and Chunks QA (not content generation).
+1. [Sprint 10](autopilot/sprint-10/README.md) implemented; retain transition/owner gates and resolve or document applicable blockers.
+2. **P0 Phase A — Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4:** approved roadmap consolidation, verified Wave 1 examination configuration and resource readiness (inherited R-11.1/2), actual source-mode eligibility and Q132/Q133 readiness, owner approval before runtime work.
+3. **Sprint 14 — Content Intelligence:** syllabus coverage and independent subject strategies; first content pilots (inherited R-11.3/4).
+4. **Sprint 15 — Visual Intelligence:** permitted crops and original generated diagrams, visual qualification and polish (inherited R-11.4/5).
+5. **Sprint 16 — Rich Rendering and Animation:** actual voice/sync, timed visual explanation and representative video qualification (inherited R-11.4/5).
+6. **Sprint 17 — Editable Production Workflow:** integrated Slide Editor (all former 12.1–3), Planner/Chunks QA and dashboard polish (R-11.6), no separate editor dependency.
+7. **Sprint 18 — QA and Production Readiness:** complete all exam/level/paper/subject qualification, full performance/security/regression/release/operational handover (R-11.1–10 and editor evidence). Use inherited [release checklist](autopilot/sprint-11/RELEASE_CHECKLIST.md).
 
-4. **P0 — VLP 2.0** proposed phases: A baseline and cross-subject correction (Sprint 13 + 13.1 + 13.2 + 13.3) → B content intelligence (14) → C visual intelligence (15) → D animation (16) → E editable workflow (17) → F QA and readiness (18). See the [VLP 2.0 roadmap](vlp-2.0/14-implementation-roadmap.md).
+**Standalone Sprints 11 and 12 are retired by owner decision.** Retain original [all-exams specification](autopilot/sprint-11/README.md) and [editor specification](autopilot/sprint-12/README.md) for traceability only. See the authoritative [requirement transfer map](vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) and [VLP 2.0 phase roadmap](vlp-2.0/14-implementation-roadmap.md). No implementation authorization from roadmap approval alone; each phase gate remains mandatory. Security, data integrity and production blockers handled throughout.
 
 The roadmap owns sequence. Sprint specifications own requirements and their ledgers own status. Architecture pages explain mechanisms, decisions record rationale, handovers preserve context and AGENTS.md governs agent conduct.
 
 
-Sprint 13.1 requires syllabus-first subject strategies and [every configured exam/level/paper inventory](vlp-2.0/phase-a/07-syllabus-coverage-matrix.md); [readiness correction](vlp-2.0/phase-a/08-sprint-13.1-review.md) governs Sprint 14. Sprint 11 all-exam validation is required before universal release, not optional afterwards.
+Sprint 13.1 requires syllabus-first subject strategies and [every configured exam/level/paper inventory](vlp-2.0/phase-a/07-syllabus-coverage-matrix.md); [readiness correction](vlp-2.0/phase-a/08-sprint-13.1-review.md) governs Sprint 14. All-exam validation is now required in Sprint 18 before universal release, not a separate sprint.
 
 Sprint 13.2 [actual-video audit](vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) strengthens the quality contract based on four VLP uploads: source-unit completeness, context, objective-specific assessment, visual mapping and stable frame/audio pacing checks. P0 still spans every subject/exam with verified syllabus; no implementation approval inferred.
 

@@ -6,7 +6,7 @@ R-10.0 establishes repository-only continuation. Accept when the [validation rep
 
 ## Design and acceptance contract for every requirement group
 
-The ledger gives a proposed conservative delivery order. Dependencies establish review inputs, never authorization. Use the named component as the starting point. The listed behaviors define scope and acceptance, the exercise tests a specific failure or boundary. Exclude unrelated rewrites, changes to human authority and unapproved external processing. The same contract applies to Sprint 11.
+The ledger gives a proposed conservative delivery order. Dependencies establish review inputs, never authorization. Use the named component as the starting point. The listed behaviors define scope and acceptance, the exercise tests a specific failure or boundary. Exclude unrelated rewrites, changes to human authority and unapproved external processing. The same contract applies to inherited R-11 groups now assigned to VLP 2.0 by the [consolidation map](../../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md).
 
 |Groups|Design boundaries and risks to test|
 |---|---|
@@ -26,7 +26,7 @@ Record pass, blocker or explicit owner-approved deferral with reason, risk, owne
 - [ ] 10.2E–K Fetch, manual PDF and local import converge. Check indexing, answer associations, dashboard visibility, rollback and compatibility.
 - [ ] 10.3–7 verify syllabus planning, contextual layouts, visual rights and placement, automatic generation and competitive practice.
 - [ ] 10.8 educational checks, approval invalidation, publishing safeguards, legacy regressions and CI evidence reviewed.
-- [ ] Historical mapping review, documentation and [reconciliation](../sprint-11/README.md) accepted. Record explicit owner decision, date and revision before activating 11.
+- [ ] Historical mapping review, documentation and [consolidated reconciliation](../../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) accepted. Record explicit owner decision, date and revision before authorizing applicable VLP 2.0 implementation; no standalone Sprint 11.
 
 ## Traceability index
 

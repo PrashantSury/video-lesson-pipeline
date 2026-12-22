@@ -1,8 +1,8 @@
-# Sprint 12 — Slide Editor & Planner Integration (Proposed)
+# Historical Slide Editor & Planner Integration specification (formerly Sprint 12)
 
-**Status:** Proposed (do not start without explicit owner approval).
+**Status:** Standalone Sprint 12 retired by owner decision (22 Dec 2026). All 12.1–3 scope transferred to Sprint 17, with final regression/handover in Sprint 18. [Authoritative transfer map](../../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md). All implementation remains OPEN and requires Phase E approval after B–D schema, assets, timing and renderer contracts. No separate editor sprint/dependency.
 **Baseline reviewed:** `99ddcfd` on `main` (Sprint 10 complete, Planner Concept B complete, Batch History added).
-**Why Sprint 12 (not 11):** `docs/autopilot/sprint-11/` is already reserved for *Sprint 11 — All Exams & Polish*.
+**Historical numbering rationale (superseded):** `docs/autopilot/sprint-11/` is already reserved for *Sprint 11 — All Exams & Polish*.
 
 ## Purpose and scope boundary
 
@@ -17,9 +17,9 @@ This sprint adds a **post-render Slide Editor** integrated with Planner Concept 
 - `src/vlp/dashboard/static/js/planner.js`, `app.js`, `review.js`, `navigation.js` (Planner Concept B, Chunks QA, SPA routing, ChaiCode theme).
 - Keep `src/vlp/dashboard/lesson_form.py` unchanged. Do not modify `.github/workflows/`.
 
-## Recommended split (3 sub-sprints)
+## Retained requirement groups (3 internal Sprint 17 delivery groups; no standalone sub-sprints)
 
-Running all 9 phases in one pass is too large for a single session. Execute incrementally:
+Original labels 12.1–3 / phases A–I below are traceability IDs only. Execute incrementally within approved Phase E, adapting to approved scene/visual/timeline contracts and final Phase F regression. Basic content edits preserve immutable metadata; any extended asset/layout operation needs separate authorized validation.
 
 ### 12.1 — Backend Slide API & Chunks QA Core Editor (Phases A–D)
 

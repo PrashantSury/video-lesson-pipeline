@@ -1,6 +1,6 @@
 # 07 — Syllabus coverage inventory (Sprint 13.1)
 
-[Phase A](README.md) · [Subject architecture](../08-subject-exam-architecture.md) · [Sprint 11 readiness baseline](../../autopilot/sprint-11/EXAM_READINESS_MATRIX.md)
+[Phase A](README.md) · [Subject architecture](../08-subject-exam-architecture.md) · [Inherited historical all-exams readiness baseline](../../autopilot/sprint-11/EXAM_READINESS_MATRIX.md)
 
 **Evidence:** read-only repository audit at `ef8b650`, 22 Dec 2026. 11 configured exam families, 15 levels and 21 paper configuration files. These are **configuration facts**, not official syllabus certification. All paper YAMLs have empty topic maps and blank marks/questions. No textbook content was downloaded, no source files were changed, and no owner-local PDF inventory was accessible. No current official syllabus was independently re-verified; use the linked config's authority URLs and earlier [authority/discovery checks](../../autopilot/sprint-10/10.2A-verification.md) to reconcile editions with human review.
 
@@ -30,7 +30,7 @@
 
 ## Source availability and blockers by family
 
-Historical counts below are the local snapshot in the linked Sprint 11 readiness matrix, **not** a fresh inventory. PDFs may be papers, textbooks or other materials; counts cannot prove coverage or permitted reuse. All syllabus editions and objective/page links are pending explicit verification. “Unknown” is not zero.
+Historical counts below are the local snapshot in the linked historical all-exams readiness matrix, **not** a fresh inventory. PDFs may be papers, textbooks or other materials; counts cannot prove coverage or permitted reuse. All syllabus editions and objective/page links are pending explicit verification. “Unknown” is not zero.
 
 | Family | Authority pointer in exam config | Historical local PDFs by level | Missing / unverified evidence and action |
 |---|---|---|---|
@@ -59,3 +59,7 @@ Before a pilot is used for curriculum claims, confirm the objective, source page
 ## Sprint 13.3 — Required evidence, not mandatory textbook
 
 [Source modes and Q133](10-sprint-13.3-syllabus-driven-content.md) apply by verified leaf; licensed textbook required only for textbook-dependent units. For owner-reported textbookless IQ use the actual official syllabus PDF and verified exact level, medium, paper/objectives plus approved independently valid concept/rule teaching banks and original assessment proof or actual official question/key. Raw syllabus headings do not authorize a factual explanation or exam weight. Track textbook not applicable separately from missing required source, unverified syllabus, unsupported rule/strategy, missing bank, source/key conflict or rights. Extend ledger with source mode and typed scope/teaching/generated question proof/rights/actual artifact evidence under pending schema decision; preserve page refs for actual sources and official key checks. MSCE/JNVST/NMMS/MTSE/AISSEE reasoning mappings remain provisional until reconciled, no assumed common topic. Owner-reported IQ PDF has not been inspected. No registry/YAML edits or new official scope verification.
+
+## Sprint 13.4 readiness ownership
+
+[Consolidation](11-sprint-13.4-roadmap-consolidation.md) transfers R-11.1/2 into Wave 1 readiness and each later wave; Sprint 18 closes all configured applicable scope. Preserve historical readiness matrix as baseline, use verified current evidence and mode-specific required/N/A status. No separate Sprint 11 or whole-matrix blanket approval before verified pilot work; no universal release with unresolved mandatory rows.

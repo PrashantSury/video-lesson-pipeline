@@ -1,5 +1,9 @@
 # Decision log
 
+## V2-D10 — Approved roadmap sequencing (owner, 22 Dec 2026)
+
+Remove Sprints 11 and 12 as standalone milestones; consolidate all R-11.1–10 and 12.1–3 into VLP 2.0 [transfer map](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md). Pre-14 scoped config/resource readiness; 14 content; 15–16 media/voice; 17 integrated editor/UX; 18 full all-exams and release. Original detailed specs/acceptance/IDs retained as historical traceability. Supersedes standalone sequence and V2-D7 scheduling question; Phase E editor design/implementation approval still pending, all other decisions/gates unchanged. Scheduling/documentation approved only; do not infer runtime approval or mark transferred requirements done.
+
 ## VLP 2.0 Sprint 13.3 (22 Dec 2026; proposed refinements)
 
 Owner requests documentation of high-quality subjects without dedicated textbooks (IQ syllabus available per owner) and push. [Q133-01–08](../vlp-2.0/phase-a/10-sprint-13.3-syllabus-driven-content.md) propose objective-scoped textbook/syllabus/combined mode, independently approved content/rule bank, generated question provenance and validation separate from official key, and original geometry/voice evidence. This clarifies V2-D9: missing required evidence blocks; a textbook is not universally required. No schema/implementation decision approved beyond documentation; V2-D1–D3, D9, D36–D41 and pending D4/D5/D6/D7/D8 intact. No new paid/mandatory AI, provider changes, dependencies, source registry edits or human gate changes.

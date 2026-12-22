@@ -1,10 +1,12 @@
 # Sprint 11 — All Exams & Polish
 
-The owner confirmed the objective. The subdivisions remain proposed. Entry requires the [Sprint 10 gate and shared acceptance contract](../sprint-10/README.md). [Requirements](REQUIREMENTS.md) · [Dependencies and progress](PROGRESS.md) · [Matrix](EXAM_READINESS_MATRIX.md) · [Release](RELEASE_CHECKLIST.md)
+> **SUPERSEDED AS A STANDALONE SPRINT (owner decision, 22 Dec 2026).** Retained as the detailed original requirement/evidence record. [Authoritative VLP 2.0 transfer map](../../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) replaces old serial scheduling; all R-11.1–10 remain OPEN until their owning phases produce evidence and owner acceptance. No independent implementation plan.
+
+The owner confirmed the objective; the original subdivisions were proposed and now transferred. The consolidated work retains the [Sprint 10 gate and shared acceptance contract](../sprint-10/README.md). [Requirements](REQUIREMENTS.md) · [Dependencies and progress](PROGRESS.md) · [Matrix](EXAM_READINESS_MATRIX.md) · [Release](RELEASE_CHECKLIST.md)
 
 ## Reconciliation
 
-Sprint 10 builds reusable capabilities. Sprint 11 tests them across the configured population, corrects evidenced gaps and prepares operation. Escalate a missing capability back to its owning group for review. No transfer or cancellation is approved by this table.
+Sprint 10 builds reusable capabilities. The transferred all-exams scope tests them across the configured population, corrects evidenced gaps and prepares operation. Escalate a missing capability back to its owning group for review. The table is historical; the owner-approved transfer above supersedes its original sprint assignments without canceling scope.
 
 |Requirement ID|Original requirement|Original sprint|Revised sprint|Reason|Status|Evidence|
 |---|---|---|---|---|---|---|
@@ -16,4 +18,4 @@ Sprint 10 builds reusable capabilities. Sprint 11 tests them across the configur
 |R-11.7–9|Stability and safeguards|Expanded 10.8|11.7–9 release trials|Measure across exams|Proposed|[Testing](../TESTING.md)|
 |R-11.10|Operational handover|11 proposal|11.10|Prove independent operation|Proposed|[Checklist](RELEASE_CHECKLIST.md)|
 
-Use the ledger order from configuration through resources, coverage, representative videos, media and interface polish, load trials, security, acceptance and handover. No historical evidence establishes these subdivisions as previously approved.
+Use the consolidated phase sequence: pre-14 scoped configuration/resource readiness; 14 coverage; 15–16 media/voice; 17 UX; 18 full all-exam qualification and handover. No historical evidence establishes these subdivisions as previously approved.

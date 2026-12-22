@@ -1,6 +1,6 @@
 # 17 — Development handoff
 
-[Index](README.md) · Sprint 13.3 syllabus-driven content and code/docs audit against `c7c252e` (22 Dec 2026).
+[Index](README.md) · Sprint 13.4 roadmap consolidation against `116ea5e` (22 Dec 2026).
 
 ## Product vision
 VLP becomes a Learning Studio that automatically produces accurate, curriculum-aligned, visually engaging, content-rich, editable exam-prep videos. See [01](01-product-vision.md).
@@ -11,12 +11,12 @@ VLP becomes a Learning Studio that automatically produces accurate, curriculum-a
 
 ## Decisions
 - **Approved:** D22–D41 in [DECISIONS](../autopilot/DECISIONS.md); **V2-D1** (P0 + Sprints 13–18 mapping), **V2-D2** (`ref1.mp4` & `ref2.mp4` confirmed), **V2-D3** (₹0 paid cloud AI; free open-source tools + local open-weight LLMs with deterministic fallback); human-only approval gates unchanged.
-- **Awaiting sign-off:** Phase A rubric thresholds (V2-D4), storyboard layouts (V2-D8), scene schema (V2-D5), rendering PoC deps (V2-D6), Sprint 12 sequencing (V2-D7) ([16](16-risks-and-decisions.md#decisions-requiring-owner-approval)).
+- **Awaiting sign-off:** Phase A rubric thresholds (V2-D4), storyboard layouts (V2-D8), scene schema (V2-D5), rendering PoC deps (V2-D6), integrated Phase E editor design/implementation (V2-D7; sequencing decided) ([16](16-risks-and-decisions.md#decisions-requiring-owner-approval)).
 
 ## Priority and phases
 - Active priority: **P0 — VLP 2.0**.
 - Completed VLP 2.0 phases: none (documentation baseline only).
-- **Documentation complete; evidence and readiness open:** Phase A (Sprint 13 + 13.1 + 13.2 + 13.3) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
+- **Documentation complete; evidence and readiness open:** Phase A (Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4) — [deliverables](phase-a/README.md) & [R-13 learning note](../engineering-learning/sprint-notes/R-13.md).
 - **Pending:** B (Sprint 14), C (15), D (16), E (17), F (18). See [14](14-implementation-roadmap.md).
 
 ## Relevant modules
@@ -48,7 +48,7 @@ See [14 — Phase A](14-implementation-roadmap.md#phase-a--architecture-and-qual
 ## Open questions
 1. ~~Are `ref1`/`ref2` the intended reference videos?~~ Confirmed by owner (22 Dec 2026).
 2. Who performs teacher review for the benchmark?
-3. Should Sprint 12 Slide Editor proceed in parallel with Phases B–C?
+3. ~~Should standalone Sprint 12 proceed in parallel?~~ No; owner transferred full editor into Sprint 17, Phase E design/approval pending.
 
 
 Sprint 13.1: [review and open evidence](phase-a/08-sprint-13.1-review.md) · [coverage matrix](phase-a/07-syllabus-coverage-matrix.md). Required: resolve scope conflicts, verify official objectives and asset rights, preserve matched voiced A, select independent strategies, no silent/unknown/incomplete scope counted as passed.
@@ -60,3 +60,7 @@ Sprint 13.1: [review and open evidence](phase-a/08-sprint-13.1-review.md) · [co
 ## Sprint 13.3 resume point
 
 [Source-mode and five-reference analysis](phase-a/10-sprint-13.3-syllabus-driven-content.md) records actual code gap: auto exam lesson generation relies on PDF chapter lookup; intelligence subject profile has empty MCQ templates; existing D36 syllabus and D40 practice are foundations only. Proposed Q133-01–08 require textbook/syllabus/combined modes, validated local banks, deterministic original IQ questions with truthful provenance and teaching layouts, actual no-textbook pilot, geometry/audio/quality checks, edit/review/invalidation. Owner identifies exact IQ syllabus edition/paper/medium/objectives, verifies permitted concept banks and decides schema/QA/human review scope; retain S10-05, Q132, all independent subject strategies and matched-baseline protocol. Review [Sprint 14 readiness](phase-a/06-phase-b-readiness-prompt.md); do not start runtime work without explicit approval. No local checkout (direct Git HTTPS certificate error); full tests not run. Docs-only validation and remote SHA verification, no runtime/source/dependency/workflow change.
+
+## Sprint 13.4 resume point
+
+Owner retired standalone Sprints 11/12; all 13 groups transferred and open. [Authoritative ownership map](phase-a/11-sprint-13.4-roadmap-consolidation.md) supersedes old scheduling. Before 14 verify Wave 1 R-11.1/2 plus objective planning and prior gates, not whole-population certification. 14 coverage; 15–16 visuals/voice polish; 17 integrated editor (12.1–3) and full dashboard UX; 18 all-exams and release (inherited checklist). No separate sprint approvals; each phase design and implementation approval required. No runtime suite run (no checkout, Git HTTPS certificate failure), no actual evidence pass. Next: [Sprint 14 readiness](phase-a/06-phase-b-readiness-prompt.md).

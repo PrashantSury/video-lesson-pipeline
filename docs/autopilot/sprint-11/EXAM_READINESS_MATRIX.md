@@ -1,5 +1,7 @@
 # Examination readiness at 7f1ff8f
 
+> **Inherited VLP 2.0 all-exam baseline:** [Phase A wave readiness and Sprint 18 full closure](../../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md). No new official verification inferred; use the [current objective/strategy inventory](../../vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) and distinguish textbook N/A with approved syllabus/teaching bank from missing required evidence. Keep historical rows and attach actual edition evidence.
+
 See the [2026-12-20 authority and discovery checks](../sprint-10/10.2A-verification.md) for 11.1 and 11.2. Preserve the baseline below until each edition has review evidence.
 
 2026-12-19 local YAML snapshot. 11 exams, 15 levels and 21 paper files. Re-enumerate on changes. Each paper lists configured subject keys. PDF counts are local files under that level only. Shared boards and inbox are excluded. A configured provider field or file count says nothing about official correctness or usability.

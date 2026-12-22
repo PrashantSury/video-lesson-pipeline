@@ -32,7 +32,7 @@ Adding an examination means verified profiles/objectives, subject mappings, sour
 
 Subject strategy files present: `english`, `intelligence`, `marathi`, `maths`.
 
-Known open issue **S10-05**: edition/profile reconciliation for `jnvst/class-5` and `msce-scholarship/{class-4,class-7}`. Official syllabus requirements were **not** re-verified in this documentation task; earlier audits are in [Sprint 10.2A](../autopilot/sprint-10/10.2A-exam-audit.md) and the [Sprint 11 readiness matrix](../autopilot/sprint-11/EXAM_READINESS_MATRIX.md).
+Known open issue **S10-05**: edition/profile reconciliation for `jnvst/class-5` and `msce-scholarship/{class-4,class-7}`. Official syllabus requirements were **not** re-verified in this documentation task; earlier audits are in [Sprint 10.2A](../autopilot/sprint-10/10.2A-exam-audit.md) and the [historical all-exams readiness matrix](../autopilot/sprint-11/EXAM_READINESS_MATRIX.md).
 
 ## Subject coverage matrix (proposed strategies)
 
@@ -78,3 +78,5 @@ For all strategies: choose only applicable scene roles and depth; preserve offic
 ## Sprint 13.3 strategy/source-mode separation
 
 [Q133-01–08](phase-a/10-sprint-13.3-syllabus-driven-content.md) add a mode eligibility resolver after exam/edition/medium/objective resolution. For `intelligence` / `mental-ability` (alias only when verified), no dedicated textbook is needed in syllabus-based mode with approved bank and supported generator. Resolve per objective, not exam name or broad subject, and keep AI provider independent. Mode C combined-source may mix textbook/exam/rule-bank evidence at beat level; only explicitly non-required textbook is N/A. D36 typed extension proposed: separate official syllabus reference, teaching source or approved authored bank, generated-item/solver proof, actual question/key and asset/review evidence. Preserve legacy page/checksum and actual official question checks. Candidate classification, number/letter series and other IQ generators selected by actual syllabus, not by video title. Initial P5a/b/c Wave 1 with synthetic mechanics fixtures if source unavailable; no qualification without verified evidence. All other strategies and configured subjects still mandatory.
+
+13.4 (see [consolidation](phase-a/11-sprint-13.4-roadmap-consolidation.md)) assigns former R-11.1/2 profile/resource checks before each approved wave, R-11.3 content/coverage in 14, and complete all-exams closure in 18. No standalone Sprint 11. Preserve exact source/edition/subject strategy mapping.

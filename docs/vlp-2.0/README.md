@@ -1,6 +1,6 @@
 # VLP 2.0 — Learning Studio: Content Intelligence & Rich Video Generation
 
-**Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 + 13.1 + 13.2 + 13.3 documentation complete; Phase A evidence and sign-off pending** (four actual VLP outputs and five external reference uploads reviewed; Sprint 13.3 code/docs audit at `c7c252e`; Sprint 14 not approved). Zero production code or dependency changes in Phase A.
+**Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4 documentation complete; Phase A evidence and sign-off pending** (four actual VLP outputs and five external reference uploads reviewed; Sprint 13.3 code/docs audit at `c7c252e`; Sprint 14 not approved). Zero production code or dependency changes in Phase A.
 **Priority:** **P0 — VLP 2.0: Content Intelligence & Rich Video Generation**, the highest-priority development work in the [active roadmap](../ROADMAP.md).
 **Scope Locked (22 Dec 2026):** Mapped to **Sprints 13–18**; **₹0 paid cloud AI APIs** — free open-source tools + optional **local open-weight LLMs** (Ollama / `llama.cpp`) alongside deterministic fallbacks. See [Phase A deliverables](phase-a/README.md) and [decisions](16-risks-and-decisions.md#decisions-requiring-owner-approval).
 
@@ -56,7 +56,7 @@ Non-critical feature expansion is paused until this content-quality foundation e
 
 ## Sprint 13.1 — Syllabus-first across subjects
 
-[Correction record](phase-a/08-sprint-13.1-review.md) · [Configured exam/paper coverage inventory](phase-a/07-syllabus-coverage-matrix.md) · [Revised Sprint 14 readiness](phase-a/06-phase-b-readiness-prompt.md). Mathematics references are quality inspiration, not the template for every subject. Verify the actual followed syllabus and assessment for each exam/level/paper/subject. No universal release before Sprint 11 reconciliation and full per-subject qualification.
+[Correction record](phase-a/08-sprint-13.1-review.md) · [Configured exam/paper coverage inventory](phase-a/07-syllabus-coverage-matrix.md) · [Revised Sprint 14 readiness](phase-a/06-phase-b-readiness-prompt.md). Mathematics references are quality inspiration, not the template for every subject. Verify the actual followed syllabus and assessment for each exam/level/paper/subject. No universal release before Sprint 18 all-exam reconciliation and full per-subject qualification.
 
 ## Sprint 13.2 — Actual VLP output audit
 
@@ -65,3 +65,7 @@ Non-critical feature expansion is paused until this content-quality foundation e
 ## Sprint 13.3 — Syllabus-driven content & subject intelligence
 
 [Five-reference evidence and source-mode specification](phase-a/10-sprint-13.3-syllabus-driven-content.md). VLP must work without a dedicated textbook where eligible: A textbook-driven, B syllabus-driven plus approved teaching/rule bank, C combined-source. Mode selection is objective-scoped; verified syllabus proves scope, not automatically teaching correctness. The current auto exam lesson path still reads a textbook chapter, and intelligence MCQ templates are empty. Q133-01–08 propose a real textbook-independent path, versioned knowledge and generator banks, original-question validation, visuals derived from a common semantic record, and comparable evidence. Wave 1 requires textbookless IQ classification and number/letter patterns conditional on verified objectives, alongside all Sprint 13.2 subject pilots. Source-mode and schema/review design remain for owner approval before Sprint 14. No code/dependency/approval changes.
+
+## Sprint 13.4 — Consolidation (owner-approved)
+
+[Requirement transfer map](phase-a/11-sprint-13.4-roadmap-consolidation.md) retires standalone Sprints 11/12 and integrates their complete scope in Sprints 13–18. Verify Wave 1 exam/resource readiness before 14; content/coverage in 14; media/video polish 15–16; full editor + UX in 17; all-exams QA/security/performance/release 18. No requirements removed, original specs preserved as records, no runtime authorization. Next: [readiness gate](phase-a/06-phase-b-readiness-prompt.md).

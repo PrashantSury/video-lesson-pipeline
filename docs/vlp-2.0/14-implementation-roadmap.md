@@ -1,18 +1,18 @@
 # 14 — Implementation roadmap
 
-[Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A documentation (Sprint 13 + 13.1 + 13.2 + 13.3) is **complete; evidence/sign-off pending** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
+[Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A documentation (Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4) is **complete; evidence/sign-off pending** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
 
 ## Sprint numbering
 
-Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exams & Polish](../autopilot/sprint-11/README.md) (proposed), [Sprint 12 — Slide Editor](../autopilot/sprint-12/README.md) (proposed). VLP 2.0 phases map to **new** numbers:
+Sprints 8–10 retain completed history. **Owner removed Sprints 11 and 12 as standalone milestones on 22 Dec 2026.** All their requirements transfer into Phase A readiness and B–F per [consolidation map](phase-a/11-sprint-13.4-roadmap-consolidation.md). Original specifications remain historical acceptance records, not separate dependencies. VLP 2.0 phase numbers remain 13–18:
 
 | Phase | Sprint | Priority | Status |
 |---|---|---|---|
-| A — Architecture and quality baseline | Sprint 13 + 13.1 + 13.2 + 13.3 | P0 | **Docs complete; readiness blocked** ([phase-a/](phase-a/README.md)) |
+| A — Architecture and quality baseline | Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4 | P0 | **Docs complete; readiness blocked** ([phase-a/](phase-a/README.md)) |
 | B — Educational Content Intelligence | Sprint 14 | P0 | Blocked pending readiness gate ([prompt](phase-a/06-phase-b-readiness-prompt.md)) |
 | C — Visual Intelligence | Sprint 15 | P0 | Planned |
 | D — Rich rendering and animation | Sprint 16 | P1 | Planned |
-| E — Editable production workflow | Sprint 17 (builds on Sprint 12) | P1 | Planned |
+| E — Editable production workflow | Sprint 17 (integrated editor + UX) | P1 | Planned |
 | F — QA and production readiness | Sprint 18 | P1 | Planned |
 
 ## Phases
@@ -24,7 +24,7 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 - **Dependencies:** owner confirms applicable official syllabus and sources across subject strategies; reference identity confirmed.
 - **Deliverables:** baseline report with Version A measurements, rubric, storyboards, pilot list.
 - **Proposed modules:** analysis scripts under a scratch/output folder only.
-- **Acceptance:** matched voiced A baselines for approved Wave 1 or pinned legacy capture plan with blocked status; subject/exam matrix audited; rubric and strategy scope agreed.
+- **Acceptance:** scoped verified configuration/resource readiness (former R-11.1/2; applicable topic/prerequisite mapping from R-11.3) before 14, including Q133 modes; mandatory Sprint 10 transition checks, matched voiced A baselines for Wave 1 or owner-approved pinned legacy capture plan with blocked status; rubric and strategy scope agreed. Other waves verify required evidence before their own generation, all-exam closure in 18.
 - **Testing:** measurement scripts reproducible; no production code change.
 - **Risks:** missing references; no teacher reviewer available.
 - **Effort:** small–medium (estimate; not measured).
@@ -33,9 +33,9 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 
 ### Phase B — Educational Content Intelligence (P0, Sprint 14)
 - **Objectives:** richer, source-backed lesson content.
-- **Scope:** Subject Strategy Registry, pedagogical templates, concept coverage, worked examples, exam questions, depth profiles, provenance, maths checks.
+- **Scope:** Subject Strategy Registry, pedagogical templates, concept coverage, worked examples, exam questions, depth profiles, provenance, maths/reasoning checks, objective source-mode resolver and banks (Q132/Q133), inherited R-11.3 content coverage and R-11.4 content pilots. Each new wave first verifies R-11.1/2 for its scope.
 - **Out of scope:** new visuals, animation, editor UI.
-- **Dependencies:** Phase A rubric; exam profiles.
+- **Dependencies:** Phase A readiness/rubric; exact verified pilot profiles, actual applicable resource evidence, approved strategy/source-mode/schema; no separate legacy sprint dependency.
 - **Deliverables:** content engine producing Version B content (without new visuals), depth profiles in Planner (minimal).
 - **Proposed modules:** extend `exam_outline.py`, `exam_lesson.py`; new strategy/template files.
 - **Acceptance:** pilot lessons meet depth rubric targets; existing lessons unchanged unless regenerated; provenance on every block.
@@ -47,7 +47,7 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 
 ### Phase C — Visual Intelligence (P0, Sprint 15)
 - **Objectives:** relevant visuals appear automatically.
-- **Scope:** asset registry, concept-to-figure matching, automatic textbook figure integration, SVG diagrams, contextual layouts, visual validation.
+- **Scope:** asset registry, concept-to-figure matching, automatic permitted textbook figure integration, original IQ/subject-specific geometry/diagrams, contextual layouts, actual frame validation, R-11.4 visual pilots and R-11.5 visual polish (typography/readability/theme/crops).
 - **Out of scope:** animation timelines, new upload/crop tools.
 - **Dependencies:** Phase B scenes; human crop verification (S10-02).
 - **Deliverables:** Version B videos with visuals.
@@ -61,7 +61,7 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 
 ### Phase D — Rich rendering and animation (P1, Sprint 16)
 - **Objectives:** progressive visual explanation synced with narration.
-- **Scope:** renderer PoC, scene timelines, progressive animation, sync, rendering adapters, incremental rendering.
+- **Scope:** renderer PoC, scene timelines, progressive animation, sync, rendering adapters, incremental rendering, R-11.4 voiced pilots and R-11.5 audio/pronunciation/animation polish. Test relevant reliability/security/compatibility boundaries throughout.
 - **Out of scope:** replacing the renderer without PoC approval.
 - **Dependencies:** Phase C; technology decision.
 - **Deliverables:** Version C videos; PoC report.
@@ -74,23 +74,23 @@ Existing numbers stay: Sprint 8–10 (done/implemented), [Sprint 11 — All Exam
 
 ### Phase E — Editable production workflow (P1, Sprint 17)
 - **Objectives:** edit scenes in the dashboard without losing work.
-- **Scope:** storyboard preview, Planner integration, Slide Editor enhancements, asset replacement, scene revisions, selective re-render, syllabus coverage dashboard and per-subject blocked/review status.
+- **Scope:** single integrated Slide Editor foundation, supported kinds, deterministic quick actions, Planner/Chunks QA edit and return, source/figure review, storyboard preview, authorized asset/layout changes, scene revisions, selective re-render, manual correction persistence, render/voice provenance, syllabus coverage dashboard/blocked status, end-to-end dashboard UX/accessibility/pagination/bulk/recovery (former 12.1–3 and R-11.6). See [complete migrated editor contract](phase-a/11-sprint-13.4-roadmap-consolidation.md#3-sprint-17--one-integrated-editor-and-dashboard).
 - **Out of scope:** slide insertion/deletion/reordering unless separately approved.
-- **Dependencies:** Sprint 12 Slide Editor; Phases B–D.
+- **Dependencies:** approved Phases B–D scene/asset/cue/renderer contracts, V2-D7 Phase E design/implementation approval, existing chunk export/apply and dashboard, no standalone Slide Editor sprint.
 - **Acceptance:** manual edits persist through regeneration; only changed scenes re-render.
 - **Testing:** revision/stale-edit tests, UI tests.
-- **Risks:** Sprint 12 not yet approved.
+- **Risks:** Phase E design approval pending, stale revision/voice/cache invalidation; preserve eligibility, protected source/metadata and approval gates.
 - **Effort:** medium–large.
 - **Exit:** edit → re-render → preview flow passes.
 - **Demo:** edit one scene and re-stitch.
 
 ### Phase F — QA and production readiness (P1, Sprint 18)
 - **Objectives:** reliable bulk production of rich videos.
-- **Scope:** automated educational checks, visual QA, audio QA, cross-subject pilots, batch generation, performance benchmark, regression, production docs.
+- **Scope:** full all-exams closure of inherited R-11.1–5 and 11.7–10, R-11.6/editor regression, actual resource/syllabus/objective coverage, education/visual/audio/teacher quality, all applicable representative lessons, bulk/fetch/upload/index/render performance and reliability, security/mock publishing/human gates, CLI/dashboard/legacy regression and CI, installation/onboarding/backup/restore/operator handover. Reuse [release checklist](../autopilot/sprint-11/RELEASE_CHECKLIST.md) and evidence ledger.
 - **Dependencies:** B–E.
 - **Acceptance:** every configured exam/level/paper/applicable subject strategy has verified syllabus and objective ledger evidence, matched voiced pilots pass G1a/G1b–G7 and teacher review, bulk warnings accurate.
 - **Effort:** medium.
-- **Exit:** owner release decision; Sprint 11 all-exam validation must be completed before universal release; may run in parallel once approved.
+- **Exit:** Sprint 18 closes inherited all-exam requirements; full universal release requires every applicable verified scope and mandatory acceptance pass, actual CI/manual/teacher evidence and explicit owner release decision. Scoped deferral cannot masquerade as universal qualification.
 - **Demo:** bulk batch with QA report.
 
 Minimum quality validation starts in Phase A and continues in every phase.
@@ -100,8 +100,8 @@ Minimum quality validation starts in Phase A and continues in every phase.
 | Item | Relation to P0 | Note |
 |---|---|---|
 | Sprint 10 owner review gates (R-10.4 storyboard, S10-01, S10-02, S10-05) | Parallel; S10-02 feeds Phase C | Human checks remain open |
-| Sprint 11 — All Exams & Polish | Deferred / dependent | Resolve registry/profile conflicts before qualifying affected content; validate across exams after content foundation and before universal release |
-| Sprint 12 — Slide Editor | Dependent; can run in parallel if approved | Phase E builds on it |
+| Inherited R-11.1–10 (all exams/polish) | Integrated | Wave 1 readiness, B–E staged evidence, F final closure |
+| Inherited 12.1–3 (editor) | Integrated | E/17 one editor; F/18 final regression, not independent prerequisite |
 | Dashboard follow-ups (Batch History review, Planner checks) | Parallel, low priority | Owner review only |
 | Non-critical feature expansion | Paused | Until content foundation exists |
 | Security, data-integrity, production-blocking fixes | Exception | Always allowed |
@@ -115,4 +115,8 @@ Sprint 13.1 is a P0 documentation/readiness correction, not code implementation.
 
 ## Sprint 13.3 — Source-mode refinement (Phase A)
 
-[Five-reference audit and Q133 contract](phase-a/10-sprint-13.3-syllabus-driven-content.md) clarify that an eligible syllabus-based lesson can be rich without a textbook. B (14) implements objective-based source-mode resolver, approved concept/rule bank, original generated question validation, classification/number/letter sequence fixtures and cross-subject content pilots; C (15) handles original IQ geometry/diagrams and appropriate crop traces; D (16) verifies progressive visual cues, actual voice and reasoned reveal; E (17) surfaces source mode/evidence/edits and selective re-render; F (18) proves all applicable verified scope via matched/blocked baseline handling and teacher evaluation. Owner must review scope, syllabus PDF, banks, evidence, rubric/schema and PoC approvals; no implementation authorized by docs. P0 sequence and Sprint 11/12 dependencies unchanged.
+[Five-reference audit and Q133 contract](phase-a/10-sprint-13.3-syllabus-driven-content.md) clarify that an eligible syllabus-based lesson can be rich without a textbook. B (14) implements objective-based source-mode resolver, approved concept/rule bank, original generated question validation, classification/number/letter sequence fixtures and cross-subject content pilots; C (15) handles original IQ geometry/diagrams and appropriate crop traces; D (16) verifies progressive visual cues, actual voice and reasoned reveal; E (17) surfaces source mode/evidence/edits and selective re-render; F (18) proves all applicable verified scope via matched/blocked baseline handling and teacher evaluation. Owner must review scope, syllabus PDF, banks, evidence, rubric/schema and PoC approvals; no implementation authorized by docs. P0 sequence retained; former standalone 11/12 dependencies superseded by [13.4 consolidation](phase-a/11-sprint-13.4-roadmap-consolidation.md).
+
+## Sprint 13.4 — Consolidation decision (owner-approved scheduling)
+
+[Full 13-group traceability map](phase-a/11-sprint-13.4-roadmap-consolidation.md). Standalone Sprints 11 and 12 removed, no requirement dropped. Before 14: scoped exam/profile/source readiness (R-11.1/2). 14: content/coverage. 15–16: representative visual/voice teaching and polish. 17: complete integrated editor and dashboard UX. 18: full all-exams performance/security/regression/release/handover. Existing numbered requirements retained only as evidence IDs; original detailed specs and checklist remain open and linked. No new implementation authorization, no change to human gates or tool/dependency approvals.

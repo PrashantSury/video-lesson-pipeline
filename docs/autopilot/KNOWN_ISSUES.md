@@ -1,5 +1,9 @@
 # Open issues
 
+## Sprint 13.4 consolidation status
+
+All earlier issues remain open/closed as recorded. Standalone Sprints 11/12 retired, not their defects or acceptance criteria. [Transfer map](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) assigns S10-05 and required-resource checks to readiness; S10-02 to visual proof; transferred editor work to 17 and all-exam qualification to 18. No new evidence pass.
+
 ## Sprint 13.3 textbook-independent generation gaps (open)
 
 - V2-13.3-01: auto exam builder requires chapter lookup/read; a generic intelligence profile with empty MCQ templates is not a textbookless generator. Q133-01; preserve existing manual/template paths.
@@ -52,7 +56,7 @@ Routing all early `upload_source()` rejections through `reject_upload()`, expand
 
 ## S10-05 Registry and profile differences
 
-Open for 11.1 and 11.2. [Registry comparison](sprint-10/10.2B-registry.md) found both papers in Scholarship 4 and 7 list four subjects each while the profiles split them into pairs. JNVST 5 describes several language choices in prose while the registry selects Marathi. A selection can be valid within those choices. Review edition evidence before changing any mapping.
+Open for inherited R-11.1/2 at scoped Phase A readiness and each later wave, full closure in Sprint 18. [Registry comparison](sprint-10/10.2B-registry.md) found both papers in Scholarship 4 and 7 list four subjects each while the profiles split them into pairs. JNVST 5 describes several language choices in prose while the registry selects Marathi. A selection can be valid within those choices. Review edition evidence before changing any mapping.
 
 ### R-10.1D workspace limits
 

@@ -1,8 +1,10 @@
 # Sprint 11 requirements
 
+> **SUPERSEDED AS A STANDALONE SPRINT (owner decision, 22 Dec 2026).** Retained as the detailed original requirement/evidence record. [Authoritative VLP 2.0 transfer map](../../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) replaces old serial scheduling; all R-11.1–10 remain OPEN until their owning phases produce evidence and owner acceptance. No independent implementation plan.
+
 [Plan and shared acceptance rules](README.md) · [Evidence](PROGRESS.md) · [Decisions](../DECISIONS.md)
 
-Every listed behavior needs evidence. Each group inherits the plan’s design, testing and completion rules.
+Every listed behavior needs evidence. Each group inherits the plan’s design, testing and completion rules. The original dependency/status labels below are historical; use the owner-approved transfer map for current phase ownership. Security and compatibility checks remain mandatory throughout.
 
 ## 11.1 — Examination configuration finalization
 
@@ -120,7 +122,7 @@ Include applicable formats:
 
 Validation scope
 
-- Default 3–6 minute duration.
+- Historical default 3–6 minute duration (superseded for opted-in VLP 2.0 lessons by the [proposed profile-aware policy](../../vlp-2.0/04-functional-requirements.md) once V2-D4 is decided; guidance only, no padding or omission; preserve legacy behaviour).
 - Educational completeness.
 - Contextual slide layouts.
 - Textbook crops where appropriate and permitted.

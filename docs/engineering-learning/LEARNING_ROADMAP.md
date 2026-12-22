@@ -24,18 +24,14 @@
 | 10.6 | Workflow orchestration and asynchronous processing |
 | 10.7 | Business rules and data correctness |
 | 10.8 | Quality engineering and system validation |
-| 11.1–11.4 | Cross-domain validation and integration testing |
-| 11.5–11.6 | Product quality and usability |
-| 11.7 | Performance and reliability engineering |
-| 11.8 | Security and publishing safeguards |
-| 11.9 | Acceptance testing and release validation |
-| 11.10 | Release management and operational handover |
+| Phase A Wave 1 readiness (inherited R-11.1/2) | Cross-domain official-evidence reconciliation and resource readiness |
 | 13 (VLP 2.0 Phase A) | Architecture baseline, measurable SLIs/rubrics, local LLM + fallback boundaries ([R-13](sprint-notes/R-13.md)) |
 | 13.1 (P0 correction) | Syllabus domain model, strategy registry, evidence-state model, fair benchmarks and release gates ([R-13.1](sprint-notes/R-13.1.md)) |
 | 13.2 (Actual video audit) | Artifact-driven requirements, ordered coverage, semantic vs rendered verification, regression test design ([R-13.2](sprint-notes/R-13.2.md)) |
 | 13.3 (Syllabus-driven mode) | Strategy/source-mode selection, versioned teaching banks, deterministic generators, domain invariants & typed provenance ([R-13.3](sprint-notes/R-13.3.md)) |
-| 14 (VLP 2.0 Phase B) | Content intelligence, schema validation, deterministic math verification & local LLM adapter |
+| 13.4 (Roadmap consolidation) | Dependency mapping, scope traceability and release gates ([R-13.4](sprint-notes/R-13.4.md)) |
+| 14 (VLP 2.0 Phase B) | Content intelligence, schema validation, deterministic validation, cross-domain objective coverage, local LLM adapter |
 | 15 (VLP 2.0 Phase C) | Visual intelligence, SVG diagram generation & layout-to-subject routing |
 | 16 (VLP 2.0 Phase D) | Rich rendering, progressive beat animation & chunk-cache performance |
-| 17 (VLP 2.0 Phase E) | Editable scene schema, revision safety & Slide Editor integration |
-| 18 (VLP 2.0 Phase F) | Educational QA automation, A/B benchmark validation & production readiness |
+| 17 (VLP 2.0 Phase E) | Integrated editor, revision safety, API locks/cache, UI/UX and accessibility (12.1–3; R-11.6) |
+| 18 (VLP 2.0 Phase F) | Educational QA, all-exam integration, performance, security, regression, operational release and handover |

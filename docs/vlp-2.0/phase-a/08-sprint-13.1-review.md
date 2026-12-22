@@ -26,3 +26,5 @@ Static checks: every changed Markdown relative file link resolves against the re
 ## Follow-up
 
 Sprint 13.2 independently audits four owner-supplied actual VLP videos: [timestamped findings and proposed quality corrections](09-sprint-13.2-video-audit.md). All Sprint 13.1 syllabus, matched-voice, technology and owner approval gates remain intact.
+
+Schedule update: [13.4 consolidation](11-sprint-13.4-roadmap-consolidation.md) transfers the former Sprint 11 cross-exam work to Phase A readiness and Phases B–F, with all-exams closure in 18. Historical findings above unchanged.

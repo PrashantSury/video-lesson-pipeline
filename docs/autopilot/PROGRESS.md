@@ -1,5 +1,9 @@
 # Progress
 
+## Sprint 13.4 — Roadmap consolidation (2026-12-22)
+
+Owner removed standalone Sprints 11/12; [13-group transfer map](../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) retains every requirement, original evidence IDs and release checklist, assigns Wave 1 readiness and 14–18 ownership. All transferred implementation open; no independent stage in active roadmap. Original plan marked superseded, all-applicable exam gate retained in 18. Docs-only; no full runtime tests (no checkout, HTTPS certificate error), docs scope/link validation separately. Phase A evidence/sign-off pending.
+
 ## Sprint 13.3 — P0 syllabus-driven subject intelligence (2026-12-22)
 
 Reviewed five external reference uploads (2 maths, 2 reasoning, 1 comprehension) and actual code/docs on `c7c252e`. [Specification](../vlp-2.0/phase-a/10-sprint-13.3-syllabus-driven-content.md) documents 720p/24 fps metadata, sampled timestamps, classification accuracy warning, auto exam textbook dependency, empty IQ MCQ template list and Q133-01–08 (three source modes, approved concept/rule bank, deterministic original questions, original visuals/voice and evidence). Owner-reported IQ syllabus PDF not inspected; actual audio NOT TESTED. Revised [Sprint 14 prompt](../vlp-2.0/phase-a/06-phase-b-readiness-prompt.md), pilots, rubric, testing/roadmap, learning. Docs-only; full runtime verification not run (no checkout; Git HTTPS cert failure). Phase A evidence/owner approvals open. No code/dependencies/workflows/source changes.
