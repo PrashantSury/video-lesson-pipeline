@@ -17,3 +17,8 @@ episodes:
     lesson: content/lessons/class4-scholarship-marathi/lesson-01.json
   - {"id": "lesson-0201", "topic": "2. सरावन मईन्यात (कविता)", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0201.json"}
   - {"id": "lesson-0301", "topic": "कौतुकाची थाप", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0301.json"}
+  - {"id": "lesson-0302", "topic": "सरावन मईन्यात (कविता)", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0302.json", "textbook": {"ref": "b3507096fa13-2", "file": "boards/balbharati/class-4/marathi/marathi/401060001.pdf", "chapter": 2, "pages": [4, 7], "pdf_pages": [14, 17]}}
+  - {"id": "lesson-0303", "topic": "आभाळातील फरकांड्या", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0303.json", "textbook": {"ref": "b3507096fa13-4", "file": "boards/balbharati/class-4/marathi/marathi/401060001.pdf", "chapter": 4, "pages": [14, 19], "pdf_pages": [24, 29]}}
+  - {"id": "lesson-0304", "topic": "तिरंगा (कविता)", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0304.json", "textbook": {"ref": "b3507096fa13-5", "file": "boards/balbharati/class-4/marathi/marathi/401060001.pdf", "chapter": 5, "pages": [20, 23], "pdf_pages": [30, 33]}}
+  - {"id": "lesson-0305", "topic": "बाभूळ", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0305.json"}
+  - {"id": "lesson-0306", "topic": "मला माझ्या आईचा अभिमान वाटतो", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0306.json"}

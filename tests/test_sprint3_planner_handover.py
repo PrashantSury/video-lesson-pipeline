@@ -365,3 +365,29 @@ def test_jobs_api_carries_retry_notes(project, dashboard):
     result = body["jobs"][0]["results"][0]
     assert status == 200 and result["message"] == "No template file for ex04."
     assert result["retry_note"].startswith("Retrying will not help")
+
+
+def test_planner_series_catalog_handles_paperless_and_unreadable_sibling(project, dashboard):
+    (project.root / "content/series/jnvst-mental.yaml").write_text(
+        "name: jnvst-mental\n"
+        "language: mr\n"
+        "playlist:\n  title: JNVST Mental Ability\n"
+        "sources:\n  exam: jnvst\n  class: class-5\n  subject: mental-ability\n"
+        "episodes: []\n",
+        encoding="utf-8",
+    )
+    (project.root / "content/series/broken-sibling.yaml").write_text(":\n  - [unclosed\n", encoding="utf-8")
+    status, body = request(dashboard, "GET", "/api/planner?series=example")
+    assert status == 200
+    assert {"broken-sibling", "example", "jnvst-mental"} <= set(body["series_options"])
+    catalog = {item["key"]: item for item in body["series_catalog"]}
+    assert catalog["example"]["active"] is True
+    assert catalog["example"]["invalid"] is False
+    assert catalog["jnvst-mental"]["exam"] == "jnvst"
+    assert catalog["jnvst-mental"]["level"] == "class-5"
+    assert catalog["jnvst-mental"]["paper"] == ""
+    assert catalog["jnvst-mental"]["subject"] == "mental-ability"
+    assert catalog["jnvst-mental"]["title"] == "JNVST Mental Ability"
+    assert catalog["jnvst-mental"]["invalid"] is False
+    assert catalog["broken-sibling"]["invalid"] is True
+    assert catalog["broken-sibling"]["paper"] == ""

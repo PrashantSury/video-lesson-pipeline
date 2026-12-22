@@ -381,6 +381,44 @@ assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource l
   plannerData = {...original, rows:[]};
   await showPlanner(host, "example");
   assert.equal($(".planner-guide h2").textContent, "No lessons found");
+  // B.2: series hierarchy (including paperless exams) and filtered page selection
+  plannerData = {
+    ...original,
+    series_options: ["example", "jnvst-mental", "msce-marathi"],
+    series_catalog: [
+      {key: "example", title: "Example", exam: "demo-exam", level: "class-5", paper: "paper-1", subject: "reasoning", language: "mr", episode_count: 12, active: true, invalid: false},
+      {key: "jnvst-mental", title: "JNVST Mental Ability", exam: "jnvst", level: "class-5", paper: "", subject: "mental-ability", language: "mr", episode_count: 0, active: false, invalid: false},
+      {key: "msce-marathi", title: "MSCE Marathi", exam: "msce-scholarship", level: "class-4", paper: "paper-1", subject: "marathi", language: "mr", episode_count: 8, active: false, invalid: false},
+    ],
+    rows: [
+      {...all[0], episode: "lesson-1", display_status: "Available", status: "Available"},
+      {...all[1], episode: "lesson-2", display_status: "Uploaded", status: "uploaded"},
+    ],
+    summary: [
+      {...all[0], episode: "lesson-1", display_status: "Available", status: "Available"},
+      {...all[1], episode: "lesson-2", display_status: "Uploaded", status: "uploaded"},
+    ],
+    page: 0, size: 10, totalElements: 2, totalPages: 1, total_count: 2,
+  };
+  await showPlanner(host, "example");
+  assert.match($(".planner-breadcrumb").textContent, /demo-exam · class-5 · paper-1 · reasoning/);
+  const paperFilter = $("#planner-filter-paper");
+  assert(paperFilter);
+  paperFilter.value = "__none__";
+  paperFilter.dispatchEvent(new Event("change"));
+  const paperlessOptions = [...$("#planner-series").options].map(o => o.value);
+  assert(paperlessOptions.includes("jnvst-mental"));
+  assert(!paperlessOptions.includes("msce-marathi"));
+  assert(paperlessOptions.includes("example")); // active series stays selectable
+  const jnvstText = [...$("#planner-series").options].find(o => o.value === "jnvst-mental").textContent;
+  assert.match(jnvstText, /jnvst · class-5 · mental-ability/);
+  assert(!jnvstText.includes("paper-"));
+  click("Select visible");
+  assert.equal($('input[data-episode="lesson-1"]').checked, true);
+  assert.equal($('input[data-episode="lesson-2"]').checked, false);
+  assert.match($(".planner-actions span").textContent, /^1 selected$/);
+  click("Clear selection");
+  plannerData = original;
   all[0].silent_preview = true;
   all[0].can_run = true;
   all[1].can_import_workspace = true;

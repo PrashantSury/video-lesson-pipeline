@@ -1004,11 +1004,16 @@ function guidedWorkspace(view, data, panels, initial, review) {
   guide.append(heading, hint);
   const context = el("div", null, "planner-context");
   const change = el("button", "Change series", "btn");
-  context.append(el("strong", data.series || "No series selected"), change);
+  const activeMeta = (Array.isArray(data.series_catalog) ? data.series_catalog : []).find(item => item.key === data.series);
+  const pathParts = activeMeta ? [activeMeta.exam, activeMeta.level, activeMeta.paper, activeMeta.subject].filter(Boolean) : [];
+  const contextLabel = el("strong", data.series || "No series selected");
+  if (pathParts.length) contextLabel.title = pathParts.join(" / ");
+  context.append(contextLabel, change);
   const side = el("aside", null, "planner-context-card");
   const total = el("strong");
   const ids = el("p");
-  side.append(total, ids);
+  const pageSummary = el("small", null, "planner-page-summary");
+  side.append(total, pageSummary, ids);
   const bar = el("div", null, "planner-actions");
   const status = el("span");
   const back = el("button", "Back", "btn");
@@ -1018,6 +1023,8 @@ function guidedWorkspace(view, data, panels, initial, review) {
   let previous = 2;
   let selected = [];
   let empty = false;
+  let visibleCount = 0;
+  let totalCount = Number(data.total_count) || 0;
   const buttons = names.map((name, index) => {
     const button = el("button");
     button.append(el("b", String(index + 1)), el("span", name));
@@ -1063,7 +1070,12 @@ function guidedWorkspace(view, data, panels, initial, review) {
     change.hidden = step === 1;
     const summary = count + " selected";
     total.textContent = step === 1 ? "Series overview" : summary;
-    ids.textContent = count ? selected.join(", ") : "Select lessons to see their IDs here.";
+    pageSummary.textContent = step === 2
+      ? (empty ? "No matching lessons on this page." : `Showing ${visibleCount} of ${totalCount} matching lessons.`)
+      : pathParts.join(" · ");
+    ids.textContent = count
+      ? selected.slice(0, 12).join(", ") + (count > 12 ? ` … (+${count - 12} more)` : "")
+      : "Select lessons to see their IDs here.";
     if (step === 1) ids.textContent = valid ? data.available_count + " available of " + data.total_count : "No lessons yet";
     status.textContent = step === 1 ? data.series || "Series required" : summary;
     back.hidden = step === 1;
@@ -1090,9 +1102,11 @@ function guidedWorkspace(view, data, panels, initial, review) {
   draw();
   return {
     side,
-    update(values, noRows) {
+    update(values, noRows, visible = 0, matched = totalCount) {
       selected = values;
       empty = noRows;
+      visibleCount = visible;
+      totalCount = matched;
       draw();
     },
     confirming(dialog) {
@@ -1118,23 +1132,94 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   let saving = false;
   const view = el("div", null, "planner-view");
   const toolbar = el("section", null, "planner-toolbar");
+  const catalog = Array.isArray(data.series_catalog) && data.series_catalog.length
+    ? data.series_catalog
+    : (data.series_options || []).map(key => ({
+      key, title: key, exam: "", level: "", paper: "", subject: "", language: "", episode_count: 0, invalid: false,
+    }));
+  const metaOf = key => catalog.find(item => item.key === key) || {
+    key, title: key, exam: "", level: "", paper: "", subject: "", language: "", episode_count: 0, invalid: false,
+  };
+  const seriesPath = item => [item.exam, item.level, item.paper, item.subject].filter(Boolean).join(" · ");
   const seriesLabel = el("label", "Series");
   seriesLabel.htmlFor = "planner-series";
   const series = document.createElement("select");
   series.id = "planner-series";
   series.className = "select";
-  for (const key of data.series_options) {
-    const option = el("option", key);
-    option.value = key;
-    option.selected = key === data.series;
-    series.append(option);
+  function fillSeriesOptions(items) {
+    const allowed = items.some(item => item.key === data.series)
+      ? items
+      : [metaOf(data.series), ...items];
+    series.replaceChildren();
+    for (const item of allowed) {
+      const path = seriesPath(item);
+      const label = path ? `${item.key} (${path})` : item.key;
+      const option = el("option", item.invalid ? `${item.key} (unreadable)` : label);
+      option.value = item.key;
+      option.selected = item.key === data.series;
+      series.append(option);
+    }
   }
+  fillSeriesOptions(catalog);
   seriesLabel.append(series);
   series.addEventListener("change", () => {
     save("planner-series", series.value);
     showPlanner(container, series.value, isCurrent);
   });
-  toolbar.append(seriesLabel, el(
+  const activeEntry = metaOf(data.series);
+  const breadcrumb = el("p", null, "planner-breadcrumb");
+  const activePath = seriesPath(activeEntry);
+  breadcrumb.textContent = [
+    activePath || "No exam mapping yet",
+    activeEntry.language ? `Language: ${activeEntry.language}` : "",
+    activeEntry.title && activeEntry.title !== data.series ? activeEntry.title : "",
+  ].filter(Boolean).join(" · ");
+  const hierarchy = el("div", null, "planner-hierarchy");
+  if (catalog.length > 1) {
+    const filters = el("div", null, "planner-series-filters");
+    const makeFilter = (id, label, values, format = v => v) => {
+      const wrap = el("label", label);
+      wrap.htmlFor = id;
+      const select = document.createElement("select");
+      select.id = id;
+      select.className = "select";
+      select.append(new Option(`All ${label.toLowerCase()}`, ""));
+      for (const value of values) select.append(new Option(format(value), value));
+      wrap.append(select);
+      return [wrap, select];
+    };
+    const distinct = field => [...new Set(catalog.map(item => item[field]).filter(Boolean))].sort();
+    const exams = distinct("exam");
+    const levels = distinct("level");
+    const hasPaperless = catalog.some(item => !item.paper);
+    const papers = [...distinct("paper"), ...(hasPaperless ? ["__none__"] : [])];
+    const [examWrap, examFilter] = makeFilter("planner-filter-exam", "Exam", exams);
+    const [levelWrap, levelFilter] = makeFilter("planner-filter-level", "Class", levels);
+    const [paperWrap, paperFilter] = makeFilter("planner-filter-paper", "Paper", papers,
+      value => value === "__none__" ? "No paper" : value);
+    const filterStatus = el("small", `${catalog.length} series`, "planner-summary");
+    filterStatus.setAttribute("role", "status");
+    const applyHierarchy = () => {
+      const matched = catalog.filter(item =>
+        (!examFilter.value || item.exam === examFilter.value)
+        && (!levelFilter.value || item.level === levelFilter.value)
+        && (!paperFilter.value || (paperFilter.value === "__none__" ? !item.paper : item.paper === paperFilter.value)));
+      fillSeriesOptions(matched);
+      filterStatus.textContent = matched.length === catalog.length
+        ? `${catalog.length} series`
+        : `${matched.length} of ${catalog.length} series match`;
+    };
+    for (const node of [examFilter, levelFilter, paperFilter]) {
+      node.addEventListener("change", applyHierarchy);
+    }
+    if (exams.length) filters.append(examWrap);
+    if (levels.length) filters.append(levelWrap);
+    if (papers.length > 1) filters.append(paperWrap);
+    if (filters.children.length) hierarchy.append(filters, filterStatus);
+  }
+  toolbar.append(seriesLabel, breadcrumb);
+  if (hierarchy.children.length) toolbar.append(hierarchy);
+  toolbar.append(el(
     "p", `${data.available_count} available · ${data.total_count} lessons`, "planner-summary",
   ));
   const setup = el("section");
@@ -1524,6 +1609,16 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   const selectionBar = el("div", null, "list-actions");
   const selectedCount = el("span");
   selectedCount.setAttribute("aria-live", "polite");
+  const selectVisible = el("button", "Select visible", "btn");
+  selectVisible.type = "button";
+  selectVisible.addEventListener("click", () => {
+    for (const input of body.querySelectorAll("input[data-episode]")) {
+      if (input.disabled) continue;
+      input.checked = true;
+      selection.toggle(input.dataset.episode, true);
+    }
+    updateGenerateButton();
+  });
   const clear = el("button", "Clear selection", "btn");
   clear.type = "button";
   clear.addEventListener("click", () => {
@@ -1534,7 +1629,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   const selectedList = el("details", null, "list-selected");
   const selectedIds = el("p");
   selectedList.append(el("summary", "Review IDs"), selectedIds);
-  selectionBar.append(selectedCount, selectedList, clear);
+  selectionBar.append(selectedCount, selectedList, selectVisible, clear);
   for (const open of [true, false]) {
     const button = el("button", open ? "Expand all" : "Collapse all", "btn");
     button.type = "button";
@@ -1562,10 +1657,17 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
       crops.set(row.episode, (row.images || []).filter(item => item.can_preview).slice(0, 3).map(item => item.key));
     }
     currentPage = result;
-    workspace?.update(selectedEpisodeIds(), !result.rows.length);
     state.page = result.page ?? 0;
     drawControls();
     body.replaceChildren(...result.rows.map(lessonRow));
+    const eligibleVisible = body.querySelectorAll("input[data-episode]:not(:disabled)").length;
+    selectVisible.disabled = eligibleVisible === 0;
+    workspace?.update(
+      selectedEpisodeIds(),
+      !result.rows.length,
+      result.rows.length,
+      result.totalElements ?? result.rows.length,
+    );
     feedback.textContent = result.rows.length
       ? "Earlier and Later change production order, even when sorted or filtered."
       : "No lessons match. Reset the filters or add lessons.";
@@ -1635,7 +1737,12 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
 
   function updateGenerateButton() {
     const count = selection.selected.size;
-    workspace.update(selectedEpisodeIds(), !currentPage.rows.length);
+    workspace.update(
+      selectedEpisodeIds(),
+      !currentPage.rows.length,
+      currentPage.rows.length,
+      currentPage.totalElements ?? currentPage.rows.length,
+    );
     selectedCount.textContent = count + " selected across all pages";
     selectedList.hidden = !count;
     selectedIds.textContent = selectedEpisodeIds().join(", ");

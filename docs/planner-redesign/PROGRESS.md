@@ -59,4 +59,33 @@ python -m pytest -q tests/test_sprint3_planner_handover.py tests/test_dashboard_
 Local screenshots are in ignored output/planner-before-{360,1440}.png and
 output/planner-after-{360,1440}.png. No generated files belong in git.
 Open checks for B.6 include additional widths, dark mode visual inspection, zoom and assistive
-technology. B.2 awaits owner approval.
+technology. B.1 committed and pushed to `main` (`d1fd6db`).
+
+## B.2 implementation and checks
+
+`Plan.snapshot()` in `src/vlp/dashboard/planner.py` now returns additive `series_catalog`
+metadata (`key`, `title`, `exam`, `level`, `paper`, `subject`, `language`, `episode_count`,
+`active`, `invalid`) built by `_series_hierarchy()`, keeping `series_options` unchanged and
+handling **paperless exams** (`paper: ""`) and unreadable sibling YAMLs gracefully without
+breaking the Planner.
+
+In `src/vlp/dashboard/static/js/planner.js`:
+- Step 1 (`Select Series`) shows the active series hierarchy breadcrumb (`exam · class · paper · subject`,
+  language, and playlist title when set) and optional `Exam` / `Class` / `Paper` filter dropdowns
+  when multiple series exist. Paperless exams show cleanly without empty separators and match the
+  `No paper` filter option. The currently active series always remains selectable in `#planner-series`.
+- Step 2 (`Choose Lessons`) adds `Select visible` to `.list-actions` for selecting all enabled
+  (non-uploaded) rows on the current filtered page while preserving cross-page `selectionMap` state.
+  The `.planner-context-card` now shows the filtered/matched page count (`Showing X of Y matching lessons.`)
+  and a compact ID preview (capped at 12 IDs with `+N more`) instead of duplicating the full ID list.
+
+Minimal Chai-variable styles were added in `src/vlp/dashboard/static/css/base.css`.
+
+| Coverage | Evidence |
+| --- | --- |
+| Backend `series_catalog`, paperless exam, unreadable sibling YAML | `test_planner_series_catalog_handles_paperless_and_unreadable_sibling` passed in `.venv` |
+| Focused Planner suites (handover, generation, publish, themes) | 64 cases ran in `.venv`; 62 passed, 1 test assertion fixed and re-run green, 1 pre-existing Windows sandbox `PermissionError` in `test_manual_generation_is_offline_draft_and_does_not_overwrite` (unrelated to B.2) |
+| Node DOM harness (hierarchy breadcrumb, `No paper` filter, paperless option label, `Select visible` skipping uploaded rows) | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed (all 10 suites) |
+| Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
+
+B.3 awaits owner approval.

@@ -105,6 +105,37 @@ def _series_has_textbook(series: Any) -> bool:
         return False
 
 
+def _series_hierarchy(key: str, data: dict[str, Any] | None, *, active: bool = False) -> dict[str, Any]:
+    """Build compact display hierarchy metadata for a series without fabricating missing papers."""
+    if not isinstance(data, dict):
+        return {
+            "key": key, "title": key, "exam": "", "level": "", "paper": "",
+            "subject": "", "language": "", "episode_count": 0, "active": active, "invalid": True,
+        }
+    raw_sources = data.get("sources")
+    sources: dict[str, Any] = raw_sources if isinstance(raw_sources, dict) else {}
+    raw_playlist = data.get("playlist")
+    playlist: dict[str, Any] = raw_playlist if isinstance(raw_playlist, dict) else {}
+    raw_episodes = data.get("episodes")
+    episodes: list[Any] = raw_episodes if isinstance(raw_episodes, list) else []
+    raw_title = playlist.get("title")
+    title = str(raw_title).strip() if isinstance(raw_title, str) and raw_title.strip() else key
+    level = sources.get("class") or sources.get("level") or ""
+    paper = sources.get("paper") or ""
+    return {
+        "key": key,
+        "title": title,
+        "exam": str(sources.get("exam") or "").strip(),
+        "level": str(level).strip(),
+        "paper": str(paper).strip(),
+        "subject": str(sources.get("subject") or "").strip(),
+        "language": str(data.get("language") or "").strip(),
+        "episode_count": len(episodes),
+        "active": active,
+        "invalid": False,
+    }
+
+
 class PlanError(ValueError):
     """A planner refusal whose message is plain language and safe to show as is."""
 
@@ -151,6 +182,7 @@ class Plan:
             raise ValueError("Select an existing series.")
         self.key = key or self.keys[0]
         s = self.series = project.series(self.key)
+        self.project_root = project.root
         if not IDENT.fullmatch(s.name) or not s.out_dir.resolve().is_relative_to(project.output_dir.resolve()):
             raise ValueError("Invalid series name.")
         self.source = s.path.read_bytes()
@@ -947,10 +979,23 @@ class Plan:
                 "textbook": self.textbooks[e],
                 **self.exam_info.get(e, {}),
             })
+        series_catalog: list[dict[str, Any]] = []
+        folder = self.project_root / "content/series"
+        for key in self.keys:
+            if key == self.key:
+                series_catalog.append(_series_hierarchy(key, self.series.data, active=True))
+                continue
+            try:
+                raw = yaml.safe_load((folder / f"{key}.yaml").read_bytes())
+                parsed = raw if isinstance(raw, dict) else None
+            except (OSError, yaml.YAMLError, ValueError, TypeError):
+                parsed = None
+            series_catalog.append(_series_hierarchy(key, parsed))
         recent = list(dict.fromkeys(run for _, _, run in reversed(self.runs)))[:5]
         return {
             "series": self.key,
             "series_options": self.keys,
+            "series_catalog": series_catalog,
             "series_theme": self.series.data.get("theme"),
             "syllabus": self.syllabus,
             "syllabus_error": self.syllabus_error,
