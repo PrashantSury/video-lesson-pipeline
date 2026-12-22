@@ -24,5 +24,6 @@ These milestones identify code and historical reports. Individual unchecked task
 
 1. [Expanded Sprint 10](autopilot/sprint-10/README.md) begins with 10.0 documentation review. Then dashboard usability → universal sources → syllabus planning → layouts → assets → generation → practice → stabilization. Resolve reported source visibility and crop gaps against actual evidence.
 2. After the [transition gate](autopilot/sprint-10/README.md#transition-gate) and explicit owner approval, [Sprint 11 — All Exams & Polish](autopilot/sprint-11/README.md) validates every configured level before the [release decision](autopilot/sprint-11/RELEASE_CHECKLIST.md).
+3. Optional post-render workflow (Proposed): [Sprint 12 — Slide Editor & Planner Integration](autopilot/sprint-12/README.md) adds in-dashboard single-slide editing and incremental chunk re-rendering from Planner Concept B and Chunks QA (not content generation).
 
 The roadmap owns sequence. Sprint specifications own requirements and their ledgers own status. Architecture pages explain mechanisms, decisions record rationale, handovers preserve context and AGENTS.md governs agent conduct.
