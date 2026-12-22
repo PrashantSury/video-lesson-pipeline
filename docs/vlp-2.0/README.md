@@ -49,6 +49,6 @@ Non-critical feature expansion is paused until this content-quality foundation e
 
 ## Honesty notes
 
-- Reference videos were **not** supplied with their original file names. Two candidate files found on the box (`/workspace/voice-refs/ref1.mp4`, `ref2.mp4`) were analysed from sampled frames; identity is inferred from on-screen titles. See [03](03-reference-video-analysis.md).
+- Both reference videos were supplied by the owner on 22 Dec 2026, confirmed byte-for-byte identical to `/workspace/voice-refs/ref1.mp4` (`3212b9f2`, 4:44) and `ref2.mp4` (`8c472733`, 6:51), and reviewed with full audio and visual analysis. See [03](03-reference-video-analysis.md).
 - No narration was transcribed (Whisper is not installed on the box) and no audio was listened to.
 - No quality scores or benchmark measurements are claimed beyond the measurements recorded in [03](03-reference-video-analysis.md).

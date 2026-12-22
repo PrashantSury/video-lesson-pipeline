@@ -34,7 +34,7 @@ ruff check src tests && mypy src/vlp && pytest -q
 ```
 
 ## Reference assets
-- Candidates: `/workspace/voice-refs/ref1.mp4` (4:44), `/workspace/voice-refs/ref2.mp4` (6:51) — on the agent box, not in the repo.
+- Owner-confirmed references: `/workspace/voice-refs/ref1.mp4` (4:44, `3212b9f2`) and `/workspace/voice-refs/ref2.mp4` (6:51, `8c472733`) — on the agent box, not in the repo; full audio+visual analysis recorded in [03](03-reference-video-analysis.md).
 - Baselines: `/workspace/vlp-e2e-1216/proj/output/class4-scholarship-marathi/{lesson-0201,lesson-0501,lesson-0801}/final.mp4`.
 - Details: [03](03-reference-video-analysis.md).
 
@@ -45,6 +45,6 @@ ruff check src tests && mypy src/vlp && pytest -q
 See [14 — Phase A](14-implementation-roadmap.md#phase-a--architecture-and-quality-baseline-p0-sprint-13).
 
 ## Open questions
-1. Are `ref1`/`ref2` the intended reference videos?
+1. ~~Are `ref1`/`ref2` the intended reference videos?~~ Confirmed by owner (22 Dec 2026).
 2. Who performs teacher review for the benchmark?
 3. Should Sprint 12 Slide Editor proceed in parallel with Phases B–C?

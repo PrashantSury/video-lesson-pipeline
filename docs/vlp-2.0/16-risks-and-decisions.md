@@ -17,7 +17,7 @@
 
 ## Assumptions
 
-1. `/workspace/voice-refs/ref1.mp4` and `ref2.mp4` are the two named reference videos (inferred from on-screen titles).
+1. ~~`/workspace/voice-refs/ref1.mp4` and `ref2.mp4` are the two named reference videos~~ — **Confirmed by owner** on 22 Dec 2026 (byte-for-byte SHA-256 match) and reviewed with full audio+visual analysis in [03](03-reference-video-analysis.md).
 2. "About three minutes" refers to current generated lessons such as the Sprint 9 acceptance runs.
 3. VLP 2.0 phases take new sprint numbers 13–18; existing sprint numbers are unchanged.
 4. Rule-based generation remains mandatory (no AI) unless the owner decides otherwise.

@@ -16,7 +16,7 @@ for VLP 2.0 before any production feature work.
 
 Scope
 1. Refresh the repository audit against the latest origin/main.
-2. Confirm with the owner whether /workspace/voice-refs/ref1.mp4 and ref2.mp4 are the
+2. Use the owner-confirmed reference videos (/workspace/voice-refs/ref1.mp4 and ref2.mp4, already analysed in 03-reference-video-analysis.md) as the
    two reference videos (place value & basic operations; number types 1–100). If originals
    are supplied, use those.
 3. Extract representative frames with FFmpeg; if transcription is approved and available,
