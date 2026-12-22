@@ -1,6 +1,6 @@
 # Dashboard handover
 
-[Planner Concept B.1](../planner-redesign/PROGRESS.md) adds guided navigation around the existing controls. Review the 360 and 1440 px captures before authorising B.2. No API or approval changes.
+[Planner Concept B (B.1–B.6)](../planner-redesign/PROGRESS.md) is **complete** and pushed to `main` (`d1fd6db..a14eff8`). 70 focused pytest cases, all 10 Node DOM suites, Ruff, and mypy (107 files) pass. Owner manual browser checks remain open for additional widths, dark mode, zoom and assistive technology. No API or approval changes.
 
 ## Planner video confirmation
 

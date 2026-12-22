@@ -125,4 +125,21 @@ Targeted hardening across Monitor and guarded publishing with no backend, API, o
 | Persisted batch restore, silent restriction, pause/continue, progress filters, history, typed publish confirmation, retry, `"public"` option rejection | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed (all 10 suites) |
 | Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
 
-B.6 awaits owner approval.
+## B.6 regression, accessibility, responsive checks and docs
+
+Planner Concept B phases B.1–B.5 are implemented and pushed on `main` (`d1fd6db..a14eff8`).
+B.6 closes the implementation ledger with regression and design/contrast verification:
+
+| Coverage | Evidence |
+| --- | --- |
+| Full Node DOM harness (all 10 suites: hierarchy, paperless exam, filtered selection, drawer overrides, focus return, off-page placements, catalog failure, duplicate-submit guard, batch limits `32`/`100`, persisted batches, silent restriction, history preservation, `"public"` privacy rejection, themes/high-contrast) | `node --experimental-default-type=module tests/dashboard_ui.mjs` passed |
+| Design, contrast, icon labels, Planner handover, publishing, themes, views | `.venv\Scripts\python.exe -m pytest -q tests/test_dashboard_design.py tests/test_sprint3_planner_handover.py tests/test_dashboard_publish.py tests/test_sprint10_1c_themes.py tests/test_dashboard_views.py` — `70 passed` |
+| Static checks | `.venv\Scripts\python.exe -m ruff check src tests` passed. `.venv\Scripts\python.exe -m mypy src/vlp` found no issues in 107 files |
+| Browser matrix (360 & 1440 px Chrome) | Passed in B.1 captures (`output/planner-after-{360,1440}.png`). Re-running `tests/dashboard_101.py` here stopped because `playwright-core` is not in `output/phase6-checks/node_modules` |
+
+Open manual checks for owner review (unchanged):
+- Additional viewport widths (`768`, `1024`), dark-mode visual inspection, browser zoom (`200%`), and assistive-technology walkthrough on a host with Chrome + `playwright-core`.
+- Pre-existing top-header nav clipping at `360 px` (`Board | Chunks QA | Approval`).
+- Unrelated local content edits (`ex01.json`, `class4-scholarship-marathi.yaml`) remain untouched.
+
+Planner Concept B implementation is **complete** and ready for owner visual acceptance.
