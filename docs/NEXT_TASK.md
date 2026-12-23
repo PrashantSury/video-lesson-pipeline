@@ -1,4 +1,14 @@
-# Active task — Consolidated VLP 2.0 readiness before Sprint 14
+# Active task — Sprint 14 (Phase B) implemented on `sprint-14-integrated`; review and push pending
+
+## Checkpoint — 23 Dec 2026
+
+- **V2-PREFLIGHT-01 fixed** in `b66ec1b`: `content/lessons/example/ex01.json` restored to `"theme": "chai_hybrid"` (no test, default or precedence change).
+- **Sprint 14 (Phase B) packages B1–B4 implemented and verified** on branch `sprint-14-integrated` (built from `b66ec1b`; Branch A `15ebc11` B1 + B4 G1a/G1b QA and Branch B `898a32b` B2/B3 depth profiles, pedagogy plans and subject strategies merged with zero conflicts; B4 end-to-end wiring in `src/vlp/sprint14_pipeline.py`). **Review and fast-forward push to `main` pending**; nothing pushed yet.
+- Learning note: [R-14](engineering-learning/sprint-notes/R-14.md).
+- **Real-content qualification remains BLOCKED** on owner inputs: Balbharati Maths textbook PDFs, the IQ syllabus PDF, a voiced legacy Version A render (or owner approval of a blocked comparison), and D4 (depth/rubric) / D5 (schema) sign-off. Synthetic fixtures prove contracts only and are not coverage evidence.
+- Next after review/push and owner acceptance of Sprint 14: Sprint 15 (Phase C) per the [execution plan](vlp-2.0/19-execution-plan.md).
+
+## Earlier checkpoint (pre-Sprint 14 readiness, superseded above)
 
 **P0 — VLP 2.0** Sprint 13.4 consolidation completed. [Owner-approved requirement transfer](vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md) · [Source-mode specification and five-reference review](vlp-2.0/phase-a/10-sprint-13.3-syllabus-driven-content.md) · [Sprint 13.3 learning](engineering-learning/sprint-notes/R-13.3.md) · [Actual VLP video audit](vlp-2.0/phase-a/09-sprint-13.2-video-audit.md) · [Sprint 13.2 learning](engineering-learning/sprint-notes/R-13.2.md) · [Sprint 13.1 review](vlp-2.0/phase-a/08-sprint-13.1-review.md) · [Coverage inventory](vlp-2.0/phase-a/07-syllabus-coverage-matrix.md) · [Sprint 14 readiness & prompt](vlp-2.0/phase-a/06-phase-b-readiness-prompt.md) · [Learning](engineering-learning/sprint-notes/R-13.1.md).
 

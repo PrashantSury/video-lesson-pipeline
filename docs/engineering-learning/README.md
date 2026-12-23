@@ -14,6 +14,8 @@ Track learning independently as unassessed, attempted, explained or revisit. Req
 
 ## Recent Sprint Learning Notes
 
+- **Sprint 14 (VLP 2.0 Phase B):** [R-14.md](sprint-notes/R-14.md) — per-objective source modes, subject strategies, depth profiles, G1a/G1b gates and the objective ledger.
+
 - **Sprint 13.3:** [R-13.3.md](sprint-notes/R-13.3.md) — strategy selection, typed provenance, deterministic question generation, domain validation and caching without mandatory textbook.
 
 - **Sprint 13.2:** [R-13.2.md](sprint-notes/R-13.2.md) — artifact-driven regression design, ordered source-unit coverage, evidence vs inference and phase-specific quality gates.
