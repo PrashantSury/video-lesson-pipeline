@@ -1,4 +1,4 @@
-# Active task — Sprint 16 (Phase D) implemented on `sprint-16-integrated`; review & push pending
+# Active task — Sprint 17 (Phase E) implemented on `sprint-17-integrated`; review & push pending
 
 ## Checkpoint — 23 Dec 2026
 
@@ -14,10 +14,13 @@
 - **Sprint 15 (Phase C) packages C1–C4 implemented and verified** on branch `sprint-15-integrated` (built from `origin/main` `41abf71`; Branch A `a6fcd27` C1 asset registry + C3 contextual layouts and Branch B `8e0e23d` C2 original diagrams merged with zero conflicts; C4 end-to-end wiring in `src/vlp/sprint15_visual_pipeline.py` with `tests/test_sprint15_integration.py`). **Pushed fast-forward to `origin/main` (`fde39ff`) per owner instruction (23 Dec 2026).**
 - Learning note: [R-15](engineering-learning/sprint-notes/R-15.md).
 - **Sprint 15 human gates (not auto-approved):** S10-02 human verification of permitted textbook crops on real rendered frames, and D8 owner visual review of layouts/contact sheets. Unverified, rejected, restricted or missing crops are surfaced as `blocked_unverified_crop`. Real-content visual qualification (real frame/contact-sheet evidence on owner textbooks) remains pending owner inputs.
-- **Sprint 16 (Phase D) packages D1–D4 implemented and verified** on branch `sprint-16-integrated` (built from `origin/main` `fde39ff`; Branch A `278c4a8` D1 renderer comparison + D2 editable timeline cues and Branch B `79ee4d0` D3 voiced G1b / pronunciation / sync QA merged with zero conflicts; D4 end-to-end wiring in `src/vlp/sprint16_render_pipeline.py` with `tests/test_sprint16_integration.py`). **Review and fast-forward push to `main` pending — not pushed yet.**
+- **Sprint 16 (Phase D) packages D1–D4 implemented and verified** on branch `sprint-16-integrated` (built from `origin/main` `fde39ff`; Branch A `278c4a8` D1 renderer comparison + D2 editable timeline cues and Branch B `79ee4d0` D3 voiced G1b / pronunciation / sync QA merged with zero conflicts; D4 end-to-end wiring in `src/vlp/sprint16_render_pipeline.py` with `tests/test_sprint16_integration.py`). **Pushed fast-forward to `origin/main` (`a810c6c`) per owner instruction (23 Dec 2026).**
 - Learning note: [R-16](engineering-learning/sprint-notes/R-16.md).
 - **Sprint 16 human/owner gates (not auto-approved):** D6 owner approval before adopting any new renderer dependency (HyperFrames, Manim, etc.; pipeline falls back to `pillow_ffmpeg`), teacher listening review of real voiced outputs, and R-11.4/5 comparative audio/animation evidence on real C-voiced renders. Synthetic WAV fixtures prove contracts only (no false audio pass, changed-chunk cache/resume, fallback) and are not voiced-render evidence. Phase E handoff fingerprints (scene/asset/cue/renderer/config/combined) are produced per chunk.
-- Next after review/push and owner acceptance of Sprint 16: Sprint 17 (Phase E) per the [execution plan](vlp-2.0/19-execution-plan.md).
+- **Sprint 17 (Phase E) packages E1–E4 implemented and verified** on branch `sprint-17-integrated` (built from `origin/main` `a810c6c`; Branch A `76ef3f9` E1 guarded slide editor + E3 manual-edit persistence/recovery and Branch B `939176a` E2 quick actions, read-only evidence, storyboard context & curriculum coverage workspace merged with zero conflicts; E4 dashboard orchestration in `src/vlp/dashboard/sprint17_workflow.py`, additive `/api/v2/*` routes in `src/vlp/dashboard/app.py`, and `tests/test_sprint17_integration.py`). **Review and fast-forward push to `main` pending — not pushed yet.**
+- Learning note: [R-17](engineering-learning/sprint-notes/R-17.md).
+- **Sprint 17 human/owner gates (not auto-approved):** D7 visual/UX dashboard review and owner acceptance of the guarded slide editor, storyboard return context, and coverage workspace. Approval, sign-off, upload, and `S10-02` crop verification remain strictly human-gated (`approve_enabled=False`, `signoff_enabled=False`, `upload_enabled=False`).
+- Next after review/push and owner acceptance of Sprint 17: Sprint 18 (Phase F — Universal Qualification & Release) per the [execution plan](vlp-2.0/19-execution-plan.md).
 
 ## Earlier checkpoint (pre-Sprint 14 readiness, superseded above)
 

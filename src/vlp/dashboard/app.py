@@ -62,6 +62,14 @@ from vlp.dashboard.series_setup import (
     textbook_chapters,
     textbook_destination,
 )
+from vlp.dashboard.slide_editor import (
+    SlideEditConflictError,
+    SlideEditorError,
+    SlideFieldValidationError,
+    SlideNotFoundError,
+    SlideReadOnlyError,
+    SlideStructuralChangeError,
+)
 from vlp.dashboard.snapshot import (
     IDENT,
     batch_view,
@@ -87,6 +95,14 @@ from vlp.dashboard.source_jobs import (
     source_record,
     upload_limit,
     validate_pdf,
+)
+from vlp.dashboard.sprint17_workflow import (
+    WorkflowPathError,
+    apply_quick_action_workflow,
+    get_coverage_workspace_payload,
+    load_lesson_editor_payload,
+    resolve_workspace_lesson_path,
+    save_slide_edit_workflow,
 )
 from vlp.dashboard.themes import (
     ThemeError,
@@ -397,6 +413,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     else:
                         self.send(200, "application/json", json.dumps(result).encode())
                     return
+                if path == "/api/v2/editor/lesson":
+                    self.get_v2_editor_lesson(query)
+                    return
+                if path == "/api/v2/coverage":
+                    self.get_v2_coverage(query)
+                    return
                 if path == "/api/health":
                     self.send(200, "application/json", json.dumps(health_snapshot(project, now)).encode())
                     return
@@ -472,6 +494,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/sources/batch/retry":
                 self.retry_source_batch()
+                return
+            if post_path == "/api/v2/editor/slide/edit":
+                self.post_v2_slide_edit()
+                return
+            if post_path == "/api/v2/editor/slide/quick-action":
+                self.post_v2_slide_quick_action()
                 return
             # Drain bounded bodies before early denials so Windows can deliver the HTTP status.
             try:
@@ -1062,6 +1090,184 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 ocr_lang=str(payload.get("ocr_lang") or "eng"),
             )
             self.send(code, "application/json", json.dumps(resp).encode())
+
+        def get_v2_editor_lesson(self, query: dict[str, list[str]]) -> None:
+            raw_path = query.get("path", [""])[0]
+            raw_id = query.get("lesson_id", [""])[0]
+            planner_ctx: dict[str, Any] = {}
+            for key in (
+                "exam", "class_level", "subject", "series_id", "lesson_id",
+                "status_filter", "source_mode_filter", "search_query", "return_view",
+            ):
+                val = query.get(key, [""])[0]
+                if val:
+                    planner_ctx[key] = val
+            if "series_id" not in planner_ctx and query.get("series", [""])[0]:
+                planner_ctx["series_id"] = query["series"][0]
+            try:
+                lesson_path = resolve_workspace_lesson_path(
+                    project.root,
+                    path=raw_path or None,
+                    lesson_id=raw_id or None,
+                )
+                result = load_lesson_editor_payload(
+                    lesson_path,
+                    planner_context=planner_ctx or None,
+                )
+            except WorkflowPathError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            except FileNotFoundError as exc:
+                self.json_reply(404, {"error": str(exc)})
+                return
+            except (SlideEditorError, ValueError) as exc:
+                self.json_reply(400, {"error": str(exc)})
+                return
+            self.json_reply(200, result)
+
+        def get_v2_coverage(self, query: dict[str, list[str]]) -> None:
+            search = query.get("query", query.get("search", [""]))[0]
+            status = query.get("status", [""])[0] or None
+            subject = query.get("subject", [""])[0] or None
+            exam = query.get("exam", [""])[0] or None
+            source_mode = query.get("source_mode", [""])[0] or None
+            sort_by = query.get("sort_by", ["item_id"])[0] or "item_id"
+            sort_desc = query.get("sort_desc", ["false"])[0].strip().lower() in {"1", "true", "yes"}
+            try:
+                page = int(query.get("page", ["1"])[0])
+                page_size = int(query.get("page_size", ["25"])[0])
+                if page < 1 or not 1 <= page_size <= 200:
+                    raise ValueError("Page must be at least 1 and page_size must be between 1 and 200.")
+                result = get_coverage_workspace_payload(
+                    project.root,
+                    query=search,
+                    status=status,
+                    subject=subject,
+                    exam=exam,
+                    source_mode=source_mode,
+                    page=page,
+                    page_size=page_size,
+                    sort_by=sort_by,
+                    sort_desc=sort_desc,
+                )
+            except ValueError as exc:
+                self.json_reply(400, {"error": str(exc)})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_slide_edit(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            raw_path = str(payload.get("path") or "").strip() or None
+            raw_id = str(payload.get("lesson_id") or "").strip() or None
+            slide_id = str(payload.get("slide_id") or "").strip()
+            expected_revision = str(payload.get("expected_revision") or "")
+            patch = payload.get("patch")
+            if not slide_id or not isinstance(patch, dict):
+                self.json_reply(400, {"error": "Provide slide_id and a patch object of field changes."})
+                return
+            try:
+                lesson_path = resolve_workspace_lesson_path(
+                    project.root,
+                    path=raw_path,
+                    lesson_id=raw_id,
+                )
+                result = save_slide_edit_workflow(
+                    lesson_path,
+                    slide_id,
+                    patch,
+                    expected_revision,
+                    lock_owner=str(payload["lock_owner"]) if payload.get("lock_owner") is not None else None,
+                    current_lock_owner=(
+                        str(payload["current_lock_owner"])
+                        if payload.get("current_lock_owner") is not None
+                        else None
+                    ),
+                    renderer_id=str(payload.get("renderer_id") or "pillow_ffmpeg"),
+                    voice_id=str(payload.get("voice_id") or ""),
+                    theme_id=str(payload.get("theme_id") or "chai_hybrid"),
+                    editor_actor=str(payload.get("editor_actor") or "owner"),
+                    reason=str(payload.get("reason") or ""),
+                )
+            except WorkflowPathError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            except (FileNotFoundError, SlideNotFoundError) as exc:
+                self.json_reply(404, {"error": str(exc)})
+                return
+            except SlideEditConflictError as exc:
+                self.json_reply(409, {"error": str(exc)})
+                return
+            except (
+                SlideReadOnlyError,
+                SlideStructuralChangeError,
+                SlideFieldValidationError,
+                SlideEditorError,
+                ValueError,
+            ) as exc:
+                self.json_reply(400, {"error": str(exc)})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_slide_quick_action(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            raw_path = str(payload.get("path") or "").strip() or None
+            raw_id = str(payload.get("lesson_id") or "").strip() or None
+            slide_id = str(payload.get("slide_id") or "").strip()
+            action_id = str(payload.get("action_id") or "").strip()
+            expected_revision = str(payload.get("expected_revision") or "")
+            action_payload = payload.get("payload")
+            if not slide_id or not action_id:
+                self.json_reply(400, {"error": "Provide slide_id and action_id for the quick action."})
+                return
+            if action_payload is not None and not isinstance(action_payload, dict):
+                self.json_reply(400, {"error": "Quick action payload must be a JSON object."})
+                return
+            try:
+                lesson_path = resolve_workspace_lesson_path(
+                    project.root,
+                    path=raw_path,
+                    lesson_id=raw_id,
+                )
+                result = apply_quick_action_workflow(
+                    lesson_path,
+                    slide_id,
+                    action_id,
+                    expected_revision,
+                    payload=action_payload,
+                    lock_owner=str(payload["lock_owner"]) if payload.get("lock_owner") is not None else None,
+                    current_lock_owner=(
+                        str(payload["current_lock_owner"])
+                        if payload.get("current_lock_owner") is not None
+                        else None
+                    ),
+                    renderer_id=str(payload.get("renderer_id") or "pillow_ffmpeg"),
+                    voice_id=str(payload.get("voice_id") or ""),
+                    theme_id=str(payload.get("theme_id") or "chai_hybrid"),
+                    editor_actor=str(payload.get("editor_actor") or "owner"),
+                )
+            except WorkflowPathError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            except (FileNotFoundError, SlideNotFoundError) as exc:
+                self.json_reply(404, {"error": str(exc)})
+                return
+            except SlideEditConflictError as exc:
+                self.json_reply(409, {"error": str(exc)})
+                return
+            except (
+                SlideReadOnlyError,
+                SlideStructuralChangeError,
+                SlideFieldValidationError,
+                SlideEditorError,
+                ValueError,
+            ) as exc:
+                self.json_reply(400, {"error": str(exc)})
+                return
+            self.json_reply(200, result)
 
         def json_reply(self, status: int, payload: dict) -> None:
             self.send(status, "application/json", json.dumps(payload).encode())

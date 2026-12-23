@@ -51,26 +51,33 @@ LEGACY_SLIDE_KINDS: tuple[str, ...] = tuple(KINDS)
 BEAT_SLIDE_KINDS: tuple[str, ...] = ("hook", "concept", "guided_application", "misconception", "practice", "recap")
 SUPPORTED_SLIDE_KINDS: tuple[str, ...] = LEGACY_SLIDE_KINDS + tuple(k for k in BEAT_SLIDE_KINDS if k not in LEGACY_SLIDE_KINDS)
 
+_DIAGRAM_REQUEST_FIELDS: tuple[str, ...] = ("visual_mode", "diagram_request")
+
 ALLOWED_FIELDS_BY_KIND: dict[str, tuple[str, ...]] = {
     # legacy Lesson slide kinds
-    "hook": ("title", "on_screen_text", "narration", "layout_family"),
-    "steps": ("heading", "body", "bullets", "narration", "layout_family"),
-    "flow": ("heading", "bullets", "narration", "layout_family"),
-    "text": ("heading", "body", "bullets", "narration", "layout_family"),
+    "hook": ("title", "on_screen_text", "narration", "layout_family", *_DIAGRAM_REQUEST_FIELDS),
+    "steps": ("heading", "body", "bullets", "narration", "layout_family", *_DIAGRAM_REQUEST_FIELDS),
+    "flow": ("heading", "bullets", "narration", "layout_family", *_DIAGRAM_REQUEST_FIELDS),
+    "text": ("heading", "body", "bullets", "narration", "layout_family", *_DIAGRAM_REQUEST_FIELDS),
     "mcq": ("title", "question", "options", "correct_answer", "rationale", "narration", "practice_pause_ms",
-            "layout_family"),
+            "layout_family", *_DIAGRAM_REQUEST_FIELDS),
     "practice": ("title", "question", "options", "correct_answer", "rationale", "narration", "practice_pause_ms",
-                 "layout_family"),
-    "recap": ("heading", "bullets", "on_screen_text", "narration", "layout_family"),
+                 "layout_family", *_DIAGRAM_REQUEST_FIELDS),
+    "recap": ("heading", "bullets", "on_screen_text", "narration", "layout_family", *_DIAGRAM_REQUEST_FIELDS),
     # V2 beat stages
-    "concept": ("title", "body", "bullets", "narration", "on_screen_text", "layout_family"),
-    "guided_application": ("title", "body", "bullets", "narration", "on_screen_text", "layout_family"),
-    "misconception": ("title", "body", "bullets", "narration", "on_screen_text", "layout_family"),
+    "concept": ("title", "body", "bullets", "narration", "on_screen_text", "layout_family", *_DIAGRAM_REQUEST_FIELDS),
+    "guided_application": (
+        "title", "body", "bullets", "narration", "on_screen_text", "layout_family", *_DIAGRAM_REQUEST_FIELDS,
+    ),
+    "misconception": (
+        "title", "body", "bullets", "narration", "on_screen_text", "layout_family", *_DIAGRAM_REQUEST_FIELDS,
+    ),
 }
 _BEAT_PRACTICE_FIELDS = ("title", "question", "options", "correct_answer", "rationale", "narration",
-                         "practice_pause_ms", "layout_family")
-_BEAT_RECAP_FIELDS = ("title", "body", "bullets", "narration", "on_screen_text", "layout_family")
-_BEAT_HOOK_FIELDS = ("title", "body", "narration", "on_screen_text", "layout_family")
+                         "practice_pause_ms", "layout_family", *_DIAGRAM_REQUEST_FIELDS)
+_BEAT_RECAP_FIELDS = ("title", "body", "bullets", "narration", "on_screen_text", "layout_family",
+                      *_DIAGRAM_REQUEST_FIELDS)
+_BEAT_HOOK_FIELDS = ("title", "body", "narration", "on_screen_text", "layout_family", *_DIAGRAM_REQUEST_FIELDS)
 
 PROTECTED_FIELDS: frozenset[str] = frozenset({
     "slide_id", "chunk_id", "kind", "id", "beat_id", "scene_id", "stage", "role", "content_id",
@@ -523,6 +530,41 @@ def _normalise_value(name: str, value: Any) -> Any:
                 f"'practice_pause_ms' must be between {PRACTICE_PAUSE_MIN_MS} and {PRACTICE_PAUSE_MAX_MS} milliseconds."
             )
         return value
+    if name == "visual_mode":
+        if not isinstance(value, str) or value != "original_diagram_requested":
+            raise SlideFieldValidationError(
+                "'visual_mode' may only be set to 'original_diagram_requested' from the slide editor."
+            )
+        return value
+    if name == "diagram_request":
+        if not isinstance(value, Mapping):
+            raise SlideFieldValidationError("'diagram_request' must be an object describing the requested diagram.")
+        allowed_req_keys = {"status", "diagram_kind", "replaces_crop_id", "reason", "human_review_required"}
+        extra_keys = sorted(str(k) for k in value if str(k) not in allowed_req_keys)
+        if extra_keys:
+            raise SlideFieldValidationError(
+                f"'diagram_request' contains unsupported fields: {', '.join(extra_keys)}."
+            )
+        if value.get("status") != "requested":
+            raise SlideFieldValidationError("'diagram_request.status' must be 'requested'.")
+        diagram_kind = value.get("diagram_kind")
+        if not isinstance(diagram_kind, str) or not diagram_kind.strip():
+            raise SlideFieldValidationError("'diagram_request.diagram_kind' must be a non-empty diagram type.")
+        if value.get("human_review_required") is not True:
+            raise SlideFieldValidationError("'diagram_request.human_review_required' must remain true.")
+        replaces_crop_id = value.get("replaces_crop_id")
+        if replaces_crop_id is not None and not isinstance(replaces_crop_id, str):
+            raise SlideFieldValidationError("'diagram_request.replaces_crop_id' must be text or empty.")
+        reason = value.get("reason", "")
+        if not isinstance(reason, str):
+            raise SlideFieldValidationError("'diagram_request.reason' must be text.")
+        return {
+            "status": "requested",
+            "diagram_kind": diagram_kind.strip(),
+            "replaces_crop_id": replaces_crop_id,
+            "reason": reason,
+            "human_review_required": True,
+        }
     raise SlideFieldValidationError(f"'{name}' is not an editable field.")
 
 
