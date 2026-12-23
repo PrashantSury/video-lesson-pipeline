@@ -1,4 +1,4 @@
-# Active task — Sprint 17 (Phase E) implemented on `sprint-17-integrated`; review & push pending
+# Active task — Sprint 18 (Phase F) implemented on `sprint-18-integrated`; all VLP 2.0 implementation sprints 13–18 complete; review & push pending
 
 ## Checkpoint — 23 Dec 2026
 
@@ -17,10 +17,21 @@
 - **Sprint 16 (Phase D) packages D1–D4 implemented and verified** on branch `sprint-16-integrated` (built from `origin/main` `fde39ff`; Branch A `278c4a8` D1 renderer comparison + D2 editable timeline cues and Branch B `79ee4d0` D3 voiced G1b / pronunciation / sync QA merged with zero conflicts; D4 end-to-end wiring in `src/vlp/sprint16_render_pipeline.py` with `tests/test_sprint16_integration.py`). **Pushed fast-forward to `origin/main` (`a810c6c`) per owner instruction (23 Dec 2026).**
 - Learning note: [R-16](engineering-learning/sprint-notes/R-16.md).
 - **Sprint 16 human/owner gates (not auto-approved):** D6 owner approval before adopting any new renderer dependency (HyperFrames, Manim, etc.; pipeline falls back to `pillow_ffmpeg`), teacher listening review of real voiced outputs, and R-11.4/5 comparative audio/animation evidence on real C-voiced renders. Synthetic WAV fixtures prove contracts only (no false audio pass, changed-chunk cache/resume, fallback) and are not voiced-render evidence. Phase E handoff fingerprints (scene/asset/cue/renderer/config/combined) are produced per chunk.
-- **Sprint 17 (Phase E) packages E1–E4 implemented and verified** on branch `sprint-17-integrated` (built from `origin/main` `a810c6c`; Branch A `76ef3f9` E1 guarded slide editor + E3 manual-edit persistence/recovery and Branch B `939176a` E2 quick actions, read-only evidence, storyboard context & curriculum coverage workspace merged with zero conflicts; E4 dashboard orchestration in `src/vlp/dashboard/sprint17_workflow.py`, additive `/api/v2/*` routes in `src/vlp/dashboard/app.py`, and `tests/test_sprint17_integration.py`). **Review and fast-forward push to `main` pending — not pushed yet.**
+- **Sprint 17 (Phase E) packages E1–E4 implemented and verified** on branch `sprint-17-integrated` (built from `origin/main` `a810c6c`; Branch A `76ef3f9` E1 guarded slide editor + E3 manual-edit persistence/recovery and Branch B `939176a` E2 quick actions, read-only evidence, storyboard context & curriculum coverage workspace merged with zero conflicts; E4 dashboard orchestration in `src/vlp/dashboard/sprint17_workflow.py`, additive `/api/v2/*` routes in `src/vlp/dashboard/app.py`, and `tests/test_sprint17_integration.py`). **Pushed fast-forward to `origin/main` (`85ce798`) per owner instruction (23 Dec 2026).**
 - Learning note: [R-17](engineering-learning/sprint-notes/R-17.md).
 - **Sprint 17 human/owner gates (not auto-approved):** D7 visual/UX dashboard review and owner acceptance of the guarded slide editor, storyboard return context, and coverage workspace. Approval, sign-off, upload, and `S10-02` crop verification remain strictly human-gated (`approve_enabled=False`, `signoff_enabled=False`, `upload_enabled=False`).
-- Next after review/push and owner acceptance of Sprint 17: Sprint 18 (Phase F — Universal Qualification & Release) per the [execution plan](vlp-2.0/19-execution-plan.md).
+- **Sprint 18 (Phase F) packages F1–F4 implemented and verified** on branch `sprint-18-integrated` (built from `origin/main` `85ce798`; Branch A `e4a7a55` F1 all-exam reconciliation + F2 quality/regression matrix and Branch B `e2898ac` F3 security boundary audit, backup/restore, mock-publish idempotency/retry guardrails and workload measurement merged with zero conflicts; F4 unified release-readiness packet and operator handover in `src/vlp/sprint18_release_readiness.py` with `tests/test_sprint18_integration.py`). **All VLP 2.0 implementation sprints 13–18 are complete. Review and fast-forward push to `main` pending — not pushed yet.**
+- Learning note: [R-18](engineering-learning/sprint-notes/R-18.md).
+- **Sprint 18 release status (honest):** automated code readiness can be green, but **universal real-content qualification is NOT met** and the owner release decision stays `PENDING_OWNER_REVIEW`; scoped residual risk is never reported as universal qualification.
+- **Remaining owner/human items after Sprint 18 (not auto-approved):**
+  1. The 4 Sprint 14 post-review follow-ups `S14-IMP-01..04` listed above.
+  2. Real textbook PDFs (Balbharati Maths) for textbook-backed scopes.
+  3. IQ syllabus PDF and rule bank.
+  4. Real voiced renders and teacher listening review (including R-11.4/5 comparative audio/animation evidence).
+  5. `S10-02` human verification of permitted textbook crops on real rendered frames.
+  6. `D4` / `D5` sign-off, `D6` renderer dependency approval, `D7` dashboard UX review and `D8` visual review.
+  7. Final Phase F owner release decision (universal release approval, scoped residual-risk acceptance, or rejection).
+- Episode verification, sign-off, approval and upload remain separate, strictly human-controlled gates.
 
 ## Earlier checkpoint (pre-Sprint 14 readiness, superseded above)
 

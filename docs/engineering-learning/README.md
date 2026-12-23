@@ -14,6 +14,7 @@ Track learning independently as unassessed, attempted, explained or revisit. Req
 
 ## Recent Sprint Learning Notes
 
+- **Sprint 18 (VLP 2.0 Phase F):** [R-18.md](sprint-notes/R-18.md) — all-exam reconciliation with honest denominators, quality/regression matrix no-false-pass rules, security/backup/mock-publish/workload hardening, and the unified release-readiness packet with operator handover.
 - **Sprint 17 (VLP 2.0 Phase E):** [R-17.md](sprint-notes/R-17.md) — guarded slide editor and optimistic locking, deterministic quick actions, read-only evidence, manual-edit persistence/recovery, honest coverage workspace and additive dashboard routes.
 - **Sprint 16 (VLP 2.0 Phase D):** [R-16.md](sprint-notes/R-16.md) — renderer comparison and D6 gating, editable timelines and chunk fingerprints, voiced G1b no-false-pass QA, D4 cache/resume, fallback and Phase E handoff.
 - **Sprint 15 (VLP 2.0 Phase C):** [R-15.md](sprint-notes/R-15.md) — visual asset registry and S10-02 crop gate, original SVG diagrams, theme-independent contextual layouts, C4 visual pipeline and contact sheet.
