@@ -31,6 +31,13 @@ KINDS = ("hook", "steps", "flow", "mcq", "practice", "recap", "text")
 QUESTION_KINDS = ("mcq", "practice")
 OVERRIDE_KEYS = ("rate", "pitch", "volume", "voice")
 DIGITS = re.compile(r"[0-9०-९%]")
+# VLP 2.0 optional additive fields (Sprint 14). Absent in legacy v1/v2 lessons; validated only when present.
+DEPTH_PROFILES = ("quick", "standard", "deep")
+SOURCE_MODES = ("textbook", "syllabus", "combined", "textbookless_iq", "not_applicable", "blocked")
+PEDAGOGY_STAGES = ("hook", "concept", "guided_application", "misconception", "practice", "recap")
+V2_LESSON_FIELDS = ("depth_profile", "source_mode", "provenance_digest")
+V2_SLIDE_FIELDS = ("depth_profile", "source_mode", "provenance_digest", "pedagogy_stage", "visual_intent")
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 _NON_RENDERED_SLIDE_KEYS = frozenset({
     "teaching_intent", "layout_family", "objective_refs",
     "say", "kind", "color", "icon", "question_ref", "research_refs", "origin", "answer",
@@ -38,6 +45,8 @@ _NON_RENDERED_SLIDE_KEYS = frozenset({
     "section_id", "section_title", "answer_text", "thinking_seconds", "reveal_after_s",
     "estimated_seconds", "source_url", "related_urls", "narration_is_explanation",
     "outline_slide_id", "entry_ids", "parent_content_id", "mapped_crop",
+    # VLP 2.0 optional scene metadata (never drawn as slide text)
+    "depth_profile", "source_mode", "provenance_digest", "pedagogy_stage", "visual_intent",
 })
 _PREFIX = re.compile(r"^(?P<lang>[a-z]{2,3})?(?:\[(?P<opts>[^\]]*)\])?:\s*", re.IGNORECASE)
 STYLES = ("hook", "q", "ans", "ex", "n")
@@ -278,6 +287,34 @@ def accepted_answers(slide: dict[str, Any]) -> list[int]:
     return []
 
 
+def _v2_field_errors(where: str, data: dict[str, Any], fields: tuple[str, ...]) -> list[str]:
+    """Validate optional VLP 2.0 fields when present (None means unset). Legacy lessons have none."""
+    errors: list[str] = []
+    for name in fields:
+        if name not in data or data[name] is None:
+            continue
+        value = data[name]
+        if name == "depth_profile" and (not isinstance(value, str) or value not in DEPTH_PROFILES):
+            errors.append(f"{where}: depth_profile {value!r} not in {DEPTH_PROFILES}")
+        elif name == "source_mode" and (not isinstance(value, str) or value not in SOURCE_MODES):
+            errors.append(f"{where}: source_mode {value!r} not in {SOURCE_MODES}")
+        elif name == "provenance_digest" and (not isinstance(value, str) or not _SHA256_HEX.fullmatch(value)):
+            errors.append(f"{where}: provenance_digest must be a 64-character lowercase SHA-256 hex digest")
+        elif name == "pedagogy_stage" and (not isinstance(value, str) or value not in PEDAGOGY_STAGES):
+            errors.append(f"{where}: pedagogy_stage {value!r} not in {PEDAGOGY_STAGES}")
+        elif name == "visual_intent":
+            if isinstance(value, str):
+                if not value.strip():
+                    errors.append(f"{where}: visual_intent must not be empty")
+            elif isinstance(value, dict):
+                purpose = value.get("purpose", value.get("kind"))
+                if not isinstance(purpose, str) or not purpose.strip():
+                    errors.append(f"{where}: visual_intent object needs a non-empty 'purpose'")
+            else:
+                errors.append(f"{where}: visual_intent must be a string or an object")
+    return errors
+
+
 def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any],
              style: dict[str, Any] | None = None, *, theme: str | None = None) -> list[str]:
     """Deterministic structural checks. Returns error strings (empty = valid).
@@ -293,6 +330,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
         ver = d["schema_version"]
         if type(ver) is not int or ver not in LESSON_SCHEMA_VERSIONS:
             errors.append(f"unsupported lesson schema version: {ver!r}")
+    errors.extend(_v2_field_errors("lesson", d, V2_LESSON_FIELDS))
     for key in ("id", "title", "slides", "youtube"):
         if key not in d:
             errors.append(f"missing top-level '{key}'")
@@ -308,6 +346,8 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
     seen_content_ids: set[str] = set()
     for i, slide in enumerate(d["slides"], 1):
         kind = slide.get("kind")
+        if isinstance(slide, dict):
+            errors.extend(_v2_field_errors(f"slide {i}", slide, V2_SLIDE_FIELDS))
         if "layout_family" in slide:
             from vlp.teaching import family
 

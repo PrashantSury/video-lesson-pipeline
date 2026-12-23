@@ -1,9 +1,16 @@
-"""Sprint 10.8: Combined technical + educational QA gate with explicit blocking severities.
+"""Sprint 10.8 (+ Sprint 14 G1a/G1b): Combined technical + educational QA gate with explicit blocking severities.
 
 Technical QA checks playable media (duration, silence, loudness, captions, thumbnail).
 This module joins those signals with educational integrity checks so playable media cannot
 silently ship clipped Marathi text, wrong/disputed answers, truncated poems, stale syllabus
 evidence, unverified assets, or unresolved interrupted jobs.
+
+Sprint 14 adds two VLP 2.0 hard gates (see docs/vlp-2.0/phase-a/02-teacher-quality-rubric.md):
+- ``G1a`` script/scene semantic integrity: numbers spoken in narration (Arabic or Devanagari
+  digits, Marathi or English number words) must agree with the numbers displayed on the same
+  slide. Regression case: ref2.mp4 at 01:35 says ``४४९१`` while the screen shows ``५४९१``.
+- ``G1b`` actual audio integrity: stays ``NOT_TESTED`` until a real transcript/listening check of
+  the rendered audio exists. Script checks never turn G1b into a pass.
 
 Severity policy:
 - ``blocking``: release is **blocked** (``release_allowed=False``) until fixed and re-verified.
@@ -15,8 +22,511 @@ This module is strictly read-only and never approves, signs off, or uploads any 
 
 from __future__ import annotations
 
+import re
+import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any
+
+# ---------------------------------------------------------------------------------------------
+# Sprint 14: Hard Gate G1a (script/scene numeric consistency) and G1b (actual audio status)
+# ---------------------------------------------------------------------------------------------
+
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+# Digit runs: Arabic or Devanagari, optional Indian/Western comma grouping, optional decimal part.
+_DIGIT_RUN = re.compile(
+    r"(?<![0-9०-९])"
+    r"(?P<num>[0-9०-९]+(?:,[0-9०-९]{2,3})+(?:\.[0-9०-९]+)?|[0-9०-९]+(?:\.[0-9०-९]+)?|[0-9०-९]+(?:,[0-9०-९]+)+)"
+    r"(?:(?:st|nd|rd|th)\b|(?P<mr_ord>ला|ली|ले|वा|वी|वे|व्या)(?![\w\u0900-\u0963\u0970-\u097F]))?"
+)
+# A leading minus counts only when it is not a range dash between two numbers ("45 - 5", "3-5").
+_NEGATIVE_DIGIT = re.compile(r"(?:(?<![0-9०-९\s])|(?<=\s))[-−](?=[0-9०-९])")
+# Marathi "एक"/"एका" and English "one" often mean "a/an"; a bare 1 is only compared on slides that show 1.
+_AMBIGUOUS_ONE = frozenset({"एक", "एका", "एकच", "one"})
+
+
+def _is_word_char(ch: str) -> bool:
+    """Letters, digits, combining marks (Devanagari matras/virama) and joiners stay inside a token."""
+    if ch in ("\u200c", "\u200d"):
+        return True
+    cat = unicodedata.category(ch)
+    return cat[0] in "LMN" or cat == "Nd"
+
+
+_BREAK = "\x00"  # sentence/list punctuation: separates spoken numbers ("तीनशे, चाळीस" = 300, 40)
+
+
+_BREAK = "\x00"  # sentence/list punctuation: separates spoken numbers ("तीनशे, चाळीस" = 300, 40)
+
+
+def _tokens(text: str) -> list[tuple[str, int]]:
+    """Word tokens with start offsets, without breaking Devanagari clusters (\\w splits on matras).
+
+    Commas between digits (grouping) are ignored; other commas, dandas and sentence punctuation
+    become a break marker so neighbouring numbers are not merged into one compound.
+    """
+    out: list[tuple[str, int]] = []
+    cur: list[str] = []
+    start = 0
+    text = unicodedata.normalize("NFC", text)
+
+    def flush() -> None:
+        if cur:
+            out.append(("".join(cur).replace("\u200c", "").replace("\u200d", ""), start))
+            cur.clear()
+
+    for idx, ch in enumerate(text):
+        if _is_word_char(ch) and not ch.isdigit():
+            if not cur:
+                start = idx
+            cur.append(ch)
+            continue
+        flush()
+        if ch == "," and 0 < idx < len(text) - 1 and text[idx - 1].isdigit() and text[idx + 1].isdigit():
+            continue
+        sentence_break = ch in ",;:!?।|\n" or (ch == "." and not (
+            0 < idx < len(text) - 1 and text[idx - 1].isdigit() and text[idx + 1].isdigit()))
+        if sentence_break and out and out[-1][0] != _BREAK:
+            out.append((_BREAK, idx))
+    flush()
+    return out
+
+
+def normalize_number(raw: str) -> str:
+    """Canonical decimal string: Devanagari -> ASCII, grouping commas removed, leading zeros trimmed."""
+    text = raw.translate(_DEVANAGARI_DIGITS).replace(",", "")
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        return text
+    normalized = format(value.normalize(), "f")
+    if "." in normalized:
+        normalized = normalized.rstrip("0").rstrip(".")
+    return normalized or "0"
+
+
+def extract_digit_numbers(text: str) -> list[str]:
+    """All digit literals (Arabic/Devanagari, grouped, decimal, ordinal suffixes) as canonical strings."""
+    return [normalize_number(m.group("num")) for m in _DIGIT_RUN.finditer(unicodedata.normalize("NFC", text))]
+
+
+def _marathi_vocabulary() -> tuple[dict[str, int], dict[str, int]]:
+    from vlp.marathi_numbers import _HUNDREDS, _UNDER_100
+
+    units = {word: value for value, word in enumerate(_UNDER_100)}
+    units.update({"छ्यानऊ": 96, "शहाणव": 96, "शून्या": 0})
+    hundreds = {word: mult * 100 for mult, word in _HUNDREDS.items()}
+    hundreds.update({"शंभर": 100, "नवशे": 900})
+    return units, hundreds
+
+
+_MR_UNITS, _MR_HUNDREDS = _marathi_vocabulary()
+_MR_SCALES: dict[str, int] = {"शे": 100, "हजार": 1000, "लाख": 100_000, "लक्ष": 100_000, "कोटी": 10_000_000}
+_MR_NEGATIVE = frozenset({"उणे", "ऋण"})
+
+_EN_SMALL: dict[str, int] = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+    "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+    "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+}
+_EN_TENS: dict[str, int] = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_EN_SCALES: dict[str, int] = {
+    "hundred": 100, "thousand": 1000, "lakh": 100_000, "lakhs": 100_000, "million": 1_000_000,
+    "crore": 10_000_000, "crores": 10_000_000,
+}
+_EN_NEGATIVE = frozenset({"minus", "negative"})
+_EN_ORDINALS: dict[str, int] = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8,
+    "ninth": 9, "tenth": 10,
+}
+
+
+def _parse_marathi(tokens: list[str], start: int) -> tuple[int, int] | None:
+    """Parse one Marathi cardinal starting at tokens[start]; return (value, next_index) or None."""
+    i = start
+    total = 0
+    group = 0
+    consumed = False
+    last_kind = ""
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in _MR_UNITS:
+            if last_kind == "unit":
+                break  # "दोन तीन" is a list, not a compound
+            group += _MR_UNITS[tok]
+            last_kind = "unit"
+        elif tok in _MR_HUNDREDS:
+            if last_kind in ("unit", "hundred") and group:
+                break
+            group += _MR_HUNDREDS[tok]
+            last_kind = "hundred"
+        elif tok in _MR_SCALES:
+            scale = _MR_SCALES[tok]
+            if scale == 100:
+                group = (group if group else 1) * 100
+                last_kind = "hundred"
+            else:
+                total += (group if group else 1) * scale
+                group = 0
+                last_kind = "scale"
+        else:
+            break
+        consumed = True
+        i += 1
+    if not consumed:
+        return None
+    return total + group, i
+
+
+def _parse_english(tokens: list[str], start: int) -> tuple[int, int] | None:
+    i = start
+    total = 0
+    group = 0
+    consumed = False
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok == "and" and consumed and i + 1 < len(tokens) and (
+            tokens[i + 1] in _EN_SMALL or tokens[i + 1] in _EN_TENS
+        ):
+            i += 1
+            continue
+        if tok in _EN_SMALL:
+            value = _EN_SMALL[tok]
+            tens_plus_unit = group % 100 >= 20 and group % 10 == 0 and value < 10
+            after_hundreds = group % 100 == 0 and group > 0
+            if consumed and group % 100 != 0 and not tens_plus_unit and not after_hundreds:
+                break
+            group += value
+        elif tok in _EN_TENS:
+            if consumed and group % 100 != 0:
+                break
+            group += _EN_TENS[tok]
+        elif tok in _EN_SCALES:
+            scale = _EN_SCALES[tok]
+            if scale == 100:
+                group = (group if group else 1) * 100
+            else:
+                total += (group if group else 1) * scale
+                group = 0
+        else:
+            break
+        consumed = True
+        i += 1
+    if not consumed:
+        return None
+    return total + group, i
+
+
+@dataclass(frozen=True)
+class SpokenNumber:
+    value: str
+    start: int
+    phrase: str
+    ambiguous_one: bool = False
+
+
+def find_spoken_numbers(text: str) -> list[SpokenNumber]:
+    """Numbers in spoken text (digit literals, Marathi words, English words) in order of appearance."""
+    normalized = unicodedata.normalize("NFC", text)
+    found: list[SpokenNumber] = []
+    for m in _DIGIT_RUN.finditer(normalized):
+        value = normalize_number(m.group("num"))
+        begin = m.start("num")
+        prefix = normalized[:begin]
+        if _NEGATIVE_DIGIT.search(prefix[-1:] + "0") and prefix[-1:] in ("-", "−"):
+            before = prefix[:-1]
+            if not before or not (before[-1].isdigit() or (len(before) >= 2 and before[-1].isspace() and before[-2].isdigit())):
+                value = "-" + value if value != "0" else value
+                begin -= 1
+        found.append(SpokenNumber(value, begin, m.group(0)))
+    words_only = _DIGIT_RUN.sub(lambda m: " " * len(m.group(0)), normalized)
+    positioned = _tokens(words_only)
+    tokens = [t for t, _ in positioned]
+    lowered = [t.casefold() for t in tokens]
+    i = 0
+    while i < len(lowered):
+        tok = lowered[i]
+        negative = False
+        j = i
+        if (tok in _MR_NEGATIVE or tok in _EN_NEGATIVE) and i + 1 < len(lowered):
+            negative = True
+            j = i + 1
+        if j >= len(tokens):
+            break
+        parsed = _parse_marathi(tokens, j) or _parse_english(lowered, j)
+        if parsed is None:
+            i += 1
+            continue
+        number, nxt = parsed
+        phrase_tokens = tokens[i:nxt]
+        ambiguous = number == 1 and not negative and len(phrase_tokens) == 1 and phrase_tokens[0].casefold() in _AMBIGUOUS_ONE
+        found.append(SpokenNumber(str(-number if negative and number else number), positioned[i][1],
+                                  " ".join(phrase_tokens), ambiguous))
+        i = max(nxt, i + 1)
+    found.sort(key=lambda n: n.start)
+    return found
+
+
+def parse_spoken_numbers(text: str) -> list[str]:
+    """Numbers written as digits, Marathi words or English words in spoken text, canonical strings, in order.
+
+    Examples: "चार हजार चारशे एक्याण्णव" -> ["4491"]; "five thousand four hundred ninety-one" -> ["5491"];
+    "उणे पाच" -> ["-5"]; "५४९१" -> ["5491"].
+    """
+    return [n.value for n in find_spoken_numbers(text)]
+
+
+def parse_marathi_spoken_numbers(text: str) -> list[int]:
+    """Integer values of numbers spoken in Marathi (words or digits)."""
+    return [int(Decimal(v)) for v in parse_spoken_numbers(text) if "." not in v]
+
+
+def parse_english_spoken_numbers(text: str) -> list[int]:
+    """Integer values of numbers spoken in English (words or digits)."""
+    return [int(Decimal(v)) for v in parse_spoken_numbers(text) if "." not in v]
+
+
+@dataclass(frozen=True)
+class NumericFinding:
+    """Hard Gate G1a finding: a spoken number that is not displayed on the same slide."""
+
+    slide_index: int
+    slide_id: str
+    spoken_value: str
+    displayed_values: tuple[str, ...]
+    severity: str  # "blocking"
+    message: str
+    gate: str = "G1a"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "gate": self.gate,
+            "slide_index": self.slide_index,
+            "slide_id": self.slide_id,
+            "spoken_value": self.spoken_value,
+            "displayed_values": list(self.displayed_values),
+            "severity": self.severity,
+            "message": self.message,
+        }
+
+
+@dataclass(frozen=True)
+class GateResult:
+    gate: str
+    status: str  # PASS | FAIL | NOT_TESTED
+    reason: str
+    findings: tuple[NumericFinding, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"gate": self.gate, "status": self.status, "reason": self.reason,
+                "findings": [f.to_dict() for f in self.findings]}
+
+
+def _displayed_strings(slide: dict[str, Any]) -> list[str]:
+    from vlp.lesson import _NON_RENDERED_SLIDE_KEYS
+
+    skip = set(_NON_RENDERED_SLIDE_KEYS) | {"figure", "figure_marks", "figure_mark_mode", "figure_layout"}
+    out: list[str] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, str):
+            out.append(value)
+        elif isinstance(value, bool):
+            return
+        elif isinstance(value, (int, float)):
+            out.append(str(value))
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if key not in skip:
+                    walk(item)
+
+    for key, value in slide.items():
+        if key not in skip:
+            walk(value)
+    return out
+
+
+def displayed_numbers(slide: dict[str, Any]) -> list[str]:
+    """Canonical numbers shown on screen for a slide (digits only; on-screen text is written in digits)."""
+    nums: list[str] = []
+    for text in _displayed_strings(slide):
+        nums.extend(extract_digit_numbers(text))
+        nums.extend(parse_spoken_numbers(_DIGIT_RUN.sub(" ", text)))
+    return nums
+
+
+def _narration_texts(slide: dict[str, Any], default_lang: str) -> list[str]:
+    from vlp.lesson import Speech, parse_say
+
+    say = slide.get("say")
+    if not isinstance(say, list):
+        return []
+    try:
+        items = parse_say(say, default_lang)
+    except Exception:  # malformed say is reported by lesson validation, not by G1a
+        return [str(x) for x in say if isinstance(x, str)]
+    return [item.text for item in items if isinstance(item, Speech)]
+
+
+def spoken_numbers(slide: dict[str, Any], default_lang: str = "mr") -> list[SpokenNumber]:
+    nums: list[SpokenNumber] = []
+    for text in _narration_texts(slide, default_lang):
+        nums.extend(find_spoken_numbers(text))
+    return nums
+
+
+def _components(slide: dict[str, Any]) -> set[str]:
+    """Place-value parts legitimately spoken while the full number is displayed (३००, ४०, ५ for ३४५)."""
+    comps: set[str] = set()
+    for text in _displayed_strings(slide):
+        for m in _DIGIT_RUN.finditer(text):
+            digits = normalize_number(m.group("num"))
+            if not digits.isdigit():
+                continue
+            for pos, d in enumerate(reversed(digits)):
+                if d != "0":
+                    comps.add(str(int(d) * 10**pos))
+    return comps
+
+
+def _digit_length(value: str) -> int:
+    return len(value.lstrip("-").replace(".", ""))
+
+
+def _near_displayed(value: str, shown: list[str]) -> bool:
+    """Boundary slips such as spoken 9 vs displayed 10 or 99 vs 100 (off by at most 2, different length)."""
+    try:
+        spoken = Decimal(value)
+    except InvalidOperation:
+        return False
+    for other in shown:
+        try:
+            displayed = Decimal(other)
+        except InvalidOperation:
+            continue
+        if spoken != displayed and abs(spoken - displayed) <= 2:
+            return True
+    return False
+
+
+def check_g1a_numeric_consistency(lesson_data: dict[str, Any]) -> GateResult:
+    """Hard Gate G1a: numbers spoken in narration must agree with numbers displayed on the same slide.
+
+    A slide is compared only when it displays at least one number. A spoken number passes when it equals
+    a displayed number or a place-value part of one. Otherwise it is a blocking mismatch when it has the
+    same digit length as a displayed number (the ref2.mp4 4491-vs-5491 slip), or when the slide links its
+    narration to displayed values through ``semantic_cues`` (then every spoken content number must be
+    displayed). Bare "एक"/"one" (often "a/an") is only compared on slides that display 1.
+    """
+    default_lang = str(lesson_data.get("language", "mr"))
+    slides = lesson_data.get("slides") or []
+    findings: list[NumericFinding] = []
+    compared = 0
+    for idx, slide in enumerate(slides, 1):
+        if not isinstance(slide, dict):
+            continue
+        shown = displayed_numbers(slide)
+        if not shown:
+            continue
+        spoken = spoken_numbers(slide, default_lang)
+        if not spoken:
+            continue
+        compared += 1
+        allowed = set(shown) | _components(slide)
+        allowed |= {v.lstrip("-") for v in allowed}
+        options = slide.get("options")
+        if slide.get("kind") in ("mcq", "practice") and isinstance(options, list):
+            allowed |= {str(n) for n in range(1, len(options) + 1)}  # spoken option labels ("पर्याय दोन")
+        linked = bool(slide.get("semantic_cues"))
+        shown_lengths = {_digit_length(v) for v in shown}
+        bad: list[str] = []
+        for num in spoken:
+            value = num.value
+            if value in allowed or value.lstrip("-") in allowed:
+                continue
+            if num.ambiguous_one and "1" not in shown:
+                continue
+            if (linked or _digit_length(value) in shown_lengths or _near_displayed(value, shown)) and value not in bad:
+                bad.append(value)
+        shown_sorted = tuple(sorted(set(shown), key=lambda v: (len(v), v)))
+        for value in bad:
+            sid = str(slide.get("id") or f"slide-{idx}")
+            findings.append(NumericFinding(
+                slide_index=idx, slide_id=sid, spoken_value=value, displayed_values=shown_sorted,
+                severity="blocking",
+                message=(f"Slide {idx} ({sid}): narration says {value} but the slide displays "
+                         f"{', '.join(shown_sorted)} (Hard Gate G1a)."),
+            ))
+    if findings:
+        return GateResult("G1a", "FAIL", f"{len(findings)} spoken/displayed number mismatch(es).", tuple(findings))
+    if compared == 0:
+        return GateResult("G1a", "NOT_TESTED", "No slide had both displayed numbers and spoken numbers to compare.")
+    return GateResult("G1a", "PASS", f"Spoken numbers agree with displayed numbers on {compared} slide(s).")
+
+
+def check_numeric_consistency(lesson_data: dict[str, Any]) -> list[NumericFinding]:
+    """G1a findings only (empty list when consistent or nothing comparable)."""
+    return list(check_g1a_numeric_consistency(lesson_data).findings)
+
+
+def check_g1b_actual_audio(
+    *,
+    audio_transcript: str | None = None,
+    script_text: str | None = None,
+    audio_path: str | None = None,
+    listening_verified: bool = False,
+) -> GateResult:
+    """Hard Gate G1b: actual rendered-audio verification status.
+
+    Without a real transcript of the rendered audio the result is always ``NOT_TESTED``.
+    With a transcript, numbers in the transcript are compared with the approved script numbers;
+    a human listening confirmation is recorded in the reason but never inferred.
+    """
+    if audio_transcript is None or not str(audio_transcript).strip():
+        where = f" ({audio_path})" if audio_path else ""
+        return GateResult("G1b", "NOT_TESTED",
+                          f"Actual rendered audio transcription is absent{where}; script checks cannot verify audio.")
+    if script_text is None or not str(script_text).strip():
+        return GateResult("G1b", "NOT_TESTED", "Transcript supplied but no approved script to compare against.")
+    heard = Counter(parse_spoken_numbers(audio_transcript))
+    expected = Counter(parse_spoken_numbers(script_text))
+    if heard != expected:
+        missing = sorted((expected - heard).elements())
+        extra = sorted((heard - expected).elements())
+        findings = tuple(
+            NumericFinding(0, "audio", value, tuple(sorted(expected.elements())), "blocking",
+                           f"Audio transcript {'is missing' if value in missing else 'adds'} number {value} (Hard Gate G1b).",
+                           gate="G1b")
+            for value in missing + extra
+        )
+        return GateResult("G1b", "FAIL", "Transcribed audio numbers differ from the approved script.", findings)
+    note = "listening verified" if listening_verified else "numeric agreement only; teacher listening still required"
+    return GateResult("G1b", "PASS", f"Transcribed audio numbers match the approved script ({note}).")
+
+
+def check_provenance_consistency(
+    recorded: dict[str, Any] | None,
+    current: dict[str, Any] | None,
+    *,
+    keys: tuple[str, ...] | None = None,
+) -> GateResult:
+    """B4 helper: compare recorded provenance fingerprints with freshly computed ones.
+
+    Missing records are ``NOT_TESTED``; any differing or missing key is ``FAIL``.
+    """
+    if not recorded or not current:
+        return GateResult("provenance", "NOT_TESTED", "Recorded or current provenance fingerprints are missing.")
+    check_keys = keys or tuple(sorted(set(recorded) | set(current)))
+    diffs = [k for k in check_keys if recorded.get(k) != current.get(k)]
+    if diffs:
+        return GateResult("provenance", "FAIL", "Provenance mismatch for: " + ", ".join(diffs) + ".")
+    return GateResult("provenance", "PASS", f"{len(check_keys)} provenance fingerprint(s) match.")
 
 
 @dataclass(frozen=True)
@@ -56,7 +566,19 @@ def evaluate_educational_qa(
     ocr_low_confidence_pages: list[int] | None = None,
     duration_exception: str | None = None,
     interrupted_jobs: list[str] | None = None,
+    lesson: dict[str, Any] | None = None,
+    numeric_mismatches: list[str] | None = None,
+    audio_transcript: str | None = None,
+    provenance_recorded: dict[str, Any] | None = None,
+    provenance_current: dict[str, Any] | None = None,
 ) -> EducationalQAReport:
+    """Combine technical and educational checks into one deterministic release gate.
+
+    Sprint 14 (optional, keyword-only): ``lesson`` runs Hard Gate G1a on the lesson JSON;
+    ``numeric_mismatches`` adds pre-computed G1a messages; when ``lesson`` is given, G1b is always
+    reported (``NOT_TESTED`` info unless a real ``audio_transcript`` is supplied); provenance
+    fingerprints are compared when either mapping is supplied.
+    """
     """Combine technical and educational checks into one deterministic release gate."""
     blocking: list[Finding] = []
     review: list[Finding] = []
@@ -115,6 +637,29 @@ def evaluate_educational_qa(
 
     if duration_exception:
         info.append(Finding("duration_exception", "info", f"Duration exception noted: {duration_exception}."))
+
+    for mismatch_msg in numeric_mismatches or []:
+        blocking.append(Finding("g1a_numeric_mismatch", "blocking", mismatch_msg))
+    if lesson is not None:
+        g1a = check_g1a_numeric_consistency(lesson)
+        for finding in g1a.findings:
+            blocking.append(Finding("g1a_numeric_mismatch", "blocking", finding.message))
+        script = " ".join(t for sl in lesson.get("slides") or [] if isinstance(sl, dict)
+                         for t in _narration_texts(sl, str(lesson.get("language", "mr"))))
+        g1b = check_g1b_actual_audio(audio_transcript=audio_transcript, script_text=script or None)
+        if g1b.status == "FAIL":
+            blocking.append(Finding("g1b_audio_mismatch", "blocking", f"G1b FAIL: {g1b.reason}"))
+        else:
+            info.append(Finding(f"g1b_actual_audio_{g1b.status.lower()}", "info", f"G1b {g1b.status}: {g1b.reason}"))
+    elif audio_transcript is not None:
+        info.append(Finding("g1b_actual_audio_not_tested", "info",
+                            "G1b NOT_TESTED: transcript supplied without the lesson script to compare against."))
+    if provenance_recorded is not None or provenance_current is not None:
+        prov = check_provenance_consistency(provenance_recorded, provenance_current)
+        if prov.status == "FAIL":
+            blocking.append(Finding("provenance_mismatch", "blocking", prov.reason))
+        elif prov.status == "NOT_TESTED":
+            review.append(Finding("provenance_not_tested", "review", prov.reason))
 
     return EducationalQAReport(
         release_allowed=not blocking,
