@@ -1,0 +1,110 @@
+{
+  "_note": "Synthetic Sprint 14 Q132/Q133 fixtures. All text is invented for testing; no textbook, syllabus PDF or reference-video content.",
+  "math_textbook_standard": {
+    "objective_id": "SYN-MATH-01", "exam_id": "synthetic-exam", "class_level": "class-4", "paper": "paper-1",
+    "subject": "mathematics", "medium": "marathi", "topic_title": "Addition with regrouping",
+    "source_mode": "combined", "provenance_digest": "sha256:syn-math-01",
+    "depth_profile": "standard",
+    "source_units": [
+      {"unit_id": "m1", "kind": "concept", "title": "Place value", "text": "Ones, tens and hundreds are place values.", "page_ref": "p.12", "provenance_digest": "sha256:m1"},
+      {"unit_id": "m2", "kind": "step", "title": "Add ones", "text": "27 + 15 = 42", "page_ref": "p.12", "provenance_digest": "sha256:m2"},
+      {"unit_id": "m3", "kind": "step", "title": "Add tens", "text": "130 + 45 = 175", "page_ref": "p.13", "provenance_digest": "sha256:m3"}
+    ]
+  },
+  "math_wrong_step": {
+    "objective_id": "SYN-MATH-02", "exam_id": "synthetic-exam", "class_level": "class-4", "paper": "paper-1",
+    "subject": "maths", "medium": "english", "topic_title": "Subtraction", "source_mode": "textbook",
+    "provenance_digest": "sha256:syn-math-02", "depth_profile": "quick",
+    "source_units": [
+      {"unit_id": "m1", "kind": "step", "title": "Subtract", "text": "52 - 17 = 45", "page_ref": "p.20", "provenance_digest": "sha256:m1"}
+    ]
+  },
+  "q132_poetry_marathi": {
+    "objective_id": "Q132-POEM-01", "exam_id": "synthetic-exam", "class_level": "class-4", "paper": "paper-2",
+    "subject": "marathi", "medium": "marathi", "topic_title": "Synthetic poem comprehension",
+    "source_mode": "textbook", "provenance_digest": "sha256:q132-poem", "depth_profile": "standard",
+    "source_units": [
+      {"unit_id": "s1-l1", "kind": "line", "title": "stanza 1 line 1", "text": "Synthetic line one of the poem",
+       "page_ref": "p.5", "provenance_digest": "sha256:l1"},
+      {"unit_id": "s1-l2", "kind": "line", "title": "stanza 1 line 2", "text": "Synthetic line two of the poem",
+       "page_ref": "p.5", "provenance_digest": "sha256:l2"},
+      {"unit_id": "s1-l3", "kind": "line", "title": "stanza 1 line 3", "text": "Synthetic line three of the poem",
+       "page_ref": "p.5", "provenance_digest": "sha256:l3"},
+      {"unit_id": "s1-l4", "kind": "line", "title": "stanza 1 line 4", "text": "Synthetic line four of the poem",
+       "page_ref": "p.5", "provenance_digest": "sha256:l4"}
+    ]
+  },
+  "q132_prose_marathi": {
+    "objective_id": "Q132-PROSE-01", "exam_id": "synthetic-exam", "class_level": "class-4", "paper": "paper-2",
+    "subject": "marathi", "medium": "marathi", "topic_title": "Synthetic passage comprehension",
+    "source_mode": "textbook", "provenance_digest": "sha256:q132-prose", "depth_profile": "deep",
+    "source_units": [
+      {"unit_id": "p1", "kind": "sentence", "title": "", "text": "A synthetic child planted a small seed.", "page_ref": "p.30", "provenance_digest": "sha256:p1"},
+      {"unit_id": "p2", "kind": "sentence", "title": "", "text": "She watered it every morning.", "page_ref": "p.30", "provenance_digest": "sha256:p2"},
+      {"unit_id": "p3", "kind": "sentence", "title": "", "text": "After many days a green sprout appeared.", "page_ref": "p.30", "provenance_digest": "sha256:p3"}
+    ]
+  },
+  "q132_prose_mid_sentence": {
+    "objective_id": "Q132-PROSE-02", "exam_id": "synthetic-exam", "class_level": "class-4", "paper": "paper-2",
+    "subject": "marathi", "medium": "marathi", "topic_title": "Synthetic passage", "genre": "prose",
+    "source_mode": "textbook", "provenance_digest": "sha256:q132-prose2", "depth_profile": "standard",
+    "source_units": [
+      {"unit_id": "p1", "kind": "sentence", "title": "", "text": "The synthetic farmer walked to the",
+       "page_ref": "p.31", "provenance_digest": "sha256:p1"},
+      {"unit_id": "p2", "kind": "sentence", "title": "", "text": "field before sunrise.", "page_ref": "p.31", "provenance_digest": "sha256:p2"}
+    ]
+  },
+  "english_grammar": {
+    "objective_id": "SYN-ENG-01", "exam_id": "synthetic-exam", "class_level": "class-4", "paper": "paper-2",
+    "subject": "english", "medium": "english", "topic_title": "Plural nouns", "source_mode": "combined",
+    "provenance_digest": "sha256:syn-eng", "depth_profile": "standard",
+    "source_units": [
+      {"unit_id": "e1", "kind": "sentence", "title": "rule", "text": "Add -s to make most nouns plural.", "page_ref": "", "provenance_digest": "sha256:e1"},
+      {"unit_id": "e2", "kind": "sentence", "title": "example", "text": "One book, two books.", "page_ref": "", "provenance_digest": "sha256:e2"}
+    ]
+  },
+  "science_process": {
+    "objective_id": "SYN-SCI-01", "exam_id": "synthetic-exam", "class_level": "class-6", "paper": "",
+    "subject": "science", "medium": "hindi", "topic_title": "Water cycle", "source_mode": "syllabus",
+    "provenance_digest": "sha256:syn-sci", "depth_profile": "deep",
+    "source_units": [
+      {"unit_id": "c1", "kind": "step", "title": "Evaporation", "text": "Water from lakes and seas turns into vapour.", "page_ref": "", "provenance_digest": "sha256:c1"},
+      {"unit_id": "c2", "kind": "step", "title": "Condensation", "text": "Vapour cools and forms clouds.", "page_ref": "", "provenance_digest": "sha256:c2"},
+      {"unit_id": "c3", "kind": "step", "title": "Precipitation", "text": "Water falls from clouds as rain.", "page_ref": "", "provenance_digest": "sha256:c3"}
+    ]
+  },
+  "q133_iq_number_series": {
+    "objective_id": "Q133-IQ-P5B", "exam_id": "synthetic-exam", "class_level": "class-5", "paper": "paper-1",
+    "subject": "intelligence", "medium": "marathi", "topic_title": "Number series", "source_mode": "textbookless_iq",
+    "provenance_digest": "sha256:q133-num", "depth_profile": "standard", "seed": 7,
+    "source_units": [
+      {"unit_id": "r1", "kind": "rule", "title": "squares", "text": "Consecutive square numbers rule.", "page_ref": "", "provenance_digest": "sha256:bank-v1"},
+      {"unit_id": "q1", "kind": "series", "title": "item", "text": "4, 9, 16, 25, ?", "page_ref": "", "provenance_digest": "sha256:bank-v1"}
+    ]
+  },
+  "q133_iq_letter_series": {
+    "objective_id": "Q133-IQ-P5C", "exam_id": "synthetic-exam", "class_level": "class-5", "paper": "paper-1",
+    "subject": "reasoning", "medium": "english", "topic_title": "Letter series", "source_mode": "textbookless_iq",
+    "provenance_digest": "sha256:q133-let", "depth_profile": "quick",
+    "source_units": [
+      {"unit_id": "r1", "kind": "rule", "title": "steps", "text": "Letters move forward by a constant step.", "page_ref": "", "provenance_digest": "sha256:bank-v1"},
+      {"unit_id": "q1", "kind": "series", "title": "item", "text": "B, D, F, H, ?", "page_ref": "", "provenance_digest": "sha256:bank-v1"}
+    ]
+  },
+  "q133_iq_classification": {
+    "objective_id": "Q133-IQ-P5A", "exam_id": "synthetic-exam", "class_level": "class-5", "paper": "paper-1",
+    "subject": "mental-ability", "medium": "hindi", "topic_title": "Classification odd one out", "source_mode": "syllabus",
+    "provenance_digest": "sha256:q133-cls", "depth_profile": "standard",
+    "source_units": [
+      {"unit_id": "q1", "kind": "question", "title": "odd one", "text": "Odd one out: 3, 5, 7, 9", "page_ref": "", "provenance_digest": "sha256:bank-v1"}
+    ]
+  },
+  "q133_iq_ambiguous": {
+    "objective_id": "Q133-IQ-AMB", "exam_id": "synthetic-exam", "class_level": "class-5", "paper": "paper-1",
+    "subject": "iq", "medium": "english", "topic_title": "Number series", "source_mode": "textbookless_iq",
+    "provenance_digest": "sha256:q133-amb", "depth_profile": "standard",
+    "source_units": [
+      {"unit_id": "q1", "kind": "series", "title": "item", "text": "2, 4, 8, ?", "page_ref": "", "provenance_digest": "sha256:bank-v1"}
+    ]
+  }
+}
