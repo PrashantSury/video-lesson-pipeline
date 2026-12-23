@@ -1,4 +1,4 @@
-# Active task — Sprint 15 (Phase C) implemented on `sprint-15-integrated`; review & push pending
+# Active task — Sprint 16 (Phase D) implemented on `sprint-16-integrated`; review & push pending
 
 ## Checkpoint — 23 Dec 2026
 
@@ -11,10 +11,13 @@
   3. **S14-IMP-03 (`G1a` stress-test on real repo lessons):** Run `check_g1a_numeric_consistency` across all existing Marathi/English lesson JSONs and tighten Marathi fractions, percentages, and compound number words.
   4. **S14-IMP-04 (Ledger sync):** Keep `docs/autopilot/PROGRESS.md` synchronized as Sprint 14 real-content qualification items close.
 - **Real-content qualification remains BLOCKED** on owner inputs: Balbharati Maths textbook PDFs, the IQ syllabus PDF, a voiced legacy Version A render (or owner approval of a blocked comparison), and D4 (depth/rubric) / D5 (schema) sign-off. Synthetic fixtures prove contracts only and are not coverage evidence.
-- **Sprint 15 (Phase C) packages C1–C4 implemented and verified** on branch `sprint-15-integrated` (built from `origin/main` `41abf71`; Branch A `a6fcd27` C1 asset registry + C3 contextual layouts and Branch B `8e0e23d` C2 original diagrams merged with zero conflicts; C4 end-to-end wiring in `src/vlp/sprint15_visual_pipeline.py` with `tests/test_sprint15_integration.py`). **Review and fast-forward push to `main` pending — not pushed yet.**
+- **Sprint 15 (Phase C) packages C1–C4 implemented and verified** on branch `sprint-15-integrated` (built from `origin/main` `41abf71`; Branch A `a6fcd27` C1 asset registry + C3 contextual layouts and Branch B `8e0e23d` C2 original diagrams merged with zero conflicts; C4 end-to-end wiring in `src/vlp/sprint15_visual_pipeline.py` with `tests/test_sprint15_integration.py`). **Pushed fast-forward to `origin/main` (`fde39ff`) per owner instruction (23 Dec 2026).**
 - Learning note: [R-15](engineering-learning/sprint-notes/R-15.md).
 - **Sprint 15 human gates (not auto-approved):** S10-02 human verification of permitted textbook crops on real rendered frames, and D8 owner visual review of layouts/contact sheets. Unverified, rejected, restricted or missing crops are surfaced as `blocked_unverified_crop`. Real-content visual qualification (real frame/contact-sheet evidence on owner textbooks) remains pending owner inputs.
-- Next after review/push and owner acceptance of Sprint 15: Sprint 16 (Phase D) per the [execution plan](vlp-2.0/19-execution-plan.md).
+- **Sprint 16 (Phase D) packages D1–D4 implemented and verified** on branch `sprint-16-integrated` (built from `origin/main` `fde39ff`; Branch A `278c4a8` D1 renderer comparison + D2 editable timeline cues and Branch B `79ee4d0` D3 voiced G1b / pronunciation / sync QA merged with zero conflicts; D4 end-to-end wiring in `src/vlp/sprint16_render_pipeline.py` with `tests/test_sprint16_integration.py`). **Review and fast-forward push to `main` pending — not pushed yet.**
+- Learning note: [R-16](engineering-learning/sprint-notes/R-16.md).
+- **Sprint 16 human/owner gates (not auto-approved):** D6 owner approval before adopting any new renderer dependency (HyperFrames, Manim, etc.; pipeline falls back to `pillow_ffmpeg`), teacher listening review of real voiced outputs, and R-11.4/5 comparative audio/animation evidence on real C-voiced renders. Synthetic WAV fixtures prove contracts only (no false audio pass, changed-chunk cache/resume, fallback) and are not voiced-render evidence. Phase E handoff fingerprints (scene/asset/cue/renderer/config/combined) are produced per chunk.
+- Next after review/push and owner acceptance of Sprint 16: Sprint 17 (Phase E) per the [execution plan](vlp-2.0/19-execution-plan.md).
 
 ## Earlier checkpoint (pre-Sprint 14 readiness, superseded above)
 
