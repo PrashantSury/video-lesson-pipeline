@@ -987,6 +987,7 @@ class Plan:
                 "form": self.forms[e],
                 "can_move_draft": self.movable[e],
                 "can_import_workspace": self.can_import(e),
+                "lesson_exists": bool(self.info[e]["lesson_exists"]),
                 "silent_preview": self.info[e]["preview_only"],
                 "can_edit_topic": self.topic_locked(e) is None,
                 "preview": self.playable[e],
@@ -1008,6 +1009,7 @@ class Plan:
                 parsed = None
             series_catalog.append(_series_hierarchy(key, parsed))
         recent = list(dict.fromkeys(run for _, _, run in reversed(self.runs)))[:5]
+        textbook_available = bool(textbook_lesson.has_textbook(self.series))
         return {
             "series": self.key,
             "series_options": self.keys,
@@ -1022,7 +1024,8 @@ class Plan:
             "source_readiness": self.source_readiness,
             "available_count": len(self.ready),
             "total_count": len(self.ids),
-            "textbook_available": textbook_lesson.has_textbook(self.series),
+            "textbook_available": textbook_available,
+            "has_textbook": textbook_available,
             **(page.project(rows) if page else {"rows": rows}),
             "recent_runs": recent,
         }

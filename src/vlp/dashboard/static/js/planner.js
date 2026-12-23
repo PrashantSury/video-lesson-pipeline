@@ -1542,7 +1542,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
       });
       rowActions.append(editSlides);
     }
-    if (data.has_textbook && row.lesson_exists && row.can_run && !row.can_move_draft && row.state !== "approved" && row.state !== "uploaded") {
+    if ((data.has_textbook ?? data.textbook_available) && row.lesson_exists && row.can_run && !row.can_move_draft && row.state !== "approved" && row.state !== "uploaded") {
       const rebuild = el("button", "Rebuild lesson", "btn planner-rebuild");
       rebuild.type = "button";
       rebuild.setAttribute("aria-label", "Rebuild lesson " + row.episode);

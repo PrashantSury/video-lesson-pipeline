@@ -248,6 +248,24 @@ def test_planner_offers_lessons_from_the_textbook(project, book_series):
     assert row["textbook"]["chapter"] == "कौतुकाची थाप" and row["textbook"]["has_text"] is True
 
 
+def test_planner_snapshot_exposes_lesson_exists_and_has_textbook(project, book_series):
+    episode = book_series.data["episodes"][0]["id"]
+    snap_before = Plan(project, book_series.name).snapshot()
+    assert snap_before["textbook_available"] is True
+    assert snap_before["has_textbook"] is True
+    row_before = next(r for r in snap_before["rows"] if r["episode"] == episode)
+    assert row_before["lesson_exists"] is False
+
+    store = GenerationStore(project.output_dir / "dashboard-generation.sqlite")
+    job = store.create(book_series.name, [episode], "textbook", "script")
+    process(project, job["id"])
+
+    snap_after = Plan(project, book_series.name).snapshot()
+    assert snap_after["has_textbook"] is True
+    row_after = next(r for r in snap_after["rows"] if r["episode"] == episode)
+    assert row_after["lesson_exists"] is True
+
+
 def test_generation_job_builds_lesson_from_textbook(project, book_series):
     episode = book_series.data["episodes"][0]["id"]
     store = GenerationStore(project.output_dir / "dashboard-generation.sqlite")

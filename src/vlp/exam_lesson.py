@@ -1364,6 +1364,29 @@ def build_exam_lesson(
                 depth_profile=depth_cfg,
             )
             style_now = series.style()
+            v2_slides = list(lesson_data.get("slides") or [])
+            for sl in v2_slides:
+                sl["estimated_seconds"] = _estimate_slide_seconds(sl, style_now)
+            v2_est = round(sum(float(sl.get("estimated_seconds") or 0.0) for sl in v2_slides), 1)
+            v2_mcqs = sum(1 for sl in v2_slides if sl.get("kind") in ("mcq", "practice"))
+            v2_note, v2_short_justified, v2_long_warn = duration_summary(
+                v2_est,
+                actual_seconds=None,
+                style=style_now,
+                outline=outline,
+                validation=validation,
+                mcq_count=v2_mcqs,
+            )
+            stats_dict = lesson_data.setdefault("meta", {}).setdefault("stats", {})
+            stats_dict["slide_count"] = len(v2_slides)
+            stats_dict["mcq_count"] = v2_mcqs
+            stats_dict["estimated_seconds"] = v2_est
+            stats_dict["duration_note"] = v2_note
+            stats_dict["duration_short_justified"] = v2_short_justified
+            if v2_long_warn:
+                qg_warns = lesson_data.setdefault("meta", {}).setdefault("quality_gate", {}).setdefault("warnings", [])
+                if v2_long_warn not in qg_warns:
+                    qg_warns.append(v2_long_warn)
             v2_errors = validate_lesson(
                 Lesson(lesson_path, lesson_data),
                 style_now.get("speech_rules") or {},
