@@ -1,6 +1,7 @@
 """Foreground worker. A project lock spans effects, including long renders."""
 
 import argparse
+import sqlite3
 import time
 from collections import Counter
 from collections.abc import Iterator
@@ -11,18 +12,35 @@ from uuid import uuid4
 from filelock import FileLock, Timeout
 
 from vlp.config import ConfigError, Project
-from vlp.orchestrator.checkpoints import Lease, WorkflowError, WorkflowStore
+from vlp.orchestrator.checkpoints import Lease, WorkflowBusy, WorkflowError, WorkflowStore
 from vlp.orchestrator.graph import State, build
 from vlp.pipeline import Pipeline
 
+# A lease must outlive any brief stall of the heartbeat thread (CPU saturation,
+# antivirus scans, a PC pause). It is renewed well before it can expire.
+LEASE_TTL = 120.0
+HEARTBEAT_INTERVAL = 15.0
+
 
 @contextmanager
-def heartbeat(db: WorkflowStore, lease: Lease) -> Iterator[None]:
+def heartbeat(
+    db: WorkflowStore, lease: Lease, *, ttl: float = LEASE_TTL, interval: float = HEARTBEAT_INTERVAL
+) -> Iterator[None]:
     stop = Event()
 
     def renew() -> None:
-        while not stop.wait(10):
-            db.renew(lease, 30)
+        while not stop.wait(interval):
+            try:
+                db.renew(lease, ttl)
+            except (WorkflowBusy, sqlite3.OperationalError):
+                # Transient lock contention (for example "database is locked"):
+                # keep the heartbeat alive and try again on the next tick.
+                continue
+            except WorkflowError:
+                # The lease was genuinely lost (expired or taken over). The
+                # foreground stage record or release reports it cleanly, so end
+                # this thread without an unhandled-exception traceback.
+                return
 
     thread = Thread(target=renew, daemon=True)
     thread.start()
@@ -99,7 +117,7 @@ def work(db: WorkflowStore, run_id: str, pipe: Pipeline, saver: object) -> None:
                 db.control(run_id, pause=True)
                 return
             try:
-                lease = db.claim(job["thread_id"], owner, ttl=30)
+                lease = db.claim(job["thread_id"], owner, ttl=LEASE_TTL)
             except WorkflowError:
                 if db.run(run_id)["pause_requested"]:
                     return
