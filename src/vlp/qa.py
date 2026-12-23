@@ -137,15 +137,16 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
             under)
     bad, english = [], []
     words = lesson.data.get("translit") or {}
+    spoken_mr = lesson.data.get("spoken_mr") or {}
     for slide in lesson.slides:
         for it in lesson.items(slide):
             if not isinstance(it, Speech):
                 continue
-            vlang, _ = resolve(it.lang, it.text, style, words, base_lang=lesson.language)
+            vlang, _ = resolve(it.lang, it.text, style, words, base_lang=lesson.language, lesson_spoken=spoken_mr)
             rules = style.get("speech_rules", {}).get(vlang, {})
             if rules.get("forbid_digits") and DIGITS.search(it.text):
                 bad.append(it.text[:60])
-            english += leftover_latin(it.lang, it.text, style, words, base_lang=lesson.language)
+            english += leftover_latin(it.lang, it.text, style, words, base_lang=lesson.language, lesson_spoken=spoken_mr)
     chk("no_digits_in_spoken_text", not bad, bad)
     chk("no_untransliterated_english_in_speech", not english, sorted(set(english)))
     errs = limit_errors(meta["title"], meta["description"], meta["tags"])

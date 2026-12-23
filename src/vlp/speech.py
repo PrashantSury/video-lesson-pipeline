@@ -1,8 +1,10 @@
-"""What is actually spoken: transliteration of foreign-script words into the voice's script.
+"""What is actually spoken: transliteration and spoken-form normalization into the voice's script.
 
 Voice v2 reads English words with the single Marathi voice by writing them in Devanagari
-("book" -> "बुक"). The slides keep the English text; only the *spoken* text changes. This is
-configured per language under `translit:` in the style (see config/style.example.yaml):
+("book" -> "बुक"), and normalizes formal/written Marathi spellings into natural spoken Marathi
+("समजले" -> "समजलं", "पहिले तुमचे" -> "पहिलं तुमचं") for edge-tts. The slides keep the original
+textbook text; only the *spoken* text changes. This is configured per language under `translit:`
+in the style (see config/style.example.yaml):
 
     translit:
       mr:
@@ -11,9 +13,13 @@ configured per language under `translit:` in the style (see config/style.example
         maps: ["builtin:en-mr"]   # JSON files {"words": {...}, "letters": {...}}
         words: {}             # extra word -> spoken form (also: `translit` in a lesson file)
         letters: {}           # letter-name overrides
+        spoken_normalize: true    # rewrite formal Marathi -> natural spoken Marathi for TTS
+        spoken_maps: ["builtin:mr-spoken"]  # JSON files {"phrases": {...}, "words": {...}}
+        spoken_words: {}      # extra Marathi spoken-form overrides (also: `spoken_mr` in a lesson file)
 
-Order of lookup for a word: lesson `translit` > style `words` > map files > single letters (letter
-names) > left alone (and reported, so validation can fail instead of the voice mangling it).
+Order of lookup for an English word: lesson `translit` > style `words` > map files > single letters
+(letter names) > left alone (and reported, so validation can fail instead of the voice mangling it).
+Order of lookup for Marathi spoken forms: lesson `spoken_mr` > style `spoken_words` > `spoken_maps`.
 """
 
 from __future__ import annotations
@@ -26,6 +32,13 @@ from typing import Any
 from vlp.config import ASSETS_DIR, ConfigError
 
 LATIN = re.compile(r"[A-Za-z][A-Za-z']*")
+_DEVANAGARI_BEFORE = r"(?<![\u0900-\u097F])"
+_DEVANAGARI_AFTER = r"(?![\u0900-\u097F])"
+_ARROW_RE = re.compile(r"\s*(?:→|->)\s*")
+_EMDASH_RE = re.compile(r"\s*—\s*")
+_MULTI_SPACE_RE = re.compile(r"\s+")
+_SPACE_BEFORE_COMMA_RE = re.compile(r"\s+,")
+_DUP_COMMA_RE = re.compile(r",\s*,+")
 _CACHE: dict[str, dict[str, Any]] = {}
 
 
@@ -78,8 +91,73 @@ class Transliterator:
         return LATIN.findall(self.to_spoken(text))
 
 
-def resolve(lang: str, text: str, style: dict[str, Any], lesson_words: dict[str, str] | None = None,
-            root: Path | None = None, base_lang: str | None = None) -> tuple[str, str]:
+class MarathiSpokenNormalizer:
+    """Normalize formal/written Marathi spellings into natural spoken Marathi for TTS.
+
+    Uses Devanagari-safe boundaries (?<![\u0900-\u097F]) / (?![\u0900-\u097F]) instead of \\b so
+    combining matras and anusvara never break word boundaries and inflected words like केलेल्या or
+    झालेले are never partially corrupted.
+    """
+
+    def __init__(
+        self,
+        cfg: dict[str, Any],
+        lesson_spoken: dict[str, str] | None = None,
+        root: Path | None = None,
+    ):
+        self.cfg = cfg
+        self.enabled = bool(cfg.get("spoken_normalize", True))
+        self.replacements: dict[str, str] = {}
+        if self.enabled:
+            for ref in cfg.get("spoken_maps", ["builtin:mr-spoken"]):
+                data = _load_map(ref, root)
+                for key, val in (data.get("words") or {}).items():
+                    if key:
+                        self.replacements[str(key)] = str(val)
+                for key, val in (data.get("phrases") or {}).items():
+                    if key:
+                        self.replacements[str(key)] = str(val)
+            for key, val in (cfg.get("spoken_words") or {}).items():
+                if key:
+                    self.replacements[str(key)] = str(val)
+            for key, val in (cfg.get("spoken_phrases") or {}).items():
+                if key:
+                    self.replacements[str(key)] = str(val)
+            for key, val in (lesson_spoken or {}).items():
+                if key:
+                    self.replacements[str(key)] = str(val)
+
+        if self.enabled and self.replacements:
+            ordered = sorted(self.replacements.keys(), key=len, reverse=True)
+            alternation = "|".join(re.escape(k) for k in ordered)
+            self._pattern: re.Pattern[str] | None = re.compile(
+                f"{_DEVANAGARI_BEFORE}(?:{alternation}){_DEVANAGARI_AFTER}"
+            )
+        else:
+            self._pattern = None
+
+    def normalize(self, text: str) -> str:
+        if not self.enabled or not text:
+            return text
+        out = _ARROW_RE.sub(" म्हणजे ", text)
+        out = _EMDASH_RE.sub(", ", out)
+        if self._pattern is not None:
+            out = self._pattern.sub(lambda m: self.replacements[m.group(0)], out)
+        out = _SPACE_BEFORE_COMMA_RE.sub(",", out)
+        out = _DUP_COMMA_RE.sub(",", out)
+        out = _MULTI_SPACE_RE.sub(" ", out).strip()
+        return out
+
+
+def resolve(
+    lang: str,
+    text: str,
+    style: dict[str, Any],
+    lesson_words: dict[str, str] | None = None,
+    root: Path | None = None,
+    base_lang: str | None = None,
+    lesson_spoken: dict[str, str] | None = None,
+) -> tuple[str, str]:
     """(voice language, spoken text) for a phrase tagged with `lang` in a lesson whose language is `base_lang`.
 
     `from` languages are only redirected inside a lesson written in the target language, so an
@@ -88,14 +166,28 @@ def resolve(lang: str, text: str, style: dict[str, Any], lesson_words: dict[str,
         if cfg.get("mode", "devanagari") != "devanagari":
             continue
         if lang == target or (lang in cfg.get("from", ["en"]) and base_lang in (None, target)):
-            return target, Transliterator(cfg, lesson_words, root).to_spoken(text)
+            spoken = Transliterator(cfg, lesson_words, root).to_spoken(text)
+            if target == "mr" or cfg.get("spoken_maps") or cfg.get("spoken_words") or lesson_spoken:
+                spoken = MarathiSpokenNormalizer(cfg, lesson_spoken, root).normalize(spoken)
+            return target, spoken
+    if lang == "mr":
+        mr_cfg = (style.get("translit") or {}).get("mr") or {}
+        if mr_cfg.get("spoken_normalize", True) and (mr_cfg or lesson_spoken):
+            return lang, MarathiSpokenNormalizer(mr_cfg, lesson_spoken, root).normalize(text)
     return lang, text
 
 
-def leftover_latin(lang: str, text: str, style: dict[str, Any], lesson_words: dict[str, str] | None = None,
-                   root: Path | None = None, base_lang: str | None = None) -> list[str]:
+def leftover_latin(
+    lang: str,
+    text: str,
+    style: dict[str, Any],
+    lesson_words: dict[str, str] | None = None,
+    root: Path | None = None,
+    base_lang: str | None = None,
+    lesson_spoken: dict[str, str] | None = None,
+) -> list[str]:
     """Latin words that would still be spoken as-is by a transliterating voice (empty = fine)."""
-    target, spoken = resolve(lang, text, style, lesson_words, root, base_lang)
+    target, spoken = resolve(lang, text, style, lesson_words, root, base_lang, lesson_spoken)
     if target not in (style.get("translit") or {}) or (style["translit"][target].get("mode") != "devanagari"):
         return []
     return LATIN.findall(spoken)

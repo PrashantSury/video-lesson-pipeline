@@ -105,7 +105,7 @@ def file_name(info: ChunkInfo, total: int) -> str:
 def hash_context(lesson_data: dict[str, Any], style: dict[str, Any], theme: str, logo: Path | None,
                  tts_provider: str | None) -> dict[str, Any]:
     ctx = {"v": __version__, "layout_revision": LAYOUT_REVISION, "theme": theme, "tts": tts_provider or "",
-           "lesson": {k: lesson_data.get(k) for k in ("language", "header", "labels", "translit", "theme")},
+           "lesson": {k: lesson_data.get(k) for k in ("language", "header", "labels", "translit", "spoken_mr", "theme")},
            "style": {k: v for k, v in style.items() if k not in _NOT_IN_HASH},
            "logo": sha256_file(logo) if logo and logo.is_file() else ""}
     if theme_shows_progress(theme):  # the "03 / 08" counter and bar make a slide's picture depend on its place

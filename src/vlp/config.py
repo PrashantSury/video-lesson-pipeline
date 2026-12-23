@@ -61,7 +61,13 @@ DEFAULT_STYLE: dict[str, Any] = {
     },
     # English (and single letters) spoken in Devanagari by the Marathi voice. mode: voice keeps the
     # old behaviour (`en:` phrases are read by voices.en). Configure another language the same way.
-    "translit": {"mr": {"mode": "devanagari", "from": ["en"], "maps": ["builtin:en-mr"], "words": {}, "letters": {}}},
+    "translit": {
+        "mr": {
+            "mode": "devanagari", "from": ["en"], "maps": ["builtin:en-mr"],
+            "words": {}, "letters": {},
+            "spoken_normalize": True, "spoken_maps": ["builtin:mr-spoken"], "spoken_words": {},
+        },
+    },
     "speech_rules": {"mr": {"forbid_digits": True}},
     # Per-segment pause model: after each spoken segment a pause is owed. Explicit (`|0.8`, pause_after)
     # wins, then by_style, then sentence_end / phrase by the last character. `scale` multiplies all of them.

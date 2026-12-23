@@ -49,6 +49,7 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS,
     custom = custom or {}
     scale = float(p.get("scale", 1.0))
     words = lesson.data.get("translit") or {}
+    spoken_mr = lesson.data.get("spoken_mr") or {}
     t = 0.0 if 0 in custom else frame_align(float(p["lead"]), fps)
     slides: list[dict[str, Any]] = []
     chunks: list[tuple[float, np.ndarray]] = []
@@ -67,7 +68,7 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS,
         prev: tuple[Speech, str] | None = None
         for it in lesson.items(slide):
             if isinstance(it, Speech):
-                vlang, text = resolve(it.lang, it.text, style, words, base_lang=lesson.language)
+                vlang, text = resolve(it.lang, it.text, style, words, base_lang=lesson.language, lesson_spoken=spoken_mr)
                 if prev is not None and prev[1] != vlang and prev[0].pause_after is None \
                         and prev[0].style not in p.get("by_style", {}):
                     carry = float(p["lang_switch"]) * scale  # optional `en:` voice switch

@@ -324,6 +324,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
     from vlp.speech import leftover_latin, resolve
 
     words = lesson.data.get("translit") or {}
+    spoken_mr = lesson.data.get("spoken_mr") or {}
     d = lesson.data
     errors: list[str] = []
     if "schema_version" in d:
@@ -407,7 +408,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
             errors.append(f"slide {i}: no narration in 'say'")
         for it in items:
             if isinstance(it, Speech):
-                vlang, _spoken = resolve(it.lang, it.text, style or {}, words, base_lang=lesson.language)
+                vlang, _spoken = resolve(it.lang, it.text, style or {}, words, base_lang=lesson.language, lesson_spoken=spoken_mr)
                 if vlang not in voices:
                     errors.append(f"slide {i}: no voice configured for language '{vlang}'")
                 rules = speech_rules.get(vlang, {})
@@ -415,7 +416,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
                     errors.append(f"slide {i}: digits or % in '{vlang}' speech ('{it.text[:40]}'): "
                                   "write numbers as words so the voice reads them correctly")
                 if style:
-                    left = leftover_latin(it.lang, it.text, style, words, base_lang=lesson.language)
+                    left = leftover_latin(it.lang, it.text, style, words, base_lang=lesson.language, lesson_spoken=spoken_mr)
                     if left:
                         errors.append(f"slide {i}: English word(s) {sorted(set(left))} have no spoken Devanagari form: add them "
                                       "to the lesson's \"translit\" or style translit.<lang>.words")
