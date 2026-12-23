@@ -1,10 +1,15 @@
-# Active task — Sprint 14 (Phase B) implemented on `sprint-14-integrated`; review and push pending
+# Active task — Sprint 14 (Phase B) pushed to `main`; Sprint 15 (Phase C) starting
 
 ## Checkpoint — 23 Dec 2026
 
 - **V2-PREFLIGHT-01 fixed** in `b66ec1b`: `content/lessons/example/ex01.json` restored to `"theme": "chai_hybrid"` (no test, default or precedence change).
-- **Sprint 14 (Phase B) packages B1–B4 implemented and verified** on branch `sprint-14-integrated` (built from `b66ec1b`; Branch A `15ebc11` B1 + B4 G1a/G1b QA and Branch B `898a32b` B2/B3 depth profiles, pedagogy plans and subject strategies merged with zero conflicts; B4 end-to-end wiring in `src/vlp/sprint14_pipeline.py`). **Review and fast-forward push to `main` pending**; nothing pushed yet.
+- **Sprint 14 (Phase B) packages B1–B4 implemented and verified** on branch `sprint-14-integrated` (built from `b66ec1b`; Branch A `15ebc11` B1 + B4 G1a/G1b QA and Branch B `898a32b` B2/B3 depth profiles, pedagogy plans and subject strategies merged with zero conflicts; B4 end-to-end wiring in `src/vlp/sprint14_pipeline.py`). **Pushed fast-forward to `origin/main` per owner instruction (23 Dec 2026).**
 - Learning note: [R-14](engineering-learning/sprint-notes/R-14.md).
+- **Sprint 14 follow-up improvements (tracked for owner review — do not miss):**
+  1. **S14-IMP-01 (B1 ↔ B2 contract cleanup):** Unify short/long medium codes (`mr`/`marathi`, `en`/`english`, `hi`/`hindi`) and separate `scope_units` vs `teaching_units` directly inside `src/vlp/source_mode.py` and `src/vlp/subject_strategies/` instead of translating in `src/vlp/sprint14_pipeline.py`.
+  2. **S14-IMP-02 (CLI / `exam_lesson.py` V2 wiring + optional local Ollama hook):** Wire `sprint14_pipeline.py` as an opt-in V2 generation path in `exam_lesson.py` / CLI with deterministic fallback and optional local-only Ollama adapter.
+  3. **S14-IMP-03 (`G1a` stress-test on real repo lessons):** Run `check_g1a_numeric_consistency` across all existing Marathi/English lesson JSONs and tighten Marathi fractions, percentages, and compound number words.
+  4. **S14-IMP-04 (Ledger sync):** Keep `docs/autopilot/PROGRESS.md` synchronized as Sprint 14 real-content qualification items close.
 - **Real-content qualification remains BLOCKED** on owner inputs: Balbharati Maths textbook PDFs, the IQ syllabus PDF, a voiced legacy Version A render (or owner approval of a blocked comparison), and D4 (depth/rubric) / D5 (schema) sign-off. Synthetic fixtures prove contracts only and are not coverage evidence.
 - Next after review/push and owner acceptance of Sprint 14: Sprint 15 (Phase C) per the [execution plan](vlp-2.0/19-execution-plan.md).
 
