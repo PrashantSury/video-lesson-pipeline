@@ -4,6 +4,9 @@ Balbharati PDFs carry a broken text layer for Marathi: copied text shows doubled
 replacement glyphs after the i-sign (नि�र्णय) and doubled consonants after a reph (वर्षष). The damage follows a
 small number of fixed patterns, so :func:`repair_text` undoes it. Pages whose text layer is missing or still damaged
 after repair are read with Tesseract OCR (Marathi language data ``mar``) when it is installed.
+Older books (for example EVS Part 2, Shivchhatrapati) use legacy non-Unicode Devanagari fonts (Shree-Lipi, KrutiDev):
+their text layer is ASCII gibberish such as ``{edOÝ‘mnyduMm``. Such pages are recognised by :func:`legacy_encoded`
+and read with OCR as well.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unicodedata
 from collections import Counter
 from dataclasses import asdict, dataclass, field
@@ -44,6 +48,8 @@ _DUP_AFTER_REPH = re.compile(r"(र्)([क-ह])\2(?!\u094d)")
 _SPLIT_AFTER_ANUSVARA = re.compile(r"([\u093e-\u094c]\u0902) (?=[क-ह])")
 _LONE_SIGN = re.compile(rf"(?:(?<=\s)|^)[{_SIGNS}](?=\s|$)", re.M)
 _SEMICOLON_IN_WORD = re.compile(r"(?<=\u093f)[;:](?=[\u0900-\u097f])")
+# Broken 2026 text layers glue a stray symbol into a word: दि(लेल्या, नि*र्मिती, ठि"काणी.
+_JUNK_INSIDE_WORD = re.compile(rf'(?<=[{_DEV}])[(*"#)&](?=[{_DEV}])')
 _BAD = re.compile(rf"\ufffd|([{_SIGNS}\u094d])\1|(?:^|\s)[\u093e-\u094d]"
                   rf"|[A-Za-z0-9%\x7f-\xff][{_DEV}]|[{_DEV}][A-Za-z0-9%\x7f-\xff]")
 PAGE_NUMBER = re.compile(rf"^[0-9{_DEV_DIGITS}]{{1,3}}$")
@@ -71,6 +77,7 @@ def repair_text(text: str) -> str:
         text = text.translate(_BENGALI_TO_DEV_SIGNS)
     text = _THIN_SPACES.sub(" ", text)
     text = _JUNK_AFTER_DEV.sub("", text)
+    text = _JUNK_INSIDE_WORD.sub("", text)
     text = _SEMICOLON_IN_WORD.sub("", text)
     text = _SPLIT_DUP_SIGN.sub(r"\1", text)
     text = _SPLIT_LEADING_SIGN.sub(r"\1", text)
@@ -82,11 +89,63 @@ def repair_text(text: str) -> str:
 
 
 def damage(text: str) -> float:
-    """Share of words that still look broken (0 = clean). Text with no letters counts as fully damaged."""
+    """Share of words that still look broken (0 = clean). Text with no letters counts as fully damaged.
+    Legacy-encoded (ASCII gibberish) text counts as fully damaged."""
+    if legacy_encoded(text):
+        return 1.0
     words = [w for w in text.split() if re.search(rf"[{_DEV}A-Za-z]", w)]
     if not words:
         return 1.0
     return sum(1 for w in words if _BAD.search(" " + w)) / len(words)
+
+
+_LEGACY_EDGE = '.,;:!?()\'"‘’“”,-–—…/|।'
+_LEGACY_INNER = re.compile("[^A-Za-z0-9'’-]|[À-ɏ]")
+
+
+_LEGACY_FONT = re.compile(r"SHREE-?DEV|KRUTI|KIRTI|DEVLYS|CHANAKYA|WALKMAN|SHIVAJI", re.I)
+_SHADOW_SHIFT = 1.5  # points: a redrawn (shadow/outline) copy of a span sits within this distance
+
+
+def legacy_font_page(page: Any) -> bool:
+    """True when most letters on the page come from a legacy non-Unicode Devanagari font.
+
+    Catches short captions whose gibberish happens to look like plain Latin words (ehmOramOo).
+    """
+    legacy = other = 0
+    try:
+        blocks = page.get_text("dict")["blocks"]
+    except Exception:  # pragma: no cover - unreadable page objects
+        return False
+    for block in blocks:
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                letters = sum(1 for c in span["text"] if c.isalpha())
+                if _LEGACY_FONT.search(str(span.get("font", ""))):
+                    legacy += letters
+                else:
+                    other += letters
+    return legacy >= 3 and legacy > other
+
+
+def legacy_encoded(text: str) -> bool:
+    """True when the text layer is legacy non-Unicode Devanagari (Shree-Lipi, KrutiDev...), i.e. ASCII gibberish.
+
+    In those fonts most "words" mix Latin letters with symbols or accented letters ({edOÝ‘mnyduMm,
+    ‘hmamîQ´>), while real English words only carry punctuation at their edges. Pages with more
+    Devanagari than Latin letters are Unicode pages, even when a few legacy words appear on them.
+    """
+    latin = [t for t in text.split() if re.search("[A-Za-z]", t)]
+    if not latin:
+        return False
+    odd = sum(1 for t in latin if _LEGACY_INNER.search(t.strip(_LEGACY_EDGE)))
+    latin_chars = sum(len(re.findall("[A-Za-z]", t)) for t in latin)
+    dev_chars = len(_HAS_DEV.findall(text))
+    if latin_chars <= dev_chars:
+        return False
+    if len(latin) < 3:  # a short caption such as "ehmOramOo"
+        return odd == len(latin) and latin_chars >= 6
+    return odd / len(latin) >= 0.35
 
 
 def garbled(raw: str) -> bool:
@@ -95,6 +154,23 @@ def garbled(raw: str) -> bool:
 
 
 # ---------------------------------------------------------------- OCR
+def tesseract_env() -> dict[str, str] | None:
+    """Environment for Tesseract, or None to inherit this process's environment unchanged.
+
+    On Windows a per-user install keeps its language data in %LOCALAPPDATA%\\Tesseract-OCR\\tessdata. When
+    TESSDATA_PREFIX is not set, point Tesseract there if that folder holds language data.
+    """
+    if sys.platform != "win32" or os.environ.get("TESSDATA_PREFIX"):
+        return None
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        return None
+    folder = Path(local) / "Tesseract-OCR" / "tessdata"
+    if not folder.is_dir() or not any(folder.glob("*.traineddata")):
+        return None
+    return {**os.environ, "TESSDATA_PREFIX": str(folder)}
+
+
 def tesseract_command() -> str | None:
     """The Tesseract program: VLP_TESSERACT, then PATH, then the usual Windows install folders."""
     configured = os.environ.get("VLP_TESSERACT")
@@ -115,7 +191,8 @@ def ocr_status(lang: str = "mar") -> tuple[bool, str]:
     if cmd is None:
         return False, "Marathi OCR isn't installed on this PC. Install Tesseract with Marathi once."
     try:
-        out = subprocess.run([cmd, "--list-langs"], capture_output=True, timeout=30, check=False)
+        out = subprocess.run([cmd, "--list-langs"], capture_output=True, timeout=30, check=False,
+                                     env=tesseract_env())
     except (OSError, subprocess.SubprocessError):
         return False, "Marathi OCR isn't working on this PC. Reinstall Tesseract with Marathi."
     langs = set((out.stdout + out.stderr).decode("utf-8", "replace").split())
@@ -130,7 +207,7 @@ def _tesseract(png: bytes, lang: str, extra: list[str]) -> str:
         raise OcrUnavailable(ocr_status(lang)[1])
     try:
         result = subprocess.run([cmd, "stdin", "stdout", "-l", lang, *extra], input=png, capture_output=True,
-                                timeout=300, check=False)
+                                timeout=300, check=False, env=tesseract_env())
     except (OSError, subprocess.SubprocessError) as exc:
         raise OcrUnavailable("Marathi OCR isn't working on this PC. Reinstall Tesseract with Marathi.") from exc
     if result.returncode != 0:
@@ -139,23 +216,212 @@ def _tesseract(png: bytes, lang: str, extra: list[str]) -> str:
     return unicodedata.normalize("NFC", result.stdout.decode("utf-8", "replace"))
 
 
+def column_regions(page: Any) -> list[Any] | None:
+    """Clip rectangles in reading order when the page has two text columns, else None.
+
+    Uses the text positions, which are right even when a legacy font makes the characters gibberish.
+    """
+    import pymupdf
+
+    width, height = page.rect.width, page.rect.height
+    blocks = [b for b in page.get_text("blocks") if b[6] == 0 and b[4].strip()]
+    if len(blocks) < 3:
+        return None
+    best: tuple[float, list[Any], list[Any], list[Any]] | None = None
+    for i in range(36, 65):
+        x = width * i / 100
+        cross = [b for b in blocks if b[0] < x - 2 and b[2] > x + 2]
+        left = [b for b in blocks if b[2] <= x + 2 and not any(b is c for c in cross)]
+        right = [b for b in blocks if b[0] >= x - 2 and not any(b is c for c in cross)]
+        if len(left) < 2 or len(right) < 2:
+            continue
+        gap = min(b[0] for b in right) - max(b[2] for b in left)
+        overlap = (min(max(b[3] for b in left), max(b[3] for b in right))
+                   - max(min(b[1] for b in left), min(b[1] for b in right)))
+        if gap < 3 or overlap < 60:
+            continue
+        if best is None or gap > best[0]:
+            best = (gap, cross, left, right)
+    if best is None:
+        return None
+    _gap, cross, left, right = best
+    top = min(min(b[1] for b in left), min(b[1] for b in right))
+    bottom = max(max(b[3] for b in left), max(b[3] for b in right))
+    above = [b for b in cross if b[3] <= top + 4]
+    below = [b for b in cross if b[1] >= bottom - 4]
+    if len(above) + len(below) != len(cross):
+        return None  # something spans both columns in the middle
+    split = (max(b[2] for b in left) + min(b[0] for b in right)) / 2
+    regions = []
+    y_start = 0.0
+    if above:
+        y_start = max(b[3] for b in above) + 2
+        regions.append(pymupdf.Rect(0, 0, width, y_start))
+    y_end = min(b[1] for b in below) - 2 if below else height
+    regions.append(pymupdf.Rect(0, y_start, split, y_end))
+    regions.append(pymupdf.Rect(split, y_start, width, y_end))
+    if below:
+        regions.append(pymupdf.Rect(0, y_end, width, height))
+    return regions
+
+
 def ocr_page_text(page: Any, lang: str = "mar") -> str:
+    regions = column_regions(page)
+    if regions:  # read each column on its own so the two columns are not read line by line across the page
+        parts = [_tesseract(page.get_pixmap(dpi=300, clip=rect).tobytes("png"), lang, ["--psm", "6"]) for rect in regions]
+        return chr(10).join(part.strip() for part in parts if part.strip())
     return _tesseract(page.get_pixmap(dpi=300).tobytes("png"), lang, ["--psm", "3"])
 
 
-def ocr_page_words(page: Any, lang: str = "mar") -> list[tuple[float, float, float, float, str, int]]:
-    """Words with boxes from Tesseract TSV, in PDF points, like PyMuPDF's words: (x0, y0, x1, y1, text, block)."""
+def _ocr_words_from_tsv(tsv: str, dx: float = 0.0, dy: float = 0.0, block_offset: int = 0
+                        ) -> list[tuple[float, float, float, float, str, int]]:
     scale = 72 / 300
-    tsv = _tesseract(page.get_pixmap(dpi=300).tobytes("png"), lang, ["--psm", "3", "tsv"])
     words = []
     for line in tsv.splitlines()[1:]:
         cols = line.split("\t")
         if len(cols) < 12 or not cols[11].strip() or cols[0] != "5":
             continue
         left, top, width, height = (int(c) for c in cols[6:10])
-        words.append((left * scale, top * scale, (left + width) * scale, (top + height) * scale, cols[11].strip(),
-                      int(cols[2])))
+        words.append((dx + left * scale, dy + top * scale, dx + (left + width) * scale, dy + (top + height) * scale,
+                      cols[11].strip(), block_offset + int(cols[2])))
     return words
+
+
+def ocr_page_words(page: Any, lang: str = "mar") -> list[tuple[float, float, float, float, str, int]]:
+    """Words with boxes from Tesseract TSV, in PDF points, like PyMuPDF's words: (x0, y0, x1, y1, text, block)."""
+    tsv = _tesseract(page.get_pixmap(dpi=300).tobytes("png"), lang, ["--psm", "3", "tsv"])
+    return _ocr_words_from_tsv(tsv)
+
+
+_PLAIN_NUMBER = re.compile(rf"^[{_DEV_DIGITS}0-9]{{1,3}}[.)]?$")
+
+
+def _legacy_table_rows(page: Any) -> list[list[Any]]:
+    """Rows of a legacy-encoded contents table: [number word, title words..., page word], top to bottom."""
+    words = [w for w in page.get_text("words") if w[4].strip()]
+    rows: list[list[Any]] = []
+    for w in sorted(words, key=lambda w: ((w[1] + w[3]) / 2, w[0])):
+        mid = (w[1] + w[3]) / 2
+        for row in rows:
+            if abs(row[0][6] - mid) < 5:
+                row.append((*w[:6], mid))
+                break
+        else:
+            rows.append([(*w[:6], mid)])
+    table = []
+    for row in rows:
+        row.sort(key=lambda w: w[0])
+        if len(row) >= 3 and _PLAIN_NUMBER.match(row[0][4].strip()) and PAGE_NUMBER.match(row[-1][4].strip()):
+            table.append(row)
+    return table
+
+
+def legacy_page_words(page: Any, lang: str = "mar") -> list[tuple[float, float, float, float, str, int]]:
+    """OCR words for a legacy-encoded page.
+
+    A contents table is read row by row: the table rules make whole-page OCR drop or garble rows, while the
+    legacy text layer still gives the exact position of every row, and its numbers are ordinary digits.
+    Other pages are read column by column when they have two columns.
+    """
+    import pymupdf
+
+    table = _legacy_table_rows(page)
+    if len(table) >= 3:
+        out: list[tuple[float, float, float, float, str, int]] = []
+        top = min(row[0][1] for row in table)
+        head = pymupdf.Rect(0, 0, page.rect.width, max(1.0, top - 3))
+        tsv = _tesseract(page.get_pixmap(dpi=300, clip=head).tobytes("png"), lang, ["--psm", "6", "tsv"])
+        out.extend(_ocr_words_from_tsv(tsv))
+        for index, row in enumerate(table):
+            number, page_word = row[0], row[-1]
+            title = row[1:-1]
+            block = 100 + index
+            y0, y1 = min(w[1] for w in row), max(w[3] for w in row)
+            out.append((number[0], y0, number[2], y1, number[4].strip(), block))
+            clip = pymupdf.Rect(min(w[0] for w in title) - 6, y0 - 4, max(w[2] for w in title) + 6, y1 + 4)
+            text = _tesseract(page.get_pixmap(dpi=300, clip=clip).tobytes("png"), lang, ["--psm", "7"]).strip()
+            text = " ".join(text.split())
+            if text:
+                out.append((title[0][0], y0, title[-1][2], y1, text, block))
+            out.append((page_word[0], y0, page_word[2], y1, page_word[4].strip(), block))
+        return out
+    regions = column_regions(page)
+    if regions:
+        words_out: list[tuple[float, float, float, float, str, int]] = []
+        for index, rect in enumerate(regions):
+            tsv = _tesseract(page.get_pixmap(dpi=300, clip=rect).tobytes("png"), lang, ["--psm", "6", "tsv"])
+            words_out.extend(_ocr_words_from_tsv(tsv, rect.x0, rect.y0, 1000 * index))
+        return words_out
+    return ocr_page_words(page, lang)
+
+
+def _shadow_repeats(page: Any) -> Counter[str]:
+    """Words that are drawn again at the same place (shadow or outline text): {word: number of copies}."""
+    repeats: Counter[str] = Counter()
+    spans: list[tuple[str, float, float]] = []
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                text = span["text"]
+                if not text.strip():
+                    continue
+                x, y = span["bbox"][0], span["bbox"][1]
+                if any(t == text and abs(x - sx) <= _SHADOW_SHIFT and abs(y - sy) <= _SHADOW_SHIFT for t, sx, sy in spans):
+                    repeats.update(text.split())
+                else:
+                    spans.append((text, x, y))
+    words = Counter((w[4], round(w[0], 1), round(w[1], 1)) for w in page.get_text("words") if w[4].strip())
+    for (text, _x, _y), count in words.items():
+        if count > 1:
+            repeats[text] = max(repeats[text], count - 1)
+    # a lone dash or bullet drawn twice is not worth touching
+    return Counter({text: count for text, count in repeats.items() if re.search(rf"[{_DEV}A-Za-z0-9{_DEV_DIGITS}]", text)})
+
+
+def drop_shadow_words(page: Any, words: list[Any]) -> list[Any]:
+    """Words without redrawn copies (shadow or outline text drawn again at the same place)."""
+    budget = _shadow_repeats(page)
+    if not budget:
+        return words
+    seen: set[tuple[str, float, float]] = set()
+    out = []
+    for w in words:
+        key = (w[4], round(w[0], 1), round(w[1], 1))
+        if key in seen and budget[w[4]] > 0:
+            budget[w[4]] -= 1
+            continue
+        seen.add(key)
+        out.append(w)
+    return out
+
+
+def shadow_free_text(page: Any) -> str | None:
+    """Page text (get_text(sort=True)) with redrawn shadow/outline copies removed, or None when there are none.
+
+    A redrawn copy shows up in the sorted text as the word written twice in a row (ऐका.ऐका., ListenListen).
+    Only those repeats are removed, so the layout stays as it was.
+    """
+    repeats = _shadow_repeats(page)
+    if not repeats:
+        return None
+    raw = str(page.get_text(sort=True))
+    for text in sorted(repeats, key=len, reverse=True):
+        doubled = text + text
+        while doubled in raw:
+            raw = raw.replace(doubled, text)
+    # a copy can also land apart from its original, pushed past a chapter badge: आपले शरीरO२आपले
+    lines = raw.split(chr(10))
+    for i, line in enumerate(lines):
+        for text in sorted(repeats, key=len, reverse=True):
+            stripped = line.rstrip()
+            if not stripped.endswith(text) or len(stripped) == len(text):
+                continue
+            head = stripped[: -len(text)]
+            if re.search(rf"(?:^|\s){re.escape(text)}(?:\s|$)", head) and re.search(
+                rf"O[{_DEV_DIGITS}]+$", head
+            ):
+                lines[i] = head + line[len(stripped):]
+    return chr(10).join(lines)
 
 
 # ---------------------------------------------------------------- pages
@@ -173,31 +439,45 @@ def open_pdf(path: Path) -> Any:
 def page_text(doc: Any, number: int, *, lang: str = "mar", allow_ocr: bool = True) -> tuple[str, str]:
     """(clean-ish text, how it was read: "text" or "ocr") for 1-based PDF page ``number``."""
     page = doc[number - 1]
-    raw = page.get_text(sort=True)
+    raw = shadow_free_text(page)
+    if raw is None:
+        raw = page.get_text(sort=True)
     fixed = repair_text(raw)
-    if fixed.strip() and damage(fixed) <= 0.04:
+    legacy = legacy_encoded(fixed) or (bool(raw.strip()) and legacy_font_page(page))
+    if fixed.strip() and not legacy and damage(fixed) <= 0.04:
         return fixed, "text"
     if not allow_ocr:
         return fixed, "text"
-    if not raw.strip() or damage(fixed) > 0.04:
-        return ocr_page_text(page, lang), "ocr"
+    if not raw.strip() or legacy or damage(fixed) > 0.04:
+        ocr = ocr_page_text(page, lang)
+        if legacy and legacy_encoded(ocr):
+            return fixed, "text"  # OCR could not do better (for example an English page misread)
+        return ocr, "ocr"
     return fixed, "text"  # pragma: no cover
 
 
 def page_words(doc: Any, number: int, *, lang: str = "mar", allow_ocr: bool = True
                ) -> tuple[list[tuple[float, float, float, float, str, int]], str]:
     page = doc[number - 1]
-    words = [(w[0], w[1], w[2], w[3], repair_text(w[4]).strip(), int(w[5])) for w in page.get_text("words")]
+    words = [(w[0], w[1], w[2], w[3], repair_text(w[4]).strip(), int(w[5]))
+             for w in drop_shadow_words(page, page.get_text("words"))]
     words = [w for w in words if w[4]]
     text = " ".join(w[4] for w in words)
-    if words and damage(text) <= 0.04:
+    legacy = legacy_encoded(text) or (bool(words) and legacy_font_page(page))
+    if words and not legacy and damage(text) <= 0.04:
         return words, "text"
     if not allow_ocr:
         return words, "text"
+    if legacy:
+        return legacy_page_words(page, lang), "ocr"
     return ocr_page_words(page, lang), "ocr"
 
 
 # ---------------------------------------------------------------- contents page
+CONTENTS_CACHE_VERSION = 2  # bump when contents parsing changes, so cached results are read again
+CACHE_VERSION_KEY = "parser_version"
+
+
 @dataclass
 class Chapter:
     number: int
@@ -230,7 +510,8 @@ class Contents:
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Contents:
         chapters = [Chapter(**{k: v for k, v in c.items() if k != "pages"}) for c in data.get("chapters", [])]
-        return cls(**{**{k: v for k, v in data.items() if k != "chapters"}, "chapters": chapters})
+        fields = {k: v for k, v in data.items() if k not in ("chapters", CACHE_VERSION_KEY)}
+        return cls(**{**fields, "chapters": chapters})
 
 
 def _rows(words: list[tuple[float, float, float, float, str, int]]
@@ -300,6 +581,102 @@ def parse_contents_rows(words: list[tuple[float, float, float, float, str, int]]
     return [(e[0], e[1], e[2]) for e in entries]
 
 
+Word4 = tuple[float, float, float, float, str, int]
+
+_BARE_NUMBER = re.compile(rf"^[{_DEV_DIGITS}0-9]{{1,2}}$")
+_PAGE_RANGE = re.compile(rf"^([{_DEV_DIGITS}0-9]{{1,3}})\s*[-\u2013\u2014]\s*([{_DEV_DIGITS}0-9]{{1,3}})$")
+_SUBUNIT = re.compile(rf"^([{_DEV_DIGITS}0-9]{{1,2}})\.([{_DEV_DIGITS}0-9]{{1,2}})$")
+
+
+def _visual_rows(words: list[Word4], tol: float = 5.0) -> list[list[tuple[float, float, str]]] :
+    """Words grouped into visual rows across blocks, top to bottom, each row left to right: [(x0, x1, text)]."""
+    rows: list[list[Any]] = []  # [mid, items]
+    for w in sorted(words, key=lambda w: ((w[1] + w[3]) / 2, w[0])):
+        mid = (w[1] + w[3]) / 2
+        for row in rows:
+            if abs(row[0] - mid) < tol:
+                row[1].append((w[0], w[2], w[4]))
+                break
+        else:
+            rows.append([mid, [(w[0], w[2], w[4])]])
+    return [sorted(items) for _mid, items in rows]
+
+
+def _numbered(entries: list[tuple[int | None, str, int]]) -> int:
+    return len({n for n, _t, _p in entries if n is not None})
+
+
+def parse_table_contents(words: list[Word4]) -> tuple[list[tuple[int | None, str, int]], dict[int, int]]:
+    """Contents tables whose number column has no dot ("\u0967") and whose pages may be ranges ("\u0967-\u0967\u096d").
+
+    Returns (entries, {start page: end page})."""
+    entries: list[tuple[int | None, str, int]] = []
+    ends: dict[int, int] = {}
+    for items in _visual_rows(words):
+        tokens = [t for _a, _b, t in items]
+        if len(tokens) < 3 or not (_BARE_NUMBER.match(tokens[0]) or _ENTRY_NUMBER.match(tokens[0])):
+            continue
+        last = tokens[-1]
+        range_match = _PAGE_RANGE.match(last)
+        if range_match:
+            start, end = to_int(range_match.group(1)), to_int(range_match.group(2))
+        elif PAGE_NUMBER.match(last):
+            start, end = to_int(last), None
+        else:
+            continue
+        if end is not None and end < start:
+            continue
+        title = _clean_title(" ".join(tokens[1:-1]))
+        if not title or not re.search(rf"[{_DEV}A-Za-z]", title):
+            continue
+        match = _ENTRY_NUMBER.match(tokens[0])
+        number = to_int(match.group(1)) if match else to_int(tokens[0])
+        entries.append((number, title, start))
+        if end is not None:
+            ends[start] = end
+    return entries, ends
+
+
+def parse_subunit_contents(words: list[Word4]) -> list[tuple[int | None, str, int]]:
+    """Contents laid out in columns with unit.subunit numbers ("1.1 Back to School 1"), such as English books.
+
+    Each subunit becomes a chapter, numbered 1, 2, 3... in unit and subunit order."""
+    found: list[tuple[int, int, str, int]] = []
+    for items in _visual_rows(words):
+        starts = [i for i, (_a, _b, t) in enumerate(items) if _SUBUNIT.match(t)]
+        for k, i in enumerate(starts):
+            stop = starts[k + 1] if k + 1 < len(starts) else len(items)
+            segment = [t for _a, _b, t in items[i + 1:stop]]
+            # the page number ends the segment; anything after it ("UNIT TWO") belongs to a heading
+            page_at = next((j for j, t in enumerate(segment) if PAGE_NUMBER.match(t)), None)
+            if page_at is None or page_at == 0:
+                continue
+            title = _clean_title(" ".join(segment[:page_at]))
+            if not title or not re.search(rf"[{_DEV}A-Za-z]", title):
+                continue
+            m = _SUBUNIT.match(items[i][2])
+            assert m is not None
+            found.append((to_int(m.group(1)), to_int(m.group(2)), title, to_int(segment[page_at])))
+    unique: dict[tuple[int, int], tuple[int, int, str, int]] = {}
+    for item in found:
+        unique.setdefault((item[0], item[1]), item)
+    ordered = sorted(unique.values(), key=lambda e: (e[0], e[1]))
+    return [(n, title, page) for n, (_u, _s, title, page) in enumerate(ordered, start=1)]
+
+
+def parse_contents(words: list[Word4]) -> tuple[list[tuple[int | None, str, int]], dict[int, int]]:
+    """parse_contents_rows, then the table and unit.subunit layouts when that finds fewer than 3 numbered entries."""
+    entries = parse_contents_rows(words)
+    if _numbered(entries) >= 3:
+        return entries, {}
+    table, ends = parse_table_contents(words)
+    subunits = parse_subunit_contents(words)
+    best = max((table, subunits), key=_numbered)
+    if _numbered(best) > _numbered(entries):
+        return best, (ends if best is table else {})
+    return entries, {}
+
+
 def title_core(title: str) -> str:
     """Title without a trailing kind in brackets, e.g. 'तिरंगा (कविता)' -> 'तिरंगा'."""
     return re.sub(r"\s*\([^)]*\)\s*$", "", title).strip() or title
@@ -336,8 +713,9 @@ def read_contents(path: Path, *, lang: str = "mar", allow_ocr: bool = True, scan
                 page_words_, how = page_words(doc, number, lang=lang, allow_ocr=True)
                 text = " ".join(w[4] for w in page_words_)
             low = text.casefold()
-            heading = any(word in low[:400] for word in CONTENTS_WORDS)
-            entries = parse_contents_rows(page_words_) if (heading or found) else []
+            # the heading may come late in the text order (English "INDEX" is drawn after the columns)
+            heading = any(word in low for word in CONTENTS_WORDS)
+            entries = parse_contents(page_words_)[0] if (heading or found) else []
             if (heading and entries) or (found and found[-1] == number - 1 and len(entries) >= 3):
                 found.append(number)
                 words.extend((w[0], w[1], w[2], w[3], w[4], w[5] + 1000 * number) for w in page_words_)
@@ -351,7 +729,7 @@ def read_contents(path: Path, *, lang: str = "mar", allow_ocr: bool = True, scan
                 "." if ocr_ready or not allow_ocr
                 else ". Marathi OCR isn't installed on this PC, which may help. Install Tesseract with Marathi once.")
             return contents
-        parsed = parse_contents_rows(words)
+        parsed, range_ends = parse_contents(words)
         numbered = sorted({(page, number, title) for number, title, page in parsed if number is not None})
         if len(numbered) < 3:
             contents.problem = "The contents page was found, but its chapter list could not be read."
@@ -364,7 +742,8 @@ def read_contents(path: Path, *, lang: str = "mar", allow_ocr: bool = True, scan
                 continue
             seen.add(number)
             later = [s for s in starts if s > page]
-            chapters.append(Chapter(number=number, title=title, page=page, end=(later[0] - 1) if later else None))
+            end = (later[0] - 1) if later else range_ends.get(page)
+            chapters.append(Chapter(number=number, title=title, page=page, end=end))
         contents.chapters = sorted(chapters, key=lambda c: c.number)
         contents.offset = _find_offset(doc, contents, lang=lang, allow_ocr=ocr_ready)
         last_pdf = doc.page_count
@@ -460,6 +839,9 @@ def cached_contents(path: Path, cache: Path, *, lang: str = "mar", allow_ocr: bo
         except (OSError, ValueError):
             store = {}
     hit = store.get(digest)
+    # entries written by an older parser (before version 2) may hold a stale "contents not found"
+    if isinstance(hit, dict) and hit.get(CACHE_VERSION_KEY) != CONTENTS_CACHE_VERSION:
+        hit = None
     if isinstance(hit, dict) and not (hit.get("problem") and "OCR isn't installed" in str(hit.get("problem"))
                                       and allow_ocr and ocr_status(lang)[0]):
         try:
@@ -467,7 +849,7 @@ def cached_contents(path: Path, cache: Path, *, lang: str = "mar", allow_ocr: bo
         except (TypeError, ValueError):
             pass
     result = read_contents(path, lang=lang, allow_ocr=allow_ocr)
-    store[digest] = result.to_json()
+    store[digest] = {**result.to_json(), CACHE_VERSION_KEY: CONTENTS_CACHE_VERSION}
     cache.parent.mkdir(parents=True, exist_ok=True)
     tmp = cache.with_suffix(".tmp")
     tmp.write_text(json.dumps(store, ensure_ascii=False, indent=1), encoding="utf-8")
