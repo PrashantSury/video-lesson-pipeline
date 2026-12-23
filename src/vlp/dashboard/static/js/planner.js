@@ -28,7 +28,7 @@ const RUN_STATUS = {
 const PROVIDER_LABEL = {
   textbook: "From textbook (automatic)", manual: "I'll write it myself", template: "Build it from a template file",
 };
-const ACTION_LABEL = {script: "lesson", "plan-only": "slide plan only", "use-plan": "lesson from the saved slide plan"};
+const ACTION_LABEL = {script: "lesson", rebuild: "rebuilt lesson", "plan-only": "slide plan only", "use-plan": "lesson from the saved slide plan"};
 const GENERATION_STATUS = {
   queued: "waiting", running: "working", completed: "done", failed: "failed", partial: "some failed",
   generated: "lesson created", draft: "draft created — press Finish lesson", plan_ready: "slide plan ready",
@@ -1532,6 +1532,30 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     check.setAttribute("aria-label", "Check lesson " + row.episode);
     check.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
     rowActions.append(check);
+    if (data.has_textbook && row.lesson_exists && row.can_run && !row.can_move_draft && row.state !== "approved" && row.state !== "uploaded") {
+      const rebuild = el("button", "Rebuild lesson", "btn planner-rebuild");
+      rebuild.type = "button";
+      rebuild.setAttribute("aria-label", "Rebuild lesson " + row.episode);
+      rebuild.addEventListener("click", async () => {
+        if (!window.confirm("Rebuild " + row.episode + " from the textbook with the latest layout and content rules? A backup copy is kept.")) return;
+        const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
+        try {
+          const result = await fetch("/api/generate", {
+            method: "POST",
+            body: new URLSearchParams({
+              token, series: data.series, episodes: JSON.stringify([row.episode]), provider: "textbook", action: "rebuild",
+            }),
+          });
+          await responseData(result);
+          message.textContent = "Rebuilding " + row.episode + " from the textbook...";
+          message.setAttribute("role", "status");
+        } catch (error) {
+          message.textContent = error.message;
+          message.setAttribute("role", "alert");
+        }
+      });
+      rowActions.append(rebuild);
+    }
     if (row.silent_preview && row.can_run) {
       const audio = el("button", "Generate audio", "btn");
       audio.type = "button";

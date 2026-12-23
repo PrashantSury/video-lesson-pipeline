@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import unicodedata
@@ -12,7 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from vlp import answer_keys, exam_outline, image_mapping, textbook, textbook_lesson
+from vlp import answer_keys, exam_outline, image_mapping, textbook, textbook_lesson, v2_adapter
 from vlp.config import ConfigError, Series
 from vlp.exam_outline import (
     STATUS_CODES,
@@ -43,6 +44,15 @@ OUTLINE_RULES_VERSION = "sprint-9.1"
 DEFAULT_THINKING_SECONDS = 6
 DEFAULT_DURATION_MIN = 180.0
 DEFAULT_DURATION_MAX = 420.0
+PIPELINE_VERSION_V2 = v2_adapter.PIPELINE_VERSION_V2
+_log = logging.getLogger(__name__)
+
+
+def _v2_enabled(style: dict[str, Any], use_v2: bool | None = None) -> bool:
+    if use_v2 is not None:
+        return bool(use_v2)
+    raw = str((style.get("exam_prep") or {}).get("pipeline_version") or PIPELINE_VERSION_V2).strip().casefold()
+    return raw != "v1"
 
 _LANG_TO_NAME = {
     "mr": "marathi",
@@ -941,6 +951,7 @@ def compute_fast_digest(
     episode: str,
     *,
     profile: ProfileSelection | None = None,
+    pipeline_version: str | None = None,
 ) -> str | None:
     """Quick fingerprint of PDF + profile + answer keys + topic + content settings without OCR."""
     try:
@@ -952,9 +963,11 @@ def compute_fast_digest(
     subj_path = _subject_profile_path(series.sources_root, sel)
     subj_bytes = subj_path.read_bytes() if subj_path.is_file() else b""
     style = series.style()
+    resolved_pipeline_version = pipeline_version or (PIPELINE_VERSION_V2 if _v2_enabled(style) else "v1")
     payload = {
         "rules_version": OUTLINE_RULES_VERSION,
         "schema_version": LESSON_SCHEMA_VERSION,
+        "pipeline_version": resolved_pipeline_version,
         "exam_profile": hashlib.sha256(exam_bytes).hexdigest(),
         "subject_profile": hashlib.sha256(subj_bytes).hexdigest(),
         "answer_keys": _answer_keys_fingerprint(sel, series.sources_root),
@@ -1006,15 +1019,18 @@ def compute_input_digest(
     style: dict[str, Any],
     sources_root: Path | None = None,
     labels: dict[str, Any] | None = None,
+    pipeline_version: str | None = None,
 ) -> str:
     """Deterministic fingerprint of all inputs driving an exam-prep lesson build."""
     root = sources_root or profile.exam_profile.path.parents[2]
     exam_bytes = profile.exam_profile.path.read_bytes() if profile.exam_profile.path.is_file() else b""
     subj_path = _subject_profile_path(root, profile)
     subj_bytes = subj_path.read_bytes() if subj_path.is_file() else b""
+    resolved_pipeline_version = pipeline_version or (PIPELINE_VERSION_V2 if _v2_enabled(style) else "v1")
     payload = {
         "rules_version": OUTLINE_RULES_VERSION,
         "schema_version": LESSON_SCHEMA_VERSION,
+        "pipeline_version": resolved_pipeline_version,
         "exam_profile": hashlib.sha256(exam_bytes).hexdigest(),
         "subject_profile": hashlib.sha256(subj_bytes).hexdigest(),
         "answer_keys": _answer_keys_fingerprint(profile, root),
@@ -1101,6 +1117,7 @@ def build_exam_lesson(
     episode: str,
     *,
     force: bool = False,
+    use_v2: bool | None = None,
 ) -> dict[str, Any]:
     """Generate and validate an exam-prep Lesson JSON from the series textbook chapter."""
     existing_data: dict[str, Any] = {}
@@ -1163,6 +1180,7 @@ def build_exam_lesson(
 
     pdf_checksum = sha256_file(pdf_path)
     extracted_dump = "\n".join(f"--- PDF page {p} ---\n{txt}" for p, txt in indexed_pages)
+    v2_active = _v2_enabled(series.style(), use_v2)
     input_digest = compute_input_digest(
         profile=profile,
         pdf_checksum=pdf_checksum,
@@ -1171,6 +1189,7 @@ def build_exam_lesson(
         style=series.style(),
         sources_root=series.sources_root,
         labels=_series_labels(series, profile.language),
+        pipeline_version=PIPELINE_VERSION_V2 if v2_active else "v1",
     )
 
     if not force and lesson_path.is_file():
@@ -1329,6 +1348,32 @@ def build_exam_lesson(
             message=exc.message,
         )
         raise
+
+    if v2_active:
+        try:
+            depth_cfg = str((series.style().get("exam_prep") or {}).get("depth_profile") or "standard")
+            v2_adapter.enrich_exam_lesson_v2(
+                lesson_data,
+                exam=profile.exam,
+                class_=profile.class_,
+                subject=profile.subject,
+                language=profile.language,
+                outline=outline,
+                canonical_title=canonical_title,
+                pdf_checksum=pdf_checksum,
+                depth_profile=depth_cfg,
+            )
+            style_now = series.style()
+            v2_errors = validate_lesson(
+                Lesson(lesson_path, lesson_data),
+                style_now.get("speech_rules") or {},
+                style_now.get("voices") or {},
+                style_now,
+            )
+            if v2_errors:
+                _log.warning("VLP 2.0 enrichment validation warnings (%s): %s", episode, "; ".join(v2_errors[:3]))
+        except Exception as exc:  # pragma: no cover - defensive fallback
+            _log.warning("VLP 2.0 enrichment skipped for %s (%s): %s", episode, type(exc).__name__, exc)
 
     if lesson_path.is_file():
         backup = series.episode_dir(episode) / "previous-lesson.json"

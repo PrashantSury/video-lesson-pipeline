@@ -81,15 +81,18 @@ def process(project: Project, job_id: str) -> None:
                             continue
                     is_textbook_job = row["provider"] in ("textbook", "exam_prep")
                     existing = plan_path if row["action"] == "plan-only" else lesson_path
+                    is_rebuild = is_textbook_job and row["action"] == "rebuild"
                     if existing.exists():
-                        if is_textbook_job and row["action"] == "script" and exam_lesson.needs_regeneration(series, episode):
+                        if is_rebuild or (
+                            is_textbook_job and row["action"] == "script" and exam_lesson.needs_regeneration(series, episode)
+                        ):
                             pass
                         else:
                             _skip(store, job_id, episode,
                                   "PLAN_EXISTS" if row["action"] == "plan-only" else "LESSON_EXISTS", progress)
                             continue
                     if is_textbook_job:
-                        exam_lesson.build_exam_lesson(series, episode)
+                        exam_lesson.build_exam_lesson(series, episode, force=is_rebuild)
                     elif row["provider"] == "template":
                         topic = str(series.episode(episode).get("topic", ""))
                         blockers = template_blockers(

@@ -1,5 +1,14 @@
 # Progress
 
+## VLP 2.0 production wiring (23 Dec 2026, `feat/vlp-2.0-wiring`)
+
+Wired Sprints 14–15 into the live dashboard build and render path:
+- **Sprint 14 content wiring (`v2_adapter.py` -> `exam_lesson.py`):** `build_exam_lesson` now runs `sprint14_pipeline.run_objective` deterministically (default-on V2 with `use_v2=False` / `pipeline_version: v1` opt-out and safe fallback), attaches schema-valid V2 metadata (`depth_profile`, `source_mode`, `provenance_digest`, `pedagogy_stage`, `visual_intent`), and replaces verbatim recap repetition with synthesized Key Takeaways.
+- **Sprint 15 visual wiring (`render/v2_layouts.py` -> `render/layouts.py`):** Live compositor now renders pedagogy stage pills, 2-column vocabulary card grids, split-pane callout panels (Exam Tip / Exam Trap), numbered worked-step cards, Key Takeaways checklists, and 4 pure-Pillow diagram types (`place_value`, `number_line`, `fraction_bar`, `concept_flow`) with automatic dark/light contrast.
+- **Devanagari split-matra fix (`textbook.py`, `render/text.py`):** Repaired Balbharati PDF span-split duplicate matras (`घमघमा   ाट` -> `घमघमाट`), thin spaces, and cross-script Bengali-to-Devanagari matra artifacts, plus wrap-time combining-mark guards.
+- **Rebuild lesson support (`dashboard/app.py`, `generation_jobs.py`, `generation_worker.py`, `planner.js`):** Added `pipeline_version` to regeneration digests, honored `needs_regeneration` in `/api/generate`, and added a plain-English **Rebuild lesson** action in the Planner.
+- **Engineering learning note:** Added [R-19](../engineering-learning/sprint-notes/R-19.md).
+
 ## Sprints 13-18 local review (23 Dec 2026)
 
 Post-push check of `7feb8a0` on Linux: full pytest 2410 passed, 1 skipped; Ruff passed; mypy passed (144 source files); Node DOM suite passed. Two gaps remained and were fixed on `fix/post-review-regression`: `ObjectiveLedger.add`/load accepted `not_applicable` or `blocked` objectives recorded as PASS, and a lesson theme change could overwrite a concurrent guarded slide edit (theme writes now share the editor lock). After these fixes: full pytest 2422 passed, 1 skipped. Release remains blocked; see [known issues](KNOWN_ISSUES.md).

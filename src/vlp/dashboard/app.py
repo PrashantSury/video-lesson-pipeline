@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from filelock import FileLock, Timeout
 
-from vlp import image_mapping, textbook_lesson
+from vlp import exam_lesson, image_mapping, textbook_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.batches import batch_history
@@ -1519,12 +1519,15 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     provider = fields["provider"][0]
                     action = fields["action"][0]
                     if provider not in {"manual", "template", "textbook"} or action not in {
-                        "script", "plan-only", "use-plan",
+                        "script", "plan-only", "use-plan", "rebuild",
                     }:
                         control_error(400, "Choose how to make the lesson and a supported action")
                         return
-                    if action != "script" and provider != "template":
+                    if action in {"plan-only", "use-plan"} and provider != "template":
                         control_error(400, "Plan actions require the local template provider")
+                        return
+                    if action == "rebuild" and provider != "textbook":
+                        control_error(400, "Rebuild requires the automatic textbook provider")
                         return
                     try:
                         episodes = json.loads(fields["episodes"][0])
@@ -1569,8 +1572,21 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         ):
                             control_error(400, "Lesson output path is not safe")
                             return
-                        # Existing lessons and plans are skipped by the worker and named on the job card.
+                        # Existing lessons and plans are skipped by the worker unless rebuilding or V2-upgrading.
                         if (plan_path if action == "plan-only" else lesson_path).exists():
+                            if provider == "textbook" and action == "rebuild":
+                                try:
+                                    raw_lesson = json.loads(lesson_path.read_text(encoding="utf-8"))
+                                except (OSError, ValueError):
+                                    raw_lesson = {}
+                                if exam_lesson.classify_lesson_origin(raw_lesson) == "user_authored":
+                                    control_error(
+                                        409, f"{episode} was written or edited by you and cannot be overwritten automatically.",
+                                    )
+                                    return
+                                continue
+                            if provider == "textbook" and action == "script" and exam_lesson.needs_regeneration(series, episode):
+                                continue
                             existing.append(episode)
                             continue
                         if action == "use-plan" and (

@@ -13,7 +13,7 @@ from typing import Any
 
 _ID = re.compile(r"[0-9a-f]{32}")
 _PROVIDERS = {"manual", "template", "textbook"}
-_ACTIONS = {"script", "plan-only", "use-plan"}
+_ACTIONS = {"script", "plan-only", "use-plan", "rebuild"}
 _TERMINAL = {"completed", "partial", "failed"}
 _RESULT_STATUSES = {"queued", "running", "generated", "draft", "plan_ready", "failed", "skipped"}
 
@@ -53,7 +53,8 @@ class GenerationStore:
     def create(self, series: str, episodes: list[str], provider: str, action: str) -> dict[str, Any]:
         if (
             provider not in _PROVIDERS or action not in _ACTIONS
-            or (action != "script" and provider != "template")
+            or (action in {"plan-only", "use-plan"} and provider != "template")
+            or (action == "rebuild" and provider != "textbook")
             or not 1 <= len(episodes) <= 32
             or any(not isinstance(episode, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", episode)
                    for episode in episodes)

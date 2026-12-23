@@ -389,11 +389,33 @@ def draw_markup(image: Image.Image, font: Font, x: float, y: float, text: str, c
     return total
 
 
+_DISPLAY_DEV_SPLIT_DUP = re.compile(r"([\u0901-\u0903\u093e-\u094d\u0962\u0963])\s+\1(?=[\u0900-\u097f])")
+_DISPLAY_DEV_SPLIT_SIGN = re.compile(r"(?<=[\u0900-\u097f])\s+([\u0901-\u0903\u093e-\u094d\u0962\u0963])(?=[\u0900-\u097f])")
+
+
+def sanitize_display_text(text: str) -> str:
+    """Repair stray whitespace before Devanagari combining marks so matras never detach."""
+    if not text:
+        return text
+    out = _DISPLAY_DEV_SPLIT_DUP.sub(r"\1", text)
+    out = _DISPLAY_DEV_SPLIT_SIGN.sub(r"\1", out)
+    return out
+
+
 def wrap(font: Font, text: str, max_width: float) -> list[str]:
+    text = sanitize_display_text(text)
     lines: list[str] = []
     for paragraph in text.split("\n"):
+        raw_words = paragraph.split(" ")
+        # Never allow a token starting with a combining mark (e.g. stray Devanagari matra) to split from its base.
+        words: list[str] = []
+        for token in raw_words:
+            if words and token and unicodedata.category(token[0]).startswith("M"):
+                words[-1] = words[-1] + token
+            else:
+                words.append(token)
         line = ""
-        for word in paragraph.split(" "):
+        for word in words:
             candidate = f"{line} {word}" if line else word
             if line and markup_width(font, candidate) > max_width:
                 lines.append(line)

@@ -27,6 +27,19 @@ _DEV_DIGITS = "०१२३४५६७८९"
 _TO_ASCII = str.maketrans(_DEV_DIGITS, "0123456789")
 _JUNK_AFTER_DEV = re.compile(rf"(?<=[{_DEV}])[\ufffd%0-9\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\xff]+")
 _DUP_SIGN = re.compile(rf"([{_SIGNS}\u094d])\1+")
+_SPLIT_DUP_SIGN = re.compile(rf"([{_SIGNS}\u094d])[\s\u2000-\u200a\u202f\u205f]+\1(?=[{_DEV}])")
+_SPLIT_LEADING_SIGN = re.compile(rf"(?<=[{_DEV}])[\s\u2000-\u200a\u202f\u205f]+([{_SIGNS}\u094d])(?=[{_DEV}])")
+_THIN_SPACES = re.compile(r"[\u2000-\u200a\u202f\u205f]")
+_BENGALI_TO_DEV_SIGNS = str.maketrans({
+    "\u09be": "\u093e",  # া -> ा
+    "\u09bf": "\u093f",  # ি -> ि
+    "\u09c0": "\u0940",  # ী -> ी
+    "\u09c1": "\u0941",  # ু -> ु
+    "\u09c2": "\u0942",  # ূ -> ू
+    "\u09c7": "\u0947",  # ে -> े
+    "\u09cb": "\u094b",  # ো -> ो
+})
+_HAS_DEV = re.compile(rf"[{_DEV}]")
 _DUP_AFTER_REPH = re.compile(r"(र्)([क-ह])\2(?!\u094d)")
 _SPLIT_AFTER_ANUSVARA = re.compile(r"([\u093e-\u094c]\u0902) (?=[क-ह])")
 _LONE_SIGN = re.compile(rf"(?:(?<=\s)|^)[{_SIGNS}](?=\s|$)", re.M)
@@ -54,8 +67,13 @@ def to_int(text: str) -> int:
 def repair_text(text: str) -> str:
     """Undo the fixed damage patterns of broken Devanagari text layers. Clean text passes through unchanged."""
     text = unicodedata.normalize("NFC", text).replace("\u200c", "").replace("\u200d", "")
+    if _HAS_DEV.search(text):
+        text = text.translate(_BENGALI_TO_DEV_SIGNS)
+    text = _THIN_SPACES.sub(" ", text)
     text = _JUNK_AFTER_DEV.sub("", text)
     text = _SEMICOLON_IN_WORD.sub("", text)
+    text = _SPLIT_DUP_SIGN.sub(r"\1", text)
+    text = _SPLIT_LEADING_SIGN.sub(r"\1", text)
     text = _DUP_SIGN.sub(r"\1", text)
     text = _DUP_AFTER_REPH.sub(r"\1\2", text)
     text = _SPLIT_AFTER_ANUSVARA.sub(r"\1", text)

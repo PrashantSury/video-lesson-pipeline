@@ -16,7 +16,7 @@
 ## Sprint 14 follow-up improvements (open for owner review)
 
 - **S14-IMP-01:** Unify medium codes (`mr`/`marathi`, `en`/`english`, `hi`/`hindi`) and separate `scope_units` vs `teaching_units` directly at the `source_mode.py` ↔ `subject_strategies/` boundary (currently bridged in `sprint14_pipeline.py`).
-- **S14-IMP-02:** Wire `sprint14_pipeline.py` into `exam_lesson.py` / CLI behind an opt-in V2 flag with deterministic fallback and optional local-only Ollama adapter.
+- **S14-IMP-02 (Wired in `feat/vlp-2.0-wiring`, 23 Dec 2026):** `v2_adapter.py` now wires `sprint14_pipeline.run_objective` into `exam_lesson.build_exam_lesson` (default-on V2 with `use_v2=False` / `pipeline_version: v1` opt-out and deterministic fallback), `render/v2_layouts.py` renders Sprint 15 contextual layouts & pure-Pillow diagrams in the live compositor, `textbook.py`/`render/text.py` fix Devanagari split-matra rendering (`घमघमाट`), and `Rebuild lesson` is wired in the dashboard. Optional local-only Ollama script enrichment remains a future opt-in step.
 - **S14-IMP-03:** Stress-test `check_g1a_numeric_consistency` across all existing repo Marathi/English lessons and tighten Marathi fractions, percentages, and compound number words.
 - **S14-IMP-04:** Sync `docs/autopilot/PROGRESS.md` when real-content qualification inputs (Balbharati Maths PDFs, IQ syllabus PDF, voiced A / blocked-comparison OK, D4/D5 signoff) are provided.
 

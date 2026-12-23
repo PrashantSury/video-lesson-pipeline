@@ -392,7 +392,18 @@ BUILDERS = {"hook": _hook, "steps": _steps, "flow": _flow, "mcq": _question, "pr
 
 
 def build(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
-    return BUILDERS[slide["kind"]](slide, ctx)
+    from vlp.render.v2_layouts import build_v2, stage_badge
+
+    v2_els = build_v2(slide, ctx)
+    if v2_els is not None:
+        return v2_els
+    els = BUILDERS[slide["kind"]](slide, ctx)
+    intent = slide.get("visual_intent")
+    if isinstance(intent, dict) and intent.get("stage_label") and slide.get("kind") in ("hook", "mcq", "practice"):
+        badge = stage_badge(ctx, str(intent["stage_label"]), str(intent.get("accent") or "blue"))
+        if badge is not None:
+            return [badge, *els]
+    return els
 
 
 def figure_elements(marks: list[Mark], image: Rect, theme: Theme, mode: str) -> list[Element]:
