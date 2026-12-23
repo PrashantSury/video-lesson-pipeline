@@ -342,3 +342,11 @@ class TestRegistryPersistenceAndCropAdapter:
 
         single = asset_record_from_crop_metadata(raw_crops[0], default_medium="mr")
         assert "stanza:stanza-1" in single.concept_tags
+
+
+def test_pending_review_overrides_conflicting_flag():
+    from vlp.visual_assets import asset_record_from_crop_metadata
+
+    asset = asset_record_from_crop_metadata({"asset_id": "demo", "source_id": "synthetic",
+                                             "review_status": "pending_human_review", "verified": True})
+    assert asset.review_status == "pending_human_review"

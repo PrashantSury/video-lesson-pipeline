@@ -1,5 +1,9 @@
 # Development handover
 
+## Sprints 13-18 local review (23 Dec 2026)
+
+Read [current checkpoint](../NEXT_TASK.md), [test evidence](PROGRESS.md) and [remaining gaps](KNOWN_ISSUES.md). Base main f74eb1c includes the Sprint 18 push. Supply expected scope IDs independently of submitted results. Missing workload, missing comparison evidence, or mismatched reviewed and passing revisions prevent universal qualification.
+
 ## VLP 2.0 execution plan (22 Dec 2026)
 
 Start at [NEXT_TASK](../NEXT_TASK.md) and [19 — Execution plan](../vlp-2.0/19-execution-plan.md). Current step A-READY-01 (baseline CI stabilization proposal and readiness). No Sprint 11/12 or repeat of completed Phase A docs. GitHub run 51132916325 on `a1f9ec53` failed two theme-default pytest assertions across all four jobs; predecessor red too. See V2-PREFLIGHT-01; intended default/root cause unresolved, no runtime fix authorized. Read-only scoped Wave 1 evidence may continue. Obtain approval for stabilization if necessary and green baseline; A-READY-02–06 and owner Phase B approval precede B1. Then B1–B4, C1–C4, D1–D4, E1–E4, F1–F4 in owning sprints with accepted phase exits. No separate implementation dependencies. No local test run (no checkout; Git HTTPS certificate error); doc update only.

@@ -1,5 +1,9 @@
 # 19 — VLP 2.0 execution plan (start here)
 
+## Sprints 13-18 local review (23 Dec 2026)
+
+Main f74eb1c contains Sprint 14-18 packages. The earlier status below is historical. Phase A and production exit evidence remain open. Use [the live checkpoint](../NEXT_TASK.md) and [local verification](../autopilot/PROGRESS.md).
+
 [Index](README.md) · [Live next task](../NEXT_TASK.md) · [Delivery roadmap](14-implementation-roadmap.md) · [Transferred requirements](phase-a/11-sprint-13.4-roadmap-consolidation.md) · [Decisions](16-risks-and-decisions.md)
 
 **Updated 22 Dec 2026; reviewed main `a1f9ec53`.** Owner requested an unambiguous execution plan following Sprint 13.4. This document translates approved sequencing into work packages, entry/exit checks and a repeatable agent handoff; it does not approve unapproved designs, dependencies, source use, runtime work, or release. The existing requirements, human gates and acceptance criteria control. No new numbered sprint is introduced.

@@ -161,7 +161,7 @@ def universal_recon() -> er.ExamReconciliationReport:
         iq_unit(evidence_status="PASS"),
         unit(scope_id="m4-maths"),
         unit(scope_id="m7-science", level="7", subject="science"),
-    ])
+    ], expected_scope_ids=["iq-5", "m4-maths", "m7-science"])
 
 
 def universal_matrix() -> qm.QualityRegressionMatrix:
@@ -174,7 +174,8 @@ def universal_matrix() -> qm.QualityRegressionMatrix:
 
 def owner_approved() -> rr.OwnerReleaseDecision:
     return rr.OwnerReleaseDecision(decision="UNIVERSAL_RELEASE_APPROVED", decided_by="Prashant Suryawanshi",
-                                   decided_at_utc="2026-12-23T08:00:00Z", scope_note="all configured exams")
+                                   decided_at_utc="2026-12-23T08:00:00Z", reviewed_revision="a" * 40,
+                                   scope_note="all configured exams")
 
 
 def build_current(security_ok, backup_ok, workload_ok, **over):
@@ -188,7 +189,7 @@ def build_current(security_ok, backup_ok, workload_ok, **over):
 def build_universal(security_ok, backup_ok, workload_ok, **over):
     kwargs = dict(reconciliation=universal_recon(), quality_matrix=universal_matrix(),
                   security_audit=security_ok, backup_verification=backup_ok, workload_report=workload_ok,
-                  publish_guardrail_verified=True, owner_decision=owner_approved())
+                  publish_guardrail_verified=True, ci_passed_revision="a" * 40, owner_decision=owner_approved())
     kwargs.update(over)
     return rr.build_release_readiness_packet(**kwargs)
 
@@ -242,9 +243,9 @@ def test_current_state_packet_valid(security_ok, backup_ok, workload_ok):
     assert rr.validate_release_readiness_packet(p.to_dict()) == []
 
 
-def test_current_state_automated_ready_but_not_universal(security_ok, backup_ok, workload_ok):
+def test_current_state_untested_q132_blocks_readiness(security_ok, backup_ok, workload_ok):
     p = build_current(security_ok, backup_ok, workload_ok)
-    assert p.automated_code_ready is True
+    assert p.automated_code_ready is False
     assert p.universal_qualification_ready is False
     assert p.owner_decision.decision == "PENDING_OWNER_REVIEW"
 
@@ -420,10 +421,11 @@ def test_workload_over_budget_blocks_automated_ready(security_ok, backup_ok):
     assert "Workload measurement exceeded its budget." in p.scoped_residual_risk_items
 
 
-def test_workload_optional_when_not_measured(security_ok, backup_ok):
-    p = build_current(security_ok, backup_ok, None)
+def test_missing_workload_blocks_readiness(security_ok, backup_ok):
+    p = build_universal(security_ok, backup_ok, None)
     assert p.workload_report is None
-    assert p.automated_code_ready is True
+    assert not p.automated_code_ready
+    assert not p.universal_qualification_ready
 
 
 def test_failed_automated_regression_blocks_automated_ready(security_ok, backup_ok, workload_ok):
@@ -527,7 +529,8 @@ def test_handover_sections_present(security_ok, backup_ok, workload_ok):
                     "## Backup/Recovery & Security Checks", "## Known Limitations",
                     "## Owner Release Decision"):
         assert section in md
-    assert "Automated code readiness: **YES**" in md
+    assert "Automated code readiness: **NO**" in md
+    assert "Q132/Q133 status: NOT_TESTED" in md
     assert "Universal qualification ready: **NO**" in md
     assert "PENDING_OWNER_REVIEW" in md
     assert "m4-maths" in md
@@ -581,3 +584,10 @@ def test_sprint18_adds_zero_new_third_party_dependencies():
     src = (REPO_ROOT / "src/vlp/sprint18_release_readiness.py").read_text(encoding="utf-8").lower()
     for forbidden in ("import openai", "import anthropic", "google.genai", "import requests", "httpx"):
         assert forbidden not in src
+
+
+@pytest.mark.parametrize("revision", ["", "b" * 40])
+def test_ci_must_match_owner_review(security_ok, backup_ok, workload_ok, revision):
+    packet = build_universal(security_ok, backup_ok, workload_ok, ci_passed_revision=revision)
+    assert not packet.universal_qualification_ready
+    assert rr.validate_release_readiness_packet(packet) == []

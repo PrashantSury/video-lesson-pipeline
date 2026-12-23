@@ -365,7 +365,8 @@ def probe_candidate_installed(candidate: RendererCandidate) -> bool:
 
 
 def _find_devanagari_font() -> Path | None:
-    roots = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path("C:/Windows/Fonts")]
+    roots = [Path(__file__).parent / "assets" / "fonts",
+             Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path("C:/Windows/Fonts")]
     for root in roots:
         if not root.is_dir():
             continue
@@ -376,23 +377,24 @@ def _find_devanagari_font() -> Path | None:
 
 
 def _pillow_devanagari_smoke() -> tuple[bool | None, str]:
-    """Render the stress string with Pillow's raqm layout and check ink was drawn."""
+    """Exercise the same shaping backend used in production."""
+    from PIL import Image
 
-    try:
-        from PIL import Image, ImageDraw, ImageFont, features
-    except ImportError:
-        return None, "Pillow not importable"
+    from vlp.render.text import Font, RenderReport, ShapingUnavailable, select_backend
+
     font_file = _find_devanagari_font()
     if font_file is None:
         return None, "no Devanagari font found; shaping not checked"
-    if not features.check("raqm"):
-        return None, "Pillow lacks raqm; renderer would use uharfbuzz backend (not smoke-tested here)"
-    img = Image.new("L", (900, 120), 0)
-    draw = ImageDraw.Draw(img)
-    font = ImageFont.truetype(str(font_file), 48, layout_engine=ImageFont.Layout.RAQM)
-    draw.text((10, 20), DEVANAGARI_STRESS_TEXT, font=font, fill=255)
-    ink = img.getbbox() is not None
-    return ink, f"Pillow raqm shaping smoke on {font_file.name}: ink={'yes' if ink else 'no'}"
+    try:
+        backend = select_backend()
+    except ShapingUnavailable as exc:
+        return None, str(exc)
+    report = RenderReport()
+    font = Font([str(font_file)], 48, backend, report)
+    img = Image.new("RGB", (max(900, int(font.length(DEVANAGARI_STRESS_TEXT)) + 40), 120))
+    font.draw(img, (10, 80), DEVANAGARI_STRESS_TEXT, (255, 255, 255))
+    ok = img.getbbox() is not None and not report.missing_glyphs
+    return ok, f"Pillow {backend} shaping smoke on {font_file.name}: usable={ok}"
 
 
 def _ffmpeg_devanagari_smoke() -> tuple[bool | None, str]:
@@ -406,8 +408,9 @@ def _ffmpeg_devanagari_smoke() -> tuple[bool | None, str]:
         out = Path(tmp) / "smoke.png"
         text_file = Path(tmp) / "text.txt"
         text_file.write_text(DEVANAGARI_STRESS_TEXT, encoding="utf-8")
+        shutil.copyfile(font_file, Path(tmp) / "font.ttf")
         vf = (
-            f"drawtext=fontfile='{font_file}':textfile='{text_file}':fontsize=48:"
+            "drawtext=fontfile=font.ttf:textfile=text.txt:fontsize=48:"
             "fontcolor=white:x=10:y=20"
         )
         cmd = [
@@ -417,7 +420,7 @@ def _ffmpeg_devanagari_smoke() -> tuple[bool | None, str]:
             "-frames:v", "1", str(out),
         ]
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+            proc = subprocess.run(cmd, cwd=tmp, capture_output=True, timeout=30, check=False)
         except (OSError, subprocess.TimeoutExpired) as exc:
             return None, f"ffmpeg drawtext smoke failed to run: {exc}"
         if proc.returncode != 0 or not out.exists():

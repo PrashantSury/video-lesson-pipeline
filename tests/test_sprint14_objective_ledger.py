@@ -251,3 +251,13 @@ def test_set_status_rules():
 def test_summarize_helper_counts_all_statuses():
     s = summarize([])
     assert set(s["counts"]) == {"PASS", "FAIL", "BLOCKED", "NOT_TESTED", "NOT_APPLICABLE"}
+
+
+def test_not_applicable_cannot_be_counted_as_pass():
+    from vlp.objective_ledger import LedgerError, ObjectiveEntry, ObjectiveLedger
+
+    ledger = ObjectiveLedger("demo")
+    ledger.add(ObjectiveEntry("x", source_mode="not_applicable", coverage_status="NOT_APPLICABLE"))
+    with pytest.raises(LedgerError):
+        ledger.set_status("x", "PASS")
+    assert ledger.summary()["denominator"] == 0

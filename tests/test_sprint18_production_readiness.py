@@ -96,8 +96,18 @@ def test_containment_rejects_symlink_escape(workspace: Path, tmp_path: Path) -> 
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "secret.txt").write_text("s", encoding="utf-8")
-    (workspace / "link_file").symlink_to(outside / "secret.txt")
-    (workspace / "link_dir").symlink_to(outside, target_is_directory=True)
+    try:
+        (workspace / "link_file").symlink_to(outside / "secret.txt")
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
+    try:
+        (workspace / "link_dir").symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     assert pr.check_workspace_path_containment(workspace, "link_file")[0] is False
     ok, reason = pr.check_workspace_path_containment(workspace, "link_dir/secret.txt")
     assert ok is False
@@ -106,7 +116,12 @@ def test_containment_rejects_symlink_escape(workspace: Path, tmp_path: Path) -> 
 
 
 def test_containment_allows_internal_symlink(workspace: Path) -> None:
-    (workspace / "alias.yaml").symlink_to(workspace / "config" / "exam.yaml")
+    try:
+        (workspace / "alias.yaml").symlink_to(workspace / "config" / "exam.yaml")
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     assert pr.check_workspace_path_containment(workspace, "alias.yaml")[0] is True
     assert pr.find_escaping_symlinks(workspace) == []
 
@@ -354,14 +369,24 @@ def test_backup_globs(workspace: Path, tmp_path: Path) -> None:
 def test_backup_rejects_escaping_symlink(workspace: Path, tmp_path: Path) -> None:
     outside = tmp_path / "outside.txt"
     outside.write_text("secret", encoding="utf-8")
-    (workspace / "escape").symlink_to(outside)
+    try:
+        (workspace / "escape").symlink_to(outside)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     with pytest.raises(ValueError, match="escapes"):
         pr.create_workspace_backup(workspace, tmp_path / "b.tar.gz")
     assert not (tmp_path / "b.tar.gz").exists()
 
 
 def test_backup_internal_file_symlink_stored_as_content(workspace: Path, tmp_path: Path) -> None:
-    (workspace / "alias.json").symlink_to(workspace / "ledger.json")
+    try:
+        (workspace / "alias.json").symlink_to(workspace / "ledger.json")
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     m = pr.create_workspace_backup(workspace, tmp_path / "b.tar.gz")
     assert m.files["alias.json"]["sha256"] == m.files["ledger.json"]["sha256"]
     with tarfile.open(tmp_path / "b.tar.gz") as tar:
@@ -482,7 +507,12 @@ def test_directory_backup_symlink_member_rejected(workspace: Path, tmp_path: Pat
     bd = tmp_path / "bd"
     pr.create_workspace_backup(workspace, bd, archive=False)
     (bd / "ledger.json").unlink()
-    (bd / "ledger.json").symlink_to(workspace / "ledger.json")
+    try:
+        (bd / "ledger.json").symlink_to(workspace / "ledger.json")
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     v = pr.verify_backup_manifest(bd)
     assert v.status == "FAIL" and any("ledger.json" in u for u in v.unsafe_members)
 
@@ -541,7 +571,12 @@ def test_restore_refuses_symlinked_target_path(workspace: Path, tmp_path: Path) 
     elsewhere.mkdir()
     target = tmp_path / "restore"
     target.mkdir()
-    (target / "notes").symlink_to(elsewhere, target_is_directory=True)
+    try:
+        (target / "notes").symlink_to(elsewhere, target_is_directory=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     r = pr.restore_workspace_backup(arc, target, overwrite=True)
     assert r.status == "FAIL" and r.unsafe_members
     assert list(elsewhere.iterdir()) == []

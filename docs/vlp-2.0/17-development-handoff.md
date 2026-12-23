@@ -1,5 +1,9 @@
 # 17 — Development handoff
 
+## Sprints 13-18 local review (23 Dec 2026)
+
+Main f74eb1c contains Sprint 14-18 packages. The earlier status below is historical. Phase A and production exit evidence remain open. Use [the live checkpoint](../NEXT_TASK.md) and [local verification](../autopilot/PROGRESS.md).
+
 [Index](README.md) · [Execution plan](19-execution-plan.md) · 22 Dec 2026 (execution plan reviewed at `a1f9ec53`).
 
 ## Product vision

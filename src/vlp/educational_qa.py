@@ -494,8 +494,14 @@ def check_g1b_actual_audio(
                           f"Actual rendered audio transcription is absent{where}; script checks cannot verify audio.")
     if script_text is None or not str(script_text).strip():
         return GateResult("G1b", "NOT_TESTED", "Transcript supplied but no approved script to compare against.")
-    heard = Counter(parse_spoken_numbers(audio_transcript))
-    expected = Counter(parse_spoken_numbers(script_text))
+    heard_values = parse_spoken_numbers(audio_transcript)
+    expected_values = parse_spoken_numbers(script_text)
+    if not heard_values and not expected_values and not listening_verified:
+        return GateResult("G1b", "NOT_TESTED", "No numbers to compare; teacher listening review required.")
+    heard = Counter(heard_values)
+    expected = Counter(expected_values)
+    if heard == expected and heard_values != expected_values:
+        return GateResult("G1b", "FAIL", "Audio transcript changes the order of script numbers.")
     if heard != expected:
         missing = sorted((expected - heard).elements())
         extra = sorted((heard - expected).elements())

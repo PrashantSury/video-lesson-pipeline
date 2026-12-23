@@ -23,8 +23,6 @@ import io
 import json
 import os
 import re
-import resource
-import sys
 import tarfile
 import tempfile
 import time
@@ -34,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
+from vlp.process_memory import peak_rss_kb
 from vlp.util import atomic_write_json, read_json, replace_with_retry, sha256_file, sha256_json
 
 REDACTED = "[REDACTED]"
@@ -1067,12 +1066,6 @@ class WorkloadReport:
             "budget_violations": list(self.budget_violations),
             "provenance_digest": self.provenance_digest,
         }
-
-
-def peak_rss_kb() -> int:
-    """Peak resident set size of this process in KiB (Linux reports KiB, macOS reports bytes)."""
-    raw = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-    return raw // 1024 if sys.platform == "darwin" else raw
 
 
 def measure_workload_budget(

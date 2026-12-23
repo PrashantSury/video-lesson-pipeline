@@ -1,5 +1,12 @@
 # Open issues
 
+## Sprints 13-18 local review (23 Dec 2026)
+
+- A/B. Sprint 13 delivered specifications. Missing syllabus, rights and matched voiced evidence still block acceptance. The Sprint 14 planning path needs production CLI integration.
+- C/D. A contact sheet with crop identifiers cannot prove visible placement. Render plans and smoke tests need actual media and listening evidence.
+- E. Serialization protects one dashboard process. A failed ledger save restores the prior lesson, but a process crash between writes still needs recovery. The V2 route returns an invalidation and restitch plan. Verify actual dirty rendering, artifact refresh, persistent revocation and regeneration before acceptance.
+- F. Expected IDs, voiced evidence and passing CI revision are supplied by callers. Independent inventory loading, evidence provenance, real workload/recovery and cross-platform CI remain open. Run symlink tests on a capable host.
+
 ## Current pre-Sprint 14 baseline blocker
 
 **V2-PREFLIGHT-01 — RESOLVED (`b66ec1b`, 23 Dec 2026):** Restored `"theme": "chai_hybrid"` on `content/lessons/example/ex01.json` (regressed in `95a03df`); all 1,675 pytest tests, Ruff, mypy, and Node DOM checks pass. Original open record:

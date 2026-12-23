@@ -304,3 +304,14 @@ def test_v2_slide_metadata_not_glyph_checked():
         _NON_RENDERED_SLIDE_KEYS
 
 
+
+
+def test_unrelated_non_numeric_speech_is_not_verified():
+    assert check_g1b_actual_audio(script_text="Read the poem", audio_transcript="Unrelated speech").status == "NOT_TESTED"
+
+
+def test_reversed_operands_cannot_pass_audio():
+    from vlp.educational_qa import check_g1b_actual_audio
+
+    result = check_g1b_actual_audio(script_text="Subtract two from five", audio_transcript="Subtract five from two")
+    assert result.status == "FAIL"

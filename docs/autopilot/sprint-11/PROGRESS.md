@@ -1,5 +1,9 @@
 # Sprint 11 evidence ledger
 
+## Sprints 13-18 local review (23 Dec 2026)
+
+R-11.1-10 remain open for real evidence. See [local test evidence](../PROGRESS.md). Synthetic tests exercise scope completeness, per-medium comparisons, Windows measurement and revision checks. The owner release decision remains pending.
+
 > **Transferred to VLP 2.0; no standalone Sprint 11 execution.** [Authoritative transfer map](../../vlp-2.0/phase-a/11-sprint-13.4-roadmap-consolidation.md). Rows below keep original IDs and questions; current owner and transferred status replace previous serial dependencies. Record actual evidence by ID and owning phase; no implementation claims from transfer.
 
 [Specifications](REQUIREMENTS.md) · [Active task](../../NEXT_TASK.md)

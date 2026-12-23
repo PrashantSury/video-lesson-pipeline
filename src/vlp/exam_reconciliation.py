@@ -266,6 +266,7 @@ class ReconciliationSummary:
 @dataclass(frozen=True)
 class ExamReconciliationReport:
     schema_version: int
+    expected_scope_ids: tuple[str, ...]
     entries: tuple[ExamScopeUnit, ...]
     summary: ReconciliationSummary
     by_exam: dict[str, dict[str, int]]
@@ -277,6 +278,7 @@ class ExamReconciliationReport:
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
+            "expected_scope_ids": list(self.expected_scope_ids),
             "entries": [e.to_dict() for e in self.entries],
             "summary": self.summary.to_dict(),
             "by_exam": {k: dict(v) for k, v in self.by_exam.items()},
@@ -371,18 +373,24 @@ def _evaluate_unit(unit: ExamScopeUnit) -> ExamScopeUnit:
     return unit
 
 
-def summarize_reconciliation(entries: Iterable[ExamScopeUnit | Mapping[str, Any]]) -> ReconciliationSummary:
+def summarize_reconciliation(
+    entries: Iterable[ExamScopeUnit | Mapping[str, Any]], *, expected_scope_ids: Iterable[str] = (),
+) -> ReconciliationSummary:
     """Count statuses with an honest denominator that excludes EVIDENCED_NA units."""
     counts = dict.fromkeys(EVIDENCE_STATUSES, 0)
     total = 0
+    seen: set[str] = set()
     for raw in entries:
         unit = _coerce_unit(raw)
+        if unit.scope_id in seen:
+            raise ReconciliationError(f"Duplicate scope_id {unit.scope_id!r}")
+        seen.add(unit.scope_id)
         counts[unit.evidence_status] += 1
         total += 1
     applicable = total - counts["EVIDENCED_NA"]
     rate = (counts["PASS"] / applicable) if applicable > 0 else 0.0
     universal = (
-        applicable > 0
+        applicable > 0 and seen == set(expected_scope_ids)
         and counts["FAIL"] == 0
         and counts["BLOCKED"] == 0
         and counts["NOT_TESTED"] == 0
@@ -414,16 +422,19 @@ def _breakdown(entries: Iterable[ExamScopeUnit], key: str) -> dict[str, dict[str
     return {k: out[k] for k in sorted(out)}
 
 
-def _report_digest_payload(entries: Iterable[ExamScopeUnit], summary: ReconciliationSummary) -> dict[str, Any]:
+def _report_digest_payload(
+    entries: Iterable[ExamScopeUnit], summary: ReconciliationSummary, expected_ids: tuple[str, ...],
+) -> dict[str, Any]:
     return {
         "schema_version": RECONCILIATION_SCHEMA_VERSION,
+        "expected_scope_ids": list(expected_ids),
         "entries": [e.to_dict() for e in entries],
         "summary": {k: v for k, v in summary.to_dict().items() if k != "denominator_note"},
     }
 
 
 def reconcile_exam_matrix(
-    units: Iterable[ExamScopeUnit | Mapping[str, Any]],
+    units: Iterable[ExamScopeUnit | Mapping[str, Any]], *, expected_scope_ids: Iterable[str] = (),
 ) -> ExamReconciliationReport:
     """Reconcile configured scope units into an honest all-exam evidence report."""
     evaluated: list[ExamScopeUnit] = []
@@ -432,10 +443,17 @@ def reconcile_exam_matrix(
     for raw in units:
         unit = _coerce_unit(raw)
         if unit.scope_id in seen:
-            warnings.append(f"Duplicate scope_id {unit.scope_id!r}; each row is counted separately.")
+            raise ReconciliationError(f"Duplicate scope_id {unit.scope_id!r}")
         seen.add(unit.scope_id)
         evaluated.append(_evaluate_unit(unit))
-    summary = summarize_reconciliation(evaluated)
+    expected_ids = tuple(sorted(expected_scope_ids))
+    if len(set(expected_ids)) != len(expected_ids) or any(not i.strip() for i in expected_ids):
+        raise ReconciliationError("Configured scope IDs must be unique and nonempty")
+    if not expected_ids:
+        warnings.append("Configured scope inventory missing; only supplied rows were assessed.")
+    elif seen != set(expected_ids):
+        warnings.append(f"Missing scopes: {sorted(set(expected_ids) - seen)}. Unexpected: {sorted(seen - set(expected_ids))}.")
+    summary = summarize_reconciliation(evaluated, expected_scope_ids=expected_ids)
     blockers = tuple(
         {
             "scope_id": u.scope_id,
@@ -455,9 +473,10 @@ def reconcile_exam_matrix(
         warnings.append(
             "Universal all-exam qualification is not met; any partial result is scoped residual risk only."
         )
-    digest = canonical_digest(_report_digest_payload(evaluated, summary))
+    digest = canonical_digest(_report_digest_payload(evaluated, summary, expected_ids))
     return ExamReconciliationReport(
         schema_version=RECONCILIATION_SCHEMA_VERSION,
+        expected_scope_ids=expected_ids,
         entries=tuple(evaluated),
         summary=summary,
         by_exam=_breakdown(evaluated, "exam_id"),
@@ -488,7 +507,13 @@ def validate_reconciliation_report(
         except (ReconciliationError, KeyError, TypeError) as exc:
             problems.append(f"entries[{i}]: {exc}")
     summary = _summary_from_mapping(data.get("summary") or {})
-    expected = summarize_reconciliation(entries)
+    expected_ids = tuple(data.get("expected_scope_ids") or ())
+    if len(set(expected_ids)) != len(expected_ids):
+        problems.append("Duplicate configured scope IDs")
+    try:
+        expected = summarize_reconciliation(entries, expected_scope_ids=expected_ids)
+    except ReconciliationError as exc:
+        return [str(exc)]
     for field in (
         "total_units", "applicable_units", "pass_count", "fail_count", "blocked_count",
         "not_tested_count", "evidenced_na_count", "universal_qualification_met",
@@ -526,7 +551,7 @@ def validate_reconciliation_report(
         if not u.has_verified_source:
             problems.append(f"{u.scope_id}: PASS without a verified required source")
     digest = data.get("provenance_digest")
-    recomputed = canonical_digest(_report_digest_payload(entries, expected))
+    recomputed = canonical_digest(_report_digest_payload(entries, expected, expected_ids))
     if digest != recomputed:
         problems.append("provenance_digest does not match canonical SHA-256 of entries and summary")
     return problems

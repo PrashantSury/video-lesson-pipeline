@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import tempfile
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing, contextmanager
@@ -652,16 +653,21 @@ class SourceCatalog:
 
     def _move_to_target(self, staged: Path, target: Path, *, digest: str, keep_staged: bool) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.parent / f".promote-{uuid.uuid4().hex}.part"
+        # Keep the exclusive temporary name short for deep Windows exam paths.
+        tmp: Path | None = None
         try:
-            with staged.open("rb") as src, tmp.open("xb") as dst:
+            with staged.open("rb") as src, tempfile.NamedTemporaryFile(
+                dir=target.parent, prefix=".promote-", suffix=".part", delete=False,
+            ) as dst:
+                tmp = Path(dst.name)
                 while chunk := src.read(1 << 20):
                     dst.write(chunk)
             if sha256_file(tmp) != digest:
                 raise CatalogError("Staged file changed during promotion")
             replace_with_retry(tmp, target)
         finally:
-            tmp.unlink(missing_ok=True)
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
         if not keep_staged and staged.resolve() != target.resolve():
             staged.unlink(missing_ok=True)
 

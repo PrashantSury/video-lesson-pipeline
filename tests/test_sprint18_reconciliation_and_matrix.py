@@ -130,7 +130,7 @@ def test_unit_is_frozen():
 
 
 def test_clean_pass_stays_pass():
-    r = er.reconcile_exam_matrix([unit()])
+    r = er.reconcile_exam_matrix([unit()], expected_scope_ids=[unit()["scope_id"]])
     assert only(r).evidence_status == "PASS"
     assert r.summary.universal_qualification_met is True
     assert r.blockers == ()
@@ -176,7 +176,7 @@ def test_textbookless_iq_missing_textbook_with_verified_syllabus_is_not_failed()
 
 
 def test_textbookless_iq_pass_stays_in_denominator():
-    r = er.reconcile_exam_matrix([iq(), unit()])
+    r = er.reconcile_exam_matrix([iq(), unit()], expected_scope_ids=[iq()["scope_id"], unit()["scope_id"]])
     assert r.summary.applicable_units == 2
     assert r.summary.pass_count == 2
     assert r.summary.universal_qualification_met is True
@@ -230,9 +230,9 @@ def test_accepts_dataclass_inputs():
     assert er.reconcile_exam_matrix([u]).summary.pass_count == 1
 
 
-def test_duplicate_scope_ids_warned():
-    r = er.reconcile_exam_matrix([unit(), unit()])
-    assert any("Duplicate" in w for w in r.warnings)
+def test_duplicate_scope_ids_rejected():
+    with pytest.raises(er.ReconciliationError, match="Duplicate"):
+        er.reconcile_exam_matrix([unit(), unit()])
 
 
 # ---------------------------------------------------------------------------------------------
@@ -543,6 +543,12 @@ def test_comparison_failed_version_fails(v):
     assert build(all_gates(), [comp(**{v: "FAIL"})]).comparisons[0].status == "FAIL"
 
 
+def test_missing_voiced_evidence_is_not_a_pass():
+    row = comp()
+    del row["real_voiced"]
+    assert not build(all_gates(), [row]).universal_qualification_ready
+
+
 def test_comparison_not_real_voiced_blocked():
     assert build(all_gates(), [comp(real_voiced=False)]).comparisons[0].status == "BLOCKED"
 
@@ -554,7 +560,7 @@ def test_comparison_version_not_tested():
 def test_comparison_to_dict_keys():
     c = build(all_gates(), [comp()]).comparisons[0]
     assert set(c.to_dict()) == {"case_id", "subject", "medium", "version_a_status", "version_b_status",
-                                "version_c_status", "teacher_preferred_version", "status", "blocker_reason"}
+                                "version_c_status", "teacher_preferred_version", "status", "blocker_reason", "real_voiced"}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -664,3 +670,15 @@ def test_all_synthetic_including_g1b_not_automated_ready():
 def test_render_markdown_empty():
     md = qm.render_matrix_markdown(build([], []))
     assert "Universal qualification ready: **NO**" in md
+
+
+def test_missing_inventory_or_scope_blocks_universal():
+    assert not er.reconcile_exam_matrix([unit()]).summary.universal_qualification_met
+    report = er.reconcile_exam_matrix([unit()], expected_scope_ids=[unit()["scope_id"], "other"])
+    assert not report.summary.universal_qualification_met
+    assert er.validate_reconciliation_report(report) == []
+
+
+def test_comparisons_required_for_each_subject_medium():
+    assert not build(all_gates() + all_gates("science"), [comp()]).universal_qualification_ready
+    assert not build(all_gates(), [comp(medium="english")]).universal_qualification_ready

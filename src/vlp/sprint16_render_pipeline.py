@@ -13,7 +13,7 @@ Wires the Sprint 16 packages into one deterministic, local-only plan:
 * D3 `voice_sync_qa.evaluate_voiced_g1b` checks each chunk's voiced audio. Missing audio or missing
   caption/spoken evidence is `BLOCKED`; silent, corrupt or number-mismatched audio is `FAIL`.
   The lesson status is the worst chunk status, so silent/missing/failed audio can never pass.
-* Resource use is measured with `time.perf_counter` and `resource.getrusage`.
+* Resource use is measured with `time.perf_counter` and process peak working set.
 
 The module plans and verifies; it does not encode video, synthesise voice, approve renderers or
 qualify real content. Pure standard library plus existing repo modules.
@@ -21,8 +21,6 @@ qualify real content. Pure standard library plus existing repo modules.
 
 from __future__ import annotations
 
-import resource
-import sys
 import time
 import wave
 from collections.abc import Mapping, Sequence
@@ -31,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp.pedagogy_plan import PedagogyBeat
+from vlp.process_memory import peak_rss_kb
 from vlp.renderer_benchmark import (
     BASELINE_RENDERER,
     CANDIDATE_IDS,
@@ -45,7 +44,7 @@ from vlp.timeline_cues import (
     diff_changed_chunks,
     validate_scene_timeline,
 )
-from vlp.util import sha256_json
+from vlp.util import sha256_file, sha256_json
 from vlp.voice_sync_qa import VoicedG1bReport, evaluate_voiced_g1b
 
 SPRINT16_PIPELINE_SCHEMA_VERSION = 1
@@ -398,10 +397,14 @@ def build_lesson_render_plan(
         if source == "default":
             warn.append(f"no audio duration available; planned with default {DEFAULT_SCENE_DURATION_MS} ms")
 
+        scene_config = dict(config)
+        if audio_path:
+            audio_file = Path(audio_path)
+            scene_config["audio_sha256"] = sha256_file(audio_file) if audio_file.is_file() else "missing"
         captions = track.get("caption_cues")
         if fallback_used:
             timeline = build_legacy_fallback_timeline(
-                b, audio_duration_ms=duration, asset_digest=asset_digest, renderer_config=config
+                b, audio_duration_ms=duration, asset_digest=asset_digest, renderer_config=scene_config
             )
         else:
             timeline = build_scene_timeline(
@@ -410,7 +413,7 @@ def build_lesson_render_plan(
                 caption_segments=captions if captions else None,
                 asset_digest=asset_digest,
                 renderer_id=chosen_renderer,
-                renderer_config=config,
+                renderer_config=scene_config,
             )
         warn.extend(w for w in timeline.warnings if w not in warn)
 
@@ -541,12 +544,9 @@ def build_lesson_render_plan(
 
 def _peak_rss_kb() -> int | None:
     try:
-        value = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-    except Exception:
+        return peak_rss_kb()
+    except OSError:
         return None
-    if sys.platform == "darwin":
-        value //= 1024
-    return value
 
 
 # ---------------------------------------------------------------------------

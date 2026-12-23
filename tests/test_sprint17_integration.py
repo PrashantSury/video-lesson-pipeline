@@ -519,7 +519,12 @@ def test_resolve_workspace_lesson_path_blocks_symlink_escape(tmp_path: Path) -> 
     outside = tmp_path / "secret.json"
     outside.write_text("{}", encoding="utf-8")
     link = ws / "escape.json"
-    link.symlink_to(outside)
+    try:
+        link.symlink_to(outside)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
 
     with pytest.raises(WorkflowPathError) as exc_info:
         resolve_workspace_lesson_path(ws, path="escape.json")
@@ -916,3 +921,36 @@ def test_sprint17_adds_zero_new_third_party_dependencies() -> None:
         )
         for forbidden in forbidden_imports:
             assert forbidden not in src, f"Forbidden dependency {forbidden!r} found in {mod.name}"
+
+
+def test_concurrent_writers_share_one_revision(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "lesson.json"
+    lesson = _legacy_lesson()
+    path.write_text(json.dumps(lesson))
+    revision = compute_lesson_revision(lesson)
+
+    def change(title):
+        try:
+            save_slide_edit_workflow(path, "s1", {"title": title}, revision)
+            return "saved"
+        except SlideEditConflictError:
+            return "conflict"
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(change, ["First", "Second"])) == ["conflict", "saved"]
+
+
+def test_ledger_failure_restores_lesson(tmp_path, monkeypatch):
+    path = tmp_path / "lesson.json"
+    lesson = _legacy_lesson()
+    path.write_text(json.dumps(lesson))
+
+    def fail(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(EditLedger, "save_json", fail)
+    with pytest.raises(OSError, match="disk full"):
+        save_slide_edit_workflow(path, "s1", {"title": "Changed"}, compute_lesson_revision(lesson))
+    assert json.loads(path.read_text(encoding="utf8")) == lesson

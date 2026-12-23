@@ -96,6 +96,7 @@ class OwnerReleaseDecision:
     decision: str = DEFAULT_OWNER_DECISION
     decided_by: str | None = None
     decided_at_utc: str | None = None
+    reviewed_revision: str = ""
     scope_note: str = ""
     human_gates_intact: bool = True
 
@@ -113,6 +114,7 @@ class OwnerReleaseDecision:
             "decision": self.decision,
             "decided_by": None if self.decided_by is None else redact_secrets(str(self.decided_by)),
             "decided_at_utc": self.decided_at_utc,
+            "reviewed_revision": self.reviewed_revision,
             "scope_note": redact_secrets(str(self.scope_note)),
             "human_gates_intact": self.human_gates_intact,
         }
@@ -123,6 +125,7 @@ class OwnerReleaseDecision:
             decision=str(data.get("decision") or DEFAULT_OWNER_DECISION),
             decided_by=None if data.get("decided_by") is None else str(data["decided_by"]),
             decided_at_utc=None if data.get("decided_at_utc") is None else str(data["decided_at_utc"]),
+            reviewed_revision=str(data.get("reviewed_revision") or ""),
             scope_note=str(data.get("scope_note") or ""),
             human_gates_intact=data.get("human_gates_intact", True) is True,
         )
@@ -136,6 +139,7 @@ class ReleaseReadinessPacket:
     security_audit: SecurityAuditReport
     backup_verification: BackupVerificationResult | None
     workload_report: WorkloadReport | None
+    ci_passed_revision: str
     publish_guardrail_verified: bool
     automated_code_ready: bool
     universal_qualification_ready: bool
@@ -154,6 +158,7 @@ class ReleaseReadinessPacket:
             "security_audit": self.security_audit.to_dict(),
             "backup_verification": None if self.backup_verification is None else self.backup_verification.to_dict(),
             "workload_report": None if self.workload_report is None else self.workload_report.to_dict(),
+            "ci_passed_revision": self.ci_passed_revision,
             "publish_guardrail_verified": self.publish_guardrail_verified,
             "automated_code_ready": self.automated_code_ready,
             "universal_qualification_ready": self.universal_qualification_ready,
@@ -184,7 +189,7 @@ def _backup_passed(bk: Mapping[str, Any] | None) -> bool:
 
 
 def _workload_ok(wl: Mapping[str, Any] | None) -> bool:
-    return wl is None or wl.get("within_budget") is True
+    return wl is not None and wl.get("within_budget") is True
 
 
 def _derive_automated_ready(
@@ -228,6 +233,19 @@ def _collect_residual_items(
     elif summary.get("universal_qualification_met") is not True and not blockers:
         items.append("All-exam reconciliation does not meet universal qualification.")
 
+    expected_ids = set(recon.get("expected_scope_ids") or ())
+    present_ids = {e.get("scope_id") for e in recon.get("entries", [])}
+    if not expected_ids:
+        items.append("Configured exam scope inventory is missing.")
+    elif expected_ids != present_ids:
+        items.append(f"Missing configured scopes: {sorted(expected_ids - present_ids)}. "
+                     f"Unexpected scopes: {sorted(present_ids - expected_ids)}.")
+    required = {(e.get("subject"), e.get("medium")) for e in recon.get("entries", [])
+                if e.get("evidence_status") == "PASS"}
+    compared = {(c.get("subject"), c.get("medium")) for c in matrix.get("comparisons", [])
+                if c.get("status") == "PASS"}
+    for subject, medium in sorted(required - compared):
+        items.append(f"Missing passing teacher comparison for {subject} ({medium}).")
     matrix_start = len(items)
     gates = list(matrix.get("gate_evaluations") or [])
     for raw in gates:
@@ -248,7 +266,7 @@ def _collect_residual_items(
     comparisons = list(matrix.get("comparisons") or [])
     for raw in comparisons:
         c = dict(raw)
-        if c.get("status") != "PASS":
+        if c.get("status") != "PASS" or c.get("real_voiced") is not True:
             items.append(
                 f"Voiced A/B/C comparison {c.get('case_id')} ({c.get('subject') or 'unspecified'}) is "
                 f"{c.get('status')}: {c.get('blocker_reason') or 'not passed'}."
@@ -280,7 +298,9 @@ def _collect_residual_items(
         items.append(f"Backup verification is {bk.get('status')}.")
     if publish_ok is not True:
         items.append("Mock-publish human-gate, duplicate and retry guardrails have not been verified.")
-    if not _workload_ok(wl):
+    if wl is None:
+        items.append("Workload measurement missing.")
+    elif not _workload_ok(wl):
         items.append("Workload measurement exceeded its budget.")
 
     if not human_gates_intact or owner.get("human_gates_intact") is not True:
@@ -304,6 +324,14 @@ def _collect_residual_items(
             seen.add(redacted)
             out.append(redacted)
     return out
+
+
+def _revision_blockers(owner: Mapping[str, Any], revision: Any) -> list[str]:
+    if not isinstance(revision, str) or len(revision) != 40 or any(c not in "0123456789abcdef" for c in revision):
+        return ["Full CI pass for a specific Git revision is missing."]
+    if owner.get("decision") == "UNIVERSAL_RELEASE_APPROVED" and owner.get("reviewed_revision") != revision:
+        return ["Owner review and passing CI must refer to the same revision."]
+    return []
 
 
 def _derive_universal(
@@ -348,6 +376,7 @@ def build_release_readiness_packet(
     workload_report: WorkloadReport | None = None,
     publish_guardrail_verified: bool = False,
     known_limitations: Iterable[str] = (),
+    ci_passed_revision: str = "",
     owner_decision: OwnerReleaseDecision | Mapping[str, Any] | None = None,
 ) -> ReleaseReadinessPacket:
     """Assemble the unified Phase F release-readiness packet (never auto-approves a release)."""
@@ -374,6 +403,7 @@ def build_release_readiness_packet(
     gates_intact = owner.human_gates_intact
     automated = _derive_automated_ready(matrix_d, sec_d, bk_d, wl_d, publish_ok)
     residual = _collect_residual_items(recon_d, matrix_d, sec_d, bk_d, wl_d, publish_ok, owner_d, gates_intact)
+    residual.extend(_revision_blockers(owner_d, ci_passed_revision))
     universal = _derive_universal(recon_d, matrix_d, sec_d, owner_d, residual, automated, gates_intact)
 
     limitations = list(DEFAULT_KNOWN_LIMITATIONS)
@@ -398,6 +428,7 @@ def build_release_readiness_packet(
         security_audit=security_audit,
         backup_verification=backup_verification,
         workload_report=workload_report,
+        ci_passed_revision=ci_passed_revision,
         publish_guardrail_verified=publish_ok,
         automated_code_ready=automated,
         universal_qualification_ready=universal,
@@ -446,6 +477,7 @@ def validate_release_readiness_packet(
             f"automated_code_ready is {data.get('automated_code_ready')!r} but evidence implies {expected_auto!r}"
         )
     residual = _collect_residual_items(recon, matrix, sec, bk, wl, publish_ok, owner, gates_intact)
+    residual.extend(_revision_blockers(owner, data.get("ci_passed_revision")))
     expected_universal = _derive_universal(recon, matrix, sec, owner, residual, expected_auto, gates_intact)
 
     if data.get("universal_qualification_ready") is True:
@@ -514,6 +546,8 @@ def render_release_handover_markdown(packet: ReleaseReadinessPacket) -> str:
         "## Automated Readiness",
         "",
         f"- Automated code readiness: **{_yn(d['automated_code_ready'])}**",
+        f"- Passing CI revision: {d.get('ci_passed_revision') or 'missing'}",
+        f"- Owner-reviewed revision: {owner.get('reviewed_revision') or 'pending'}",
         f"- Quality suite mechanically ready: {_yn(matrix.get('automated_suite_ready'))}",
         f"- Q132/Q133 status: {matrix.get('q132_q133_status')}",
         f"- Legacy/editor regression status: {matrix.get('legacy_editor_regression_status')}",

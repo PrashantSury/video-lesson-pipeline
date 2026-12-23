@@ -153,6 +153,7 @@ class ComparisonCell:
     teacher_preferred_version: str | None
     status: str
     blocker_reason: str | None
+    real_voiced: bool | None = None
 
     def __post_init__(self) -> None:
         for name in ("version_a_status", "version_b_status", "version_c_status", "status"):
@@ -172,6 +173,7 @@ class ComparisonCell:
             "teacher_preferred_version": self.teacher_preferred_version,
             "status": self.status,
             "blocker_reason": self.blocker_reason,
+            "real_voiced": self.real_voiced,
         }
 
 
@@ -303,13 +305,12 @@ def evaluate_quality_gates(
 def _coerce_comparison(raw: Mapping[str, Any] | ComparisonCell) -> ComparisonCell:
     if isinstance(raw, ComparisonCell):
         data = raw.to_dict()
-        extra: Mapping[str, Any] = {}
     elif isinstance(raw, Mapping):
         data = dict(raw)
-        extra = raw
     else:
         raise QualityMatrixError(f"unsupported comparison type {type(raw).__name__}")
     cell = ComparisonCell(
+        real_voiced=_as_bool(data.get("real_voiced")),
         case_id=str(data.get("case_id") or ""),
         subject=str(data.get("subject") or ""),
         medium=str(data.get("medium") or ""),
@@ -321,11 +322,11 @@ def _coerce_comparison(raw: Mapping[str, Any] | ComparisonCell) -> ComparisonCel
         blocker_reason=None if data.get("blocker_reason") in (None, "") else str(data["blocker_reason"]),
     )
     versions = (cell.version_a_status, cell.version_b_status, cell.version_c_status)
-    voiced = _as_bool(extra.get("real_voiced"))
+    voiced = cell.real_voiced
     if cell.status == "PASS":
         if "FAIL" in versions:
             return replace(cell, status="FAIL", blocker_reason=cell.blocker_reason or "version_failed")
-        if "BLOCKED" in versions or voiced is False:
+        if "BLOCKED" in versions or voiced is not True:
             return replace(cell, status="BLOCKED",
                            blocker_reason=cell.blocker_reason or "missing_real_voiced_baseline_or_version")
         if "NOT_TESTED" in versions:
@@ -356,10 +357,11 @@ def build_quality_regression_matrix(
     pending = tuple(str(h) for h in human_gates_pending)
     warnings: list[str] = []
 
-    subjects = sorted({g.subject for g in gates} | {c.subject for c in cells})
+    contexts = {(g.subject, g.medium) for g in gates} | {(c.subject, c.medium) for c in cells}
+    missing_comparisons = contexts - {(c.subject, c.medium) for c in cells}
     missing_gates: list[str] = []
-    for subject in subjects:
-        present = {g.gate_id for g in gates if g.subject == subject}
+    for subject, medium in sorted(contexts):
+        present = {g.gate_id for g in gates if (g.subject, g.medium) == (subject, medium)}
         for gid in GATE_IDS:
             if gid not in present:
                 missing_gates.append(f"{subject or 'unspecified'}:{gid}")
@@ -370,12 +372,13 @@ def build_quality_regression_matrix(
     if not cells:
         warnings.append("No voiced A/B/C teacher comparisons supplied (treated as NOT_TESTED).")
 
-    automated_bad = any(g.status in ("FAIL", "BLOCKED") for g in gates)
+    automated_bad = any(g.status not in ("PASS", "EVIDENCED_NA") for g in gates)
     automated_suite_ready = (
         bool(gates)
         and not automated_bad
-        and q_status not in ("FAIL", "BLOCKED")
-        and legacy_status not in ("FAIL", "BLOCKED")
+        and not missing_gates
+        and q_status == "PASS"
+        and legacy_status == "PASS"
         and not any(c.status in ("FAIL",) for c in cells)
     )
 
@@ -391,6 +394,9 @@ def build_quality_regression_matrix(
         elif g.status in ("PASS", "EVIDENCED_NA") and g.evidence_kind not in REAL_EVIDENCE_KINDS:
             universal = False
             reasons.append(f"{g.subject}:{g.gate_id} {g.status} on {g.evidence_kind} evidence only")
+    if missing_comparisons:
+        reasons.append(f"missing voiced comparisons for {sorted(missing_comparisons)}")
+        universal = False
     if not cells:
         universal = False
     for c in cells:

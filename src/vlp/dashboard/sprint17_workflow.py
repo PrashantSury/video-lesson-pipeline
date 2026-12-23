@@ -17,9 +17,11 @@ import copy
 import json
 import os
 import tempfile
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Callable, Mapping, Sequence
+from functools import wraps
 from pathlib import Path
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
 
 import yaml  # type: ignore[import-untyped]
 
@@ -247,6 +249,22 @@ def resolve_workspace_lesson_path(
     raise WorkflowPathError(400, "Provide a lesson path or lesson_id.")
 
 
+# The dashboard serves concurrent requests in one process. Keep revision
+# checks and both writes together, including nested quick-action saves.
+_editor_lock = threading.RLock()
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def _serialized(fn: Callable[_P, _R]) -> Callable[_P, _R]:
+    @wraps(fn)
+    def guarded(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        with _editor_lock:
+            return fn(*args, **kwargs)
+    return guarded
+
+
+@_serialized
 def load_lesson_editor_payload(
     lesson_path: str | Path,
     *,
@@ -299,6 +317,7 @@ def load_lesson_editor_payload(
     }
 
 
+@_serialized
 def save_slide_edit_workflow(
     lesson_path: str | Path,
     slide_id: str,
@@ -334,7 +353,6 @@ def save_slide_edit_workflow(
     )
 
     if not result.no_op:
-        _atomic_write_json(path_obj, result.lesson)
         ledger = record_manual_edit(
             ledger,
             result,
@@ -344,7 +362,12 @@ def save_slide_edit_workflow(
             editor_actor=editor_actor,
             reason=reason,
         )
-        ledger.save_json(resolved_ledger_path)
+        _atomic_write_json(path_obj, result.lesson)
+        try:
+            ledger.save_json(resolved_ledger_path)
+        except Exception:
+            _atomic_write_json(path_obj, lesson)
+            raise
         summary = (
             f"Saved changes to slide {result.slide_id} ({', '.join(result.changed_fields)}). "
             f"Marked {len(result.dirty_chunk_ids)} chunk(s) for re-render while keeping "
@@ -416,6 +439,7 @@ def _translate_quick_action_patch(
     return translated
 
 
+@_serialized
 def apply_quick_action_workflow(
     lesson_path: str | Path,
     slide_id: str,
@@ -693,6 +717,7 @@ def get_coverage_workspace_payload(
     return workspace.to_dict()
 
 
+@_serialized
 def recover_lesson_cache_workflow(
     lesson_path: str | Path,
     cached_state: Mapping[str, Any],

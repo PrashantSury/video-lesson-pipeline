@@ -575,6 +575,8 @@ def asset_record_from_crop_metadata(
         review_status = "rejected"
     elif state in ("missing", "stale") or explicit_review == "missing":
         review_status = "missing"
+    elif explicit_review == "pending_human_review":
+        review_status = "pending_human_review"
     elif explicit_review == "uncertain":
         review_status = "uncertain"
     elif verified_flag and (state in ("", "cropped") or explicit_review == "verified"):

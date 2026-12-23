@@ -1,5 +1,9 @@
 # Decision log
 
+## Sprints 13-18 local review (23 Dec 2026)
+
+Owner authorized local bug fixes and regression tests and waived the design exercise for this work. No architecture, dependency, source use, human gate or release decision changed.
+
 ## Execution-plan clarification (22 Dec 2026; no new technical approval)
 
 At owner request, [19 — Execution plan](../vlp-2.0/19-execution-plan.md) operationalizes approved V2-D10: preflight then readiness, followed by scoped 14 → 15 → 16 → 17 → 18 and owner phase exits. Existing design and dependency decisions remain pending as recorded (D4/D5 before relevant B implementation, D8 before C layout adoption, D6 before PoC/dependency adoption, D7 before E). No implementation/push/release authority is granted by this clarification. Work package labels are internal checklist IDs only.

@@ -492,3 +492,15 @@ def test_zero_new_third_party_imports() -> None:
             names = [node.module.split(".")[0]]
         for n in names:
             assert n in sys.stdlib_module_names or n == "vlp", n
+
+
+def test_same_duration_new_audio_invalidates_one_chunk(tmp_path, audio_dir):
+    audio = tracks(audio_dir)
+    path = tmp_path / "replacement.wav"
+    data = (audio_dir / "voiced.wav").read_bytes()
+    path.write_bytes(data)
+    audio["b1"]["audio_path"] = str(path)
+    before = build_lesson_render_plan(lesson(), audio_tracks=audio)
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    after = build_lesson_render_plan(lesson(), audio_tracks=audio, previous_fingerprints=before)
+    assert [c.chunk_id for c in after.chunks if c.fingerprint != by_id(before)[c.chunk_id].fingerprint] == ["b1"]

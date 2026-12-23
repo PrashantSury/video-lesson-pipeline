@@ -202,8 +202,11 @@ class ObjectiveLedger:
         if not matches:
             raise LedgerError(f"unknown objective {objective_id!r}")
         for entry in matches:
+            if entry.source_mode == "not_applicable" and new != "NOT_APPLICABLE":
+                raise LedgerError(f"objective {objective_id}: not_applicable mode must stay NOT_APPLICABLE")
             if entry.source_mode == "blocked" and new != "BLOCKED":
                 raise LedgerError(f"objective {objective_id}: blocked source mode cannot become {new}")
+        for entry in matches:
             entry.coverage_status = new
             if reason is not None:
                 entry.reason = reason
