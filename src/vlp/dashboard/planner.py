@@ -630,6 +630,19 @@ class Plan:
             raise PlanError("That batch belongs to another series. Refresh the planner.")
         return list(jobs)
 
+    def _stale_running(self, run: str, jobs: list[Any]) -> list[str]:
+        """Episodes left 'running' whose worker lease is missing or expired (same rule as the batch view)."""
+        running = [j["episode"] for j in jobs if j["status"] == "running"]
+        if not running:
+            return []
+        with closing(sqlite3.connect(self.db.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            leases = dict(db.execute(
+                "SELECT j.episode, l.expires_utc FROM jobs j LEFT JOIN leases l ON l.thread_id=j.thread_id"
+                " WHERE j.run_id=?", (run,)
+            ).fetchall())
+        now = time.time()
+        return [e for e in running if leases.get(e) is None or leases[e] <= now]
+
     def change(self, fields: dict[str, str]) -> str:
         action = fields.get("action")
         # Pause and Continue act on one batch of this series and are checked against it below, so a
@@ -726,7 +739,10 @@ class Plan:
             run = fields.get("run", "").strip()
             jobs = self._own_run(run)
             waiting = [j for j in jobs if j["status"] in ("needs_input", "paused", "retry_wait")]
-            if not waiting:
+            # A lesson stuck "running" after its worker died has an expired lease; the resumed
+            # worker re-claims it, so it counts as something to continue.
+            stale = self._stale_running(run, jobs)
+            if not waiting and not stale:
                 raise PlanError("This batch has nothing waiting to continue.")
             # Resume redoes only lessons whose inputs changed since they stopped. Paused lessons continue.
             redo, unchanged = resume_selection(self.series, jobs)
@@ -757,7 +773,7 @@ class Plan:
                 elif buildable and episode not in redo and job["status"] == "needs_input":
                     # Removing the draft deletes the file, so its time stamp cannot show the change.
                     redo.append(episode)
-            if len(blocked) == len(waiting):
+            if len(blocked) == len(waiting) and not stale:
                 raise PlanError("Nothing can continue yet. " + " ".join(blocked))
             # Nothing held back means every stopped lesson is redone, which the plain resume command does.
             self.redo = redo if self.skipped else None

@@ -1065,6 +1065,42 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   assert(clearedTimers.includes(activeTimer));
   assert.equal(scheduled.length, activeTimer);
   assert(!live.querySelector(".planner-batch-resume").disabled);
+  live.remove();
+  // A paused batch whose worker died leaves a lesson "running" with worker_stale: Resume must work.
+  const stuckCalls = [];
+  const stuckLesson = {...job, episode:"lesson-0307", status:"running", group:"working", worker_stale:true};
+  const pausedLesson = {...good.data.lessons[1], episode:"lesson-0308", status:"paused", group:"paused", left_waiting:false};
+  const stuck = {...paused, status:"paused", paused:true, can_pause:false, can_resume:true,
+    counts:{total:2, working:1, paused:1, needs_you:0, failed:0, ready:0, unchanged:0},
+    lessons:[stuckLesson, pausedLesson]};
+  batchResponse = {status:200, data:stuck};
+  globalThis.fetch = async (url, options) => {
+    if (options?.method !== "POST") return initialFetch(url, options);
+    stuckCalls.push([url, Object.fromEntries(options.body)]);
+    return {ok:true, text:async () => '{"run_id":"abcdef1234","action":"continue"}'};
+  };
+  const stuckPanel = planner.batchPanel("abcdef1234", {poll:false});
+  document.body.append(stuckPanel);
+  await tick();
+  assert.match(stuckPanel.textContent, /worker stopped responding/);
+  assert.equal(stuckPanel.querySelector(".planner-batch-resume").disabled, false);
+  assert(!stuckPanel.textContent.includes("Pause requested. Running steps can finish."));
+  stuckPanel.querySelector(".planner-batch-resume").click();
+  await tick();
+  assert.equal(stuckCalls.length, 1);
+  assert.equal(stuckCalls[0][0], "/api/planner");
+  assert.equal(stuckCalls[0][1].action, "continue");
+  assert.equal(stuckCalls[0][1].run, "abcdef1234");
+  // The same batch with a live (non-stale) worker still keeps Resume disabled while the step finishes.
+  batchResponse = {status:200, data:{...stuck, lessons:[{...stuckLesson, worker_stale:false}, pausedLesson]}};
+  await stuckPanel.reload();
+  assert.equal(stuckPanel.querySelector(".planner-batch-resume").disabled, true);
+  assert.match(stuckPanel.textContent, /Pause requested\. Running steps can finish\./);
+  // Only a stale running lesson (nothing paused) is resumable too.
+  batchResponse = {status:200, data:{...stuck, paused:false, lessons:[stuckLesson]}};
+  await stuckPanel.reload();
+  assert.equal(stuckPanel.querySelector(".planner-batch-resume").disabled, false);
+  stuckPanel.remove();
   globalThis.fetch = initialFetch;
   planner.stopBatch();
   // History shares details and polling but never takes over the saved active run.

@@ -575,6 +575,9 @@ def batch_view(project: Project, run_id: str, now: float) -> dict[str, Any] | No
         "can_pause": bool(statuses & {"queued", "running", "retry_wait"}) and data["state"] != "paused",
         "can_resume": bool(statuses & {"paused", "retry_wait"}) or any(
             lesson["status"] == "needs_input" and not lesson["left_waiting"] for lesson in lessons
+        ) or any(
+            # A "running" lesson whose worker lease expired can be picked up again by Resume.
+            lesson["status"] == "running" and lesson["worker_stale"] for lesson in lessons
         ),
         "active": bool(statuses & {"queued", "running", "retry_wait"}),
     }

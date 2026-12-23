@@ -2320,13 +2320,16 @@ export function batchPanel(run, {act = batchAction, poll = true, historical = fa
     const actions = el("div", null, "planner-batch-controls");
     const pause = el("button", "Pause", "btn planner-batch-pause");
     const resume = el("button", "Resume", "btn btn-primary planner-batch-resume");
-    controls = [[pause, view.can_pause], [resume, view.can_resume && !counts.Working]];
+    // A lesson left "running" by a worker that stopped responding is not live work, so it must
+    // not lock out Resume or claim that a running step is still finishing.
+    const activeWorking = view.lessons.filter(lesson => groups[lesson.status] === "Working" && !lesson.worker_stale).length;
+    controls = [[pause, view.can_pause], [resume, view.can_resume && !activeWorking]];
     pause.onclick = () => change("pause");
     resume.onclick = () => change("continue");
     if (!historical || view.can_pause) actions.append(pause);
     if (!historical || view.can_resume) actions.append(resume);
     heading.append(actions);
-    if (view.paused && counts.Working) heading.append(el("p", "Pause requested. Running steps can finish."));
+    if (view.paused && activeWorking) heading.append(el("p", "Pause requested. Running steps can finish."));
     if (counts["Needs you"] || counts.Failed || view.can_resume) {
       heading.append(el("p", "Resume continues paused lessons and retries eligible lessons after fixes. "
         + "For failed lessons, check Details and return to Planner to check eligibility for a new run.",
