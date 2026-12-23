@@ -1,0 +1,154 @@
+{
+  "schema": "vlp.sprint16.voice_sync_cases.v1",
+  "notes": "Deterministic synthetic Sprint 16 D3 fixtures. audio_kind selects a pure-stdlib synthetic WAV built by the test: voiced | silent | zero_byte | corrupt | missing | none. No real recordings, no network.",
+  "cases": {
+    "clean_marathi_numeric": {
+      "audio_kind": "voiced",
+      "subject": "mathematics",
+      "medium": "marathi",
+      "spoken_text": "५०४९१ मधून ५४९१ वजा केले तर ४५००० मिळतात",
+      "displayed_text": "50491 − 5491 = 45000",
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 0, "end_ms": 3000, "spoken_start_ms": 100, "spoken_end_ms": 2950},
+        {"cue_id": "c2", "start_ms": 3000, "end_ms": 6000, "spoken_start_ms": 3050, "spoken_end_ms": 5900}
+      ],
+      "semantic_cues": [
+        {"cue_id": "s1", "kind": "concept", "start_ms": 0, "end_ms": 6000}
+      ],
+      "expected_status": "PASS"
+    },
+    "clean_english_non_numeric": {
+      "audio_kind": "voiced",
+      "subject": "english",
+      "medium": "english",
+      "spoken_text": "A noun is the name of a person, place, animal or thing.",
+      "displayed_text": "Noun: name of a person, place, animal or thing",
+      "key_terms": ["noun"],
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 50, "spoken_end_ms": 5900}
+      ],
+      "semantic_cues": [
+        {"cue_id": "s1", "kind": "concept", "start_ms": 0, "end_ms": 6000}
+      ],
+      "expected_status": "PASS"
+    },
+    "ref2_0135_defect": {
+      "audio_kind": "voiced",
+      "subject": "mathematics",
+      "medium": "marathi",
+      "spoken_text": "इथे आपण ४४९१ वजा करतो",
+      "displayed_text": "५०४९१ − ५४९१",
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}
+      ],
+      "expected_status": "FAIL",
+      "expected_defect": "SPOKEN_DISPLAYED_NUMBER_MISMATCH"
+    },
+    "cross_script_match": {
+      "audio_kind": "voiced",
+      "subject": "mathematics",
+      "medium": "marathi",
+      "spoken_text": "इथे आपण ४४९१ वजा करतो",
+      "displayed_text": "Rough work: 4,491",
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}
+      ],
+      "expected_status": "PASS"
+    },
+    "caption_drift": {
+      "audio_kind": "voiced",
+      "subject": "science",
+      "spoken_text": "पाण्याचे बाष्पीभवन होते",
+      "displayed_text": "पाण्याचे बाष्पीभवन",
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 900, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 5900}
+      ],
+      "expected_status": "FAIL",
+      "expected_defect": "CAPTION_DRIFT"
+    },
+    "excessive_dead_air": {
+      "audio_kind": "voiced_padded",
+      "subject": "marathi",
+      "spoken_text": "झाडांची पाने हिरवी असतात",
+      "displayed_text": "झाडांची पाने",
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 0, "end_ms": 3000, "spoken_start_ms": 0, "spoken_end_ms": 3000},
+        {"cue_id": "c2", "start_ms": 7000, "end_ms": 10000, "spoken_start_ms": 7000, "spoken_end_ms": 10000}
+      ],
+      "expected_status": "FAIL",
+      "expected_defect": "EXCESSIVE_DEAD_AIR"
+    },
+    "practice_reveal_before_pause": {
+      "audio_kind": "voiced_long",
+      "subject": "iq",
+      "spoken_text": "पुढील प्रश्न सोडवा",
+      "displayed_text": "पुढील प्रश्न",
+      "practice_expected": true,
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 0, "end_ms": 14000, "spoken_start_ms": 0, "spoken_end_ms": 14000}
+      ],
+      "semantic_cues": [
+        {"cue_id": "q1", "kind": "practice_question", "start_ms": 0, "end_ms": 3000},
+        {"cue_id": "r1", "kind": "practice_reveal", "start_ms": 3200, "end_ms": 5000},
+        {"cue_id": "p1", "kind": "practice_pause", "start_ms": 5000, "end_ms": 9000}
+      ],
+      "expected_status": "FAIL",
+      "expected_defect": "REVEAL_BEFORE_PAUSE"
+    },
+    "practice_pause_missing": {
+      "audio_kind": "voiced_long",
+      "subject": "iq",
+      "spoken_text": "पुढील प्रश्न सोडवा",
+      "displayed_text": "पुढील प्रश्न",
+      "practice_expected": true,
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 0, "end_ms": 14000, "spoken_start_ms": 0, "spoken_end_ms": 14000}
+      ],
+      "semantic_cues": [
+        {"cue_id": "q1", "kind": "practice_question", "start_ms": 0, "end_ms": 3000},
+        {"cue_id": "r1", "kind": "practice_reveal", "start_ms": 9000, "end_ms": 12000}
+      ],
+      "expected_status": "FAIL",
+      "expected_defect": "PRACTICE_PAUSE_MISSING"
+    },
+    "practice_aligned": {
+      "audio_kind": "voiced_long",
+      "subject": "mathematics",
+      "spoken_text": "पुढील प्रश्न सोडवा",
+      "displayed_text": "पुढील प्रश्न",
+      "practice_expected": true,
+      "caption_cues": [
+        {"cue_id": "c1", "start_ms": 0, "end_ms": 14000, "spoken_start_ms": 0, "spoken_end_ms": 14000}
+      ],
+      "semantic_cues": [
+        {"cue_id": "q1", "kind": "practice_question", "start_ms": 0, "end_ms": 3000},
+        {"cue_id": "p1", "kind": "practice_pause", "start_ms": 3000, "end_ms": 8000},
+        {"cue_id": "r1", "kind": "practice_reveal", "start_ms": 8000, "end_ms": 12000}
+      ],
+      "expected_status": "PASS"
+    }
+  },
+  "comparative_pilot": [
+    {"case_id": "pilot-math", "subject": "Mathematics", "strategy": "numeric", "audio_kind": "voiced",
+     "spoken_text": "दोन अधिक तीन म्हणजे ५", "displayed_text": "2 + 3 = 5",
+     "caption_cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}]},
+    {"case_id": "pilot-iq", "subject": "iq", "strategy": "numeric", "audio_kind": "voiced",
+     "spoken_text": "पुढील आकृतीतील नमुना शोधा", "displayed_text": "नमुना शोधा",
+     "caption_cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}]},
+    {"case_id": "pilot-marathi", "subject": "mr", "strategy": "non_numeric", "audio_kind": "voiced",
+     "spoken_text": "कवितेतील मुख्य भाव समजून घ्या", "displayed_text": "कवितेतील मुख्य भाव", "key_terms": ["भाव"],
+     "caption_cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}]},
+    {"case_id": "pilot-english", "subject": "English", "strategy": "non-numeric", "audio_kind": "voiced",
+     "spoken_text": "Choose the correct plural form.", "displayed_text": "Plural form",
+     "caption_cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}]},
+    {"case_id": "pilot-science", "subject": "science", "audio_kind": "voiced",
+     "spoken_text": "वनस्पती प्रकाशसंश्लेषण करतात", "displayed_text": "प्रकाशसंश्लेषण", "key_terms": ["प्रकाशसंश्लेषण"],
+     "caption_cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}]},
+    {"case_id": "pilot-social", "subject": "Social Studies", "audio_kind": "voiced",
+     "spoken_text": "आपल्या राज्याची राजधानी मुंबई आहे", "displayed_text": "राजधानी: मुंबई", "key_terms": ["मुंबई"],
+     "caption_cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}]},
+    {"case_id": "pilot-practical", "subject": "practical", "audio_kind": "voiced",
+     "spoken_text": "प्रयोगाची कृती काळजीपूर्वक करा", "displayed_text": "प्रयोगाची कृती",
+     "caption_cues": [{"cue_id": "c1", "start_ms": 0, "end_ms": 6000, "spoken_start_ms": 0, "spoken_end_ms": 6000}]}
+  ]
+}
