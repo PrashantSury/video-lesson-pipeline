@@ -1,0 +1,504 @@
+{
+  "specs": [
+    {
+      "diagram_id": "s15-number-line-mr",
+      "kind": "number_line",
+      "subject": "गणित",
+      "medium": "mr",
+      "title": "संख्यारेषेवर बेरीज (२ + ५ = ७)",
+      "params": {
+        "min_value": 0,
+        "max_value": 10,
+        "step": 1,
+        "points": [
+          {
+            "value": 2,
+            "label": "सुरुवात (2)"
+          },
+          {
+            "value": 7,
+            "label": "उत्तर (7)"
+          }
+        ],
+        "hops": [
+          {
+            "start": 2,
+            "end": 7,
+            "label": "+5 उड्या"
+          }
+        ],
+        "unit_label": "एकक अंतर = 1"
+      },
+      "expected_labels": [
+        "संख्यारेषेवर बेरीज (२ + ५ = ७)",
+        "सुरुवात (2)",
+        "उत्तर (7)",
+        "+5 उड्या",
+        "एकक अंतर = 1"
+      ]
+    },
+    {
+      "diagram_id": "s15-place-value-mr",
+      "kind": "place_value",
+      "subject": "गणित",
+      "medium": "marathi",
+      "title": "स्थानिक किंमत तक्ता — 345",
+      "params": {
+        "number": 345,
+        "show_expanded": true
+      },
+      "expected_labels": [
+        "स्थानिक किंमत तक्ता — 345",
+        "शतक",
+        "दशक",
+        "एकक",
+        "300 + 40 + 5 = 345"
+      ]
+    },
+    {
+      "diagram_id": "s15-fraction-bar-en",
+      "kind": "fraction_bar",
+      "subject": "Mathematics",
+      "medium": "en",
+      "title": "Equivalent Fractions: 1/2 = 2/4 = 3/6",
+      "params": {
+        "bars": [
+          {
+            "numerator": 1,
+            "denominator": 2,
+            "label": "Half"
+          },
+          {
+            "numerator": 2,
+            "denominator": 4,
+            "label": "Two Quarters"
+          },
+          {
+            "numerator": 3,
+            "denominator": 6,
+            "label": "Three Sixths"
+          }
+        ],
+        "comparison_note": "1/2 = 2/4 = 3/6 (Equivalent)"
+      },
+      "expected_labels": [
+        "Equivalent Fractions: 1/2 = 2/4 = 3/6",
+        "Half",
+        "1/2",
+        "Two Quarters",
+        "2/4",
+        "Three Sixths",
+        "3/6"
+      ]
+    },
+    {
+      "diagram_id": "s15-geometry-figure-mr",
+      "kind": "geometry_figure",
+      "subject": "भूमिती",
+      "medium": "mr",
+      "title": "काटकोन त्रिकोण ABC",
+      "params": {
+        "shape": "triangle",
+        "right_angle": true,
+        "vertices": [
+          "A",
+          "B",
+          "C"
+        ],
+        "sides": {
+          "AB": "6 सेमी",
+          "BC": "8 सेमी",
+          "AC": "10 सेमी"
+        },
+        "caption": "पायथागोरस प्रमेय: 6² + 8² = 10²"
+      },
+      "expected_labels": [
+        "काटकोन त्रिकोण ABC",
+        "A",
+        "B",
+        "C",
+        "6 सेमी",
+        "8 सेमी",
+        "10 सेमी",
+        "90°"
+      ]
+    },
+    {
+      "diagram_id": "s15-iq-pattern-grid-en",
+      "kind": "iq_pattern_grid",
+      "subject": "Intelligence Test",
+      "medium": "english",
+      "title": "Complete the 3x3 Shape Matrix",
+      "params": {
+        "rows": 3,
+        "cols": 3,
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "shape": "circle",
+            "fill": "solid",
+            "count": 1
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "shape": "circle",
+            "fill": "solid",
+            "count": 2
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "shape": "circle",
+            "fill": "solid",
+            "count": 3
+          },
+          {
+            "row": 1,
+            "col": 0,
+            "shape": "square",
+            "fill": "outline",
+            "count": 1
+          },
+          {
+            "row": 1,
+            "col": 1,
+            "shape": "square",
+            "fill": "outline",
+            "count": 2
+          },
+          {
+            "row": 1,
+            "col": 2,
+            "shape": "square",
+            "fill": "outline",
+            "count": 3
+          },
+          {
+            "row": 2,
+            "col": 0,
+            "shape": "triangle",
+            "fill": "solid",
+            "count": 1
+          },
+          {
+            "row": 2,
+            "col": 1,
+            "shape": "triangle",
+            "fill": "solid",
+            "count": 2
+          },
+          {
+            "row": 2,
+            "col": 2,
+            "is_target": true
+          }
+        ],
+        "caption": "Count increases by +1 across each row"
+      },
+      "expected_labels": [
+        "Complete the 3x3 Shape Matrix",
+        "?",
+        "Count increases by +1 across each row"
+      ]
+    },
+    {
+      "diagram_id": "s15-iq-mirror-mr",
+      "kind": "iq_mirror_water",
+      "subject": "बुद्धिमत्ता",
+      "medium": "mr",
+      "title": "आरशातील प्रतिमा (Mirror Reflection)",
+      "params": {
+        "mode": "mirror",
+        "elements": [
+          {
+            "shape": "flag",
+            "x": 0.35,
+            "y": 0.45,
+            "size": 0.25
+          },
+          {
+            "shape": "letter",
+            "text": "F",
+            "x": 0.7,
+            "y": 0.65,
+            "size": 0.2
+          }
+        ],
+        "show_reflection": true
+      },
+      "expected_labels": [
+        "आरशातील प्रतिमा (Mirror Reflection)",
+        "मूळ आकृती",
+        "आरशातील प्रतिमा",
+        "आरसा (MN)",
+        "F"
+      ]
+    },
+    {
+      "diagram_id": "s15-iq-series-hi",
+      "kind": "iq_series",
+      "subject": "मानसिक योग्यता",
+      "medium": "hi",
+      "title": "आकृति श्रृंखला (90° घूर्णन)",
+      "params": {
+        "steps": [
+          {
+            "label": "पद 1",
+            "shape": "arrow",
+            "rotation": 0
+          },
+          {
+            "label": "पद 2",
+            "shape": "arrow",
+            "rotation": 90
+          },
+          {
+            "label": "पद 3",
+            "shape": "arrow",
+            "rotation": 180
+          },
+          {
+            "label": "पद 4",
+            "shape": "arrow",
+            "rotation": 270
+          }
+        ],
+        "show_question_box": true,
+        "rule_hint": "प्रत्येक चरण में 90° दक्षिणावर्त घूर्णन"
+      },
+      "expected_labels": [
+        "आकृति श्रृंखला (90° घूर्णन)",
+        "पद 1",
+        "पद 2",
+        "पद 3",
+        "पद 4",
+        "?"
+      ]
+    },
+    {
+      "diagram_id": "s15-iq-venn-en",
+      "kind": "iq_venn",
+      "subject": "Reasoning",
+      "medium": "en",
+      "title": "Students Playing Cricket and Football",
+      "params": {
+        "universal_label": "Class 5 (Total = 40)",
+        "sets": [
+          {
+            "name": "Cricket",
+            "items": [
+              "15"
+            ]
+          },
+          {
+            "name": "Football",
+            "items": [
+              "12"
+            ]
+          }
+        ],
+        "intersections": {
+          "0_1": "8"
+        }
+      },
+      "expected_labels": [
+        "Students Playing Cricket and Football",
+        "Class 5 (Total = 40)",
+        "Cricket",
+        "Football",
+        "15",
+        "12",
+        "8"
+      ]
+    },
+    {
+      "diagram_id": "s15-science-cycle-mr",
+      "kind": "science_cycle",
+      "subject": "विज्ञान",
+      "medium": "marathi",
+      "title": "जलचक्र (Water Cycle)",
+      "params": {
+        "center_label": "जलचक्र",
+        "direction": "clockwise",
+        "stages": [
+          {
+            "name": "बाष्पीभवन",
+            "detail": "सूर्याच्या उष्णतेने वाफ"
+          },
+          {
+            "name": "संघनन",
+            "detail": "ढगांची निर्मिती"
+          },
+          {
+            "name": "पर्जन्यवृष्टी",
+            "detail": "पाऊस पडणे"
+          },
+          {
+            "name": "संचयन",
+            "detail": "नद्या व समुद्रात पाणी"
+          }
+        ]
+      },
+      "expected_labels": [
+        "जलचक्र (Water Cycle)",
+        "जलचक्र",
+        "बाष्पीभवन",
+        "संघनन",
+        "पर्जन्यवृष्टी",
+        "संचयन"
+      ]
+    },
+    {
+      "diagram_id": "s15-timeline-en",
+      "kind": "timeline",
+      "subject": "History",
+      "medium": "english",
+      "title": "Key Milestones of Chhatrapati Shivaji Maharaj",
+      "params": {
+        "events": [
+          {
+            "date": "1630",
+            "title": "Birth at Shivneri",
+            "detail": "Pune district"
+          },
+          {
+            "date": "1646",
+            "title": "Torna Fort",
+            "detail": "First fort captured"
+          },
+          {
+            "date": "1674",
+            "title": "Coronation",
+            "detail": "Raigad Fort",
+            "highlight": true
+          }
+        ]
+      },
+      "expected_labels": [
+        "Key Milestones of Chhatrapati Shivaji Maharaj",
+        "1630",
+        "Birth at Shivneri",
+        "1646",
+        "Torna Fort",
+        "1674",
+        "Coronation"
+      ]
+    },
+    {
+      "diagram_id": "s15-map-schematic-mr",
+      "kind": "map_schematic",
+      "subject": "भूगोल",
+      "medium": "mr",
+      "title": "महाराष्ट्राचे प्रमुख विभाग (नकाशा आराखडा)",
+      "params": {
+        "regions": [
+          {
+            "name": "कोकण",
+            "x": 0.16,
+            "y": 0.55,
+            "width": 0.16,
+            "height": 0.55
+          },
+          {
+            "name": "पश्चिम महाराष्ट्र",
+            "x": 0.38,
+            "y": 0.62,
+            "width": 0.24,
+            "height": 0.36
+          },
+          {
+            "name": "मराठवाडा",
+            "x": 0.6,
+            "y": 0.55,
+            "width": 0.22,
+            "height": 0.34
+          },
+          {
+            "name": "विदर्भ",
+            "x": 0.8,
+            "y": 0.36,
+            "width": 0.24,
+            "height": 0.42
+          }
+        ],
+        "markers": [
+          {
+            "name": "मुंबई",
+            "x": 0.14,
+            "y": 0.44
+          },
+          {
+            "name": "पुणे",
+            "x": 0.32,
+            "y": 0.56
+          },
+          {
+            "name": "नागपूर",
+            "x": 0.82,
+            "y": 0.3
+          }
+        ],
+        "legend": [
+          {
+            "label": "किनारी भाग"
+          },
+          {
+            "label": "पठारी भाग"
+          }
+        ],
+        "show_compass": true
+      },
+      "expected_labels": [
+        "महाराष्ट्राचे प्रमुख विभाग (नकाशा आराखडा)",
+        "कोकण",
+        "पश्चिम महाराष्ट्र",
+        "मराठवाडा",
+        "विदर्भ",
+        "मुंबई",
+        "पुणे",
+        "नागपूर",
+        "उ"
+      ]
+    },
+    {
+      "diagram_id": "s15-language-structure-mr",
+      "kind": "language_structure",
+      "subject": "मराठी व्याकरण",
+      "medium": "mr",
+      "title": "वाक्यरचना: कर्ता - कर्म - क्रियापद",
+      "params": {
+        "sentence": "राम आंबा खातो.",
+        "tokens": [
+          {
+            "text": "राम",
+            "role": "कर्ता",
+            "note": "क्रिया करणारा"
+          },
+          {
+            "text": "आंबा",
+            "role": "कर्म",
+            "note": "क्रियेचा विषय"
+          },
+          {
+            "text": "खातो",
+            "role": "क्रियापद",
+            "note": "क्रिया दर्शवणारा शब्द"
+          }
+        ],
+        "rule_note": "मराठी वाक्यात सामान्यतः कर्ता + कर्म + क्रियापद हा क्रम असतो."
+      },
+      "expected_labels": [
+        "वाक्यरचना: कर्ता - कर्म - क्रियापद",
+        "राम आंबा खातो.",
+        "राम",
+        "कर्ता",
+        "आंबा",
+        "कर्म",
+        "खातो",
+        "क्रियापद"
+      ]
+    }
+  ]
+}
