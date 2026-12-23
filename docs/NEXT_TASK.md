@@ -1,4 +1,4 @@
-# Active task — Sprint 14 (Phase B) pushed to `main`; Sprint 15 (Phase C) starting
+# Active task — Sprint 15 (Phase C) implemented on `sprint-15-integrated`; review & push pending
 
 ## Checkpoint — 23 Dec 2026
 
@@ -11,7 +11,10 @@
   3. **S14-IMP-03 (`G1a` stress-test on real repo lessons):** Run `check_g1a_numeric_consistency` across all existing Marathi/English lesson JSONs and tighten Marathi fractions, percentages, and compound number words.
   4. **S14-IMP-04 (Ledger sync):** Keep `docs/autopilot/PROGRESS.md` synchronized as Sprint 14 real-content qualification items close.
 - **Real-content qualification remains BLOCKED** on owner inputs: Balbharati Maths textbook PDFs, the IQ syllabus PDF, a voiced legacy Version A render (or owner approval of a blocked comparison), and D4 (depth/rubric) / D5 (schema) sign-off. Synthetic fixtures prove contracts only and are not coverage evidence.
-- Next after review/push and owner acceptance of Sprint 14: Sprint 15 (Phase C) per the [execution plan](vlp-2.0/19-execution-plan.md).
+- **Sprint 15 (Phase C) packages C1–C4 implemented and verified** on branch `sprint-15-integrated` (built from `origin/main` `41abf71`; Branch A `a6fcd27` C1 asset registry + C3 contextual layouts and Branch B `8e0e23d` C2 original diagrams merged with zero conflicts; C4 end-to-end wiring in `src/vlp/sprint15_visual_pipeline.py` with `tests/test_sprint15_integration.py`). **Review and fast-forward push to `main` pending — not pushed yet.**
+- Learning note: [R-15](engineering-learning/sprint-notes/R-15.md).
+- **Sprint 15 human gates (not auto-approved):** S10-02 human verification of permitted textbook crops on real rendered frames, and D8 owner visual review of layouts/contact sheets. Unverified, rejected, restricted or missing crops are surfaced as `blocked_unverified_crop`. Real-content visual qualification (real frame/contact-sheet evidence on owner textbooks) remains pending owner inputs.
+- Next after review/push and owner acceptance of Sprint 15: Sprint 16 (Phase D) per the [execution plan](vlp-2.0/19-execution-plan.md).
 
 ## Earlier checkpoint (pre-Sprint 14 readiness, superseded above)
 

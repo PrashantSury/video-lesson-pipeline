@@ -14,6 +14,7 @@ Track learning independently as unassessed, attempted, explained or revisit. Req
 
 ## Recent Sprint Learning Notes
 
+- **Sprint 15 (VLP 2.0 Phase C):** [R-15.md](sprint-notes/R-15.md) — visual asset registry and S10-02 crop gate, original SVG diagrams, theme-independent contextual layouts, C4 visual pipeline and contact sheet.
 - **Sprint 14 (VLP 2.0 Phase B):** [R-14.md](sprint-notes/R-14.md) — per-objective source modes, subject strategies, depth profiles, G1a/G1b gates and the objective ledger.
 
 - **Sprint 13.3:** [R-13.3.md](sprint-notes/R-13.3.md) — strategy selection, typed provenance, deterministic question generation, domain validation and caching without mandatory textbook.
