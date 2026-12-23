@@ -1465,5 +1465,113 @@ assert(v2EditorCalls.some(c => c.url === "/api/v2/editor/slide/quick-action" && 
 headerBtns.find(b => b.textContent === "Close").click();
 console.log("Sprint 17 Slide Editor drawer, quick actions, dirty-chunk rerender, and Coverage panel passed");
 
+// YouTube-style playback speed on every dashboard video player.
+{
+  const expectedOptions = ["0.25x","0.5x","0.75x","Normal (1x)","1.25x","1.5x","1.75x","2x"];
+  const expectedValues = ["0.25","0.5","0.75","1","1.25","1.5","1.75","2"];
+  const optionsOf = select => [...select.options].map(o => o.textContent);
+  const valuesOf = select => [...select.options].map(o => o.value);
+  const checkSpeed = (video, rate) => {
+    assert(video, "video player should exist");
+    assert.equal(video.playbackRate, rate);
+    assert.equal(video.defaultPlaybackRate, rate);
+    assert.equal(video.preservesPitch, true);
+  };
+
+  // Start from the default: Normal (1x), stored choice cleared.
+  localStorage.removeItem("vlp.ui.speed");
+  $('.nav-item[data-view="approval"]').click();
+  await tick(); await tick();
+  const speed = $("#speed");
+  assert(speed, "Approval player should have a Playback speed selector");
+  assert.deepEqual(optionsOf(speed), expectedOptions);
+  assert.deepEqual(valuesOf(speed), expectedValues);
+  assert.equal(speed.value, "1");
+  assert.match(speed.closest("label").textContent, /Playback speed/);
+  checkSpeed($("video"), 1);
+
+  // Earlier media check left 1.5 selected; set 1.25 explicitly and verify every property.
+  change("#speed", "1.25");
+  checkSpeed($("video"), 1.25);
+  assert.equal(localStorage.getItem("vlp.ui.speed"), "1.25");
+
+  // Switching to another episode creates a new player that keeps the chosen speed.
+  const beforeSwitch = $("video");
+  const episodeBefore = $("#media-select").value;
+  ($("#next-episode").disabled ? $("#prev-episode") : $("#next-episode")).click();
+  await tick(); await tick();
+  const switched = $("video");
+  assert.notEqual($("#media-select").value, episodeBefore, "episode should change");
+  assert.notEqual(switched, beforeSwitch, "switching episodes should create a new player");
+  switched.dispatchEvent(new Event("loadedmetadata"));
+  checkSpeed(switched, 1.25);
+  assert.equal($("#speed").value, "1.25");
+
+  // A browser reset back to 1x (for example after reloading the source) is corrected.
+  switched.playbackRate = 1;
+  switched.dispatchEvent(new Event("ratechange"));
+  checkSpeed(switched, 1.25);
+  switched.defaultPlaybackRate = 1;
+  switched.playbackRate = 1;
+  switched.dispatchEvent(new Event("loadedmetadata"));
+  switched.dispatchEvent(new Event("play"));
+  checkSpeed(switched, 1.25);
+  assert.equal($("#speed").value, "1.25");
+
+  // Slow motion and the fastest option both work and keep pitch.
+  change("#speed", "0.25");
+  checkSpeed($("video"), 0.25);
+  change("#speed", "2");
+  checkSpeed($("video"), 2);
+
+  // Slide timeline stays tied to media time, not wall-clock timers, so speed cannot desync it.
+  $("video").dispatchEvent(new Event("loadedmetadata"));
+  $(".timeline-step:last-child").click();
+  assert.equal($("video").currentTime, 17);
+
+  // Chunks QA player has the same YouTube-style control and shares the saved speed.
+  $('.nav-item[data-view="chunks"]').click();
+  await tick(); await tick();
+  const chunkVideo = $(".inspector video");
+  const chunkSpeed = $(".inspector .playback-speed-select");
+  assert(chunkVideo && chunkSpeed, "Chunks player should have a Playback speed selector");
+  assert.deepEqual(optionsOf(chunkSpeed), expectedOptions);
+  assert.equal(chunkSpeed.value, "2");
+  chunkVideo.dispatchEvent(new Event("loadedmetadata"));
+  checkSpeed(chunkVideo, 2);
+  chunkSpeed.value = "0.75";
+  chunkSpeed.dispatchEvent(new Event("change", {bubbles:true}));
+  checkSpeed(chunkVideo, 0.75);
+  assert.equal(localStorage.getItem("vlp.ui.speed"), "0.75");
+
+  // Changing the Chunks episode rebuilds its player with the saved speed.
+  const chunkSelect = document.querySelector("select[aria-label='Rendered episode']");
+  assert(chunkSelect && chunkSelect.options.length > 1);
+  {
+    const chunkBefore = $(".inspector video");
+    chunkSelect.selectedIndex = chunkSelect.selectedIndex === 0 ? 1 : 0;
+    chunkSelect.dispatchEvent(new Event("change", {bubbles:true}));
+    await tick(); await tick();
+    const rebuilt = $(".inspector video");
+    assert.notEqual(rebuilt, chunkBefore, "changing the Chunks episode should rebuild its player");
+    rebuilt.dispatchEvent(new Event("loadedmetadata"));
+    checkSpeed(rebuilt, 0.75);
+    assert.equal($(".inspector .playback-speed-select").value, "0.75");
+  }
+
+  // Back on the Approval player, the speed chosen in Chunks QA carries over.
+  $('.nav-item[data-view="approval"]').click();
+  await tick(); await tick();
+  assert.equal($("#speed").value, "0.75");
+  checkSpeed($("video"), 0.75);
+
+  // Approve and Signoff stay disabled.
+  assert($$("aside button").filter(b => /^(Signoff|Approve)/.test(b.textContent)).every(b => b.disabled));
+
+  change("#speed", "1");
+  assert.equal(localStorage.getItem("vlp.ui.speed"), "1");
+  console.log("YouTube-style playback speed on Approval and Chunks players, pitch kept, speed kept across video switches passed");
+}
+
 await window.happyDOM.abort();
 process.exit(0);

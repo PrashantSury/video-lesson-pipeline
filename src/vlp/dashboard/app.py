@@ -125,6 +125,7 @@ UI_FILES = {
     "/ui/js/board.js": "text/javascript",
     "/ui/js/navigation.js": "text/javascript",
     "/ui/js/review.js": "text/javascript",
+    "/ui/js/playback-speed.js": "text/javascript",
     "/ui/js/views.js": "text/javascript",
     "/ui/js/planner.js": "text/javascript",
     "/ui/js/slide-editor.js": "text/javascript",

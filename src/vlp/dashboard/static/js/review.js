@@ -1,4 +1,5 @@
 import { saved, save } from "./navigation.js";
+import { fillSpeedSelect, setPlaybackSpeed } from "./playback-speed.js";
 
 export function setupReview(container, select, speed) {
   const layout = container.querySelector(".approval-view");
@@ -19,14 +20,8 @@ export function setupReview(container, select, speed) {
     save("inspector", width.value);
   };
   width.oninput();
-  for (const n of [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]) speed.add(new Option(n + "×", n));
-  speed.value = saved("speed", "1");
-  if (speed.selectedIndex < 0) speed.value = "1";
-  speed.onchange = () => {
-    save("speed", speed.value);
-    const video = container.querySelector("video");
-    if (video) video.playbackRate = Number(speed.value);
-  };
+  fillSpeedSelect(speed);
+  speed.onchange = () => setPlaybackSpeed(speed.value, container.querySelector("video"));
   const prev = container.querySelector("#prev-episode");
   const next = container.querySelector("#next-episode");
   function step(delta) {

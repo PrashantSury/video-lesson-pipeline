@@ -6,6 +6,7 @@ import { batchWorkspace } from "./batch-history.js";
 import { showChunks, showQuota } from "./views.js";
 import { showLibrary } from "./library.js";
 import { initTheme } from "./theme.js";
+import { applyPlaybackSpeed, bindPlaybackSpeed } from "./playback-speed.js";
 
 const titles = {
   board: "Pipeline Board",
@@ -121,7 +122,7 @@ function renderApproval(container, data) {
     <div class="review-bar">
       <button class="btn" id="prev-episode" title="Previous episode [">Previous</button>
       <button class="btn" id="next-episode" title="Next episode ]">Next</button>
-      <label>Speed <select class="select" id="speed"></select></label>
+      <label class="playback-speed">Playback speed <select class="select" id="speed" aria-label="Playback speed"></select></label>
       <label class="size-control">Inspector <input id="inspector-size" type="range" min="25" max="52" step="1"></label>
       <button class="btn" id="wide">Wide view</button>
     </div>
@@ -195,15 +196,8 @@ function renderApproval(container, data) {
     const base = "/api/preview/" + selectedMedia + "/";
     const video = document.createElement("video");
     video.controls = true;
-    video.defaultPlaybackRate = Number(speed.value);
-    video.playbackRate = video.defaultPlaybackRate;
-    video.addEventListener("ratechange", () => {
-      if (!video.isConnected) return;
-      if (![...speed.options].some(o => Number(o.value) === video.playbackRate)) {
-        speed.add(new Option(video.playbackRate + "×", video.playbackRate));
-      }
-      speed.value = String(video.playbackRate);
-    });
+    // Native playbackRate on the muxed MP4 keeps picture and narration on one media clock.
+    bindPlaybackSpeed(video);
     video.playsInline = true;
     video.preload = "metadata";
     video.setAttribute("aria-label", ep.topic);
@@ -215,6 +209,7 @@ function renderApproval(container, data) {
     video.addEventListener("timeupdate", update);
     video.addEventListener("loadedmetadata", () => {
       if (!video.isConnected) return;
+      applyPlaybackSpeed(video);
       message.textContent = "";
       update();
     });

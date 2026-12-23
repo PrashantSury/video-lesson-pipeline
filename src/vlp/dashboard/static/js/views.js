@@ -1,4 +1,5 @@
 import { listControls, listState, selectionMap } from "./list-controls.js";
+import { bindPlaybackSpeed, playbackSpeedControl } from "./playback-speed.js";
 
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
@@ -88,7 +89,9 @@ export function showChunks(container, episodes, selected, keyOf, remember) {
       video.controls = true;
       video.preload = "metadata";
       video.playsInline = true;
+      bindPlaybackSpeed(video);
       video.src = base + "final.mp4";
+      const speedControl = playbackSpeedControl(() => video);
       const title = el("h3"), flag = el("p"), script = el("p"), info = el("p");
       const theme = el("select", null, "select");
       for (const name of ["chai_hybrid", "masterji", "chalkboard", "whiteboard"]) theme.add(new Option(name, name));
@@ -98,7 +101,7 @@ export function showChunks(container, episodes, selected, keyOf, remember) {
       themeBox.append(el("p", "Loading visual themes…"));
       const playback = el("p");
       video.onerror = () => playback.textContent = "Video unavailable. Refresh to retry.";
-      inspector.append(video, playback, title, info, flag, script, label, themeBox);
+      inspector.append(video, speedControl.label, playback, title, info, flag, script, label, themeBox);
       const columns = el("div", null, "chunks-view");
       columns.append(left, inspector);
       view.append(columns);

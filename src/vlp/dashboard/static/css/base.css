@@ -326,6 +326,9 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
 .approval-view.wide aside { grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); }
 .review-bar:has(#wide[aria-pressed="true"]) .size-control { display: none; }
 .review-bar #speed { width: auto; }
+.playback-speed { display: inline-flex; align-items: center; gap: 5px; }
+.playback-speed select { width: auto; }
+.inspector .playback-speed { margin: 8px 0; }
 #timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 8px; }
 .timeline-step { text-align: left; overflow-wrap: anywhere; padding: 10px; line-height: 1.4; }
 .timeline-step small { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }

@@ -1,5 +1,9 @@
 # Progress
 
+## YouTube-style playback speed control (23 Dec 2026, `feat/vlp-2.0-tts-s16-s17`)
+
+- **Playback speed (`playback-speed.js` -> Approval Gate player in `app.js`/`review.js`, Chunks QA player in `views.js`):** Added a **Playback speed** selector with the YouTube steps `0.25x`, `0.5x`, `0.75x`, `Normal (1x)`, `1.25x`, `1.5x`, `1.75x`, `2x` beside both dashboard video players. It uses the native `playbackRate` + `defaultPlaybackRate` of the muxed MP4 (picture and narration stay on one media clock) and sets `preservesPitch` (plus `moz`/`webkit` fallbacks) so Marathi voices keep their natural pitch. The saved choice is re-applied on `loadstart`, `loadedmetadata`, `canplay`, `play`, `playing` and `ratechange`, survives episode/chunk switches, and is remembered in `localStorage` (`vlp.ui.speed`, safe try/catch). Player-only: the rendered video file is not changed. Slide timelines seek and highlight from `video.currentTime`/media events, so speed changes never break A/V sequence. Approve and Signoff stay disabled.
+
 ## Marathi Spoken-Form TTS + Sprint 16–17 Production Wiring (23 Dec 2026, `feat/vlp-2.0-tts-s16-s17`)
 
 - **Marathi spoken-form TTS normalization (`builtin:mr-spoken`, `speech.py`):** Added `MarathiSpokenNormalizer` running inside `speech.resolve()` after English-to-Devanagari transliteration, with Devanagari-safe boundaries (`(?<![\u0900-\u097F])`), visual symbol cleanup (`→` / `->` / `—`), layered overrides (`lesson.spoken_mr` > `style.translit.mr.spoken_words` > `builtin:mr-spoken`), opt-out flag (`spoken_normalize: false`), and `spoken_mr` chunk hash invalidation. Slides retain formal textbook Marathi while `edge-tts` receives natural spoken forms.
