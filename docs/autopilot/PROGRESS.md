@@ -1,5 +1,9 @@
 # Progress
 
+## Sprints 13-18 local review (23 Dec 2026)
+
+Post-push check of `7feb8a0` on Linux: full pytest 2410 passed, 1 skipped; Ruff passed; mypy passed (144 source files); Node DOM suite passed. Two gaps remained and were fixed on `fix/post-review-regression`: `ObjectiveLedger.add`/load accepted `not_applicable` or `blocked` objectives recorded as PASS, and a lesson theme change could overwrite a concurrent guarded slide edit (theme writes now share the editor lock). After these fixes: full pytest 2422 passed, 1 skipped. Release remains blocked; see [known issues](KNOWN_ISSUES.md).
+
 ## VLP 2.0 execution plan (22 Dec 2026)
 
 Owner requested execution instructions aligned with the 13.4 consolidation. [Execution plan](../vlp-2.0/19-execution-plan.md) documents preflight A-READY-01–06, ordered packages B1–F4, phase entry/exit, authorization checkpoints and resume instructions. Current pointer A-READY-01 in [NEXT_TASK](../NEXT_TASK.md). No production code or phase approval. Reviewed actual CI on `a1f9ec53`: four jobs red on two theme-default pytest assertions, Ruff/mypy pass; predecessor `116ea5e` also red. V2-PREFLIGHT-01 open; do not implement Sprint 14 until baseline and readiness resolved. No local tests (Git checkout certificate verification failed); Static validation: 18 Markdown files, 552 relative file links resolving (file paths, not heading anchors), balanced code-fence counts and 26/26 execution package/checklist IDs; no source, workflow or dependency edits.

@@ -173,6 +173,11 @@ class ObjectiveLedger:
     # -- mutation -----------------------------------------------------------------
     def add(self, entry: ObjectiveEntry | Mapping[str, Any]) -> ObjectiveEntry:
         item = entry if isinstance(entry, ObjectiveEntry) else ObjectiveEntry.from_dict(entry)
+        status = normalize_status(item.coverage_status)
+        if item.source_mode == "not_applicable" and status != "NOT_APPLICABLE":
+            raise LedgerError(f"objective {item.objective_id}: a not_applicable source mode must stay NOT_APPLICABLE")
+        if item.source_mode == "blocked" and status != "BLOCKED":
+            raise LedgerError(f"objective {item.objective_id}: a blocked source mode cannot be recorded as {status}")
         if any(e.objective_id == item.objective_id and e.paper_path == item.paper_path for e in self.entries):
             raise LedgerError(f"duplicate objective {item.objective_id!r} in paper {item.paper!r}")
         self.entries.append(item)

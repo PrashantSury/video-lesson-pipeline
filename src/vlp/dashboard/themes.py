@@ -253,6 +253,16 @@ def set_lesson_theme(project: Project, series_key: str, ep_id: str, theme_name: 
         raise
     except (OSError, ValueError):
         pass
+    # Serialize with guarded slide-editor saves so neither write overwrites the other.
+    from vlp.dashboard.sprint17_workflow import lesson_write_lock
+
+    with lesson_write_lock():
+        return _set_lesson_theme_locked(project, series, series_key, ep_id, cleaned)
+
+
+def _set_lesson_theme_locked(
+    project: Project, series: Any, series_key: str, ep_id: str, cleaned: str | None,
+) -> dict[str, Any]:
     lesson_path = series.lesson_path(ep_id)
     if not lesson_path.is_file() or lesson_path.is_symlink():
         raise ThemeError(404, "Lesson file not found.")

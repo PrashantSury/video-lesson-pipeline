@@ -256,6 +256,11 @@ _P = ParamSpec("_P")
 _R = TypeVar("_R")
 
 
+def lesson_write_lock() -> threading.RLock:
+    """Shared lock for every in-process read-modify-write of a lesson JSON file."""
+    return _editor_lock
+
+
 def _serialized(fn: Callable[_P, _R]) -> Callable[_P, _R]:
     @wraps(fn)
     def guarded(*args: _P.args, **kwargs: _P.kwargs) -> _R:
