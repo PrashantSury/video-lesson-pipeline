@@ -90,6 +90,7 @@ const publishPosts = [];
 const setupPosts = [];
 const libraryRequests = [];
 const libraryActions = [];
+const v2EditorCalls = [];
 let libraryItems = [
   {
     id:"combo123", name:"0101_4th_MarathiI-P-1_26_A.pdf", path:"msce-scholarship/class-4/paper-1/previous-papers/year-2026/medium-marathi/set-A/0101_4th_MarathiI-P-1_26_A.pdf",
@@ -231,6 +232,49 @@ globalThis.fetch = async (url, options = {}) => {
   else if (url.startsWith("/api/sources/process/") && options.method === "POST") {
     libraryActions.push({url, form: new URLSearchParams(options.body)});
     data = {id:"9".repeat(32), status:"processing"};
+  }
+  else if (url.startsWith("/api/v2/editor/lesson?")) {
+    v2EditorCalls.push({method: "GET", url});
+    data = {
+      lesson_id: "l1",
+      lesson_path: "lessons/l1.json",
+      lesson_revision: "rev-1",
+      theme: "chai_hybrid",
+      slide_count: 1,
+      slides: [{
+        slide_id: "intro",
+        slide_index: 1,
+        kind: "concept",
+        read_only: false,
+        editable: true,
+        editable_fields: ["title", "bullets", "narration"],
+        fields: {title: "पहिले तुमचे काम", bullets: ["बिंदू एक"], narration: ["पहिले तुमचे काम"]},
+        quick_actions: [{action_id: "simplify_text", label: "Simplify text", description: "Shorten slide points"}],
+      }],
+    };
+  }
+  else if (url === "/api/v2/editor/slide/edit" && options.method === "POST") {
+    const body = JSON.parse(options.body);
+    v2EditorCalls.push({method: "POST", url, body});
+    data = {
+      lesson_revision: "rev-2",
+      dirty_chunk_ids: [body.slide_id],
+      message: "Slide saved.",
+      rerender: body.rerender ? {rerendered: true, status: "updated", rendered_chunks: [body.slide_id], reused_chunks: ["s2"], stitched: true, message: "Updated 1 changed slide(s) and rebuilt the video (1 unchanged slide(s) reused)."} : undefined,
+    };
+  }
+  else if (url === "/api/v2/editor/slide/quick-action" && options.method === "POST") {
+    const body = JSON.parse(options.body);
+    v2EditorCalls.push({method: "POST", url, body});
+    data = {lesson_revision: "rev-3", summary: "Simplified slide text."};
+  }
+  else if (url.startsWith("/api/v2/coverage?")) {
+    v2EditorCalls.push({method: "GET", url});
+    data = {
+      total_items: 3,
+      summary: {total: 3, ready: 2, needs_work: 1},
+      items: [{item_id: "l1", title: "डोंगरदादा", status: "ready"}, {item_id: "l2", title: "आनंदी-आनंद गडे", status: "needs_work"}],
+    };
   }
   else if (url.startsWith("/api/planner?") && options.method !== "POST") data = plannerData;
   else if (url.startsWith("/api/batch?")) ({status, data} = batchResponse);
@@ -1380,6 +1424,46 @@ buttons.find(b => b.textContent === "Retry").click();
 await tick();
 assert.match(libraryActions.at(-1).url, /\/api\/sources\/process\/.*\/retry$/);
 console.log("Examination Resource Library tabs, 15 filters, preview modal, reclassify and retry passed");
+
+// Sprint 17 Slide Editor drawer & Curriculum Coverage panel UI checks
+key("6");
+await tick();
+await tick();
+plannerData.rows[0].lesson_exists = true;
+key("1");
+await tick();
+key("6");
+await tick();
+await tick();
+const covPanel = $(".planner-coverage-panel");
+assert(covPanel, "Coverage panel should render in Planner sidebar");
+covPanel.querySelector("button").click();
+await tick();
+await tick();
+assert.match($(".planner-coverage-stats").textContent, /Total: 3 · Ready: 2 · Needs work: 1/);
+const editSlideBtn = $$(".planner-edit-slides")[0];
+assert(editSlideBtn, "Edit slides button should render for existing lesson row");
+editSlideBtn.click();
+await tick();
+await tick();
+const editorDlg = $("dialog.slide-editor-dialog");
+assert(editorDlg && editorDlg.open, "Slide editor dialog should open");
+const headerBtns = [...editorDlg.querySelectorAll(".slide-editor-header-actions button")];
+assert(headerBtns.find(b => /Approve/.test(b.textContent)).disabled, "Approve must stay disabled");
+assert(headerBtns.find(b => /Signoff/.test(b.textContent)).disabled, "Signoff must stay disabled");
+editorDlg.querySelector("input[name=title]").value = "नवीन शीर्षक";
+[...editorDlg.querySelectorAll(".slide-editor-save-row button")].find(b => b.textContent === "Save & update video").click();
+await tick();
+await tick();
+const editCall = v2EditorCalls.find(c => c.url === "/api/v2/editor/slide/edit");
+assert(editCall && editCall.body.rerender === true && editCall.body.patch.title === "नवीन शीर्षक");
+assert.match(editorDlg.querySelector(".slide-editor-status").textContent, /Updated 1 changed slide/);
+[...editorDlg.querySelectorAll(".slide-editor-qa-buttons button")].find(b => b.textContent === "Simplify text").click();
+await tick();
+await tick();
+assert(v2EditorCalls.some(c => c.url === "/api/v2/editor/slide/quick-action" && c.body.action_id === "simplify_text"));
+headerBtns.find(b => b.textContent === "Close").click();
+console.log("Sprint 17 Slide Editor drawer, quick actions, dirty-chunk rerender, and Coverage panel passed");
 
 await window.happyDOM.abort();
 process.exit(0);

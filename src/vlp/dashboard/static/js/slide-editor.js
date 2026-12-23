@@ -1,0 +1,352 @@
+function node(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+
+function csrfToken() {
+  return document.querySelector('meta[name="csrf-token"]')?.content || "";
+}
+
+async function jsonPost(url, payload) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken(),
+    },
+    body: JSON.stringify(payload),
+  });
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = {error: text || "Request failed."};
+  }
+  if (!res.ok) throw new Error(data.error || "Request failed.");
+  return data;
+}
+
+async function jsonGet(url) {
+  const res = await fetch(url);
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = {error: text || "Request failed."};
+  }
+  if (!res.ok) throw new Error(data.error || "Request failed.");
+  return data;
+}
+
+export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved = null}) {
+  document.querySelector("dialog.slide-editor-dialog")?.remove();
+  const modal = node("dialog", null, "slide-editor-dialog");
+  modal.setAttribute("aria-label", "Edit slides for " + episode);
+
+  const header = node("div", null, "slide-editor-header");
+  const titleWrap = node("div");
+  const heading = node("h2", "Edit slides — " + episode);
+  const subtitle = node("small", "Loading lesson slides...", "slide-editor-sub");
+  titleWrap.append(heading, subtitle);
+
+  const headerActions = node("div", null, "slide-editor-header-actions");
+  const signoffBtn = node("button", "Signoff (human review)", "btn");
+  signoffBtn.type = "button";
+  signoffBtn.disabled = true;
+  signoffBtn.title = "Human review and signoff remain required before publishing.";
+  const approveBtn = node("button", "Approve (human review)", "btn");
+  approveBtn.type = "button";
+  approveBtn.disabled = true;
+  approveBtn.title = "Human approval remains required before publishing.";
+  const closeBtn = node("button", "Close", "btn");
+  closeBtn.type = "button";
+  closeBtn.addEventListener("click", () => modal.close());
+  headerActions.append(signoffBtn, approveBtn, closeBtn);
+  header.append(titleWrap, headerActions);
+
+  const statusBar = node("p", "", "slide-editor-status");
+  statusBar.setAttribute("role", "status");
+  statusBar.setAttribute("aria-live", "polite");
+
+  const body = node("div", null, "slide-editor-layout");
+  const listCol = node("nav", null, "slide-editor-list");
+  listCol.setAttribute("aria-label", "Lesson slides");
+  const formCol = node("div", null, "slide-editor-form");
+  body.append(listCol, formCol);
+
+  modal.append(header, statusBar, body);
+  modal.onclose = () => modal.remove();
+  document.body.append(modal);
+  if (typeof modal.showModal === "function") modal.showModal();
+  else modal.setAttribute("open", "");
+
+  let lessonPayload = null;
+  let activeSlideId = null;
+  let busy = false;
+
+  function setStatus(text, isError = false) {
+    statusBar.textContent = text;
+    statusBar.setAttribute("role", isError ? "alert" : "status");
+  }
+
+  function renderSlideForm() {
+    formCol.replaceChildren();
+    if (!lessonPayload || !Array.isArray(lessonPayload.slides) || !lessonPayload.slides.length) {
+      formCol.append(node("p", "No slides found in this lesson."));
+      return;
+    }
+    const slide = lessonPayload.slides.find(s => s.slide_id === activeSlideId) || lessonPayload.slides[0];
+    activeSlideId = slide.slide_id;
+
+    const meta = node(
+      "p",
+      `Slide ${slide.slide_index || ""} · ${slide.kind || "slide"}${slide.read_only ? " · Read-only" : ""}`,
+      "slide-editor-meta",
+    );
+    formCol.append(meta);
+
+    const editable = new Set(slide.editable_fields || []);
+    const fields = slide.fields || {};
+    const form = node("form", null, "slide-editor-fields");
+
+    let titleInput = null;
+    const titleKey = editable.has("title")
+      ? "title"
+      : editable.has("heading")
+        ? "heading"
+        : fields.title != null
+          ? "title"
+          : fields.heading != null
+            ? "heading"
+            : null;
+    if (titleKey) {
+      const lbl = node("label", "Slide title");
+      titleInput = document.createElement("input");
+      titleInput.type = "text";
+      titleInput.name = titleKey;
+      titleInput.value = String(fields[titleKey] || "");
+      titleInput.disabled = Boolean(slide.read_only);
+      lbl.append(titleInput);
+      form.append(lbl);
+    }
+
+    let bulletsInput = null;
+    const bodyKey = editable.has("bullets")
+      ? "bullets"
+      : editable.has("body")
+        ? "body"
+        : editable.has("on_screen_text")
+          ? "on_screen_text"
+          : null;
+    if (bodyKey) {
+      const lbl = node("label", bodyKey === "bullets" ? "Slide points (one per line)" : "On-screen text");
+      bulletsInput = document.createElement("textarea");
+      bulletsInput.name = bodyKey;
+      bulletsInput.rows = 4;
+      const cur = fields[bodyKey];
+      bulletsInput.value = Array.isArray(cur) ? cur.join("\n") : String(cur || "");
+      bulletsInput.disabled = Boolean(slide.read_only);
+      lbl.append(bulletsInput);
+      form.append(lbl);
+    }
+
+    let narrationInput = null;
+    if (editable.has("narration") || fields.narration != null) {
+      const lbl = node("label", "Spoken narration (one line per cue)");
+      narrationInput = document.createElement("textarea");
+      narrationInput.name = "narration";
+      narrationInput.rows = 4;
+      const cur = fields.narration;
+      narrationInput.value = Array.isArray(cur) ? cur.join("\n") : String(cur || "");
+      narrationInput.disabled = Boolean(slide.read_only);
+      lbl.append(narrationInput);
+      form.append(lbl);
+    }
+
+    const buildPatch = () => {
+      const patch = {};
+      if (titleInput && titleKey && editable.has(titleKey)) patch[titleKey] = titleInput.value.trim();
+      if (bulletsInput && bodyKey) {
+        if (bodyKey === "bullets") {
+          patch.bullets = bulletsInput.value.split("\n").map(l => l.trim()).filter(Boolean);
+        } else {
+          patch[bodyKey] = bulletsInput.value.trim();
+        }
+      }
+      if (narrationInput && editable.has("narration")) {
+        const lines = narrationInput.value.split("\n").map(l => l.trim()).filter(Boolean);
+        patch.narration = Array.isArray(fields.narration) ? lines : lines.join(" ");
+      }
+      return patch;
+    };
+
+    const actionRow = node("div", null, "slide-editor-save-row");
+    const saveOnlyBtn = node("button", "Save slide", "btn");
+    saveOnlyBtn.type = "button";
+    saveOnlyBtn.disabled = busy || Boolean(slide.read_only);
+    const saveAndVideoBtn = node("button", "Save & update video", "btn btn-primary");
+    saveAndVideoBtn.type = "button";
+    saveAndVideoBtn.disabled = busy || Boolean(slide.read_only);
+
+    async function submitEdit(rerender) {
+      if (busy || slide.read_only) return;
+      busy = true;
+      saveOnlyBtn.disabled = saveAndVideoBtn.disabled = true;
+      setStatus(rerender ? "Saving slide and updating changed video chunk..." : "Saving slide...");
+      try {
+        const res = await jsonPost("/api/v2/editor/slide/edit", {
+          series,
+          episode,
+          path: lessonPayload.lesson_path || lessonPath || undefined,
+          lesson_id: lessonPayload.lesson_id,
+          slide_id: slide.slide_id,
+          expected_revision: lessonPayload.lesson_revision,
+          patch: buildPatch(),
+          rerender,
+        });
+        if (res.lesson_revision) lessonPayload.lesson_revision = res.lesson_revision;
+        const msg = res.rerender?.message || res.message || "Slide saved.";
+        busy = false;
+        setStatus(msg);
+        await reloadLesson(slide.slide_id, msg);
+        if (typeof onSaved === "function") onSaved(res);
+      } catch (err) {
+        busy = false;
+        saveOnlyBtn.disabled = saveAndVideoBtn.disabled = Boolean(slide.read_only);
+        setStatus(err.message || "Could not save slide.", true);
+      }
+    }
+
+    saveOnlyBtn.addEventListener("click", () => { void submitEdit(false); });
+    saveAndVideoBtn.addEventListener("click", () => { void submitEdit(true); });
+    actionRow.append(saveOnlyBtn, saveAndVideoBtn);
+    form.append(actionRow);
+    formCol.append(form);
+
+    // Quick actions
+    const quickActions = Array.isArray(slide.quick_actions) ? slide.quick_actions : [];
+    if (quickActions.length && !slide.read_only) {
+      const qaBox = node("div", null, "slide-editor-quick-actions");
+      qaBox.append(node("strong", "Quick actions"));
+      const qaBar = node("div", null, "slide-editor-qa-buttons");
+      for (const qa of quickActions) {
+        const btn = node("button", qa.label || qa.action_id, "btn");
+        btn.type = "button";
+        btn.disabled = busy;
+        btn.title = qa.description || "";
+        btn.addEventListener("click", async () => {
+          if (busy) return;
+          busy = true;
+          setStatus("Applying " + (qa.label || qa.action_id) + "...");
+          try {
+            const res = await jsonPost("/api/v2/editor/slide/quick-action", {
+              series,
+              episode,
+              path: lessonPayload.lesson_path || lessonPath || undefined,
+              lesson_id: lessonPayload.lesson_id,
+              slide_id: slide.slide_id,
+              action_id: qa.action_id,
+              expected_revision: lessonPayload.lesson_revision,
+              rerender: false,
+            });
+            const msg = res.summary || res.message || "Quick action applied.";
+            busy = false;
+            await reloadLesson(slide.slide_id, msg);
+          } catch (err) {
+            busy = false;
+            setStatus(err.message || "Could not apply quick action.", true);
+          }
+        });
+        qaBar.append(btn);
+      }
+      qaBox.append(qaBar);
+      formCol.append(qaBox);
+    }
+  }
+
+  function renderSlideList() {
+    listCol.replaceChildren();
+    if (!lessonPayload || !Array.isArray(lessonPayload.slides)) return;
+    for (const s of lessonPayload.slides) {
+      const btn = node("button", null, "slide-editor-item" + (s.slide_id === activeSlideId ? " is-active" : ""));
+      btn.type = "button";
+      const label = (s.fields && s.fields.title) || s.slide_id;
+      btn.append(node("strong", String(label)), node("small", String(s.kind || "slide")));
+      btn.addEventListener("click", () => {
+        activeSlideId = s.slide_id;
+        renderSlideList();
+        renderSlideForm();
+      });
+      listCol.append(btn);
+    }
+  }
+
+  async function reloadLesson(preserveSlideId = null, keepStatus = null) {
+    const qp = new URLSearchParams();
+    if (series) qp.set("series", series);
+    if (episode) qp.set("episode", episode);
+    if (lessonPath) qp.set("path", lessonPath);
+    try {
+      lessonPayload = await jsonGet("/api/v2/editor/lesson?" + qp.toString());
+      subtitle.textContent = `${lessonPayload.slide_count || 0} slides · Theme: ${lessonPayload.theme || "chai_hybrid"}`;
+      activeSlideId = preserveSlideId || lessonPayload.slides?.[0]?.slide_id || null;
+      renderSlideList();
+      renderSlideForm();
+      if (keepStatus) setStatus(keepStatus);
+      else setStatus("Select a slide to edit its text, narration, or quick actions.");
+    } catch (err) {
+      subtitle.textContent = "Could not load lesson.";
+      setStatus(err.message || "Could not load lesson slides.", true);
+    }
+  }
+
+  void reloadLesson();
+  return modal;
+}
+
+export function createCoveragePanel() {
+  const details = node("details", null, "planner-coverage-panel");
+  const summary = node("summary", "Curriculum coverage");
+  const body = node("div", null, "planner-coverage-body");
+  const refreshBtn = node("button", "Refresh coverage", "btn");
+  refreshBtn.type = "button";
+  const stats = node("p", "Open to check lesson coverage across the workspace.", "planner-coverage-stats");
+  const list = node("ul", null, "planner-coverage-list");
+  body.append(refreshBtn, stats, list);
+  details.append(summary, body);
+
+  let loaded = false;
+  async function loadCoverage() {
+    stats.textContent = "Loading curriculum coverage...";
+    list.replaceChildren();
+    try {
+      const data = await jsonGet("/api/v2/coverage?page=1&page_size=12");
+      loaded = true;
+      const totals = data.summary || data.counts || {};
+      const items = Array.isArray(data.items) ? data.items : [];
+      const total = data.total_items ?? totals.total ?? items.length;
+      const ready = totals.ready ?? totals.reviewed ?? items.filter(i => i.status === "ready" || i.status === "reviewed").length;
+      const needsWork = totals.needs_work ?? totals.missing ?? Math.max(0, total - ready);
+      stats.textContent = `Total: ${total} · Ready: ${ready} · Needs work: ${needsWork}`;
+      for (const item of items.slice(0, 8)) {
+        const li = node("li", `${item.title || item.item_id} — ${item.status || "planned"}`);
+        list.append(li);
+      }
+      if (!items.length) {
+        list.append(node("li", "No coverage entries found yet."));
+      }
+    } catch (err) {
+      stats.textContent = err.message || "Could not load curriculum coverage.";
+    }
+  }
+
+  details.addEventListener("toggle", () => {
+    if (details.open && !loaded) void loadCoverage();
+  });
+  refreshBtn.addEventListener("click", () => { void loadCoverage(); });
+  return details;
+}

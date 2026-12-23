@@ -201,6 +201,21 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
             warnings.append({"check": "duration_note", "detail": note})
         elif long_warn and long_warn not in existing_details:
             warnings.append({"check": "duration_note", "detail": long_warn})
+    from vlp.sprint16_wiring import run_v2_qa_checks
+
+    v2_qa = run_v2_qa_checks(ep_dir, lesson, style)
+    res["_v2_qa"] = v2_qa
+    for finding in v2_qa["g1a_numeric"]["findings"]:
+        msg = str(finding.get("message") or "")
+        if msg and msg not in existing_details:
+            warnings.append({"check": "v2_g1a_numeric", "detail": msg})
+            existing_details.add(msg)
+    if v2_qa["g1b_voice_sync"]["status"] == "FAIL":
+        for defect in v2_qa["g1b_voice_sync"]["defects"]:
+            msg = str(defect.get("message") or "")
+            if msg and msg not in existing_details:
+                warnings.append({"check": "v2_g1b_voice_sync", "detail": msg})
+                existing_details.add(msg)
     res["_warnings"] = warnings
     res["_pass"] = ok
     return res

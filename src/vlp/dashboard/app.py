@@ -101,6 +101,7 @@ from vlp.dashboard.sprint17_workflow import (
     apply_quick_action_workflow,
     get_coverage_workspace_payload,
     load_lesson_editor_payload,
+    rerender_dirty_chunks_workflow,
     resolve_workspace_lesson_path,
     save_slide_edit_workflow,
 )
@@ -126,6 +127,7 @@ UI_FILES = {
     "/ui/js/review.js": "text/javascript",
     "/ui/js/views.js": "text/javascript",
     "/ui/js/planner.js": "text/javascript",
+    "/ui/js/slide-editor.js": "text/javascript",
     "/ui/js/library.js": "text/javascript",
     "/ui/js/list-controls.js": "text/javascript",
     "/ui/js/setup.js": "text/javascript",
@@ -500,6 +502,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/v2/editor/slide/quick-action":
                 self.post_v2_slide_quick_action()
+                return
+            if post_path == "/api/v2/editor/rerender":
+                self.post_v2_editor_rerender()
                 return
             # Drain bounded bodies before early denials so Windows can deliver the HTTP status.
             try:
@@ -1091,9 +1096,33 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             )
             self.send(code, "application/json", json.dumps(resp).encode())
 
+        def _resolve_v2_lesson_path(
+            self,
+            *,
+            raw_path: str | None = None,
+            raw_id: str | None = None,
+            series_key: str | None = None,
+            episode_id: str | None = None,
+        ) -> Path:
+            if not raw_path and series_key and episode_id:
+                try:
+                    series_obj = project.series(series_key)
+                    candidate = series_obj.lesson_path(episode_id)
+                    if candidate.is_file():
+                        return candidate
+                except (ConfigError, ValueError):
+                    pass
+            return resolve_workspace_lesson_path(
+                project.root,
+                path=raw_path or None,
+                lesson_id=raw_id or episode_id or None,
+            )
+
         def get_v2_editor_lesson(self, query: dict[str, list[str]]) -> None:
             raw_path = query.get("path", [""])[0]
             raw_id = query.get("lesson_id", [""])[0]
+            series_key = query.get("series", [""])[0]
+            episode_id = query.get("episode", [""])[0]
             planner_ctx: dict[str, Any] = {}
             for key in (
                 "exam", "class_level", "subject", "series_id", "lesson_id",
@@ -1105,10 +1134,11 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             if "series_id" not in planner_ctx and query.get("series", [""])[0]:
                 planner_ctx["series_id"] = query["series"][0]
             try:
-                lesson_path = resolve_workspace_lesson_path(
-                    project.root,
-                    path=raw_path or None,
-                    lesson_id=raw_id or None,
+                lesson_path = self._resolve_v2_lesson_path(
+                    raw_path=raw_path or None,
+                    raw_id=raw_id or None,
+                    series_key=series_key or None,
+                    episode_id=episode_id or None,
                 )
                 result = load_lesson_editor_payload(
                     lesson_path,
@@ -1161,6 +1191,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             raw_path = str(payload.get("path") or "").strip() or None
             raw_id = str(payload.get("lesson_id") or "").strip() or None
+            series_key = str(payload.get("series") or "").strip() or None
+            episode_id = str(payload.get("episode") or "").strip() or None
             slide_id = str(payload.get("slide_id") or "").strip()
             expected_revision = str(payload.get("expected_revision") or "")
             patch = payload.get("patch")
@@ -1168,10 +1200,11 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.json_reply(400, {"error": "Provide slide_id and a patch object of field changes."})
                 return
             try:
-                lesson_path = resolve_workspace_lesson_path(
-                    project.root,
-                    path=raw_path,
-                    lesson_id=raw_id,
+                lesson_path = self._resolve_v2_lesson_path(
+                    raw_path=raw_path,
+                    raw_id=raw_id,
+                    series_key=series_key,
+                    episode_id=episode_id,
                 )
                 result = save_slide_edit_workflow(
                     lesson_path,
@@ -1190,6 +1223,14 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     editor_actor=str(payload.get("editor_actor") or "owner"),
                     reason=str(payload.get("reason") or ""),
                 )
+                if payload.get("rerender"):
+                    result["rerender"] = rerender_dirty_chunks_workflow(
+                        project,
+                        lesson_path,
+                        result.get("dirty_chunk_ids") or [slide_id],
+                        series_key=series_key,
+                        episode_id=episode_id,
+                    )
             except WorkflowPathError as exc:
                 self.json_reply(exc.status, {"error": exc.message})
                 return
@@ -1216,6 +1257,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             raw_path = str(payload.get("path") or "").strip() or None
             raw_id = str(payload.get("lesson_id") or "").strip() or None
+            series_key = str(payload.get("series") or "").strip() or None
+            episode_id = str(payload.get("episode") or "").strip() or None
             slide_id = str(payload.get("slide_id") or "").strip()
             action_id = str(payload.get("action_id") or "").strip()
             expected_revision = str(payload.get("expected_revision") or "")
@@ -1227,10 +1270,11 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.json_reply(400, {"error": "Quick action payload must be a JSON object."})
                 return
             try:
-                lesson_path = resolve_workspace_lesson_path(
-                    project.root,
-                    path=raw_path,
-                    lesson_id=raw_id,
+                lesson_path = self._resolve_v2_lesson_path(
+                    raw_path=raw_path,
+                    raw_id=raw_id,
+                    series_key=series_key,
+                    episode_id=episode_id,
                 )
                 result = apply_quick_action_workflow(
                     lesson_path,
@@ -1249,6 +1293,14 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     theme_id=str(payload.get("theme_id") or "chai_hybrid"),
                     editor_actor=str(payload.get("editor_actor") or "owner"),
                 )
+                if payload.get("rerender"):
+                    result["rerender"] = rerender_dirty_chunks_workflow(
+                        project,
+                        lesson_path,
+                        result.get("dirty_chunk_ids") or [slide_id],
+                        series_key=series_key,
+                        episode_id=episode_id,
+                    )
             except WorkflowPathError as exc:
                 self.json_reply(exc.status, {"error": exc.message})
                 return
@@ -1265,6 +1317,42 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 SlideEditorError,
                 ValueError,
             ) as exc:
+                self.json_reply(400, {"error": str(exc)})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_editor_rerender(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            raw_path = str(payload.get("path") or "").strip() or None
+            raw_id = str(payload.get("lesson_id") or "").strip() or None
+            series_key = str(payload.get("series") or "").strip() or None
+            episode_id = str(payload.get("episode") or "").strip() or None
+            dirty = payload.get("dirty_chunk_ids")
+            dirty_ids = [str(x) for x in dirty] if isinstance(dirty, list) else None
+            try:
+                lesson_path = self._resolve_v2_lesson_path(
+                    raw_path=raw_path,
+                    raw_id=raw_id,
+                    series_key=series_key,
+                    episode_id=episode_id,
+                )
+                result = rerender_dirty_chunks_workflow(
+                    project,
+                    lesson_path,
+                    dirty_ids,
+                    series_key=series_key,
+                    episode_id=episode_id,
+                    no_stitch=bool(payload.get("no_stitch")),
+                )
+            except WorkflowPathError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            except FileNotFoundError as exc:
+                self.json_reply(404, {"error": str(exc)})
+                return
+            except ValueError as exc:
                 self.json_reply(400, {"error": str(exc)})
                 return
             self.json_reply(200, result)

@@ -692,3 +692,20 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
   .batch-history .list-pager { grid-column: 1 / -1; }
   .batch-history .list-pager { flex-wrap: wrap; margin: 0; }
 }
+
+/* Sprint 17 Slide Editor & Coverage Panel */
+.slide-editor-dialog { width: min(980px, 94vw); max-height: 88vh; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); padding: 1.25rem; }
+.slide-editor-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 0.75rem; }
+.slide-editor-header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.slide-editor-status { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--surface-alt, rgba(255,255,255,0.04)); font-size: 0.9rem; }
+.slide-editor-layout { display: grid; grid-template-columns: 240px 1fr; gap: 1rem; }
+.slide-editor-list { display: flex; flex-direction: column; gap: 0.4rem; max-height: 60vh; overflow-y: auto; }
+.slide-editor-item { text-align: left; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 0.15rem; }
+.slide-editor-item.is-active { border-color: var(--accent); background: rgba(255, 160, 60, 0.12); }
+.slide-editor-fields { display: flex; flex-direction: column; gap: 0.75rem; }
+.slide-editor-fields label { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 600; font-size: 0.9rem; }
+.slide-editor-fields input, .slide-editor-fields textarea { width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
+.slide-editor-save-row, .slide-editor-qa-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.35rem; }
+.slide-editor-quick-actions { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.planner-coverage-panel { margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
+.planner-coverage-list { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }

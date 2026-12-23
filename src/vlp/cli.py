@@ -601,7 +601,12 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
                 from vlp.figure_quality import describe
 
                 for row in res.get("_warnings", []):
-                    print("   WARNING", describe(row))
+                    if isinstance(row, dict) and "slide" in row and "figure" in row:
+                        print("   WARNING", describe(row))
+                    elif isinstance(row, dict) and row.get("detail"):
+                        print(f"   WARNING {row.get('check', 'qa')}: {row['detail']}")
+                    else:
+                        print("   WARNING", row)
                 for name, v in res.items():
                     if isinstance(v, dict) and "pass" in v and not v["pass"]:
                         print(f"   FAIL {name}: {v['value']}")

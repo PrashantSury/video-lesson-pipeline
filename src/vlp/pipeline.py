@@ -634,8 +634,12 @@ class Pipeline:
         tts = TTS(self.project.output_dir / ".cache" / "tts", self.tts_provider)
         clips = {k: (customs[i.id]["frames"], read_wav(chunks.custom_dir(cdir) / f"{i.id}.wav"))
                  for k, i in enumerate(infos) if i.id in customs}
+        from vlp.sprint16_wiring import build_lesson_cues_summary
         timeline, voice = build_timeline(lesson, style, tts, clips)
         atomic_write_json(work / "timeline.json", timeline)
+        cues_summary = build_lesson_cues_summary(lesson, timeline, style, theme)
+        atomic_write_json(work / "timeline_cues.json", cues_summary)
+        scene_cues_by_id = {sc["slide_id"]: sc for sc in cues_summary["scenes"]}
         cdir.mkdir(parents=True, exist_ok=True)
         logo = self._logo()
         ticks = None
@@ -689,10 +693,16 @@ class Pipeline:
             records.append({"index": info.index, "id": info.id, "kind": info.kind, "title": info.title, "file": name,
                             "hash": h, "start": round(t0, 4), "end": round(ts["end"], 4),
                             "duration": round(ts["end"] - t0, 4), "frames": frames, "custom": info.id in customs,
-                            "enc": enc, "layout": report.to_json(), "rendered_at": now_iso()})
+                            "enc": enc, "layout": report.to_json(),
+                            "cue_count": int(scene_cues_by_id.get(info.id, {}).get("cue_count", 0)),
+                            "cue_kinds": list(scene_cues_by_id.get(info.id, {}).get("cue_kinds", [])),
+                            "rendered_at": now_iso()})
         manifest.update({"episode": ep_id, "fps": fps, "width": int(style["video"]["width"]),
                          "height": int(style["video"]["height"]), "total": round(timeline["total"], 4),
-                         "theme": theme, "chunks": records, "version_vlp": __version__, **provenance})
+                         "theme": theme, "chunks": records, "version_vlp": __version__,
+                         "v2_cues": {"schema_version": cues_summary["schema_version"],
+                                     "valid": cues_summary["valid"],
+                                     "total_cues": cues_summary["total_cues"]}, **provenance})
         gone = chunks.prune(cdir, {r["file"] for r in records})
         result: dict[str, Any] = {"chunks": len(infos), "rendered": rendered, "reused": reused, "skipped_dirty": skipped,
                                   "removed": gone, "stitched": False}

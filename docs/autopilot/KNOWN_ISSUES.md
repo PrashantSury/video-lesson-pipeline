@@ -85,3 +85,8 @@ The Planner file picker accepts up to 3 MiB in total. Still PNGs share a 24 mega
 ### R-10.1E limits
 
 The browser fixture substitutes generated images for private material. Phone dimensions were emulated. Page size bounds the rendered list, while the server still scans series state.
+
+## Resolved in `feat/vlp-2.0-tts-s16-s17` (23 Dec 2026)
+
+- **Marathi TTS literal pronunciation:** Resolved via `builtin:mr-spoken` spoken-form normalization inside `speech.resolve()` (slides keep textbook spelling; TTS receives natural spoken Marathi).
+- **Sprint 16–17 disconnected modules:** Resolved by wiring `timeline_cues`, G1a/G1b QA checks, the Planner **Edit slides** drawer + **Curriculum coverage** panel, and targeted dirty-chunk re-rendering (`/api/v2/editor/rerender`) into production.

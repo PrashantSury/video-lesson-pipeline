@@ -756,3 +756,149 @@ def recover_lesson_cache_workflow(
     payload["theme"] = theme_id or DEFAULT_DASHBOARD_THEME
     payload.update(_human_gate_flags())
     return payload
+
+
+def _find_series_episode(
+    project: Any,
+    lesson_path: Path,
+    *,
+    series_key: str | None = None,
+    episode_id: str | None = None,
+) -> tuple[Any | None, str | None]:
+    """Locate the (Series, episode_id) in project matching a lesson JSON path."""
+    resolved = lesson_path.resolve()
+    if series_key and episode_id:
+        try:
+            s = project.series(series_key)
+            return s, episode_id
+        except Exception:
+            pass
+    try:
+        series_list = list(project.series_list())
+    except Exception:
+        series_list = []
+    for s in series_list:
+        for ep in (s.data.get("episodes") or []):
+            eid = str(ep.get("id") or "")
+            if not eid:
+                continue
+            try:
+                if s.lesson_path(eid).resolve() == resolved:
+                    return s, eid
+            except Exception:
+                continue
+    return None, None
+
+
+@_serialized
+def rerender_dirty_chunks_workflow(
+    project: Any,
+    lesson_path: str | Path,
+    dirty_chunk_ids: Sequence[str] | None = None,
+    *,
+    series_key: str | None = None,
+    episode_id: str | None = None,
+    no_stitch: bool = False,
+) -> dict[str, Any]:
+    """Re-render only the changed slide chunks for an edited lesson and restitch final.mp4.
+
+    Never approves, signs off, or publishes an episode. If the lesson has not been rendered yet,
+    reports a clear plain-English status without failing.
+    """
+    from vlp import chunks as vlp_chunks
+    from vlp.lesson import Lesson
+    from vlp.pipeline import Pipeline, StateError
+
+    path_obj = Path(lesson_path)
+    if not path_obj.is_file():
+        raise FileNotFoundError(f"Lesson file not found: {path_obj}")
+
+    series, ep_id = _find_series_episode(
+        project, path_obj, series_key=series_key, episode_id=episode_id,
+    )
+    if series is None or not ep_id:
+        return {
+            "rerendered": False,
+            "status": "not_linked",
+            "rendered_chunks": [],
+            "reused_chunks": [],
+            "stitched": False,
+            "message": "Slide saved. Link this lesson to a series in Planner to build its video.",
+            **_human_gate_flags(),
+        }
+
+    pipe = Pipeline(series)
+    with pipe.store.open(read_only=True) as st:
+        ep = st.episode(ep_id)
+        pipe.sync(ep)
+        state = ep.state
+        if state == "uploaded":
+            return {
+                "rerendered": False,
+                "status": "uploaded_frozen",
+                "series": series.key,
+                "episode": ep_id,
+                "rendered_chunks": [],
+                "reused_chunks": [],
+                "stitched": False,
+                "message": "This episode is already uploaded and locked. Create a new episode for changes.",
+                **_human_gate_flags(),
+            }
+        if not ep.at_least("reviewed"):
+            return {
+                "rerendered": False,
+                "status": "saved_only",
+                "series": series.key,
+                "episode": ep_id,
+                "rendered_chunks": [],
+                "reused_chunks": [],
+                "stitched": False,
+                "message": "Slide saved. Start a video build from Planner when you are ready to render.",
+                **_human_gate_flags(),
+            }
+
+    lesson = Lesson.load(path_obj)
+    infos = vlp_chunks.derive(lesson.slides)
+    known_ids = {info.id for info in infos}
+    matched_chunks = [cid for cid in (dirty_chunk_ids or []) if cid in known_ids]
+
+    try:
+        render_res = pipe.render(ep_id, chunk=matched_chunks or None, no_stitch=no_stitch)
+    except StateError as exc:
+        return {
+            "rerendered": False,
+            "status": "error",
+            "series": series.key,
+            "episode": ep_id,
+            "rendered_chunks": [],
+            "reused_chunks": [],
+            "stitched": False,
+            "message": str(exc),
+            **_human_gate_flags(),
+        }
+
+    rendered = list(render_res.get("rendered") or [])
+    reused = list(render_res.get("reused") or [])
+    skipped = bool(render_res.get("skipped"))
+    stitched = bool(render_res.get("stitched"))
+    if skipped or not rendered:
+        msg = "Video is already up to date with your latest slide edits."
+    elif stitched:
+        msg = (
+            f"Updated {len(rendered)} changed slide(s) and rebuilt the video "
+            f"({len(reused)} unchanged slide(s) reused)."
+        )
+    else:
+        msg = f"Updated {len(rendered)} changed slide preview chunk(s)."
+
+    return {
+        "rerendered": not skipped and bool(rendered),
+        "status": "skipped" if skipped else "updated",
+        "series": series.key,
+        "episode": ep_id,
+        "rendered_chunks": rendered,
+        "reused_chunks": reused,
+        "stitched": stitched,
+        "message": msg,
+        **_human_gate_flags(),
+    }

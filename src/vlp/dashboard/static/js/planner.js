@@ -1,3 +1,4 @@
+import {createCoveragePanel, openSlideEditorDrawer} from "./slide-editor.js";
 import { distinctMessages, listControls, listState, selectionMap } from "./list-controls.js";
 import { ident, mediaKey, save, saved } from "./navigation.js";
 import { publishPanel } from "./publish.js";
@@ -1532,6 +1533,15 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     check.setAttribute("aria-label", "Check lesson " + row.episode);
     check.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
     rowActions.append(check);
+    if (row.lesson_exists && row.state !== "uploaded") {
+      const editSlides = el("button", "Edit slides", "btn planner-edit-slides");
+      editSlides.type = "button";
+      editSlides.setAttribute("aria-label", "Edit slides for " + row.episode);
+      editSlides.addEventListener("click", () => {
+        openSlideEditorDrawer({series: data.series, episode: row.episode});
+      });
+      rowActions.append(editSlides);
+    }
     if (data.has_textbook && row.lesson_exists && row.can_run && !row.can_move_draft && row.state !== "approved" && row.state !== "uploaded") {
       const rebuild = el("button", "Rebuild lesson", "btn planner-rebuild");
       rebuild.type = "button";
@@ -1776,6 +1786,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   workspace = guidedWorkspace(view, data, [setup, lessons, settings, null, monitor], initial,
     () => start.requestSubmit());
   if (syllabus) workspace.side.append(syllabus);
+  workspace.side.append(createCoveragePanel());
   view.querySelector(".planner-guide").append(message, checkResult, generationStatus);
   container.replaceChildren(view);
 

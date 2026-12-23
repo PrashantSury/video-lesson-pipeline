@@ -1,5 +1,12 @@
 # Progress
 
+## Marathi Spoken-Form TTS + Sprint 16–17 Production Wiring (23 Dec 2026, `feat/vlp-2.0-tts-s16-s17`)
+
+- **Marathi spoken-form TTS normalization (`builtin:mr-spoken`, `speech.py`):** Added `MarathiSpokenNormalizer` running inside `speech.resolve()` after English-to-Devanagari transliteration, with Devanagari-safe boundaries (`(?<![\u0900-\u097F])`), visual symbol cleanup (`→` / `->` / `—`), layered overrides (`lesson.spoken_mr` > `style.translit.mr.spoken_words` > `builtin:mr-spoken`), opt-out flag (`spoken_normalize: false`), and `spoken_mr` chunk hash invalidation. Slides retain formal textbook Marathi while `edge-tts` receives natural spoken forms.
+- **Sprint 16 production wiring (`sprint16_wiring.py` -> `pipeline.py`, `qa.py`):** `Pipeline.render()` now writes `work/timeline_cues.json` and records `v2_cues` metadata in `chunks/manifest.json`; `qa.gate()` runs Hard Gate G1a (`educational_qa.check_g1a_numeric_consistency`) and voiced G1b (`voice_sync_qa.evaluate_voiced_g1b`) into `qa["_v2_qa"]` and surfaces real defects in `_warnings`.
+- **Sprint 17 Slide Editor & Coverage UI + dirty-chunk re-render (`sprint17_workflow.py`, `dashboard/app.py`, `slide-editor.js`, `planner.js`):** Added `POST /api/v2/editor/rerender` and `rerender=true` support on slide edits/quick actions to re-render only dirty chunks and restitch `final.mp4`; wired **Edit slides** drawer and **Curriculum coverage** panel into the Planner UI with plain-English labels and human-review gates kept disabled.
+- **Engineering learning note:** Added [R-20](../engineering-learning/sprint-notes/R-20.md).
+
 ## VLP 2.0 production wiring (23 Dec 2026, `feat/vlp-2.0-wiring`)
 
 Wired Sprints 14–15 into the live dashboard build and render path:
