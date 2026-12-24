@@ -1,5 +1,10 @@
 # Active task - VLP 2.0 qualification and integration
 
+## Proposed next execution overlay — 24 Dec 2026
+
+Start with EQ-00 (read-only audit and baseline) in [educational quality wiring](vlp-2.0/20-educational-quality-wiring.md). The ordered EQ-00–10 packages integrate existing Sprints 13.3–18, starting with a verified Marathi Unit 1 benchmark. Runtime implementation requires scoped owner approval; existing release blockers and human gates remain open. No new sprint.
+
+
 ## Sprints 13-18 local review (23 Dec 2026)
 
 Release remains **blocked**. See [verification](autopilot/PROGRESS.md) and [integration gaps](autopilot/KNOWN_ISSUES.md).
