@@ -1156,7 +1156,10 @@ class Plan:
             "grouped_videos": grouped_videos,
             "source_files": grouped_videos["source_files"],
             "default_missing_template": (
-                {"path": exam_lesson._default_template_label(self.series), "content": exam_lesson.load_default_template(self.series)}
+                {
+                    "path": exam_lesson._default_template_label(self.series),
+                    "content": exam_lesson.load_default_template(self.series),
+                }
                 if any(isinstance(x.get("syllabus_lesson"), dict) for x in self.exam_info.values()) else None
             ),
             "revision": self.rev,

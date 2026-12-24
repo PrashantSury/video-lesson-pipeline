@@ -3,9 +3,12 @@
 **Mandatory integration gate (24 Dec 2026):** Follow the [architecture integration and traceability gate](20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). EQ-00 must inventory all earlier components and requirements, trace actual callers/consumers and establish end-to-end evidence; each package must prove upstream/downstream wiring. No isolated feature completion or duplicate engines.
 
 
-## Current integration direction — 24 Dec 2026
+## Current integration direction — 25 Dec 2026 (baseline `55abde5`)
 
-Any coding platform starts EQ-00 from [20](20-educational-quality-wiring.md) and [NEXT_TASK](../NEXT_TASK.md). Reconcile actual runtime callers, baseline and owner gates; do not replay landed packages. Record exact next authorized subpackage. Execution order (24 Dec 2026): follow the owner's six tasks in the [owner execution sequence](20-educational-quality-wiring.md#owner-execution-sequence-controlling-order--24-dec-2026); EQ packages are a cross-cutting gate.
+The six owner tasks are wired in `origin/main` (`55abde5`) and stabilized across two parallel branches pending merge and owner review:
+- **Zumi (`fix/zumi-six-task-integration`):** Connected `build_syllabus_concept_lesson` / `build_syllabus_episode_lesson` to `pedagogy_plan`, `source_mode`, `subject_strategies`, `depth_profiles`, and `educational_qa`; enforced `check_lesson_structure_and_explanations` in runtime `sprint16_wiring` / `qa.py`; fixed `Pipeline.script` state advancement and `sprint17_workflow.rerender_dirty_chunks_workflow` stale-approval persistence & render-block handling; verified CLI/Dashboard parity and end-to-end render/QA/slide-edit/selective-chunk-rerender/restitch workflow; reconciled docs and the Traceability Matrix in [20](20-educational-quality-wiring.md#reconciled-six-task-architecture-integration-and-traceability-matrix--25-dec-2026).
+- **Lumi (`fix/lumi-six-task-verification`):** Parallel verification of baseline, Task 1 answer-key order, Task 2 syllabus/sources, Task 5 duration planning, and Task 6 sample 2.2 gate.
+- **Release & approval status:** Release remains **blocked**; all six tasks remain **pending owner review**; Task 6 sample video for विरुद्धार्थी शब्द (2.2) remains blocked pending teacher-written template and verified answer. Always follow [NEXT_TASK](../NEXT_TASK.md) and [20](20-educational-quality-wiring.md).
 
 
 ## Sprints 13-18 local review (23 Dec 2026)

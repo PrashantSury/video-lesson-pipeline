@@ -1,5 +1,19 @@
 # Open issues
 
+## Six-task integration stabilization — Zumi's half (25 Dec 2026, `fix/zumi-six-task-integration` off `55abde5`)
+
+- **Fixed in `fix/zumi-six-task-integration`:**
+  - `build_syllabus_concept_lesson` previously bypassed `pedagogy_plan` stages, `source_mode`, `subject_strategies`, and `educational_qa.check_lesson_structure_and_explanations`. Now connected without duplicating engines.
+  - `educational_qa.check_lesson_structure_and_explanations` was previously uncalled in runtime `qa.py` / `sprint16_wiring.py`. Now enforced in runtime QA.
+  - `Pipeline.script` previously left complete syllabus sub-topic lessons in state `planned`, breaking `vlp review` / `vlp render`. Now advances to `scripted`.
+  - `dashboard/sprint17_workflow.rerender_dirty_chunks_workflow` previously accessed nonexistent `series.key` on real `Series` objects, did not catch `LessonError` / `render_block_reason`, and opened `StateStore` read-only so stale approval rollback was not persisted on disk. Now fixed.
+  - Baseline `ruff` (2 errors) and `mypy` (11 errors) in `exam_lesson.py`, `dashboard/planner.py`, and `source_pages.py` resolved.
+- **Still open / deferred:**
+  - **Task 6 sample gate (विरुद्धार्थी शब्द, 2.2):** Blocked by missing teacher-written template and verified answer on disk; real voiced sample has not been rendered.
+  - **Dedicated Marathi concept strategies:** Marathi vocabulary/grammar/dialogue/advertisement/paragraph sequencing currently resolve honestly to `scaffold:marathi_unknown_genre` in `subject_strategies`; new teaching styles remain deferred until after Task 6 owner review.
+  - **Standalone VLP 2.0 facades:** `sprint15_visual_pipeline.py` and `sprint16_render_pipeline.py` remain standalone library facades (live rendering uses `render/v2_layouts.py` and `sprint16_wiring.py` -> `timeline_cues.py` + `voice_sync_qa.py`); `objective_ledger.py` is called via `sprint14_pipeline.py` / `v2_adapter.py` for textbook-chapter lessons and is not yet populated for syllabus-concept lessons.
+  - **Lumi's half verification:** Answer-key verification (Task 1), syllabus/source verification (Task 2), duration planning (Task 5), and 2.2 sample gate (Task 6) are under Lumi's parallel verification branch and pending owner review.
+
 ## Sprints 13-18 local review (23 Dec 2026)
 
 - A/B. Sprint 13 delivered specifications. Missing syllabus, rights and matched voiced evidence still block acceptance. The Sprint 14 planning path needs production CLI integration.

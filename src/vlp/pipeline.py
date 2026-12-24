@@ -354,6 +354,12 @@ class Pipeline:
                 return (f"{ep_id}: syllabus sub-topic lesson written to {path}, but rendering is blocked. "
                         "MISSING teacher explanation: " + ", ".join(missing)
                         + ". Add it in the teacher template.")
+            lesson = self.lesson(ep_id)
+            with self.store.open() as st:
+                ep = st.episode(ep_id)
+                self.sync(ep)
+                if ep.state == "planned":
+                    ep.advance("scripted", note="syllabus_concept", lesson=lesson.sha256())
             return f"{ep_id}: syllabus sub-topic lesson ({result.get('step')}) at {path}"
         structured = name in ("template", "hybrid")
         model = name in ("hybrid", "codex", "ollama")

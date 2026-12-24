@@ -222,6 +222,20 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
             if msg and msg not in existing_details:
                 warnings.append({"check": "v2_g1b_voice_sync", "detail": msg})
                 existing_details.add(msg)
+    struct_qa = v2_qa.get("lesson_structure") or {}
+    struct_findings = list(struct_qa.get("findings") or [])
+    struct_passed = bool(struct_qa.get("passed", True))
+    if meta_block.get("lesson_mode") == "syllabus_concept" or not struct_passed:
+        res["lesson_structure"] = {
+            "pass": struct_passed,
+            "value": [str(f.get("message") or "") for f in struct_findings],
+        }
+        ok = ok and struct_passed
+    for finding in struct_findings:
+        msg = str(finding.get("message") or "")
+        if msg and msg not in existing_details:
+            warnings.append({"check": "lesson_structure", "detail": msg})
+            existing_details.add(msg)
     res["_warnings"] = warnings
     res["_pass"] = ok
     return res

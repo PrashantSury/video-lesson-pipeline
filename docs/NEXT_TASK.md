@@ -1,22 +1,27 @@
-# Active task - VLP 2.0 qualification and integration
+# Active task - VLP 2.0 six-task integration stabilization
 
-## Six owner tasks — runtime wiring (24 Dec 2026, local branch `feat/six-owner-tasks`, not pushed)
+## Current status — 25 Dec 2026 (baseline `origin/main` `55abde5`)
 
-- Task 3: `GET /api/planner` calls `discover_series_from_sources`, which creates or finds a series for every `sources/` scope with an official syllabus and syncs one episode per sub-topic. `POST /api/setup/series` uses `ensure_series_from_sources`. The Planner shows "Videos by syllabus" (exam > class > paper > subject > syllabus topic) with source files.
-- Task 2: `class4-scholarship-marathi.yaml` now lists the 28 syllabus sub-topics; duplicate `lesson-0302` removed; OCR title fixed through `deduplicate_episode_entries`.
-- Tasks 4 and 5: `build_exam_lesson` (Dashboard generation, CLI `exam_prep`, autopilot) builds syllabus sub-topic lessons from a teacher template via `build_syllabus_concept_lesson`. QA uses the syllabus-weight duration budget.
+Owner review is **pending** across all six owner tasks. Release remains **blocked** and no human approval, signoff, or upload has been run.
+
+The six-task integration stabilization was divided in parallel off `origin/main` (`55abde5`):
+- **Zumi's half (branch `fix/zumi-six-task-integration`, local, not pushed):**
+  - **Architecture connection (Step 4):** Connected `build_syllabus_concept_lesson` / `build_syllabus_episode_lesson` to `pedagogy_plan` canonical `pedagogy_stage` values, `source_mode` vocabulary, `subject_strategies.resolve_strategy`, `depth_profiles.duration_budget_for_syllabus_weight`, and `educational_qa.check_lesson_structure_and_explanations`. Wired `check_lesson_structure_and_explanations` into runtime `sprint16_wiring.run_v2_qa_checks` and `qa.py`.
+  - **Runtime workflow verification (Step 6):** Verified CLI (`Pipeline.script`) and Dashboard (`generation_worker` / `exam_lesson.build_exam_lesson`) share `build_syllabus_episode_lesson` -> `build_syllabus_concept_lesson`. Fixed `Pipeline.script` so complete syllabus lessons advance from `planned` to `scripted`, and fixed `dashboard/sprint17_workflow.rerender_dirty_chunks_workflow` so `Series` labels resolve without crashing, `render_block_reason` / `LessonError` return `status: "blocked"`, and stale `approved` state rolls back persistently on slide edit. Added end-to-end integration tests (`tests/test_zumi_six_task_integration.py`) covering build, review, render (silent TTS), QA, guarded slide edit, selective chunk re-render, restitch, and stale-approval invalidation.
+  - **Baseline lint/type cleanup & docs reconciliation (Step 8):** Resolved baseline `ruff` (2 errors) and `mypy` (11 errors) issues; reconciled `NEXT_TASK.md`, `PROGRESS.md`, `KNOWN_ISSUES.md`, `17-development-handoff.md`, and the Architecture Integration and Traceability Matrix in `20-educational-quality-wiring.md`.
+- **Lumi's half (parallel branch `fix/lumi-six-task-verification`, owned by Lumi):**
+  - Baseline verification, Task 1 answer-key verification, Task 2 syllabus/source verification, Task 5 duration planning, and Task 6 sample gate (विरुद्धार्थी शब्द, syllabus objective 2.2). Not verified by Zumi; do not treat as complete until Lumi reports and owner reviews.
+
+**Next step:** Merge Lumi's and Zumi's stabilization branches, obtain owner review of Tasks 1–5, and supply the teacher-written template and verified answer for syllabus objective 2.2 (विरुद्धार्थी शब्द) to unblock Task 6 real sample rendering.
+
+**Controlling rules:** Follow the [owner execution sequence](vlp-2.0/20-educational-quality-wiring.md#owner-execution-sequence-controlling-order--24-dec-2026) and the [architecture integration and traceability gate](vlp-2.0/20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). No new dependencies, no AI-generated lesson explanations, no duplicate pedagogy or rendering engines, no HyperFrames/Whisper/new teaching styles, and no bypass of human approval.
+
+## Historical checkpoint — Six owner tasks runtime wiring (24 Dec 2026, merged in `55abde5`)
+
+- Task 3: `GET /api/planner` calls `discover_series_from_sources`, creating or finding a series for every `sources/` scope with an official syllabus and syncing one episode per sub-topic; `POST /api/setup/series` uses `ensure_series_from_sources`.
+- Task 2: `class4-scholarship-marathi.yaml` lists the 28 syllabus sub-topics; duplicate `lesson-0302` removed; OCR title fixed via `deduplicate_episode_entries`.
+- Tasks 4 and 5: `build_exam_lesson` builds syllabus sub-topic lessons from a teacher template via `build_syllabus_concept_lesson`; QA uses the syllabus-weight duration budget.
 - Task 6: render is blocked while required explanations are `MISSING`. No teacher template for 2.2 exists on the box, so the sample video is not rendered.
-- Next: owner review. Task 6 needs the teacher-written template and verified answer for 2.2.
-
-**Mandatory integration gate (24 Dec 2026):** Follow the [architecture integration and traceability gate](vlp-2.0/20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). EQ-00 must inventory all earlier components and requirements, trace actual callers/consumers and establish end-to-end evidence; each package must prove upstream/downstream wiring. No isolated feature completion or duplicate engines.
-
-
-**Execution order (24 Dec 2026):** The owner's six tasks in the [owner execution sequence](vlp-2.0/20-educational-quality-wiring.md#owner-execution-sequence-controlling-order--24-dec-2026) are the execution order, one at a time with owner review after each: 1 MCQ answer order and test; 2 one video per syllabus sub-topic (plus OCR/duplicate cleanup); 3 Dashboard grouping and automatic series from sources/; 4 lesson structure; 5 length by syllabus weight; 6 one sample video विरुद्धार्थी शब्द (2.2). EQ-00 is the read-only audit inside Task 1. Next: Task 1, after owner approval to start.
-
-## Active next package — EQ-00 (24 Dec 2026)
-
-Read [educational quality wiring](vlp-2.0/20-educational-quality-wiring.md), AGENTS.md and execution plan. Audit actual runtime integration, concept strategies, teaching styles, optional local AI providers and renderer/ASR capabilities. Run baseline, produce gap matrix and focused EQ-01 proposal; obtain scoped approval before runtime edits. Release remains blocked. No new sprint.
-
 
 ## Sprints 13-18 local review (23 Dec 2026)
 
