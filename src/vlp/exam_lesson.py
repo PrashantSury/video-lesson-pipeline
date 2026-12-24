@@ -1576,203 +1576,411 @@ def _req_text(value: Any) -> tuple[str, bool]:
     return text, False
 
 
+def _is_valid_answer_value(ans: Any, option_count: int) -> bool:
+    if isinstance(ans, bool):
+        return False
+    if isinstance(ans, int):
+        return 1 <= ans <= option_count
+    if isinstance(ans, list) and ans:
+        return all(not isinstance(a, bool) and isinstance(a, int) and 1 <= a <= option_count for a in ans)
+    return False
+
+
+def _human_verified_evidence(mcq: dict[str, Any]) -> dict[str, Any] | None:
+    """Return human-verification metadata when explicitly supplied and non-empty."""
+    av = mcq.get("answer_verification")
+    if isinstance(av, dict):
+        status = str(av.get("status") or "").strip().lower()
+        verifier = str(av.get("verified_by") or av.get("reviewer") or "").strip()
+        if status == "human_verified" and verifier and verifier.upper() != "MISSING":
+            return {
+                "status": "human_verified",
+                "verified_by": verifier,
+                "detail": str(av.get("detail") or f"Human-verified by {verifier}"),
+            }
+    if mcq.get("answer_verified") is True:
+        verifier = str(mcq.get("verified_by") or "").strip()
+        if verifier and verifier.upper() != "MISSING":
+            return {
+                "status": "human_verified",
+                "verified_by": verifier,
+                "detail": f"Human-verified by {verifier}",
+            }
+    return None
+
+
+def _verify_syllabus_mcq_answer(
+    mcq: dict[str, Any],
+    options: list[str],
+    idx: int,
+    *,
+    sources_root: Path | None,
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    """Verify an MCQ's paper reference and official/human answer evidence.
+
+    An integer answer within the option range is NOT sufficient evidence of correctness.
+    Returns (verification_record, missing_field_codes, error_messages).
+    """
+    missing: list[str] = []
+    errors: list[str] = []
+    ans = mcq.get("answer")
+    ans_valid = _is_valid_answer_value(ans, len(options))
+
+    raw_paper_ref = str(mcq.get("paper_ref") or "").strip()
+    has_paper_ref = bool(raw_paper_ref) and raw_paper_ref.upper() != "MISSING"
+    raw_qref = mcq.get("question_ref")
+    has_qref = (
+        isinstance(raw_qref, dict)
+        and bool(str(raw_qref.get("key") or "").strip())
+        and str(raw_qref.get("q") or "").strip() != ""
+    )
+
+    if not has_paper_ref and not has_qref:
+        missing.append(f"mcqs[{idx}].paper_ref")
+        errors.append(f"MCQ {idx}: missing paper_ref or question_ref.")
+
+    if not ans_valid:
+        missing.append(f"mcqs[{idx}].answer")
+        errors.append(f"MCQ {idx}: answer is missing or outside option range.")
+        return (
+            {"status": "missing_answer", "detail": "Answer is missing or outside option range."},
+            missing,
+            errors,
+        )
+
+    if has_qref:
+        assert isinstance(raw_qref, dict)
+        q_key = str(raw_qref.get("key") or "").strip()
+        q_num = raw_qref.get("q")
+        if sources_root is None:
+            human = _human_verified_evidence(mcq)
+            if human is not None:
+                return ({**human, "key": q_key, "q": q_num}, missing, errors)
+            missing.append(f"mcqs[{idx}].answer_verification")
+            errors.append(f"MCQ {idx}: official answer key '{q_key}' cannot be checked without sources_root.")
+            return (
+                {
+                    "status": "unverified_key",
+                    "key": q_key,
+                    "q": q_num,
+                    "detail": f"Official answer key '{q_key}' was not checked against local sources.",
+                },
+                missing,
+                errors,
+            )
+        try:
+            check = answer_keys.check_slide(sources_root, {"question_ref": {"key": q_key, "q": q_num}, "answer": ans})
+        except (answer_keys.AnswerKeyError, ValueError, OSError) as exc:
+            missing.append(f"mcqs[{idx}].answer_key")
+            errors.append(f"MCQ {idx}: invalid answer key reference '{q_key}': {exc}")
+            return (
+                {"status": "invalid_key_ref", "key": q_key, "q": q_num, "detail": str(exc)},
+                missing,
+                errors,
+            )
+        if check.status == "match":
+            return (
+                {
+                    "status": "verified_official_key",
+                    "key": q_key,
+                    "q": q_num,
+                    "accepted": check.accepted,
+                    "detail": check.detail,
+                },
+                missing,
+                errors,
+            )
+        if check.status == "mismatch":
+            missing.append(f"mcqs[{idx}].answer_mismatch")
+            errors.append(f"MCQ {idx}: {check.detail}")
+            return (
+                {
+                    "status": "mismatch",
+                    "key": q_key,
+                    "q": q_num,
+                    "accepted": check.accepted,
+                    "detail": check.detail,
+                },
+                missing,
+                errors,
+            )
+        if check.status == "no_key":
+            missing.append(f"mcqs[{idx}].answer_key")
+            errors.append(f"MCQ {idx}: {check.detail}")
+            return (
+                {"status": "missing_key", "key": q_key, "q": q_num, "detail": check.detail},
+                missing,
+                errors,
+            )
+        # "no_question" (disputed or question number not in key)
+        missing.append(f"mcqs[{idx}].question_ref")
+        errors.append(f"MCQ {idx}: {check.detail}")
+        return (
+            {"status": "mismatched_question_ref", "key": q_key, "q": q_num, "detail": check.detail},
+            missing,
+            errors,
+        )
+
+    human = _human_verified_evidence(mcq)
+    if human is not None:
+        return (human, missing, errors)
+
+    missing.append(f"mcqs[{idx}].answer_verification")
+    errors.append(
+        f"MCQ {idx}: answer {ans!r} has no official answer key check (question_ref) or human verification."
+    )
+    return (
+        {
+            "status": "unverified",
+            "detail": (
+                "An integer answer within option range is not sufficient evidence; "
+                "supply question_ref verified against official answer-keys or explicit human verification."
+            ),
+        },
+        missing,
+        errors,
+    )
+
+
 def build_syllabus_concept_lesson(
     template: dict[str, Any],
     *,
     syllabus_row: dict[str, Any],
     source_inventory: list[dict[str, Any]],
-    language: str = 'mr',
+    language: str = "mr",
+    sources_root: Path | None = None,
 ) -> dict[str, Any]:
     """Build one syllabus-subtopic lesson from a teacher-written template (Tasks 4 & 5).
 
     Structure: concept -> examples -> common_mistake -> mcqs (with method, why_right, and why_wrong
-    for every other option). Never AI-generates explanations; missing explanations are marked
-    MISSING and set render_blocked=True so rendering does not proceed until supplied.
+    for every other option). Never AI-generates explanations; missing explanations or unverified
+    MCQ answers are marked MISSING and set render_blocked=True so rendering does not proceed.
     """
     from vlp.depth_profiles import duration_budget_for_syllabus_weight
 
     missing_fields: list[str] = []
-    subtopic_id = str(syllabus_row.get('id') or '')
-    subtopic_title = str(syllabus_row.get('objective') or syllabus_row.get('subtopic') or '')
-    unit_title = str(syllabus_row.get('topic') or '')
-    unit_weight = float(syllabus_row.get('unit_weight') or syllabus_row.get('weight') or 0.0)
-    subtopic_weight = syllabus_row.get('weight')
+    answer_errors: list[str] = []
+    subtopic_id = str(syllabus_row.get("id") or "")
+    subtopic_title = str(syllabus_row.get("objective") or syllabus_row.get("subtopic") or "")
+    unit_title = str(syllabus_row.get("topic") or "")
+    unit_weight = float(syllabus_row.get("unit_weight") or syllabus_row.get("weight") or 0.0)
+    raw_subtopic_weight = syllabus_row.get("weight")
+    subtopic_weight = float(raw_subtopic_weight) if raw_subtopic_weight is not None else None
+    complexity = str(template.get("concept_complexity") or syllabus_row.get("concept_complexity") or "medium")
+    raw_depth = template.get("depth_profile") or syllabus_row.get("depth_profile")
+    depth_profile = str(raw_depth) if raw_depth else None
     budget = duration_budget_for_syllabus_weight(
         unit_weight,
-        float(subtopic_weight) if subtopic_weight is not None else None,
+        subtopic_weight,
+        concept_complexity=complexity,
+        depth_profile=depth_profile,
     )
 
     slides: list[dict[str, Any]] = []
 
     # Stage 1: Concept
-    raw_concept = template.get('concept')
+    raw_concept = template.get("concept")
     concept: dict[str, Any] = raw_concept if isinstance(raw_concept, dict) else {}
-    c_title = str(concept.get('heading') or subtopic_title).strip()
-    c_points = [str(p).strip() for p in (concept.get('points') or []) if str(p).strip()]
-    c_expl, c_miss = _req_text(concept.get('explanation'))
+    c_title = str(concept.get("heading") or subtopic_title).strip()
+    c_points = [str(p).strip() for p in (concept.get("points") or []) if str(p).strip()]
+    c_expl, c_miss = _req_text(concept.get("explanation"))
     if c_miss:
-        missing_fields.append('concept.explanation')
+        missing_fields.append("concept.explanation")
     slides.append({
-        'id': 's01-concept',
-        'kind': 'text',
-        'stage': 'concept',
-        'section_id': 'concept',
-        'heading': c_title,
-        'points': c_points or [subtopic_title],
-        'body': c_points or [subtopic_title],
-        'explanation': c_expl,
-        'narration_is_explanation': not c_miss,
-        'say': [f'ex:{_spoken(c_expl, language)}|0.5' if not c_miss else 'MISSING'],
+        "id": "s01-concept",
+        "kind": "text",
+        "stage": "concept",
+        "section_id": "concept",
+        "heading": c_title,
+        "points": c_points or [subtopic_title],
+        "body": c_points or [subtopic_title],
+        "explanation": c_expl,
+        "narration_is_explanation": not c_miss,
+        "say": [f"ex:{_spoken(c_expl, language)}|0.5" if not c_miss else "MISSING"],
     })
 
     # Stage 2: Examples
-    raw_examples = template.get('examples')
+    raw_examples = template.get("examples")
     examples: dict[str, Any] = raw_examples if isinstance(raw_examples, dict) else {}
-    ex_heading = str(examples.get('heading') or ('उदाहरणे' if language == 'mr' else 'Examples')).strip()
-    ex_items = [str(p).strip() for p in (examples.get('items') or []) if str(p).strip()]
-    ex_expl, ex_miss = _req_text(examples.get('explanation'))
+    ex_heading = str(examples.get("heading") or ("उदाहरणे" if language == "mr" else "Examples")).strip()
+    ex_items = [str(p).strip() for p in (examples.get("items") or []) if str(p).strip()]
+    ex_expl, ex_miss = _req_text(examples.get("explanation"))
     if not ex_items:
-        missing_fields.append('examples.items')
+        missing_fields.append("examples.items")
     if ex_miss:
-        missing_fields.append('examples.explanation')
+        missing_fields.append("examples.explanation")
     slides.append({
-        'id': 's02-examples',
-        'kind': 'text',
-        'stage': 'examples',
-        'section_id': 'examples',
-        'heading': ex_heading,
-        'points': ex_items or ['MISSING'],
-        'body': ex_items or ['MISSING'],
-        'explanation': ex_expl,
-        'narration_is_explanation': not ex_miss,
-        'say': [f'ex:{_spoken(ex_expl, language)}|0.5' if not ex_miss else 'MISSING'],
+        "id": "s02-examples",
+        "kind": "text",
+        "stage": "examples",
+        "section_id": "examples",
+        "heading": ex_heading,
+        "points": ex_items or ["MISSING"],
+        "body": ex_items or ["MISSING"],
+        "explanation": ex_expl,
+        "narration_is_explanation": not ex_miss,
+        "say": [f"ex:{_spoken(ex_expl, language)}|0.5" if not ex_miss else "MISSING"],
     })
 
     # Stage 3: Common mistake
-    raw_cm = template.get('common_mistake')
+    raw_cm = template.get("common_mistake")
     cm: dict[str, Any] = raw_cm if isinstance(raw_cm, dict) else {}
-    cm_heading = str(cm.get('heading') or ('सामान्य चूक' if language == 'mr' else 'Common Mistake')).strip()
-    cm_points = [str(p).strip() for p in (cm.get('points') or []) if str(p).strip()]
-    cm_expl, cm_miss = _req_text(cm.get('explanation'))
+    cm_heading = str(cm.get("heading") or ("सामान्य चूक" if language == "mr" else "Common Mistake")).strip()
+    cm_points = [str(p).strip() for p in (cm.get("points") or []) if str(p).strip()]
+    cm_expl, cm_miss = _req_text(cm.get("explanation"))
     if cm_miss:
-        missing_fields.append('common_mistake.explanation')
+        missing_fields.append("common_mistake.explanation")
     slides.append({
-        'id': 's03-common-mistake',
-        'kind': 'text',
-        'stage': 'common_mistake',
-        'section_id': 'common_mistake',
-        'heading': cm_heading,
-        'points': cm_points or ['MISSING'],
-        'body': cm_points or ['MISSING'],
-        'explanation': cm_expl,
-        'common_mistake': cm_expl,
-        'narration_is_explanation': not cm_miss,
-        'say': [f'ex:{_spoken(cm_expl, language)}|0.5' if not cm_miss else 'MISSING'],
+        "id": "s03-common-mistake",
+        "kind": "text",
+        "stage": "common_mistake",
+        "section_id": "common_mistake",
+        "heading": cm_heading,
+        "points": cm_points or ["MISSING"],
+        "body": cm_points or ["MISSING"],
+        "explanation": cm_expl,
+        "common_mistake": cm_expl,
+        "narration_is_explanation": not cm_miss,
+        "say": [f"ex:{_spoken(cm_expl, language)}|0.5" if not cm_miss else "MISSING"],
     })
 
-    # Stage 4: MCQs (exact printed option order, method, why_right, why_wrong for every distractor)
-    raw_mcqs_val = template.get('mcqs')
+    # Stage 4: MCQs (exact printed option order, verified answer, method, why_right, why_wrong)
+    raw_mcqs_val = template.get("mcqs")
     raw_mcqs: list[Any] = raw_mcqs_val if isinstance(raw_mcqs_val, list) else []
     if not raw_mcqs:
-        missing_fields.append('mcqs')
+        missing_fields.append("mcqs")
     for idx, m in enumerate(raw_mcqs, 1):
         if not isinstance(m, dict):
             continue
-        prompt = str(m.get('q') or '').strip()
-        options = [str(o) for o in (m.get('options') or [])]
-        ans = m.get('answer')
-        ans_missing = not (isinstance(ans, int) and 1 <= ans <= len(options))
-        if ans_missing:
-            missing_fields.append(f'mcqs[{idx}].answer')
-        method, m_miss = _req_text(m.get('method'))
+        prompt = str(m.get("q") or "").strip()
+        options = [str(o) for o in (m.get("options") or [])]
+        ans = m.get("answer")
+        ans_valid = _is_valid_answer_value(ans, len(options))
+        verification, ver_missing, ver_errors = _verify_syllabus_mcq_answer(
+            m, options, idx, sources_root=sources_root,
+        )
+        missing_fields.extend(ver_missing)
+        answer_errors.extend(ver_errors)
+        ans_verified = verification.get("status") in {"verified_official_key", "human_verified"}
+        ans_set = (
+            set(ans) if isinstance(ans, list) and ans_valid
+            else ({ans} if isinstance(ans, int) and ans_valid else set())
+        )
+
+        method, m_miss = _req_text(m.get("method"))
         if m_miss:
-            missing_fields.append(f'mcqs[{idx}].method')
-        why_right, wr_miss = _req_text(m.get('why_right'))
+            missing_fields.append(f"mcqs[{idx}].method")
+        why_right, wr_miss = _req_text(m.get("why_right"))
         if wr_miss:
-            missing_fields.append(f'mcqs[{idx}].why_right')
-        raw_ww_val = m.get('why_wrong')
+            missing_fields.append(f"mcqs[{idx}].why_right")
+        raw_ww_val = m.get("why_wrong")
         raw_ww: dict[Any, Any] = raw_ww_val if isinstance(raw_ww_val, dict) else {}
         why_wrong: dict[str, str] = {}
         for opt_i in range(1, len(options) + 1):
-            if not ans_missing and opt_i == ans:
+            if opt_i in ans_set:
                 continue
             val = raw_ww.get(str(opt_i)) if str(opt_i) in raw_ww else raw_ww.get(opt_i)
             ww_txt, ww_miss = _req_text(val)
             if ww_miss:
-                missing_fields.append(f'mcqs[{idx}].why_wrong.{opt_i}')
+                missing_fields.append(f"mcqs[{idx}].why_wrong.{opt_i}")
             why_wrong[str(opt_i)] = ww_txt
 
-        say: list[Any] = [f'@q q:{_spoken(prompt, language)}|0.55']
+        say: list[Any] = [f"@q q:{_spoken(prompt, language)}|0.55"]
         for o_i, opt in enumerate(options, 1):
-            opt_label = f'पर्याय {_spoken_number(o_i, language)}' if language == 'mr' else f'Option {o_i}'
-            say.append(f'@o{o_i} n:{opt_label}: {_spoken(opt, language)}|0.3')
-        say.append({'timer': int(m.get('thinking_seconds') or 5)})
-        if not ans_missing:
-            assert isinstance(ans, int)
-            ans_text = options[ans - 1]
-            if language == 'mr':
-                say.append(f'@ans ans:बरोबर उत्तर पर्याय {_spoken_number(ans, language)}, {_spoken(ans_text, language)}.|0.5')
+            opt_label = f"पर्याय {_spoken_number(o_i, language)}" if language == "mr" else f"Option {o_i}"
+            say.append(f"@o{o_i} n:{opt_label}: {_spoken(opt, language)}|0.3")
+        say.append({"timer": int(m.get("thinking_seconds") or 5)})
+        if ans_valid and ans_verified:
+            if isinstance(ans, int):
+                ans_text = options[ans - 1]
+                if language == "mr":
+                    say.append(f"@ans ans:बरोबर उत्तर पर्याय {_spoken_number(ans, language)}, {_spoken(ans_text, language)}.|0.5")
+                else:
+                    say.append(f"@ans ans:The correct answer is option {ans}, {_spoken(ans_text, language)}.|0.5")
             else:
-                say.append(f'@ans ans:The correct answer is option {ans}, {_spoken(ans_text, language)}.|0.5')
+                assert isinstance(ans, list)
+                joined = ", ".join(options[a - 1] for a in ans)
+                if language == "mr":
+                    nums = " आणि ".join(_spoken_number(a, language) for a in ans)
+                    say.append(f"@ans ans:बरोबर उत्तरे पर्याय {nums}, {_spoken(joined, language)}.|0.5")
+                else:
+                    nums = " and ".join(str(a) for a in ans)
+                    say.append(f"@ans ans:The accepted answers are options {nums}, {_spoken(joined, language)}.|0.5")
         else:
-            say.append('MISSING')
+            say.append("MISSING")
         if not m_miss:
-            say.append(f'@why ex:{_spoken(method, language)}|0.4')
+            say.append(f"@why ex:{_spoken(method, language)}|0.4")
         else:
-            say.append('MISSING')
+            say.append("MISSING")
         if not wr_miss:
-            say.append(f'@why ex:{_spoken(why_right, language)}|0.4')
+            say.append(f"@why ex:{_spoken(why_right, language)}|0.4")
         else:
-            say.append('MISSING')
+            say.append("MISSING")
         for _opt_k, ww_txt in why_wrong.items():
-            if ww_txt != 'MISSING':
-                say.append(f'@why ex:{_spoken(ww_txt, language)}|0.35')
+            if ww_txt != "MISSING":
+                say.append(f"@why ex:{_spoken(ww_txt, language)}|0.35")
             else:
-                say.append('MISSING')
+                say.append("MISSING")
+
+        if ans_valid and isinstance(ans, int):
+            answer_texts = [options[ans - 1]]
+        elif ans_valid and isinstance(ans, list):
+            answer_texts = [options[a - 1] for a in ans]
+        else:
+            answer_texts = ["MISSING"]
 
         mcq_slide: dict[str, Any] = {
-            'id': f's{len(slides) + 1:02d}-mcq-{idx}',
-            'kind': 'mcq',
-            'stage': 'mcq',
-            'section_id': 'mcq',
-            'tag': str(m.get('tag') or ('सराव प्रश्न' if language == 'mr' else 'Practice MCQ')),
-            'q': prompt,
-            'options': options,
-            'answer': ans if not ans_missing else 'MISSING',
-            'answer_text': [options[ans - 1]] if not ans_missing and isinstance(ans, int) else ['MISSING'],
-            'method': method,
-            'why_right': why_right,
-            'why_wrong': why_wrong,
-            'why': why_right,
-            'thinking_seconds': int(m.get('thinking_seconds') or 5),
-            'say': say,
-            'narration_is_explanation': not (ans_missing or m_miss or wr_miss or any(v == 'MISSING' for v in why_wrong.values())),
+            "id": f"s{len(slides) + 1:02d}-mcq-{idx}",
+            "kind": "mcq",
+            "stage": "mcq",
+            "section_id": "mcq",
+            "tag": str(m.get("tag") or ("सराव प्रश्न" if language == "mr" else "Practice MCQ")),
+            "q": prompt,
+            "options": options,
+            "answer": ans if ans_valid else "MISSING",
+            "answer_text": answer_texts,
+            "answer_verification": verification,
+            "method": method,
+            "why_right": why_right,
+            "why_wrong": why_wrong,
+            "why": why_right,
+            "thinking_seconds": int(m.get("thinking_seconds") or 5),
+            "say": say,
+            "narration_is_explanation": not (
+                not ans_valid or not ans_verified or m_miss or wr_miss or any(v == "MISSING" for v in why_wrong.values())
+            ),
         }
-        if m.get('question_ref'):
-            mcq_slide['question_ref'] = m['question_ref']
-        if m.get('paper_ref'):
-            mcq_slide['paper_ref'] = m['paper_ref']
+        if m.get("question_ref"):
+            mcq_slide["question_ref"] = m["question_ref"]
+        if m.get("paper_ref"):
+            mcq_slide["paper_ref"] = m["paper_ref"]
         slides.append(mcq_slide)
 
-    title = str(template.get('title') or subtopic_title)
+    title = str(template.get("title") or subtopic_title)
     return {
-        'id': str(template.get('id') or syllabus_row.get('episode_id') or f'st-{subtopic_id}'),
-        'title': title,
-        'language': language,
-        'youtube': {'title': title},
-        'meta': {
-            'lesson_mode': 'syllabus_concept',
-            'syllabus_objective_id': subtopic_id,
-            'unit': unit_title,
-            'unit_weight': unit_weight,
-            'subtopic_weight': subtopic_weight,
-            'duration_budget': budget,
-            'source_inventory': source_inventory,
-            'authoring_mode': 'teacher_template',
-            'missing_explanations': missing_fields,
-            'render_blocked': bool(missing_fields),
+        "id": str(template.get("id") or syllabus_row.get("episode_id") or f"st-{subtopic_id}"),
+        "title": title,
+        "language": language,
+        "youtube": {"title": title},
+        "meta": {
+            "lesson_mode": "syllabus_concept",
+            "syllabus_objective_id": subtopic_id,
+            "syllabus_verification_status": str(syllabus_row.get("verification_status") or "registered_only"),
+            "unit": unit_title,
+            "unit_weight": unit_weight,
+            "subtopic_weight": subtopic_weight,
+            "weight_source": str(
+                syllabus_row.get("weight_source")
+                or ("official_subtopic" if subtopic_weight is not None else "unit_only")
+            ),
+            "duration_budget": budget,
+            "source_inventory": source_inventory,
+            "authoring_mode": "teacher_template",
+            "missing_explanations": missing_fields,
+            "answer_verification_errors": answer_errors,
+            "render_blocked": bool(missing_fields) or bool(answer_errors),
         },
-        'slides': slides,
+        "slides": slides,
     }
 
 
@@ -1859,11 +2067,13 @@ def apply_default_template(
     and empty lists, so filling never adds teaching content, never invents an answer, and never
     removes a field from the missing list. Returns (merged template, fields taken from the default).
     """
-    merged = json.loads(json.dumps(template, ensure_ascii=False))
-    lesson_default = default.get("lesson") if isinstance(default.get("lesson"), dict) else {}
+    merged: dict[str, Any] = json.loads(json.dumps(template, ensure_ascii=False))
+    raw_ld = default.get("lesson")
+    lesson_default: dict[str, Any] = raw_ld if isinstance(raw_ld, dict) else {}
     from_default: list[str] = []
     for section in _LESSON_SECTIONS:
-        d_sec = lesson_default.get(section) if isinstance(lesson_default.get(section), dict) else {}
+        raw_d_sec = lesson_default.get(section)
+        d_sec: dict[str, Any] = raw_d_sec if isinstance(raw_d_sec, dict) else {}
         t_sec = merged.get(section)
         if not isinstance(t_sec, dict):
             t_sec = {}
@@ -1874,8 +2084,9 @@ def apply_default_template(
             if _is_missing_value(t_sec.get(key)):
                 t_sec[key] = json.loads(json.dumps(d_val, ensure_ascii=False))
                 from_default.append(f"{section}.{key}")
-    d_mcqs = lesson_default.get("mcqs") if isinstance(lesson_default.get("mcqs"), list) else []
-    d_mcq = d_mcqs[0] if d_mcqs and isinstance(d_mcqs[0], dict) else {}
+    raw_d_mcqs = lesson_default.get("mcqs")
+    d_mcqs: list[Any] = raw_d_mcqs if isinstance(raw_d_mcqs, list) else []
+    d_mcq: dict[str, Any] = d_mcqs[0] if d_mcqs and isinstance(d_mcqs[0], dict) else {}
     t_mcqs = merged.get("mcqs")
     if not isinstance(t_mcqs, list) or not t_mcqs:
         from_default.append("mcqs")  # no question is invented; the MCQ slot stays MISSING
@@ -1887,11 +2098,13 @@ def apply_default_template(
                 if key in d_mcq and _is_missing_value(m.get(key)):
                     m[key] = json.loads(json.dumps(d_mcq[key], ensure_ascii=False))
                     from_default.append(f"mcqs[{idx}].{key}")
-            options = m.get("options") if isinstance(m.get("options"), list) else []
+            raw_opts = m.get("options")
+            options: list[Any] = raw_opts if isinstance(raw_opts, list) else []
             ans = m.get("answer")
-            ww = m.get("why_wrong") if isinstance(m.get("why_wrong"), dict) else {}
+            raw_ww = m.get("why_wrong")
+            ww: dict[Any, Any] = raw_ww if isinstance(raw_ww, dict) else {}
             for opt_i in range(1, len(options) + 1):
-                if isinstance(ans, int) and opt_i == ans:
+                if isinstance(ans, int) and not isinstance(ans, bool) and opt_i == ans:
                     continue
                 val = ww.get(str(opt_i)) if str(opt_i) in ww else ww.get(opt_i)
                 if _is_missing_value(val):
@@ -1909,12 +2122,20 @@ def apply_default_template_to_sources(
 
     A found source whose page could not be read keeps page MISSING, marked as from the default.
     """
-    slots = {str(s.get("kind")): s for s in default.get("sources") or [] if isinstance(s, dict)}
+    slots: dict[str, dict[str, Any]] = {
+        str(s.get("kind")): s for s in (default.get("sources") or []) if isinstance(s, dict)
+    }
     used: list[str] = []
     present = {str(entry.get("kind")) for entry in inventory}
-    for kind, slot in slots.items():
+    for kind in slots:
         if kind not in present:
-            inventory.append({"kind": kind, "status": "MISSING", "file": "MISSING", "page": "MISSING"})
+            inventory.append({
+                "kind": kind,
+                "status": "MISSING",
+                "file": "MISSING",
+                "page": "MISSING",
+                "evidence_level": "missing",
+            })
     for entry in inventory:
         slot = slots.get(str(entry.get("kind")))
         if slot is None:
@@ -1923,6 +2144,7 @@ def apply_default_template_to_sources(
             entry["status"] = "MISSING"
             entry["file"] = str(slot.get("file") or "MISSING")
             entry["page"] = str(slot.get("page") or "MISSING")
+            entry.setdefault("evidence_level", "missing")
             entry["from_default_template"] = True
             used.append(str(entry.get("kind")))
         elif str(entry.get("page") or "").upper() == "MISSING":
@@ -1946,13 +2168,17 @@ def teacher_template_path(series: Series, episode: str) -> Path | None:
     return None
 
 
+def syllabus_source_inventory(
+    series: Series,
+    row: dict[str, Any],
+    template_path: Path | None,
+    *,
+    verified_refs: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Source list for one sub-topic: available files, candidate page matches, and verified evidence.
 
-
-def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path: Path | None) -> list[dict[str, Any]]:
-    """Source list for one sub-topic: which source files exist, with file names and PDF pages.
-
-    Pages are the PDF pages where the sub-topic's own words were read (see vlp.source_pages).
-    When no page can be read, the page stays MISSING; pages are never guessed.
+    Never marks a missing official PDF as FOUND or verified. Pages are candidate matches from
+    vlp.source_pages until explicitly confirmed by verified_refs/teacher template.
     """
     from vlp.source_pages import SUBTOPIC_PAGE_TERMS, find_pages, format_pages, pdf_page_texts
 
@@ -1961,18 +2187,21 @@ def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path
     out: list[dict[str, Any]] = []
     terms = SUBTOPIC_PAGE_TERMS.get(str(row.get("id") or ""), ())
     cache_root = series.project.root
+    verified_map = verified_refs if isinstance(verified_refs, dict) else {}
 
-    def pages_in(paths: list[Path]) -> str:
+    def scan_pages(paths: list[Path]) -> tuple[str, list[int]]:
         if not terms:
-            return "MISSING"
+            return "MISSING", []
         found: list[str] = []
+        all_hits: list[int] = []
         for path in paths:
             if path.suffix.lower() != ".pdf" or not path.is_file():
                 continue
             hits = find_pages(pdf_page_texts(path, cache_root), terms)
             if hits:
+                all_hits.extend(hits)
                 found.append(format_pages(hits) if len(paths) == 1 else f"{path.name}: {format_pages(hits)}")
-        return "; ".join(found) if found else "MISSING"
+        return ("; ".join(found) if found else "MISSING"), all_hits
 
     def files(folder: Path, suffixes: tuple[str, ...]) -> list[str]:
         if not folder.is_dir() or folder.is_symlink():
@@ -1982,19 +2211,44 @@ def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path
             if p.is_file() and not p.is_symlink() and p.suffix.lower() in suffixes and p.name.lower() != "readme.md"
         )
 
+    def make_entry(kind: str, file_label: str, paths: list[Path]) -> dict[str, Any]:
+        page_str, hits = scan_pages(paths)
+        if verified_map.get(kind):
+            evidence_level = "verified_evidence"
+        elif hits:
+            evidence_level = "candidate_page_match"
+        else:
+            evidence_level = "available_file"
+        entry: dict[str, Any] = {
+            "kind": kind,
+            "status": "FOUND",
+            "file": file_label,
+            "page": page_str,
+            "evidence_level": evidence_level,
+        }
+        if hits:
+            entry["candidate_pages"] = hits
+        return entry
+
     syl = files(subject / "syllabus", (".pdf", ".txt", ".md", ".json", ".yaml"))
     source_name = str(row.get("source") or "")
     if source_name and source_name in syl:
-        out.append({"kind": "syllabus", "status": "FOUND", "file": source_name,
-                    "page": pages_in([subject / "syllabus" / source_name])})
+        out.append(make_entry("syllabus", source_name, [subject / "syllabus" / source_name]))
     elif syl:
-        out.append({"kind": "syllabus", "status": "FOUND", "file": ", ".join(syl),
-                    "page": pages_in([subject / "syllabus" / name for name in syl])})
-    elif row.get("discovered_from_sources"):
-        out.append({"kind": "syllabus", "status": "FOUND", "file": source_name or "registered official syllabus",
-                    "page": "MISSING", "note": "syllabus PDF not present in sources/ on this machine"})
+        out.append(make_entry("syllabus", ", ".join(syl), [subject / "syllabus" / name for name in syl]))
     else:
-        out.append({"kind": "syllabus", "status": "MISSING", "file": "MISSING", "page": "MISSING"})
+        registered = bool(source_name)
+        out.append({
+            "kind": "syllabus",
+            "status": "MISSING",
+            "file": "MISSING",
+            "page": "MISSING",
+            "evidence_level": "registered_only" if registered else "missing",
+            "note": (
+                f"Registered syllabus '{source_name}' is not present in sources/ on this machine; not verified."
+                if registered else "Official syllabus file is missing in sources/."
+            ),
+        })
 
     books: list[str] = []
     try:
@@ -2004,21 +2258,47 @@ def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path
             books.extend(f"{book['folder']}/{name}" for name in book.get("files") or [])
     except Exception:
         books = []
-    out.append({"kind": "textbook", "status": "FOUND" if books else "MISSING",
-                "file": ", ".join(books) if books else "MISSING",
-                "page": pages_in([root / b for b in books]) if books else "MISSING"})
+    if books:
+        out.append(make_entry("textbook", ", ".join(books), [root / b for b in books]))
+    else:
+        out.append({
+            "kind": "textbook",
+            "status": "MISSING",
+            "file": "MISSING",
+            "page": "MISSING",
+            "evidence_level": "missing",
+        })
 
     for kind in ("practice-papers", "previous-papers", "answer-keys", "notes"):
         found = files(subject / kind, (".pdf", ".json", ".txt", ".md", ".yaml"))
-        out.append({"kind": kind, "status": "FOUND" if found else "MISSING",
-                    "file": ", ".join(found) if found else "MISSING",
-                    "page": pages_in([subject / kind / name for name in found]) if found else "MISSING"})
+        if found:
+            out.append(make_entry(kind, ", ".join(found), [subject / kind / name for name in found]))
+        else:
+            out.append({
+                "kind": kind,
+                "status": "MISSING",
+                "file": "MISSING",
+                "page": "MISSING",
+                "evidence_level": "missing",
+            })
 
     if template_path is not None:
         rel = template_path.relative_to(root).as_posix() if template_path.is_relative_to(root) else template_path.name
-        out.append({"kind": "teacher-template", "status": "FOUND", "file": rel, "page": "-"})
+        out.append({
+            "kind": "teacher-template",
+            "status": "FOUND",
+            "file": rel,
+            "page": "-",
+            "evidence_level": "verified_evidence",
+        })
     else:
-        out.append({"kind": "teacher-template", "status": "MISSING", "file": "MISSING", "page": "MISSING"})
+        out.append({
+            "kind": "teacher-template",
+            "status": "MISSING",
+            "file": "MISSING",
+            "page": "MISSING",
+            "evidence_level": "missing",
+        })
     return out
 
 
@@ -2031,8 +2311,8 @@ def build_syllabus_episode_lesson(
 ) -> dict[str, Any]:
     """Build one syllabus sub-topic lesson from its teacher-written template (Tasks 2, 4, 5, 6).
 
-    Reuses build_syllabus_concept_lesson. Missing teacher explanations stay MISSING and the lesson is
-    marked render_blocked; nothing is written by AI.
+    Reuses build_syllabus_concept_lesson. Missing teacher explanations or unverified answers stay
+    MISSING and the lesson is marked render_blocked; nothing is written by AI.
     """
     from vlp import syllabus as syllabus_mod
 
@@ -2065,10 +2345,15 @@ def build_syllabus_episode_lesson(
     # the default only marks still-missing fields and sources as MISSING and never unblocks rendering.
     default_template = load_default_template(series)
     template, fields_from_default = apply_default_template(template, default_template)
-    inventory = syllabus_source_inventory(series, row, template_path)
+    verified_refs = template.get("verified_sources") if isinstance(template.get("verified_sources"), dict) else None
+    inventory = syllabus_source_inventory(series, row, template_path, verified_refs=verified_refs)
     sources_from_default = apply_default_template_to_sources(inventory, default_template)
     lesson = build_syllabus_concept_lesson(
-        template, syllabus_row=row, source_inventory=inventory, language=series.language,
+        template,
+        syllabus_row=row,
+        source_inventory=inventory,
+        language=series.language,
+        sources_root=series.sources_root,
     )
     lesson["id"] = episode
     lesson["meta"]["default_template"] = _default_template_label(series) if default_template else None
@@ -2104,6 +2389,7 @@ def build_syllabus_episode_lesson(
         "syllabus_objective_id": objective,
         "render_blocked": blocked,
         "missing_explanations": missing,
+        "answer_verification_errors": list(lesson["meta"].get("answer_verification_errors") or []),
         "source_inventory": inventory,
     }
 
@@ -2114,10 +2400,17 @@ def render_block_reason(lesson_data: dict[str, Any]) -> str | None:
     if not isinstance(meta, dict) or meta.get("lesson_mode") != "syllabus_concept":
         return None
     missing = [str(m) for m in (meta.get("missing_explanations") or [])]
-    if meta.get("render_blocked") or missing:
-        return "MISSING teacher explanation: " + (", ".join(missing) or "required content") + ". Rendering is blocked."
+    answer_errors = [str(e) for e in (meta.get("answer_verification_errors") or [])]
+    if meta.get("render_blocked") or missing or answer_errors:
+        parts: list[str] = []
+        if missing:
+            parts.append("MISSING teacher explanation: " + ", ".join(missing))
+        if answer_errors:
+            parts.append("Answer verification failed: " + "; ".join(answer_errors))
+        if not parts:
+            parts.append("MISSING required content")
+        return " | ".join(parts) + ". Rendering is blocked."
     return None
-
 
 
 _PART_LABELS = {
@@ -2186,12 +2479,18 @@ def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | 
         template.setdefault("id", episode)
         default_template = load_default_template(series)
         template, _ = apply_default_template(template, default_template)
-        inventory = syllabus_source_inventory(series, row, template_path)
+        verified_refs = template.get("verified_sources") if isinstance(template.get("verified_sources"), dict) else None
+        inventory = syllabus_source_inventory(series, row, template_path, verified_refs=verified_refs)
         apply_default_template_to_sources(inventory, default_template)
         preview = build_syllabus_concept_lesson(
-            template, syllabus_row=row, source_inventory=inventory, language=series.language,
+            template,
+            syllabus_row=row,
+            source_inventory=inventory,
+            language=series.language,
+            sources_root=series.sources_root,
         )
-        pmeta = preview.get("meta") if isinstance(preview.get("meta"), dict) else {}
+        raw_pmeta = preview.get("meta")
+        pmeta: dict[str, Any] = raw_pmeta if isinstance(raw_pmeta, dict) else {}
         missing = [str(m) for m in (pmeta.get("missing_explanations") or [])]
         blocked = bool(pmeta.get("render_blocked")) or bool(missing)
     sources = [{
@@ -2199,6 +2498,7 @@ def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | 
         "status": str(item.get("status") or "MISSING"),
         "file": str(item.get("file") or "MISSING"),
         "page": str(item.get("page") or "MISSING"),
+        "evidence_level": str(item.get("evidence_level") or ("missing" if item.get("status") == "MISSING" else "available_file")),
         "from_default_template": bool(item.get("from_default_template") or item.get("page_from_default_template")),
     } for item in inventory]
     missing_sources = [s["kind"] for s in sources if s["status"] == "MISSING"]

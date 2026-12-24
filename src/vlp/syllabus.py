@@ -87,17 +87,18 @@ OFFICIAL_SYLLABI: dict[tuple[str, str, str, str], dict[str, Any]] = {
             {
                 "id": "2",
                 "title": "शब्दसंपत्ती",
+                "official_title": "शब्दसंपत्तीवरील प्रभुत्व",
                 "weight": 40.0,
                 "subtopics": [
                     ("2.1", "समानार्थी शब्द"),
                     ("2.2", "विरुद्धार्थी शब्द"),
                     ("2.3", "समूहदर्शक शब्द"),
-                    ("2.4", "शब्दसमूहावरून एक शब्द"),
+                    ("2.4", "शब्दसमूहाबद्दल एक शब्द"),
                     ("2.5", "आलंकारिक शब्द"),
                     ("2.6", "जोडशब्द"),
                     ("2.7", "शब्दकोडी"),
                     ("2.8", "एकाच शब्दाचे भिन्न अर्थ शोधणे"),
-                    ("2.9", "अक्षर जुळवून अपूर्ण शब्द तयार करणे"),
+                    ("2.9", "अक्षर जुळवून अर्थपूर्ण शब्द तयार करणे"),
                     ("2.10", "पिलू दर्शक शब्द, घर दर्शक शब्द, ध्वनी दर्शक शब्द"),
                     ("2.11", "म्हणी"),
                     ("2.12", "वाक्प्रचार"),
@@ -109,7 +110,7 @@ OFFICIAL_SYLLABI: dict[tuple[str, str, str, str], dict[str, Any]] = {
                 "weight": 32.0,
                 "subtopics": [
                     ("3.1", "वर्णमाला"),
-                    ("3.2", "शब्दकोशानुसार शब्दांचा क्रम लावणे"),
+                    ("3.2", "शब्दकोशाप्रमाणे शब्दांचा क्रम लावणे"),
                     ("3.3", "शब्दांच्या जाती"),
                     ("3.4", "लिंग"),
                     ("3.5", "वचन"),
@@ -139,34 +140,45 @@ def subtopic_episode_id(subtopic_id: str) -> str:
     return f"st-{slug}"
 
 
-def _rows_from_registered_syllabus(spec: dict[str, Any]) -> list[Row]:
+def _rows_from_registered_syllabus(spec: dict[str, Any], *, local_source_present: bool = False) -> list[Row]:
     rows: list[Row] = []
     line = 0
     subject_weight = float(spec.get("subject_weight", 100.0))
     source_name = str(spec.get("source") or "official-syllabus")
+    verification_status = "verified_local_source" if local_source_present else "registered_only"
     for unit in spec.get("units", []):
         unit_title = str(unit["title"])
         unit_weight = float(unit["weight"])
         subtopics = list(unit.get("subtopics", []))
-        per_subtopic = round(unit_weight / max(1, len(subtopics)), 2)
-        for st_id, st_title in subtopics:
+        # Do not fabricate official per-subtopic weights when the official syllabus only gives unit weights.
+        for item in subtopics:
+            if len(item) == 3:
+                st_id, st_title, st_weight = item
+                verified_subtopic_weight: float | None = float(st_weight) if st_weight is not None else None
+            else:
+                st_id, st_title = item
+                verified_subtopic_weight = None
             line += 1
             rows.append({
                 "id": str(st_id),
                 "line": line,
                 "topic": unit_title,
+                "official_unit_title": str(unit.get("official_title") or unit_title),
                 "subtopic": str(st_title),
                 "objective": str(st_title),
                 "unit_id": str(unit["id"]),
                 "unit_weight": unit_weight,
-                "weight": per_subtopic,
+                "weight": verified_subtopic_weight,
+                "weight_source": "official_subtopic" if verified_subtopic_weight is not None else "unit_only",
                 "subject_weight": subject_weight,
                 "source": source_name,
                 "requires": [],
                 "lessons": {},
                 "episode_id": subtopic_episode_id(str(st_id)),
                 "textbook_role": "examples_only",
-                "discovered_from_sources": True,
+                "discovered_from_sources": local_source_present,
+                "local_source_present": local_source_present,
+                "verification_status": verification_status,
             })
     return rows
 
@@ -182,6 +194,8 @@ def official_syllabus_rows(
 
     Exam-agnostic: checks local structured files (.txt, .md, .json) in the subject's syllabus/
     folder first, then falls back to OFFICIAL_SYLLABI when the local syllabus is a scanned PDF.
+    Distinguishes registered catalog objectives ('registered_only') from objectives backed by an
+    actual local official syllabus file ('verified_local_source').
     """
     subject_dir = (
         sources_root / exam / klass / paper / subject
@@ -205,17 +219,27 @@ def official_syllabus_rows(
                         r.setdefault("lessons", {})
                         r.setdefault("episode_id", subtopic_episode_id(str(r["id"])))
                         r.setdefault("textbook_role", "examples_only")
-                        r.setdefault("discovered_from_sources", True)
+                        r["discovered_from_sources"] = True
+                        r["local_source_present"] = True
+                        r["verification_status"] = "verified_local_source"
+                        r.setdefault(
+                            "weight_source",
+                            "official_subtopic" if r.get("weight") is not None else "unit_only",
+                        )
                     return extracted
 
     spec = OFFICIAL_SYLLABI.get((exam, klass, paper, subject))
     if spec is not None:
-        rows = _rows_from_registered_syllabus(spec)
+        pdfs: list[str] = []
         if subject_dir is not None and (subject_dir / "syllabus").is_dir():
-            pdfs = sorted(p.name for p in (subject_dir / "syllabus").glob("*.pdf"))
-            if pdfs:
-                for r in rows:
-                    r["source"] = pdfs[0]
+            pdfs = sorted(
+                p.name for p in (subject_dir / "syllabus").glob("*.pdf")
+                if p.is_file() and not p.is_symlink()
+            )
+        rows = _rows_from_registered_syllabus(spec, local_source_present=bool(pdfs))
+        if pdfs:
+            for r in rows:
+                r["source"] = pdfs[0]
         return rows
     return []
 
@@ -229,20 +253,23 @@ def syllabus_episodes_for_scope(
 ) -> list[dict[str, Any]]:
     """Build one episode entry per official syllabus sub-topic (textbook chapters are examples only)."""
     rows = official_syllabus_rows(exam, klass, paper, subject, sources_root=sources_root)
-    return [
-        {
+    episodes: list[dict[str, Any]] = []
+    for r in rows:
+        entry: dict[str, Any] = {
             "id": str(r["episode_id"]),
             "syllabus_objective_id": str(r["id"]),
             "unit": str(r["topic"]),
             "unit_weight": float(r.get("unit_weight") or r.get("weight") or 0.0),
-            "weight": float(r.get("weight") or 0.0),
+            "weight": float(r["weight"]) if r.get("weight") is not None else None,
+            "weight_source": str(r.get("weight_source") or "unit_only"),
             "topic": f"{r['id']} {r['objective']}",
             "subtopic": str(r["objective"]),
             "textbook_role": "examples_only",
             "syllabus_source": str(r.get("source") or ""),
+            "syllabus_verification_status": str(r.get("verification_status") or "registered_only"),
         }
-        for r in rows
-    ]
+        episodes.append(entry)
+    return episodes
 
 
 def _source_discovered_curriculum(series: Series) -> list[Row]:

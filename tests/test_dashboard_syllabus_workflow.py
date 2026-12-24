@@ -30,7 +30,18 @@ def _snapshot(project: Project) -> dict:
     return Plan(project, SERIES).snapshot()
 
 
-def test_planner_shows_syllabus_status_sources_and_default_template(project: Project) -> None:
+def test_planner_shows_syllabus_status_sources_and_default_template(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    import pymupdf
+
+    from vlp import source_pages
+
+    syl_pdf = project.series(SERIES).subject_dir / "syllabus" / "pse-std4-marathi-medium-first-language-syllabus.pdf"
+    syl_pdf.parent.mkdir(parents=True, exist_ok=True)
+    doc = pymupdf.open()
+    doc.new_page()
+    doc.save(syl_pdf)
+    doc.close()
+    monkeypatch.setattr(source_pages, "pdf_page_texts", lambda pdf, root, **kw: ["विरुद्धार्थी शब्द"])
     snap = _snapshot(project)
     rows = {r["episode"]: r for r in snap["rows"]}
     info = rows["st-2-2"]["syllabus_lesson"]

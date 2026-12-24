@@ -36,6 +36,8 @@ def test_task4_syllabus_concept_lesson_structure_and_explanations() -> None:
                 "options": ["कारुण्य – ममत्व", "नियंत्रण – संयम", "विलंब – घाई", "भान – लक्ष"],
                 "answer": 3,
                 "paper_ref": "MSCE PSE April 2026 Set A Q8",
+                "answer_verified": True,
+                "verified_by": "teacher",
                 "method": "प्रत्येक जोडीतील दोन्ही शब्दांचा अर्थ तपासा; उलट अर्थ असलेली जोडी निवडा.",
                 "why_right": "विलंब म्हणजे उशीर आणि घाई म्हणजे तातडी, हे परस्परविरुद्ध अर्थ आहेत.",
                 "why_wrong": {

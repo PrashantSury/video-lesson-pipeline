@@ -66,9 +66,43 @@ def test_cli_uses_default_template_when_nothing_is_written(tmp_path: Path) -> No
         assert slide["explanation"] == "MISSING"
 
 
-def test_default_template_covers_missing_sources_and_keeps_found_sources(tmp_path: Path) -> None:
+def _write_pdf_with_text(path: Path, text: str) -> None:
+    import pymupdf
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), text)
+    doc.save(path)
+    doc.close()
+
+
+def test_default_template_covers_missing_sources_and_keeps_found_sources(tmp_path: Path, monkeypatch) -> None:
+    from vlp import source_pages
+
     project = _project(tmp_path)
-    build_exam_lesson(project.series(SERIES), "st-2-2")
+    series = project.series(SERIES)
+    syl_pdf = series.subject_dir / "syllabus" / "pse-std4-marathi-medium-first-language-syllabus.pdf"
+    prev_pdf = series.subject_dir / "previous-papers" / "sample-prev.pdf"
+    tb_pdf = series.sources_root / "boards" / "balbharati" / "class-4" / "marathi" / "marathi" / "401060001.pdf"
+    ak_json = series.subject_dir / "answer-keys" / "2026-A.json"
+    _write_pdf_with_text(syl_pdf, "syllabus page")
+    _write_pdf_with_text(prev_pdf, "previous paper")
+    _write_pdf_with_text(tb_pdf, "textbook")
+    ak_json.parent.mkdir(parents=True, exist_ok=True)
+    ak_json.write_text(json.dumps({"answers": {"8": 3}}), encoding="utf-8")
+
+    def fake_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> list[str]:
+        if pdf.name == syl_pdf.name:
+            return ["2. विरुद्धार्थी शब्द"]
+        if pdf.name == prev_pdf.name:
+            return ["page1", "page2", "08. विरुद्धार्थी शब्द जोडी निवडा"]
+        if pdf.name == tb_pdf.name:
+            return ["विरुद्धार्थी शब्द"]
+        return []
+
+    monkeypatch.setattr(source_pages, "pdf_page_texts", fake_texts)
+    build_exam_lesson(series, "st-2-2")
     lesson = _lesson(project, "st-2-2")
     inv = {i["kind"]: i for i in lesson["meta"]["source_inventory"]}
     assert inv["practice-papers"]["status"] == "MISSING"
@@ -128,6 +162,7 @@ def test_complete_subtopic_template_is_not_changed_by_default(tmp_path: Path) ->
         "common_mistake": {"points": ["ब"], "explanation": "चाचणी चूक"},
         "mcqs": [{
             "q": "चाचणी प्रश्न", "options": ["अ", "ब", "क", "ड"], "answer": 3,
+            "paper_ref": "Synthetic Paper Q1", "answer_verified": True, "verified_by": "teacher",
             "method": "चाचणी पद्धत", "why_right": "चाचणी कारण",
             "why_wrong": {"1": "चाचणी", "2": "चाचणी", "4": "चाचणी"},
         }],

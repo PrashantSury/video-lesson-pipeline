@@ -743,9 +743,43 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                     findings.append(Finding("missing_explanation", "blocking", f"MCQ {sid} missing 'method'."))
                 if not str(sl.get("why_right") or "").strip():
                     findings.append(Finding("missing_explanation", "blocking", f"MCQ {sid} missing 'why_right'."))
+                raw_paper_ref = str(sl.get("paper_ref") or "").strip()
+                has_paper_ref = bool(raw_paper_ref) and raw_paper_ref.upper() != "MISSING"
+                raw_qref = sl.get("question_ref")
+                has_qref = (
+                    isinstance(raw_qref, Mapping)
+                    and bool(str(raw_qref.get("key") or "").strip())
+                    and str(raw_qref.get("q") or "").strip() != ""
+                )
+                if not has_paper_ref and not has_qref:
+                    findings.append(Finding(
+                        "missing_paper_ref",
+                        "blocking",
+                        f"MCQ {sid} is missing a paper_ref or question_ref.",
+                    ))
+                av = sl.get("answer_verification")
+                av_status = str(av.get("status") or "") if isinstance(av, Mapping) else ""
+                if av_status == "mismatch":
+                    findings.append(Finding(
+                        "answer_key_mismatch",
+                        "blocking",
+                        "MCQ " + sid + " answer contradicts official answer key: "
+                        + str(av.get("detail") if isinstance(av, Mapping) else ""),
+                    ))
+                elif av_status not in {"verified_official_key", "human_verified"}:
+                    findings.append(Finding(
+                        "unverified_answer",
+                        "blocking",
+                        f"MCQ {sid} answer lacks official answer-key or human verification (status={av_status or 'missing'}).",
+                    ))
                 raw_ww = sl.get("why_wrong")
                 ww: Mapping[Any, Any] = raw_ww if isinstance(raw_ww, Mapping) else {}
-                ans_set = set(ans) if isinstance(ans, list) else ({ans} if isinstance(ans, int) else set())
+                if isinstance(ans, list):
+                    ans_set = set(ans)
+                elif isinstance(ans, int) and not isinstance(ans, bool):
+                    ans_set = {ans}
+                else:
+                    ans_set = set()
                 for idx in range(1, len(opts) + 1):
                     if idx not in ans_set:
                         reason = ww.get(str(idx)) if str(idx) in ww else ww.get(idx)

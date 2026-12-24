@@ -265,26 +265,70 @@ def profile_from_mapping(data: Mapping[str, Any]) -> str:
     """Read ``depth_profile`` from a B1 input mapping (absent/empty -> Standard)."""
     return normalize_depth_profile(data.get("depth_profile"))
 
+_COMPLEXITY_FACTORS: dict[str, float] = {
+    "low": -0.10,
+    "medium": 0.0,
+    "high": 0.12,
+}
+
+_DEPTH_DURATION_SHIFTS: dict[str, float] = {
+    "quick": -0.15,
+    "standard": 0.0,
+    "deep": 0.15,
+    "concept_only": -0.10,
+    "practice_heavy": 0.10,
+}
+
+
 def duration_budget_for_syllabus_weight(
     unit_weight_pct: float,
     subtopic_weight_pct: float | None = None,
+    *,
+    concept_complexity: str = "medium",
+    depth_profile: str | None = None,
 ) -> dict[str, Any]:
-    """Compute an honest target duration (usually 3-6 min / 180-360s) from official syllabus weight.
+    """Compute an honest target duration (usually 3-6 min / 180-360s) from syllabus weight,
+    concept complexity, and teaching depth where available.
 
-    - Higher syllabus unit weight gets more time (up to 360s / 6 min).
-    - Lower syllabus unit weight stays concise (down to ~180-200s / ~3 min).
-    - Never pads a complete concept to hit a minimum (no_padding=True).
+    - Uses verified subtopic_weight_pct when present; never fabricates one when None.
+    - Higher syllabus weight, complexity, or teaching depth gets more time (capped honestly).
+    - Lower weight or quick depth stays concise without padding (no_padding=True).
     """
     if unit_weight_pct < 0 or unit_weight_pct > 100:
         raise DepthProfileError(f"Invalid syllabus unit weight: {unit_weight_pct!r}")
-    ratio = min(float(unit_weight_pct), 40.0) / 40.0
-    target_seconds = round(180 + ratio * 180)
+    if subtopic_weight_pct is not None and (subtopic_weight_pct < 0 or subtopic_weight_pct > 100):
+        raise DepthProfileError(f"Invalid syllabus sub-topic weight: {subtopic_weight_pct!r}")
+    complexity_key = str(concept_complexity or "medium").strip().lower()
+    if complexity_key not in _COMPLEXITY_FACTORS:
+        raise DepthProfileError(
+            f"Unknown concept_complexity {concept_complexity!r}; expected one of {', '.join(_COMPLEXITY_FACTORS)}"
+        )
+
+    unit_ratio = min(float(unit_weight_pct), 40.0) / 40.0
+    base_seconds = 180.0 + unit_ratio * 180.0
+
+    # When a verified sub-topic weight is supplied, blend a bounded adjustment around the unit base
+    # so higher-weight sub-topics within the same unit get more time without fabricating weights.
+    weight_basis = "unit_weight"
+    if subtopic_weight_pct is not None:
+        weight_basis = "verified_subtopic_weight"
+        sub_ratio = min(float(subtopic_weight_pct), 15.0) / 15.0
+        base_seconds += (sub_ratio - 0.35) * 30.0
+
+    complexity_shift = _COMPLEXITY_FACTORS[complexity_key]
+    explicit_profile = normalize_depth_profile(depth_profile) if depth_profile is not None else None
+    depth_shift = _DEPTH_DURATION_SHIFTS.get(explicit_profile, 0.0) if explicit_profile else 0.0
+
+    adjusted = base_seconds * (1.0 + complexity_shift + depth_shift)
+    target_seconds = max(180, min(360, round(adjusted)))
     min_seconds = max(120, target_seconds - 45)
-    max_seconds = min(360, target_seconds + 30)
-    profile_name = "quick" if target_seconds <= 220 else "standard"
+    max_seconds = min(420, target_seconds + 30) if explicit_profile == "deep" else min(360, target_seconds + 30)
+    profile_name = explicit_profile or ("quick" if target_seconds <= 220 else "standard")
     return {
         "unit_weight_pct": float(unit_weight_pct),
         "subtopic_weight_pct": float(subtopic_weight_pct) if subtopic_weight_pct is not None else None,
+        "weight_basis": weight_basis,
+        "concept_complexity": complexity_key,
         "target_seconds": target_seconds,
         "min_seconds": min_seconds,
         "max_seconds": max_seconds,

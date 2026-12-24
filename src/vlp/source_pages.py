@@ -95,7 +95,8 @@ def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> lis
     except Exception:
         return []
     with doc:
-        for page in doc:
+        for page_idx in range(len(doc)):
+            page = doc[page_idx]
             text = page.get_text("text") or ""
             devanagari = len(re.findall(r"[\u0900-\u097F]", text))
             damaged = len(_DAMAGED.findall(text))
