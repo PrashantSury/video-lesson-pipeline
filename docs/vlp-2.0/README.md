@@ -2,7 +2,7 @@
 
 ## Current integration direction — 24 Dec 2026
 
-Current implementation and qualification entry point: [20 — Educational quality wiring](20-educational-quality-wiring.md). Sprints 14–18 code landed; earlier status statements are historical. Start EQ-00. Deterministic-first, optional local AI, concept strategies and independent teaching styles; release remains blocked.
+Current implementation and qualification entry point: [20 — Educational quality wiring](20-educational-quality-wiring.md). Sprints 14–18 code landed; earlier status statements are historical. Start EQ-00. Deterministic-first, optional local AI, concept strategies and independent teaching styles; release remains blocked. Execution order (24 Dec 2026): the owner's six tasks in the [owner execution sequence](20-educational-quality-wiring.md#owner-execution-sequence-controlling-order--24-dec-2026); EQ packages are a cross-cutting gate.
 
 
 **Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4 documentation complete; Phase A evidence and sign-off pending** (four actual VLP outputs and five external reference uploads reviewed; Sprint 13.3 code/docs audit at `c7c252e`; Sprint 14 not approved). Zero production code or dependency changes in Phase A.

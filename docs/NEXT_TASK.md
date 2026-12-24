@@ -3,6 +3,8 @@
 **Mandatory integration gate (24 Dec 2026):** Follow the [architecture integration and traceability gate](vlp-2.0/20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). EQ-00 must inventory all earlier components and requirements, trace actual callers/consumers and establish end-to-end evidence; each package must prove upstream/downstream wiring. No isolated feature completion or duplicate engines.
 
 
+**Execution order (24 Dec 2026):** The owner's six tasks in the [owner execution sequence](vlp-2.0/20-educational-quality-wiring.md#owner-execution-sequence-controlling-order--24-dec-2026) are the execution order, one at a time with owner review after each: 1 MCQ answer order and test; 2 one video per syllabus sub-topic (plus OCR/duplicate cleanup); 3 Dashboard grouping and automatic series from sources/; 4 lesson structure; 5 length by syllabus weight; 6 one sample video विरुद्धार्थी शब्द (2.2). EQ-00 is the read-only audit inside Task 1. Next: Task 1, after owner approval to start.
+
 ## Active next package — EQ-00 (24 Dec 2026)
 
 Read [educational quality wiring](vlp-2.0/20-educational-quality-wiring.md), AGENTS.md and execution plan. Audit actual runtime integration, concept strategies, teaching styles, optional local AI providers and renderer/ASR capabilities. Run baseline, produce gap matrix and focused EQ-01 proposal; obtain scoped approval before runtime edits. Release remains blocked. No new sprint.

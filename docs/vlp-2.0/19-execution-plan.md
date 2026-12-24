@@ -5,7 +5,7 @@
 
 ## Current integration direction — 24 Dec 2026
 
-Current execution overlay: [20 — EQ-00–10](20-educational-quality-wiring.md) supersedes historical start instructions, not requirements or gates. Start read-only EQ-00; runtime approval remains separate.
+Current execution overlay: [20 — EQ-00–10](20-educational-quality-wiring.md) supersedes historical start instructions, not requirements or gates. Start read-only EQ-00; runtime approval remains separate. Execution order (24 Dec 2026): the owner's six tasks in the [owner execution sequence](20-educational-quality-wiring.md#owner-execution-sequence-controlling-order--24-dec-2026) control; EQ packages are a cross-cutting gate, and EQ-00 is the read-only audit inside Task 1.
 
 
 ## Sprints 13-18 local review (23 Dec 2026)

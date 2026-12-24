@@ -5,7 +5,7 @@
 
 ## Current integration direction — 24 Dec 2026
 
-Any coding platform starts EQ-00 from [20](20-educational-quality-wiring.md) and [NEXT_TASK](../NEXT_TASK.md). Reconcile actual runtime callers, baseline and owner gates; do not replay landed packages. Record exact next authorized subpackage.
+Any coding platform starts EQ-00 from [20](20-educational-quality-wiring.md) and [NEXT_TASK](../NEXT_TASK.md). Reconcile actual runtime callers, baseline and owner gates; do not replay landed packages. Record exact next authorized subpackage. Execution order (24 Dec 2026): follow the owner's six tasks in the [owner execution sequence](20-educational-quality-wiring.md#owner-execution-sequence-controlling-order--24-dec-2026); EQ packages are a cross-cutting gate.
 
 
 ## Sprints 13-18 local review (23 Dec 2026)
