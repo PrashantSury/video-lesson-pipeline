@@ -1138,6 +1138,10 @@ def build_exam_lesson(
             "episode": episode,
         }
 
+    syllabus_ep = syllabus_subtopic_episode(series, episode)
+    if syllabus_ep is not None:
+        return build_syllabus_episode_lesson(series, episode, syllabus_ep, force=force)
+
     if lesson_path.is_file():
         try:
             existing_data = json.loads(lesson_path.read_text(encoding="utf-8"))
@@ -1456,6 +1460,8 @@ def is_exam_prep_target(series: Series, episode: str) -> bool:
             return False
     if ep.get("textbook"):
         return True
+    if ep.get("syllabus_objective_id"):
+        return True
     try:
         resolve_profiles(series, episode)
         return textbook_lesson.has_textbook(series)
@@ -1608,11 +1614,12 @@ def build_syllabus_concept_lesson(
         missing_fields.append('concept.explanation')
     slides.append({
         'id': 's01-concept',
-        'kind': 'bullets',
+        'kind': 'text',
         'stage': 'concept',
         'section_id': 'concept',
         'heading': c_title,
         'points': c_points or [subtopic_title],
+        'body': c_points or [subtopic_title],
         'explanation': c_expl,
         'narration_is_explanation': not c_miss,
         'say': [f'ex:{_spoken(c_expl, language)}|0.5' if not c_miss else 'MISSING'],
@@ -1630,11 +1637,12 @@ def build_syllabus_concept_lesson(
         missing_fields.append('examples.explanation')
     slides.append({
         'id': 's02-examples',
-        'kind': 'bullets',
+        'kind': 'text',
         'stage': 'examples',
         'section_id': 'examples',
         'heading': ex_heading,
         'points': ex_items or ['MISSING'],
+        'body': ex_items or ['MISSING'],
         'explanation': ex_expl,
         'narration_is_explanation': not ex_miss,
         'say': [f'ex:{_spoken(ex_expl, language)}|0.5' if not ex_miss else 'MISSING'],
@@ -1650,11 +1658,12 @@ def build_syllabus_concept_lesson(
         missing_fields.append('common_mistake.explanation')
     slides.append({
         'id': 's03-common-mistake',
-        'kind': 'bullets',
+        'kind': 'text',
         'stage': 'common_mistake',
         'section_id': 'common_mistake',
         'heading': cm_heading,
         'points': cm_points or ['MISSING'],
+        'body': cm_points or ['MISSING'],
         'explanation': cm_expl,
         'common_mistake': cm_expl,
         'narration_is_explanation': not cm_miss,
@@ -1708,16 +1717,16 @@ def build_syllabus_concept_lesson(
         else:
             say.append('MISSING')
         if not m_miss:
-            say.append(f'@method ex:{_spoken(method, language)}|0.4')
+            say.append(f'@why ex:{_spoken(method, language)}|0.4')
         else:
             say.append('MISSING')
         if not wr_miss:
             say.append(f'@why ex:{_spoken(why_right, language)}|0.4')
         else:
             say.append('MISSING')
-        for opt_k, ww_txt in why_wrong.items():
+        for _opt_k, ww_txt in why_wrong.items():
             if ww_txt != 'MISSING':
-                say.append(f'@wrong{opt_k} ex:{_spoken(ww_txt, language)}|0.35')
+                say.append(f'@why ex:{_spoken(ww_txt, language)}|0.35')
             else:
                 say.append('MISSING')
 
@@ -1745,10 +1754,12 @@ def build_syllabus_concept_lesson(
             mcq_slide['paper_ref'] = m['paper_ref']
         slides.append(mcq_slide)
 
+    title = str(template.get('title') or subtopic_title)
     return {
         'id': str(template.get('id') or syllabus_row.get('episode_id') or f'st-{subtopic_id}'),
-        'title': str(template.get('title') or subtopic_title),
+        'title': title,
         'language': language,
+        'youtube': {'title': title},
         'meta': {
             'lesson_mode': 'syllabus_concept',
             'syllabus_objective_id': subtopic_id,
@@ -1763,3 +1774,174 @@ def build_syllabus_concept_lesson(
         },
         'slides': slides,
     }
+
+
+def syllabus_subtopic_episode(series: Series, episode: str) -> dict[str, Any] | None:
+    """The series episode entry when it is one official syllabus sub-topic, else None."""
+    try:
+        ep = series.episode(episode)
+    except (ConfigError, KeyError, ValueError):
+        return None
+    return ep if isinstance(ep, dict) and ep.get("syllabus_objective_id") else None
+
+
+def _subject_scope(series: Series) -> tuple[str, str, str, str] | None:
+    src = series.data.get("sources")
+    if not isinstance(src, dict):
+        return None
+    keys = ("exam", "class", "paper", "subject")
+    if any(not isinstance(src.get(k), str) or not src.get(k) for k in keys):
+        return None
+    return tuple(str(src[k]) for k in keys)  # type: ignore[return-value]
+
+
+def teacher_template_path(series: Series, episode: str) -> Path | None:
+    """Teacher-written template for one syllabus sub-topic, if a teacher saved one.
+
+    Looked up in the subject templates folder: templates/<episode>.syllabus-lesson.json, then
+    templates/<episode>.json. Nothing is generated when no template exists.
+    """
+    folder = series.subject_dir / "templates"
+    for name in (f"{episode}.syllabus-lesson.json", f"{episode}.json"):
+        path = folder / name
+        if path.is_file() and not path.is_symlink():
+            return path
+    return None
+
+
+def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path: Path | None) -> list[dict[str, Any]]:
+    """Source list for one sub-topic: which source files exist, with file names. Pages are not guessed."""
+    root = series.sources_root
+    subject = series.subject_dir
+    out: list[dict[str, Any]] = []
+
+    def files(folder: Path, suffixes: tuple[str, ...]) -> list[str]:
+        if not folder.is_dir() or folder.is_symlink():
+            return []
+        return sorted(
+            p.name for p in folder.iterdir()
+            if p.is_file() and not p.is_symlink() and p.suffix.lower() in suffixes and p.name.lower() != "readme.md"
+        )
+
+    syl = files(subject / "syllabus", (".pdf", ".txt", ".md", ".json", ".yaml"))
+    source_name = str(row.get("source") or "")
+    if source_name and source_name in syl:
+        out.append({"kind": "syllabus", "status": "FOUND", "file": source_name, "page": "MISSING"})
+    elif syl:
+        out.append({"kind": "syllabus", "status": "FOUND", "file": ", ".join(syl), "page": "MISSING"})
+    elif row.get("discovered_from_sources"):
+        out.append({"kind": "syllabus", "status": "FOUND", "file": source_name or "registered official syllabus",
+                    "page": "MISSING", "note": "syllabus PDF not present in sources/ on this machine"})
+    else:
+        out.append({"kind": "syllabus", "status": "MISSING", "file": "MISSING", "page": "MISSING"})
+
+    books: list[str] = []
+    try:
+        from vlp.dashboard.series_setup import series_books
+
+        for book in series_books(series):
+            books.extend(f"{book['folder']}/{name}" for name in book.get("files") or [])
+    except Exception:
+        books = []
+    out.append({"kind": "textbook", "status": "FOUND" if books else "MISSING",
+                "file": ", ".join(books) if books else "MISSING", "page": "MISSING"})
+
+    for kind in ("practice-papers", "previous-papers", "answer-keys"):
+        found = files(subject / kind, (".pdf", ".json", ".txt", ".md"))
+        out.append({"kind": kind, "status": "FOUND" if found else "MISSING",
+                    "file": ", ".join(found) if found else "MISSING", "page": "MISSING"})
+
+    if template_path is not None:
+        rel = template_path.relative_to(root).as_posix() if template_path.is_relative_to(root) else template_path.name
+        out.append({"kind": "teacher-template", "status": "FOUND", "file": rel, "page": "-"})
+    else:
+        out.append({"kind": "teacher-template", "status": "MISSING", "file": "MISSING", "page": "MISSING"})
+    return out
+
+
+def build_syllabus_episode_lesson(
+    series: Series,
+    episode: str,
+    ep: dict[str, Any],
+    *,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Build one syllabus sub-topic lesson from its teacher-written template (Tasks 2, 4, 5, 6).
+
+    Reuses build_syllabus_concept_lesson. Missing teacher explanations stay MISSING and the lesson is
+    marked render_blocked; nothing is written by AI.
+    """
+    from vlp import syllabus as syllabus_mod
+
+    lesson_path = series.lesson_path(episode)
+    if lesson_path.is_file() and not force:
+        return {"step": "kept", "label": "Lesson already exists", "episode": episode}
+
+    objective = str(ep.get("syllabus_objective_id") or "")
+    rows = syllabus_mod.curriculum(series)
+    row = next((r for r in rows if str(r.get("id")) == objective), None)
+    if row is None:
+        row = {
+            "id": objective,
+            "topic": str(ep.get("unit") or ""),
+            "objective": str(ep.get("subtopic") or ep.get("topic") or episode),
+            "unit_weight": ep.get("unit_weight"),
+            "weight": ep.get("weight"),
+            "episode_id": episode,
+        }
+    template_path = teacher_template_path(series, episode)
+    template: dict[str, Any] = {}
+    if template_path is not None:
+        try:
+            loaded = json.loads(template_path.read_text(encoding="utf-8"))
+            template = loaded if isinstance(loaded, dict) else {}
+        except (OSError, ValueError):
+            template = {}
+    template.setdefault("id", episode)
+    inventory = syllabus_source_inventory(series, row, template_path)
+    lesson = build_syllabus_concept_lesson(
+        template, syllabus_row=row, source_inventory=inventory, language=series.language,
+    )
+    lesson["id"] = episode
+    lesson["meta"]["teacher_template"] = (
+        template_path.relative_to(series.project.root).as_posix()
+        if template_path is not None and template_path.is_relative_to(series.project.root)
+        else None
+    )
+    lesson["meta"]["generated_by"] = "syllabus_concept"
+    if lesson_path.is_file():
+        backup = series.episode_dir(episode) / "previous-lesson.json"
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(OSError, ValueError):
+            _write_json_atomic(backup, json.loads(lesson_path.read_text(encoding="utf-8")))
+    _write_json_atomic(lesson_path, lesson)
+    missing = list(lesson["meta"].get("missing_explanations") or [])
+    blocked = bool(lesson["meta"].get("render_blocked"))
+    textbook_lesson.write_status(
+        series,
+        episode,
+        "failed" if blocked else "ready",
+        message=(
+            "MISSING teacher explanation: " + ", ".join(missing) + ". Add it in the teacher template before rendering."
+            if blocked else "Syllabus sub-topic lesson built from the teacher template."
+        ),
+    )
+    return {
+        "step": "blocked" if blocked else "ready",
+        "episode": episode,
+        "syllabus_objective_id": objective,
+        "render_blocked": blocked,
+        "missing_explanations": missing,
+        "source_inventory": inventory,
+    }
+
+
+def render_block_reason(lesson_data: dict[str, Any]) -> str | None:
+    """Why a syllabus-concept lesson must not render, or None."""
+    meta = lesson_data.get("meta") if isinstance(lesson_data, dict) else None
+    if not isinstance(meta, dict) or meta.get("lesson_mode") != "syllabus_concept":
+        return None
+    missing = [str(m) for m in (meta.get("missing_explanations") or [])]
+    if meta.get("render_blocked") or missing:
+        return "MISSING teacher explanation: " + (", ".join(missing) or "required content") + ". Rendering is blocked."
+    return None

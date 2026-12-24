@@ -57,8 +57,10 @@ from vlp.dashboard.series_setup import (
     UPLOAD_KINDS,
     SetupError,
     catalog,
-    create_series,
+    discover_series_from_sources,
+    ensure_series_from_sources,
     series_files,
+    sync_series_syllabus_episodes,
     textbook_chapters,
     textbook_destination,
 )
@@ -234,6 +236,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             try:
                 if path == "/api/planner":
                     page = PlannerPage.parse(query)
+                    discover_series_from_sources(project)
                     self.send(
                         200, "application/json",
                         json.dumps(Plan(project, query.get("series", [""])[0]).snapshot(page)).encode(),
@@ -1584,10 +1587,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     control_error(400, "Choose the exam, class, paper, subject and language.")
                     return
                 try:
-                    key, created, note = create_series(
+                    key, created, note = ensure_series_from_sources(
                         project, fields["exam"][0], fields["class"][0], fields["paper"][0],
                         fields["subject"][0], fields["language"][0],
                     )
+                    if not created:
+                        sync_series_syllabus_episodes(project, key)
                 except SetupError as exc:
                     control_error(400, str(exc))
                     return

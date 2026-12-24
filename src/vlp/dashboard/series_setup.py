@@ -400,3 +400,98 @@ def textbook_destination(series: Series) -> Path | None:
         return None
     book = books[0]
     return boards_root(series.sources_root) / book["board"] / book["class"] / book["medium"] / book["subject"]
+
+
+def _scope_language(project: Project, exam: str, subject: str) -> str:
+    try:
+        entry = next((e for e in catalog(project)["exams"] if e["key"] == exam), None)
+    except (OSError, ValueError):
+        entry = None
+    if entry and entry.get("language") in LANGUAGES:
+        return str(entry["language"])
+    return _infer_language(subject)
+
+
+def sync_series_syllabus_episodes(project: Project, key: str) -> list[str]:
+    """Make one series list one episode per official syllabus sub-topic.
+
+    Removes duplicate episodes (for example lesson-0201 / lesson-0302) and repairs known OCR
+    mistakes in episode topics, then adds any missing syllabus sub-topic episodes. Existing
+    episodes and lesson files are otherwise kept. Returns plain notes of what changed.
+    """
+    from vlp.syllabus import syllabus_episodes_for_scope
+    from vlp.textbook import deduplicate_episode_entries, repair_text
+
+    path = project.root / "content" / "series" / f"{key}.yaml"
+    if path.is_symlink() or not path.is_file():
+        return []
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(raw, dict):
+        return []
+    src = raw.get("sources")
+    if not isinstance(src, dict) or any(not isinstance(src.get(k), str) for k in ("exam", "class", "paper", "subject")):
+        return []
+    wanted = syllabus_episodes_for_scope(
+        src["exam"], src["class"], src["paper"], src["subject"], sources_root=project.root / "sources"
+    )
+    if not wanted:
+        return []
+    notes: list[str] = []
+    episodes = [dict(e) for e in (raw.get("episodes") or []) if isinstance(e, dict)]
+    syllabus_eps = [e for e in episodes if e.get("syllabus_objective_id")]
+    other_eps = [e for e in episodes if not e.get("syllabus_objective_id")]
+    kept_other, dropped = deduplicate_episode_entries(other_eps)
+    for item in dropped:
+        notes.append(f"Removed duplicate {item['dropped_id']} (same as {item['kept_id']}).")
+    for ep in kept_other:
+        if isinstance(ep.get("topic"), str):
+            fixed = repair_text(ep["topic"])
+            if fixed != ep["topic"]:
+                notes.append(f"Fixed OCR text in {ep.get('id')}: {ep['topic']} -> {fixed}.")
+                ep["topic"] = fixed
+    present = {str(e.get("syllabus_objective_id")) for e in syllabus_eps} | {str(e.get("id")) for e in syllabus_eps}
+    added = [e for e in wanted if str(e["syllabus_objective_id"]) not in present and str(e["id"]) not in present]
+    if added:
+        notes.append(f"Added {len(added)} syllabus sub-topic lesson(s).")
+    new_episodes = [*kept_other, *syllabus_eps, *added]
+    if new_episodes != list(raw.get("episodes") or []):
+        raw["episodes"] = new_episodes
+        path.write_text(yaml.safe_dump(raw, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
+    return notes
+
+
+def discover_series_from_sources(project: Project) -> list[dict[str, Any]]:
+    """Create or find a series for every sources/ scope that has an official syllabus.
+
+    No manual "New series" step is needed for configured scopes. Reuses ensure_series_from_sources.
+    """
+    results: list[dict[str, Any]] = []
+    try:
+        exams = catalog(project)["exams"]
+    except (OSError, ValueError):
+        return results
+    for exam in exams:
+        for klass in exam["classes"]:
+            for paper in klass["papers"]:
+                for subject in paper["subjects"]:
+                    scope = (exam["key"], klass["key"], paper["key"], subject["key"])
+                    if not syllabus_scope_available(project, *scope):
+                        continue
+                    try:
+                        key, created, _ = ensure_series_from_sources(
+                            project, *scope, language=_scope_language(project, exam["key"], subject["key"])
+                        )
+                        notes = sync_series_syllabus_episodes(project, key)
+                    except (SetupError, OSError, ValueError, yaml.YAMLError):
+                        continue
+                    results.append({"series": key, "created": created, "notes": notes})
+    return results
+
+
+def syllabus_scope_available(project: Project, exam: str, klass: str, paper: str, subject: str) -> bool:
+    from vlp.syllabus import official_syllabus_rows
+
+    try:
+        return bool(official_syllabus_rows(exam, klass, paper, subject, sources_root=project.root / "sources"))
+    except (OSError, ValueError):
+        return False

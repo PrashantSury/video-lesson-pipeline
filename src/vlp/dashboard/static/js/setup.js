@@ -199,20 +199,24 @@ export function lessonsPanel(series, onAdd) {
 }
 
 // The first step of the Planner, in order: New series, Lessons from the textbook, then Make videos below.
-export function startHere({series = "", lessonCount = 0, onCreated, onAdd, openLessons = false}) {
+export function startHere({series = "", lessonCount = 0, onCreated, onAdd, openLessons = false, syllabusSubtopics = 0}) {
   const section = el("section", null, "planner-setup");
   section.id = "planner-setup";
   section.append(el("h2", "Start here"));
   const steps = el("ol", null, "planner-setup-steps");
   for (const step of [
-    "New series: choose the exam, class, paper and subject.",
-    "Lessons from the textbook: tick the chapters you want as lessons.",
+    syllabusSubtopics
+      ? "Series: created automatically from the sources folder, with one lesson per syllabus sub-topic."
+      : "New series: choose the exam, class, paper and subject.",
+    syllabusSubtopics
+      ? "Lessons from the textbook: optional. Textbook chapters are only examples for the syllabus lessons."
+      : "Lessons from the textbook: tick the chapters you want as lessons.",
     "Make videos: select lessons below and press Make videos for selected lessons.",
   ]) steps.append(el("li", step));
   section.append(steps);
   const buttons = el("div", null, "planner-setup-buttons");
   const panel = el("div", null, "planner-setup-panel");
-  const newButton = el("button", "New series", "btn");
+  const newButton = el("button", syllabusSubtopics ? "Add another series" : "New series", "btn");
   newButton.type = "button";
   newButton.id = "planner-new-series";
   newButton.setAttribute("aria-expanded", "false");
@@ -237,6 +241,9 @@ export function startHere({series = "", lessonCount = 0, onCreated, onAdd, openL
     lessonsButton.addEventListener("click", () => show("lessons"));
     buttons.append(lessonsButton);
     if (!lessonCount) section.append(el("p", "This series has no lessons yet. Press Lessons from the textbook.",
+      "planner-setup-hint"));
+    else if (syllabusSubtopics) section.append(el("p",
+      "This series has one lesson for each of the " + syllabusSubtopics + " official syllabus sub-topics.",
       "planner-setup-hint"));
   }
   section.append(buttons, panel);

@@ -812,6 +812,57 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
   }
 }
 
+// Videos grouped as exam > class > paper > subject > syllabus topic > sub-topic, with the source files.
+export function groupedVideosPanel(data) {
+  const grouped = data.grouped_videos;
+  if (!grouped || !(grouped.syllabus_topics || []).length) return null;
+  const panel = el("details", null, "card planner-grouped-videos");
+  panel.id = "planner-grouped-videos";
+  panel.open = true;
+  const labels = [grouped.exam_label, grouped.class_label, grouped.paper_label, grouped.subject_label].filter(Boolean);
+  const topics = grouped.syllabus_topics || [];
+  const count = topics.reduce((n, unit) => n + (unit.subtopics || []).length, 0);
+  panel.append(el("summary", "Videos by syllabus · " + (labels.join(" › ") || "Series") + " · " + count + " sub-topics"));
+  panel.append(el("p", ["Exam: " + (grouped.exam_label || "-"), "Class: " + (grouped.class_label || "-"),
+    "Paper: " + (grouped.paper_label || "-"), "Subject: " + (grouped.subject_label || "-")].join(" · "),
+    "planner-grouped-path"));
+  for (const unit of topics) {
+    const box = el("section", null, "planner-grouped-unit");
+    box.append(el("h3", unit.unit + (unit.unit_weight == null ? "" : " · " + unit.unit_weight + "%")));
+    const list = el("ul");
+    for (const st of unit.subtopics || []) {
+      const item = el("li");
+      const videos = (st.videos || []).map(v => v.episode + (v.display_status ? " (" + v.display_status + ")" : ""));
+      item.append(el("strong", st.id + " " + st.objective),
+        el("span", " · " + (st.stage || "Uncovered") + " · " + (videos.length ? videos.join(", ") : "No video yet")));
+      list.append(item);
+    }
+    box.append(list);
+    panel.append(box);
+  }
+  const unmapped = grouped.unmapped_videos || [];
+  if (unmapped.length) {
+    const box = el("section", null, "planner-grouped-unmapped");
+    box.append(el("h3", "Textbook lessons (examples only)"));
+    const list = el("ul");
+    for (const v of unmapped) list.append(el("li", v.episode + " · " + (v.topic || "")));
+    box.append(list);
+    panel.append(box);
+  }
+  const files = grouped.source_files || data.source_files || {};
+  const sources = el("section", null, "planner-grouped-sources");
+  sources.append(el("h3", "Source files"));
+  const fileList = el("ul");
+  for (const book of files.textbooks || []) {
+    fileList.append(el("li", "Textbook · " + book.label + ((book.files || []).length ? ": " + book.files.join(", ") : " (not on this PC yet)")));
+  }
+  for (const f of files.exam_files || []) fileList.append(el("li", f.kind + " · " + f.name));
+  if (!fileList.children.length) fileList.append(el("li", "No source files found yet."));
+  sources.append(fileList);
+  panel.append(sources);
+  return panel;
+}
+
 export function syllabusPanel(data) {
   const rows = data.syllabus || [];
   if (data.syllabus_error) return el("p", data.syllabus_error, "planner-reason");
@@ -1263,9 +1314,12 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   }
   const openLessons = openLessonsFor === data.series;
   openLessonsFor = "";
+  const syllabusSubtopics = ((data.grouped_videos || {}).syllabus_topics || [])
+    .reduce((n, unit) => n + (unit.subtopics || []).length, 0);
   setup.append(startHere({
     series: data.series,
     lessonCount: data.total_count,
+    syllabusSubtopics,
     openLessons,
     onCreated: key => {
       openLessonsFor = key;
@@ -1778,6 +1832,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   checkResult.setAttribute("aria-live", "polite");
   checkResult.hidden = true;
   const syllabus = syllabusPanel(data);
+  const groupedVideos = groupedVideosPanel(data);
   lessons.append(queue, add);
   settings.append(start, generationForm);
   monitor.append(generationJobs, recent, approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
@@ -1785,6 +1840,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   if (resetSeries) message.textContent = "The previous series is unavailable. Check the series before continuing.";
   workspace = guidedWorkspace(view, data, [setup, lessons, settings, null, monitor], initial,
     () => start.requestSubmit());
+  if (groupedVideos) workspace.side.append(groupedVideos);
   if (syllabus) workspace.side.append(syllabus);
   workspace.side.append(createCoveragePanel());
   view.querySelector(".planner-guide").append(message, checkResult, generationStatus);

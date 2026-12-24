@@ -607,6 +607,11 @@ class Pipeline:
 
         t_start = time.monotonic()
         plan = self._plan(ep_id)
+        from vlp.exam_lesson import render_block_reason
+
+        blocked = render_block_reason(plan["lesson"].data)
+        if blocked:
+            raise LessonError(f"{ep_id}: {blocked}")
         check_current(self.series, ep_id, plan["lesson"])
         lesson, style, theme, cdir = plan["lesson"], plan["style"], plan["theme"], plan["cdir"]
         infos, customs, hashes, manifest = plan["infos"], plan["customs"], plan["hashes"], plan["manifest"]

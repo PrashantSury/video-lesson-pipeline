@@ -121,9 +121,15 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
     completeness_issues: list[str] = []
     if is_exam_prep:
         exam_complete, completeness_issues = _exam_prep_completeness(ep_dir, lesson, dur, qg_block, stats_block)
-    short_justified = bool(is_exam_prep and dur < q["duration_min"] and exam_complete)
-    dur_ok = (dur <= q["duration_max"]) if short_justified else (q["duration_min"] <= dur <= q["duration_max"])
-    chk(f"duration_{q['duration_min']}_{q['duration_max']}s", dur_ok, round(dur, 1))
+    budget = meta_block.get("duration_budget")
+    if meta_block.get("lesson_mode") == "syllabus_concept" and isinstance(budget, dict) and budget.get("max_seconds"):
+        # Task 5: length follows syllabus weight. A shorter complete lesson is allowed (no padding).
+        budget_max = float(budget["max_seconds"])
+        chk(f"duration_syllabus_weight_max_{int(budget_max)}s", dur <= budget_max, round(dur, 1))
+    else:
+        short_justified = bool(is_exam_prep and dur < q["duration_min"] and exam_complete)
+        dur_ok = (dur <= q["duration_max"]) if short_justified else (q["duration_min"] <= dur <= q["duration_max"])
+        chk(f"duration_{q['duration_min']}_{q['duration_max']}s", dur_ok, round(dur, 1))
     if is_exam_prep and not exam_complete:
         chk("exam_prep_completeness", False, completeness_issues)
     chk("audio_present", any(s["codec_type"] == "audio" for s in pr["streams"]), True)

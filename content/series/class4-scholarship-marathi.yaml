@@ -1,6 +1,6 @@
 name: class4-scholarship-marathi
 language: mr
-audience: "Marathi-medium Class 4 students preparing for the MSCE scholarship exam"
+audience: Marathi-medium Class 4 students preparing for the MSCE scholarship exam
 style:
   qa:
     duration_min: 180
@@ -11,14 +11,301 @@ sources:
   paper: paper-1
   subject: marathi
 episodes:
-  - id: lesson-01
-    topic: हीच अमुची प्रार्थना
-    keywords: [प्रार्थना, मराठी, हीच, अमुची]
-    lesson: content/lessons/class4-scholarship-marathi/lesson-01.json
-  - {"id": "lesson-0201", "topic": "2. सरावन मईन्यात (कविता)", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0201.json"}
-  - {"id": "lesson-0301", "topic": "कौतुकाची थाप", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0301.json"}
-  - {"id": "lesson-0302", "topic": "सरावन मईन्यात (कविता)", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0302.json", "textbook": {"ref": "b3507096fa13-2", "file": "boards/balbharati/class-4/marathi/marathi/401060001.pdf", "chapter": 2, "pages": [4, 7], "pdf_pages": [14, 17]}}
-  - {"id": "lesson-0303", "topic": "आभाळातील फरकांड्या", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0303.json", "textbook": {"ref": "b3507096fa13-4", "file": "boards/balbharati/class-4/marathi/marathi/401060001.pdf", "chapter": 4, "pages": [14, 19], "pdf_pages": [24, 29]}}
-  - {"id": "lesson-0304", "topic": "तिरंगा (कविता)", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0304.json", "textbook": {"ref": "b3507096fa13-5", "file": "boards/balbharati/class-4/marathi/marathi/401060001.pdf", "chapter": 5, "pages": [20, 23], "pdf_pages": [30, 33]}}
-  - {"id": "lesson-0305", "topic": "बाभूळ", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0305.json"}
-  - {"id": "lesson-0306", "topic": "मला माझ्या आईचा अभिमान वाटतो", "lesson": "content/lessons/class4-scholarship-marathi/lesson-0306.json"}
+- id: lesson-01
+  topic: हीच अमुची प्रार्थना
+  keywords:
+  - प्रार्थना
+  - मराठी
+  - हीच
+  - अमुची
+  lesson: content/lessons/class4-scholarship-marathi/lesson-01.json
+- id: lesson-0201
+  topic: 2. श्रावण महिन्यात (कविता)
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0201.json
+- id: lesson-0301
+  topic: कौतुकाची थाप
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0301.json
+- id: lesson-0303
+  topic: आभाळातील फरकांड्या
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0303.json
+  textbook:
+    ref: b3507096fa13-4
+    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
+    chapter: 4
+    pages:
+    - 14
+    - 19
+    pdf_pages:
+    - 24
+    - 29
+- id: lesson-0304
+  topic: तिरंगा (कविता)
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0304.json
+  textbook:
+    ref: b3507096fa13-5
+    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
+    chapter: 5
+    pages:
+    - 20
+    - 23
+    pdf_pages:
+    - 30
+    - 33
+- id: lesson-0305
+  topic: बाभूळ
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0305.json
+- id: lesson-0306
+  topic: मला माझ्या आईचा अभिमान वाटतो
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0306.json
+- id: st-1-1
+  syllabus_objective_id: '1.1'
+  unit: आकलन
+  unit_weight: 24.0
+  weight: 4.8
+  topic: 1.1 उतारा व त्यावर आधारित प्रश्न
+  subtopic: उतारा व त्यावर आधारित प्रश्न
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-1-2
+  syllabus_objective_id: '1.2'
+  unit: आकलन
+  unit_weight: 24.0
+  weight: 4.8
+  topic: 1.2 कविता व त्यावर आधारित प्रश्न
+  subtopic: कविता व त्यावर आधारित प्रश्न
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-1-3
+  syllabus_objective_id: '1.3'
+  unit: आकलन
+  unit_weight: 24.0
+  weight: 4.8
+  topic: 1.3 संवादावर आधारित प्रश्न
+  subtopic: संवादावर आधारित प्रश्न
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-1-4
+  syllabus_objective_id: '1.4'
+  unit: आकलन
+  unit_weight: 24.0
+  weight: 4.8
+  topic: 1.4 सुसंगत वाक्यांचा परिच्छेद
+  subtopic: सुसंगत वाक्यांचा परिच्छेद
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-1-5
+  syllabus_objective_id: '1.5'
+  unit: आकलन
+  unit_weight: 24.0
+  weight: 4.8
+  topic: 1.5 जाहिरातीवर आधारित प्रश्न
+  subtopic: जाहिरातीवर आधारित प्रश्न
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-1
+  syllabus_objective_id: '2.1'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.1 समानार्थी शब्द
+  subtopic: समानार्थी शब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-2
+  syllabus_objective_id: '2.2'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.2 विरुद्धार्थी शब्द
+  subtopic: विरुद्धार्थी शब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-3
+  syllabus_objective_id: '2.3'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.3 समूहदर्शक शब्द
+  subtopic: समूहदर्शक शब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-4
+  syllabus_objective_id: '2.4'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.4 शब्दसमूहावरून एक शब्द
+  subtopic: शब्दसमूहावरून एक शब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-5
+  syllabus_objective_id: '2.5'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.5 आलंकारिक शब्द
+  subtopic: आलंकारिक शब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-6
+  syllabus_objective_id: '2.6'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.6 जोडशब्द
+  subtopic: जोडशब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-7
+  syllabus_objective_id: '2.7'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.7 शब्दकोडी
+  subtopic: शब्दकोडी
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-8
+  syllabus_objective_id: '2.8'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.8 एकाच शब्दाचे भिन्न अर्थ शोधणे
+  subtopic: एकाच शब्दाचे भिन्न अर्थ शोधणे
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-9
+  syllabus_objective_id: '2.9'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.9 अक्षर जुळवून अपूर्ण शब्द तयार करणे
+  subtopic: अक्षर जुळवून अपूर्ण शब्द तयार करणे
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-10
+  syllabus_objective_id: '2.10'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.10 पिलू दर्शक शब्द, घर दर्शक शब्द, ध्वनी दर्शक शब्द
+  subtopic: पिलू दर्शक शब्द, घर दर्शक शब्द, ध्वनी दर्शक शब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-11
+  syllabus_objective_id: '2.11'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.11 म्हणी
+  subtopic: म्हणी
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-2-12
+  syllabus_objective_id: '2.12'
+  unit: शब्दसंपत्ती
+  unit_weight: 40.0
+  weight: 3.33
+  topic: 2.12 वाक्प्रचार
+  subtopic: वाक्प्रचार
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-1
+  syllabus_objective_id: '3.1'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.1 वर्णमाला
+  subtopic: वर्णमाला
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-2
+  syllabus_objective_id: '3.2'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.2 शब्दकोशानुसार शब्दांचा क्रम लावणे
+  subtopic: शब्दकोशानुसार शब्दांचा क्रम लावणे
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-3
+  syllabus_objective_id: '3.3'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.3 शब्दांच्या जाती
+  subtopic: शब्दांच्या जाती
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-4
+  syllabus_objective_id: '3.4'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.4 लिंग
+  subtopic: लिंग
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-5
+  syllabus_objective_id: '3.5'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.5 वचन
+  subtopic: वचन
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-6
+  syllabus_objective_id: '3.6'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.6 काळ
+  subtopic: काळ
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-7
+  syllabus_objective_id: '3.7'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.7 विरामचिन्हे
+  subtopic: विरामचिन्हे
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-8
+  syllabus_objective_id: '3.8'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.8 वाक्यांचे भाग
+  subtopic: वाक्यांचे भाग
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-9
+  syllabus_objective_id: '3.9'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.9 शुद्ध - अशुद्ध शब्द
+  subtopic: शुद्ध - अशुद्ध शब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-3-10
+  syllabus_objective_id: '3.10'
+  unit: कार्यात्मक व्याकरण
+  unit_weight: 32.0
+  weight: 3.2
+  topic: 3.10 प्रत्यय घटित व उपसर्ग घटित शब्द
+  subtopic: प्रत्यय घटित व उपसर्ग घटित शब्द
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: st-4
+  syllabus_objective_id: '4'
+  unit: भाषाविषयक सामान्यज्ञान
+  unit_weight: 4.0
+  weight: 4.0
+  topic: 4 भाषाविषयक सामान्यज्ञान
+  subtopic: भाषाविषयक सामान्यज्ञान
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf

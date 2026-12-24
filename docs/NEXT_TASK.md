@@ -1,5 +1,13 @@
 # Active task - VLP 2.0 qualification and integration
 
+## Six owner tasks — runtime wiring (24 Dec 2026, local branch `feat/six-owner-tasks`, not pushed)
+
+- Task 3: `GET /api/planner` calls `discover_series_from_sources`, which creates or finds a series for every `sources/` scope with an official syllabus and syncs one episode per sub-topic. `POST /api/setup/series` uses `ensure_series_from_sources`. The Planner shows "Videos by syllabus" (exam > class > paper > subject > syllabus topic) with source files.
+- Task 2: `class4-scholarship-marathi.yaml` now lists the 28 syllabus sub-topics; duplicate `lesson-0302` removed; OCR title fixed through `deduplicate_episode_entries`.
+- Tasks 4 and 5: `build_exam_lesson` (Dashboard generation, CLI `exam_prep`, autopilot) builds syllabus sub-topic lessons from a teacher template via `build_syllabus_concept_lesson`. QA uses the syllabus-weight duration budget.
+- Task 6: render is blocked while required explanations are `MISSING`. No teacher template for 2.2 exists on the box, so the sample video is not rendered.
+- Next: owner review. Task 6 needs the teacher-written template and verified answer for 2.2.
+
 **Mandatory integration gate (24 Dec 2026):** Follow the [architecture integration and traceability gate](vlp-2.0/20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). EQ-00 must inventory all earlier components and requirements, trace actual callers/consumers and establish end-to-end evidence; each package must prove upstream/downstream wiring. No isolated feature completion or duplicate engines.
 
 
