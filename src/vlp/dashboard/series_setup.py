@@ -453,7 +453,8 @@ def sync_series_syllabus_episodes(project: Project, key: str) -> list[str]:
     added = [e for e in wanted if str(e["syllabus_objective_id"]) not in present and str(e["id"]) not in present]
     if added:
         notes.append(f"Added {len(added)} syllabus sub-topic lesson(s).")
-    new_episodes = [*kept_other, *syllabus_eps, *added]
+    # Syllabus sub-topics organize the videos; textbook lessons follow as examples only.
+    new_episodes = [*syllabus_eps, *added, *kept_other]
     if new_episodes != list(raw.get("episodes") or []):
         raw["episodes"] = new_episodes
         path.write_text(yaml.safe_dump(raw, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")

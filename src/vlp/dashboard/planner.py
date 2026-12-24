@@ -470,13 +470,44 @@ class Plan:
                 ),
                 blocked=bool(blockers) and not lesson_exists,
             )
-            if textbook_ready and label == "Available" and not reason:
+            syllabus_ep = next((x for x in s.data.get("episodes", []) if isinstance(x, dict) and x.get("id") == e), None)
+            is_syllabus_subtopic = bool(isinstance(syllabus_ep, dict) and syllabus_ep.get("syllabus_objective_id"))
+            if textbook_ready and label == "Available" and not reason and not is_syllabus_subtopic:
                 self.statuses[e] = {
                     **self.statuses[e],
                     "display_status": "Ready (from textbook)",
                     "next_action": "Select it and press Make videos. The lesson is built from the textbook "
                                    "automatically",
                 }
+            if is_syllabus_subtopic and not generation_active:
+                blocked_missing: list[str] | None = None
+                if lesson_exists and not lesson_error:
+                    try:
+                        lesson_meta = json.loads(s.lesson_path(e).read_text(encoding="utf-8")).get("meta") or {}
+                    except (OSError, ValueError, AttributeError):
+                        lesson_meta = {}
+                    if isinstance(lesson_meta, dict) and lesson_meta.get("lesson_mode") == "syllabus_concept":
+                        miss = [str(m) for m in (lesson_meta.get("missing_explanations") or [])]
+                        if lesson_meta.get("render_blocked") or miss:
+                            blocked_missing = miss
+                elif not lesson_exists and exam_lesson.teacher_template_path(s, e) is None:
+                    blocked_missing = ["teacher template"]
+                if blocked_missing is not None and not (ep and (ep.at_least("approved") or ep.imported)):
+                    self.statuses[e] = {
+                        **self.statuses[e],
+                        "display_status": "Needs teacher explanation",
+                        "next_action": "MISSING teacher explanation: " + ", ".join(blocked_missing)
+                                       + ". Add it in the teacher template. Rendering is blocked.",
+                    }
+                    if e in self.ready:
+                        self.ready.remove(e)
+                elif not lesson_exists and label == "Available" and not reason:
+                    self.statuses[e] = {
+                        **self.statuses[e],
+                        "display_status": "Ready (syllabus lesson)",
+                        "next_action": "Select it and press Make videos. The lesson is built from the "
+                                       "teacher template automatically",
+                    }
             self.textbooks[e] = self._textbook_row(e) if IDENT.fullmatch(e) else None
             ex: dict[str, Any] = exam_lesson.inspect_lesson_row(s, e) if (
                 IDENT.fullmatch(e) and (s.data.get("sources") or s.data.get("exam") or lesson_exists)

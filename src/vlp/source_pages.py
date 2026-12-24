@@ -1,0 +1,135 @@
+"""Find the PDF pages of source files that mention one syllabus sub-topic (source list with file and page)."""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+# Distinctive words that name each official sub-topic in source material. A page is recorded only
+# when one of these words is actually read on that page; otherwise the page stays MISSING.
+SUBTOPIC_PAGE_TERMS: dict[str, tuple[str, ...]] = {
+    "1.1": ("उतारा", "उताऱ्या"),
+    "1.2": ("कविता", "कविते"),
+    "1.3": ("संवाद", "संवादा"),
+    "1.4": ("परिच्छेद",),
+    "1.5": ("जाहिरात",),
+    "2.1": ("समानार्थी", "समान अर्थ",),
+    "2.2": ("विरुद्धार्थी", "विरूद्धार्थी", "विरुध्दार्थी", "विरूध्दार्थी", "विरुदूधार्थी", "विरुद्ध अर्थ", "विरूद्ध अर्थ"),
+    "2.3": ("समूहदर्शक", "समूहुदर्शक"),
+    "2.4": ("शब्दसमूहाबद्दल", "शब्दसमूहासाठी", "शब्दसमूहाकरिता"),
+    "2.5": ("आलंकारिक",),
+    "2.6": ("जोडशब्द",),
+    "2.7": ("शब्दकोडे", "शब्दकोडी", "शब्दकोड्या"),
+    "2.8": ("भिन्न अर्थ", "वेगवेगळे अर्थ", "वेगवेगळा अर्थ", "एका शब्दाचे दोन अर्थ"),
+    "2.9": ("अक्षरांपासून", "अक्षरे जुळवून", "अक्षर जुळवून"),
+    "2.10": ("पिल्लाला काय", "घराला काय", "आवाजाला काय", "पिलू दर्शक", "घर दर्शक", "ध्वनी दर्शक"),
+    "2.11": ("म्हण ", "म्हणी"),
+    "2.12": ("वाक्प्रचार", "वाकूप्रचार", "वाकप्रचार", "वाकृप्रचार"),
+    "3.1": ("वर्णमाला", "वर्णमाले"),
+    "3.2": ("शब्दकोश", "शब्दकोशा"),
+    "3.3": ("शब्दाची जात", "शब्दांच्या जाती", "नाम ओळखा", "सर्वनाम", "विशेषण", "क्रियापद ओळखा"),
+    "3.4": ("लिंग", "लिंगी"),
+    "3.5": ("वचन", "एकवचन", "अनेकवचन"),
+    "3.6": ("काळ ", "काळातील", "काळ ओळख"),
+    "3.7": ("विरामचिन्ह", "विरामचिन्हे"),
+    "3.8": ("उद्देश्य", "उद्देश", "विधेय", "वाक्यांचे भाग"),
+    "3.9": ("शुद्ध शब्द", "अशुद्ध", "शुद्धलेखन"),
+    "3.10": ("प्रत्यय", "उपसर्ग"),
+    "4": ("म्हणीचे नाव", "पुस्तकाचे नाव", "टोपणनाव", "लेखक", "कवी", "कवयित्री"),
+}
+
+
+_DAMAGED = re.compile(r"[\ufffd\x00-\x08\x0e-\x1f]")
+
+
+def _cache_dir(series_root: Path) -> Path:
+    """Shared cache of page text, keyed by PDF hash, so the same PDF is read with OCR only once.
+
+    VLP_SOURCE_PAGE_CACHE overrides the location. Falls back to the project output folder.
+    """
+    override = os.environ.get("VLP_SOURCE_PAGE_CACHE")
+    candidates = [Path(override)] if override else [Path.home() / ".cache" / "vlp" / "source-pages"]
+    candidates.append(series_root / "output" / ".cache" / "source-pages")
+    for path in candidates:
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            return path
+        except OSError:
+            continue
+    return candidates[-1]
+
+
+def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> list[str]:
+    """Text of every PDF page (1-based order). Uses the text layer, OCR for scanned or legacy-font pages.
+
+    Results are cached by file hash so a source is read once. Returns [] when the PDF cannot be read.
+    """
+    try:
+        digest = hashlib.sha256(pdf.read_bytes()).hexdigest()[:20]
+    except OSError:
+        return []
+    cache = _cache_dir(cache_root) / f"{digest}-{ocr_lang}.json"
+    if cache.is_file():
+        try:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [str(p) for p in data]
+        except (OSError, ValueError):
+            pass
+    try:
+        import pymupdf
+    except ImportError:  # pragma: no cover
+        try:
+            import fitz as pymupdf  # type: ignore[no-redef]
+        except ImportError:
+            return []
+    texts: list[str] = []
+    try:
+        doc = pymupdf.open(pdf)
+    except Exception:
+        return []
+    with doc:
+        for page in doc:
+            text = page.get_text("text") or ""
+            devanagari = len(re.findall(r"[\u0900-\u097F]", text))
+            damaged = len(_DAMAGED.findall(text))
+            if (devanagari < 20 or damaged > 2) and shutil.which("tesseract"):
+                try:
+                    pix = page.get_pixmap(dpi=150)
+                    proc = subprocess.run(
+                        ["tesseract", "stdin", "stdout", "-l", ocr_lang, "--psm", "6"],
+                        input=pix.tobytes("png"), capture_output=True, timeout=120, check=False,
+                    )
+                    ocr = proc.stdout.decode("utf-8", "replace")
+                    if damaged > 2:
+                        better = len(_DAMAGED.findall(ocr)) < damaged
+                    else:
+                        better = len(re.findall(r"[\u0900-\u097F]", ocr)) > devanagari
+                    if better:
+                        text = ocr
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            texts.append(text)
+    with contextlib.suppress(OSError):
+        cache.write_text(json.dumps(texts, ensure_ascii=False), encoding="utf-8")
+    return texts
+
+
+def find_pages(texts: list[str], terms: tuple[str, ...]) -> list[int]:
+    found: list[int] = []
+    for number, text in enumerate(texts, 1):
+        flat = " ".join(text.split()) + " "
+        if any(term in flat for term in terms):
+            found.append(number)
+    return found
+
+
+def format_pages(pages: list[int]) -> str:
+    return ", ".join(str(p) for p in pages) if pages else "MISSING"
+

@@ -406,7 +406,8 @@ def coverage(series: Series, states: dict[str, EpisodeState]) -> list[Row]:
                     stages[episode] = 3
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             continue
-    fields = ("id", "topic", "subtopic", "objective", "weight", "subject_weight", "requires", "line", "source")
-    return [{**{k: row[k] for k in fields},
+    fields = ("id", "topic", "subtopic", "objective", "weight", "unit_weight", "subject_weight", "requires",
+              "line", "source")
+    return [{**{k: row[k] for k in fields if k in row},
              "episodes": {ep: STAGES[stages[ep]] for ep in row["lessons"]},
              "stage": STAGES[max((stages[ep] for ep in row["lessons"]), default=0)]} for row in rows]

@@ -11,52 +11,6 @@ sources:
   paper: paper-1
   subject: marathi
 episodes:
-- id: lesson-01
-  topic: हीच अमुची प्रार्थना
-  keywords:
-  - प्रार्थना
-  - मराठी
-  - हीच
-  - अमुची
-  lesson: content/lessons/class4-scholarship-marathi/lesson-01.json
-- id: lesson-0201
-  topic: 2. श्रावण महिन्यात (कविता)
-  lesson: content/lessons/class4-scholarship-marathi/lesson-0201.json
-- id: lesson-0301
-  topic: कौतुकाची थाप
-  lesson: content/lessons/class4-scholarship-marathi/lesson-0301.json
-- id: lesson-0303
-  topic: आभाळातील फरकांड्या
-  lesson: content/lessons/class4-scholarship-marathi/lesson-0303.json
-  textbook:
-    ref: b3507096fa13-4
-    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
-    chapter: 4
-    pages:
-    - 14
-    - 19
-    pdf_pages:
-    - 24
-    - 29
-- id: lesson-0304
-  topic: तिरंगा (कविता)
-  lesson: content/lessons/class4-scholarship-marathi/lesson-0304.json
-  textbook:
-    ref: b3507096fa13-5
-    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
-    chapter: 5
-    pages:
-    - 20
-    - 23
-    pdf_pages:
-    - 30
-    - 33
-- id: lesson-0305
-  topic: बाभूळ
-  lesson: content/lessons/class4-scholarship-marathi/lesson-0305.json
-- id: lesson-0306
-  topic: मला माझ्या आईचा अभिमान वाटतो
-  lesson: content/lessons/class4-scholarship-marathi/lesson-0306.json
 - id: st-1-1
   syllabus_objective_id: '1.1'
   unit: आकलन
@@ -309,3 +263,49 @@ episodes:
   subtopic: भाषाविषयक सामान्यज्ञान
   textbook_role: examples_only
   syllabus_source: pse-std4-marathi-medium-first-language-syllabus.pdf
+- id: lesson-01
+  topic: हीच अमुची प्रार्थना
+  keywords:
+  - प्रार्थना
+  - मराठी
+  - हीच
+  - अमुची
+  lesson: content/lessons/class4-scholarship-marathi/lesson-01.json
+- id: lesson-0201
+  topic: 2. श्रावण महिन्यात (कविता)
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0201.json
+- id: lesson-0301
+  topic: कौतुकाची थाप
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0301.json
+- id: lesson-0303
+  topic: आभाळातील फरकांड्या
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0303.json
+  textbook:
+    ref: b3507096fa13-4
+    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
+    chapter: 4
+    pages:
+    - 14
+    - 19
+    pdf_pages:
+    - 24
+    - 29
+- id: lesson-0304
+  topic: तिरंगा (कविता)
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0304.json
+  textbook:
+    ref: b3507096fa13-5
+    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
+    chapter: 5
+    pages:
+    - 20
+    - 23
+    pdf_pages:
+    - 30
+    - 33
+- id: lesson-0305
+  topic: बाभूळ
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0305.json
+- id: lesson-0306
+  topic: मला माझ्या आईचा अभिमान वाटतो
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0306.json

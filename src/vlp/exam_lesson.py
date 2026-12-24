@@ -1810,10 +1810,30 @@ def teacher_template_path(series: Series, episode: str) -> Path | None:
 
 
 def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path: Path | None) -> list[dict[str, Any]]:
-    """Source list for one sub-topic: which source files exist, with file names. Pages are not guessed."""
+    """Source list for one sub-topic: which source files exist, with file names and PDF pages.
+
+    Pages are the PDF pages where the sub-topic's own words were read (see vlp.source_pages).
+    When no page can be read, the page stays MISSING; pages are never guessed.
+    """
+    from vlp.source_pages import SUBTOPIC_PAGE_TERMS, find_pages, format_pages, pdf_page_texts
+
     root = series.sources_root
     subject = series.subject_dir
     out: list[dict[str, Any]] = []
+    terms = SUBTOPIC_PAGE_TERMS.get(str(row.get("id") or ""), ())
+    cache_root = series.project.root
+
+    def pages_in(paths: list[Path]) -> str:
+        if not terms:
+            return "MISSING"
+        found: list[str] = []
+        for path in paths:
+            if path.suffix.lower() != ".pdf" or not path.is_file():
+                continue
+            hits = find_pages(pdf_page_texts(path, cache_root), terms)
+            if hits:
+                found.append(format_pages(hits) if len(paths) == 1 else f"{path.name}: {format_pages(hits)}")
+        return "; ".join(found) if found else "MISSING"
 
     def files(folder: Path, suffixes: tuple[str, ...]) -> list[str]:
         if not folder.is_dir() or folder.is_symlink():
@@ -1826,9 +1846,11 @@ def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path
     syl = files(subject / "syllabus", (".pdf", ".txt", ".md", ".json", ".yaml"))
     source_name = str(row.get("source") or "")
     if source_name and source_name in syl:
-        out.append({"kind": "syllabus", "status": "FOUND", "file": source_name, "page": "MISSING"})
+        out.append({"kind": "syllabus", "status": "FOUND", "file": source_name,
+                    "page": pages_in([subject / "syllabus" / source_name])})
     elif syl:
-        out.append({"kind": "syllabus", "status": "FOUND", "file": ", ".join(syl), "page": "MISSING"})
+        out.append({"kind": "syllabus", "status": "FOUND", "file": ", ".join(syl),
+                    "page": pages_in([subject / "syllabus" / name for name in syl])})
     elif row.get("discovered_from_sources"):
         out.append({"kind": "syllabus", "status": "FOUND", "file": source_name or "registered official syllabus",
                     "page": "MISSING", "note": "syllabus PDF not present in sources/ on this machine"})
@@ -1844,12 +1866,14 @@ def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path
     except Exception:
         books = []
     out.append({"kind": "textbook", "status": "FOUND" if books else "MISSING",
-                "file": ", ".join(books) if books else "MISSING", "page": "MISSING"})
+                "file": ", ".join(books) if books else "MISSING",
+                "page": pages_in([root / b for b in books]) if books else "MISSING"})
 
     for kind in ("practice-papers", "previous-papers", "answer-keys"):
         found = files(subject / kind, (".pdf", ".json", ".txt", ".md"))
         out.append({"kind": kind, "status": "FOUND" if found else "MISSING",
-                    "file": ", ".join(found) if found else "MISSING", "page": "MISSING"})
+                    "file": ", ".join(found) if found else "MISSING",
+                    "page": pages_in([subject / kind / name for name in found]) if found else "MISSING"})
 
     if template_path is not None:
         rel = template_path.relative_to(root).as_posix() if template_path.is_relative_to(root) else template_path.name

@@ -325,6 +325,36 @@ class Pipeline:
 
             result = exam_lesson.build_exam_lesson(self.series, ep_id)
             return f"{ep_id}: exam-prep lesson ({result.get('step')}) at {path}"
+        from vlp import exam_lesson
+
+        syllabus_ep = exam_lesson.syllabus_subtopic_episode(self.series, ep_id)
+        if syllabus_ep is not None and not (plan_only or use_plan):
+            # A syllabus sub-topic lesson comes from the teacher-written template, never from an
+            # empty manual draft or a model. Existing teacher-written lessons are kept.
+            if self.dry_run:
+                return f"DRY RUN: would build the syllabus sub-topic lesson {path} from its teacher template"
+            if path.is_file():
+                try:
+                    existing = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    existing = {}
+                from vlp.dashboard.lesson_form import is_untouched_draft
+
+                meta = existing.get("meta") if isinstance(existing.get("meta"), dict) else {}
+                if meta.get("lesson_mode") != "syllabus_concept" and not is_untouched_draft(existing):
+                    return (f"{ep_id}: existing lesson kept ({path}). It was not written by the syllabus "
+                            "lesson builder; move it aside to rebuild it from the teacher template.")
+            with self.store.open() as st:
+                self._frozen(st.episode(ep_id))
+            result = exam_lesson.build_syllabus_episode_lesson(
+                self.series, ep_id, syllabus_ep, force=path.is_file(),
+            )
+            missing = result.get("missing_explanations") or []
+            if result.get("render_blocked"):
+                return (f"{ep_id}: syllabus sub-topic lesson written to {path}, but rendering is blocked. "
+                        "MISSING teacher explanation: " + ", ".join(missing)
+                        + ". Add it in the teacher template.")
+            return f"{ep_id}: syllabus sub-topic lesson ({result.get('step')}) at {path}"
         structured = name in ("template", "hybrid")
         model = name in ("hybrid", "codex", "ollama")
         if plan_only and use_plan:

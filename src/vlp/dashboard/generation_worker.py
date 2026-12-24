@@ -23,6 +23,16 @@ from vlp.pipeline import Pipeline
 log = logging.getLogger("vlp.dashboard.generation")
 
 
+def _untouched_manual_draft(path: Path) -> bool:
+    """True for the empty draft that "I'll write it myself" / manual script leaves behind."""
+    try:
+        from vlp.dashboard.lesson_form import is_untouched_draft
+
+        return bool(is_untouched_draft(json.loads(path.read_text(encoding="utf-8"))))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
 def _fail(
     store: GenerationStore, job_id: str, episode: str, code: str, progress: int, message: str | None = None,
 ) -> None:
@@ -80,19 +90,29 @@ def process(project: Project, job_id: str) -> None:
                             _fail(store, job_id, episode, "EPISODE_FROZEN", progress)
                             continue
                     is_textbook_job = row["provider"] in ("textbook", "exam_prep")
+                    # A syllabus sub-topic is always built by the syllabus lesson builder (teacher
+                    # template), whichever lesson option was chosen and even without a textbook.
+                    is_syllabus_job = exam_lesson.syllabus_subtopic_episode(series, episode) is not None
+                    if is_syllabus_job:
+                        is_textbook_job = True
                     existing = plan_path if row["action"] == "plan-only" else lesson_path
                     is_rebuild = is_textbook_job and row["action"] == "rebuild"
+                    rebuild_existing = is_rebuild or (
+                        is_textbook_job and row["action"] == "script" and exam_lesson.needs_regeneration(series, episode)
+                    ) or (is_syllabus_job and row["action"] != "plan-only" and existing.exists()
+                          and _untouched_manual_draft(existing))
                     if existing.exists():
-                        if is_rebuild or (
-                            is_textbook_job and row["action"] == "script" and exam_lesson.needs_regeneration(series, episode)
-                        ):
+                        if rebuild_existing:
                             pass
                         else:
                             _skip(store, job_id, episode,
                                   "PLAN_EXISTS" if row["action"] == "plan-only" else "LESSON_EXISTS", progress)
                             continue
                     if is_textbook_job:
-                        exam_lesson.build_exam_lesson(series, episode, force=is_rebuild)
+                        exam_lesson.build_exam_lesson(
+                            series, episode,
+                            force=is_rebuild or (is_syllabus_job and lesson_path.is_file()),
+                        )
                     elif row["provider"] == "template":
                         topic = str(series.episode(episode).get("topic", ""))
                         blockers = template_blockers(
