@@ -344,6 +344,55 @@ def series_files(series: Series) -> dict[str, Any]:
     return {"textbooks": books, "exam_files": exam_files, "problem": None}
 
 
+def _infer_language(subject: str, exam_medium: str | None = None) -> str:
+    low = subject.strip().lower()
+    if low in ("marathi", "mr"):
+        return "mr"
+    if low in ("hindi", "hi"):
+        return "hi"
+    if low in ("english", "en"):
+        return "en"
+    if exam_medium:
+        return MEDIUM_LANGUAGE.get(exam_medium.strip().lower(), "en")
+    return "en"
+
+
+def ensure_series_from_sources(
+    project: Project,
+    exam: str,
+    klass: str,
+    paper: str,
+    subject: str,
+    language: str | None = None,
+    *,
+    populate_syllabus: bool = True,
+) -> tuple[str, bool, str]:
+    """Find or automatically create a series from sources/, populated with official syllabus sub-topics.
+
+    Reuses create_series() and syllabus.syllabus_episodes_for_scope() without requiring
+    templates/<series>.syllabus.json. Never overwrites an existing series.
+    """
+    from vlp.syllabus import syllabus_episodes_for_scope
+
+    resolved_lang = language or _infer_language(subject)
+    key, created, msg = create_series(project, exam, klass, paper, subject, resolved_lang)
+    if created and populate_syllabus:
+        episodes = syllabus_episodes_for_scope(
+            exam, klass, paper, subject, sources_root=project.root / "sources"
+        )
+        if episodes:
+            series_path = project.root / "content" / "series" / f"{key}.yaml"
+            raw = yaml.safe_load(series_path.read_text(encoding="utf-8")) or {}
+            if isinstance(raw, dict) and not raw.get("episodes"):
+                raw["episodes"] = episodes
+                series_path.write_text(
+                    "# Auto-created from sources/ with official syllabus sub-topics.\n"
+                    + yaml.safe_dump(raw, sort_keys=False, allow_unicode=True),
+                    encoding="utf-8",
+                )
+    return key, created, msg
+
+
 def textbook_destination(series: Series) -> Path | None:
     """Where an uploaded textbook goes: the first linked shared-textbook folder, or None if the exam links none."""
     books = series_books(series)

@@ -241,6 +241,21 @@ def _content_id(lesson_id: str, section_id: str, text: str) -> str:
     return f"{lesson_id}:{section_id}:{digest}"
 
 
+def order_generated_options(prompt: str, options: list[str], correct: str) -> tuple[list[str], int]:
+    """Deterministically order synthesized MCQ options without sequential 1,2,3,4 rotation.
+
+    Printed past-paper options must NEVER pass through this helper; they keep their exact
+    printed order. For synthesized options (no printed paper order), sort by a stable
+    content digest of (prompt, option) so answer positions are reproducible and do not
+    cycle 1 -> 2 -> 3 -> 4 across questions.
+    """
+    ordered = sorted(
+        options,
+        key=lambda opt: hashlib.sha256(f"{prompt}|{opt}".encode()).hexdigest(),
+    )
+    return ordered, ordered.index(correct)
+
+
 def _norm_vocab_key(text: str) -> str:
     return unicodedata.normalize("NFC", " ".join(text.split())).strip(" \t\r\n.,।;:-–\"'‘’“”").casefold()
 
@@ -806,9 +821,9 @@ def _arithmetic_mcqs(chapter: Chapter, lang: str) -> tuple[list[Item], list[str]
             if len(distractors) < 3:
                 warnings.append(f"Arithmetic expression '{anchor}' has too few distinct distractors.")
                 continue
-            options = [str(value) for value in distractors]
-            answer_position = len(found) % 4
-            options.insert(answer_position, str(answer))
+            ordered_values = sorted([*distractors, answer])
+            options = [str(value) for value in ordered_values]
+            answer_position = ordered_values.index(answer)
             expression = f"{match.group('left')} {match.group('op')} {match.group('right')}"
             prompt = LABELS[lang]["arithmetic_q"].format(expression=expression)
             lines = [prompt, *[f"({index}) {option}" for index, option in enumerate(options, 1)]]
@@ -1400,9 +1415,7 @@ def build_outline(chapter: Chapter, exam: ExamProfile, subject: SubjectProfile, 
                         break
                 if len(distractors) < 3:
                     continue
-                pos = word_index % 4
-                options = distractors[:]
-                options.insert(pos, m)
+                options, pos = order_generated_options(lab["word_q"].format(word=w), [*distractors, m], m)
                 prompt = lab["word_q"].format(word=w)
                 prompt_key = _norm_vocab_key(prompt)
                 if prompt_key in seen_prompts:

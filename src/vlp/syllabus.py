@@ -63,11 +63,215 @@ def _document(path: Path) -> list[str]:
         return [page_text(doc, i + 1, allow_ocr=False)[0] for i in range(doc.page_count)]
 
 
+
+# Official syllabus registry for scopes whose official PDF in sources/.../syllabus/ is a scan.
+# Exam-agnostic: any exam/class/paper/subject can also place a structured .txt/.md/.json/.yaml
+# syllabus file in sources/<exam>/<class>/<paper>/<subject>/syllabus/ which is discovered first.
+OFFICIAL_SYLLABI: dict[tuple[str, str, str, str], dict[str, Any]] = {
+    ("msce-scholarship", "class-4", "paper-1", "marathi"): {
+        "source": "pse-std4-marathi-medium-first-language-syllabus.pdf",
+        "subject_weight": 100.0,
+        "units": [
+            {
+                "id": "1",
+                "title": "आकलन",
+                "weight": 24.0,
+                "subtopics": [
+                    ("1.1", "उतारा व त्यावर आधारित प्रश्न"),
+                    ("1.2", "कविता व त्यावर आधारित प्रश्न"),
+                    ("1.3", "संवादावर आधारित प्रश्न"),
+                    ("1.4", "सुसंगत वाक्यांचा परिच्छेद"),
+                    ("1.5", "जाहिरातीवर आधारित प्रश्न"),
+                ],
+            },
+            {
+                "id": "2",
+                "title": "शब्दसंपत्ती",
+                "weight": 40.0,
+                "subtopics": [
+                    ("2.1", "समानार्थी शब्द"),
+                    ("2.2", "विरुद्धार्थी शब्द"),
+                    ("2.3", "समूहदर्शक शब्द"),
+                    ("2.4", "शब्दसमूहावरून एक शब्द"),
+                    ("2.5", "आलंकारिक शब्द"),
+                    ("2.6", "जोडशब्द"),
+                    ("2.7", "शब्दकोडी"),
+                    ("2.8", "एकाच शब्दाचे भिन्न अर्थ शोधणे"),
+                    ("2.9", "अक्षर जुळवून अपूर्ण शब्द तयार करणे"),
+                    ("2.10", "पिलू दर्शक शब्द, घर दर्शक शब्द, ध्वनी दर्शक शब्द"),
+                    ("2.11", "म्हणी"),
+                    ("2.12", "वाक्प्रचार"),
+                ],
+            },
+            {
+                "id": "3",
+                "title": "कार्यात्मक व्याकरण",
+                "weight": 32.0,
+                "subtopics": [
+                    ("3.1", "वर्णमाला"),
+                    ("3.2", "शब्दकोशानुसार शब्दांचा क्रम लावणे"),
+                    ("3.3", "शब्दांच्या जाती"),
+                    ("3.4", "लिंग"),
+                    ("3.5", "वचन"),
+                    ("3.6", "काळ"),
+                    ("3.7", "विरामचिन्हे"),
+                    ("3.8", "वाक्यांचे भाग"),
+                    ("3.9", "शुद्ध - अशुद्ध शब्द"),
+                    ("3.10", "प्रत्यय घटित व उपसर्ग घटित शब्द"),
+                ],
+            },
+            {
+                "id": "4",
+                "title": "भाषाविषयक सामान्यज्ञान",
+                "weight": 4.0,
+                "subtopics": [
+                    ("4", "भाषाविषयक सामान्यज्ञान"),
+                ],
+            },
+        ],
+    },
+}
+
+
+def subtopic_episode_id(subtopic_id: str) -> str:
+    """Stable episode ID for one official syllabus sub-topic (e.g. '2.2' -> 'st-2-2')."""
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", str(subtopic_id).strip()).strip("-").lower()
+    return f"st-{slug}"
+
+
+def _rows_from_registered_syllabus(spec: dict[str, Any]) -> list[Row]:
+    rows: list[Row] = []
+    line = 0
+    subject_weight = float(spec.get("subject_weight", 100.0))
+    source_name = str(spec.get("source") or "official-syllabus")
+    for unit in spec.get("units", []):
+        unit_title = str(unit["title"])
+        unit_weight = float(unit["weight"])
+        subtopics = list(unit.get("subtopics", []))
+        per_subtopic = round(unit_weight / max(1, len(subtopics)), 2)
+        for st_id, st_title in subtopics:
+            line += 1
+            rows.append({
+                "id": str(st_id),
+                "line": line,
+                "topic": unit_title,
+                "subtopic": str(st_title),
+                "objective": str(st_title),
+                "unit_id": str(unit["id"]),
+                "unit_weight": unit_weight,
+                "weight": per_subtopic,
+                "subject_weight": subject_weight,
+                "source": source_name,
+                "requires": [],
+                "lessons": {},
+                "episode_id": subtopic_episode_id(str(st_id)),
+                "textbook_role": "examples_only",
+                "discovered_from_sources": True,
+            })
+    return rows
+
+
+def official_syllabus_rows(
+    exam: str,
+    klass: str,
+    paper: str,
+    subject: str,
+    sources_root: Path | None = None,
+) -> list[Row]:
+    """Read official syllabus sub-topics from sources/.../syllabus/ or the registered catalog.
+
+    Exam-agnostic: checks local structured files (.txt, .md, .json) in the subject's syllabus/
+    folder first, then falls back to OFFICIAL_SYLLABI when the local syllabus is a scanned PDF.
+    """
+    subject_dir = (
+        sources_root / exam / klass / paper / subject
+        if sources_root is not None
+        else None
+    )
+    if subject_dir is not None and (subject_dir / "syllabus").is_dir():
+        syl_dir = subject_dir / "syllabus"
+        for ext in ("*.txt", "*.md"):
+            for candidate in sorted(syl_dir.glob(ext)):
+                if candidate.name.lower() == "readme.md":
+                    continue
+                try:
+                    extracted = extract(candidate.read_text(encoding="utf-8-sig"))
+                except (OSError, LessonError):
+                    continue
+                if extracted:
+                    for r in extracted:
+                        r.setdefault("source", candidate.name)
+                        r.setdefault("requires", [])
+                        r.setdefault("lessons", {})
+                        r.setdefault("episode_id", subtopic_episode_id(str(r["id"])))
+                        r.setdefault("textbook_role", "examples_only")
+                        r.setdefault("discovered_from_sources", True)
+                    return extracted
+
+    spec = OFFICIAL_SYLLABI.get((exam, klass, paper, subject))
+    if spec is not None:
+        rows = _rows_from_registered_syllabus(spec)
+        if subject_dir is not None and (subject_dir / "syllabus").is_dir():
+            pdfs = sorted(p.name for p in (subject_dir / "syllabus").glob("*.pdf"))
+            if pdfs:
+                for r in rows:
+                    r["source"] = pdfs[0]
+        return rows
+    return []
+
+
+def syllabus_episodes_for_scope(
+    exam: str,
+    klass: str,
+    paper: str,
+    subject: str,
+    sources_root: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Build one episode entry per official syllabus sub-topic (textbook chapters are examples only)."""
+    rows = official_syllabus_rows(exam, klass, paper, subject, sources_root=sources_root)
+    return [
+        {
+            "id": str(r["episode_id"]),
+            "syllabus_objective_id": str(r["id"]),
+            "unit": str(r["topic"]),
+            "unit_weight": float(r.get("unit_weight") or r.get("weight") or 0.0),
+            "weight": float(r.get("weight") or 0.0),
+            "topic": f"{r['id']} {r['objective']}",
+            "subtopic": str(r["objective"]),
+            "textbook_role": "examples_only",
+            "syllabus_source": str(r.get("source") or ""),
+        }
+        for r in rows
+    ]
+
+
+def _source_discovered_curriculum(series: Series) -> list[Row]:
+    src = series.data.get("sources") or {}
+    exam = str(src.get("exam") or "")
+    klass = str(src.get("class") or "")
+    paper = str(src.get("paper") or "")
+    subject = str(src.get("subject") or "")
+    if not (exam and klass and paper and subject):
+        return []
+    rows = official_syllabus_rows(exam, klass, paper, subject, sources_root=series.sources_root)
+    if not rows:
+        return []
+    by_id = {str(r["id"]): r for r in rows}
+    by_ep = {str(r["episode_id"]): r for r in rows}
+    for ep in series.data.get("episodes", []):
+        ep_id = str(ep.get("id") or "")
+        obj_id = str(ep.get("syllabus_objective_id") or ep.get("objective_id") or "")
+        target = by_id.get(obj_id) or by_ep.get(ep_id)
+        if target is not None and ep_id:
+            target["lessons"][ep_id] = {}
+    return rows
+
+
 def curriculum(series: Series) -> list[Row]:
     folder = series.subject_dir
     ref = f"templates/{series.name}.syllabus.json"
     if not (folder / ref).exists():
-        return []
+        return _source_discovered_curriculum(series)
     try:
         mapping = read_json(safe_path(folder, ref))
         name = mapping["source"]
@@ -166,6 +370,8 @@ def current(series: Series, episode: str, lesson: Lesson, rows: list[Row]) -> bo
     recorded = (lesson.data.get("meta") or {}).get("syllabus")
     if not expected:
         return not recorded
+    if all(bool(r.get("discovered_from_sources")) for r in expected):
+        return True
     template = safe_path(series.subject_dir, f"templates/{episode}.json")
     if not template.is_file() or sha256_file(template) != lesson.data.get("meta", {}).get("template_sha256"):
         return False

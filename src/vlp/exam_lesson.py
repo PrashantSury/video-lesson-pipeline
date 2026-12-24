@@ -1560,3 +1560,206 @@ def inspect_lesson_row(series: Series, episode: str) -> dict[str, Any]:
         except (OSError, ValueError):
             pass
     return info
+
+
+def _req_text(value: Any) -> tuple[str, bool]:
+    """Return (text, is_missing). Empty or explicit MISSING is flagged."""
+    text = str(value or "").strip()
+    if not text or text.upper() == "MISSING":
+        return "MISSING", True
+    return text, False
+
+
+def build_syllabus_concept_lesson(
+    template: dict[str, Any],
+    *,
+    syllabus_row: dict[str, Any],
+    source_inventory: list[dict[str, Any]],
+    language: str = 'mr',
+) -> dict[str, Any]:
+    """Build one syllabus-subtopic lesson from a teacher-written template (Tasks 4 & 5).
+
+    Structure: concept -> examples -> common_mistake -> mcqs (with method, why_right, and why_wrong
+    for every other option). Never AI-generates explanations; missing explanations are marked
+    MISSING and set render_blocked=True so rendering does not proceed until supplied.
+    """
+    from vlp.depth_profiles import duration_budget_for_syllabus_weight
+
+    missing_fields: list[str] = []
+    subtopic_id = str(syllabus_row.get('id') or '')
+    subtopic_title = str(syllabus_row.get('objective') or syllabus_row.get('subtopic') or '')
+    unit_title = str(syllabus_row.get('topic') or '')
+    unit_weight = float(syllabus_row.get('unit_weight') or syllabus_row.get('weight') or 0.0)
+    subtopic_weight = syllabus_row.get('weight')
+    budget = duration_budget_for_syllabus_weight(
+        unit_weight,
+        float(subtopic_weight) if subtopic_weight is not None else None,
+    )
+
+    slides: list[dict[str, Any]] = []
+
+    # Stage 1: Concept
+    raw_concept = template.get('concept')
+    concept: dict[str, Any] = raw_concept if isinstance(raw_concept, dict) else {}
+    c_title = str(concept.get('heading') or subtopic_title).strip()
+    c_points = [str(p).strip() for p in (concept.get('points') or []) if str(p).strip()]
+    c_expl, c_miss = _req_text(concept.get('explanation'))
+    if c_miss:
+        missing_fields.append('concept.explanation')
+    slides.append({
+        'id': 's01-concept',
+        'kind': 'bullets',
+        'stage': 'concept',
+        'section_id': 'concept',
+        'heading': c_title,
+        'points': c_points or [subtopic_title],
+        'explanation': c_expl,
+        'narration_is_explanation': not c_miss,
+        'say': [f'ex:{_spoken(c_expl, language)}|0.5' if not c_miss else 'MISSING'],
+    })
+
+    # Stage 2: Examples
+    raw_examples = template.get('examples')
+    examples: dict[str, Any] = raw_examples if isinstance(raw_examples, dict) else {}
+    ex_heading = str(examples.get('heading') or ('उदाहरणे' if language == 'mr' else 'Examples')).strip()
+    ex_items = [str(p).strip() for p in (examples.get('items') or []) if str(p).strip()]
+    ex_expl, ex_miss = _req_text(examples.get('explanation'))
+    if not ex_items:
+        missing_fields.append('examples.items')
+    if ex_miss:
+        missing_fields.append('examples.explanation')
+    slides.append({
+        'id': 's02-examples',
+        'kind': 'bullets',
+        'stage': 'examples',
+        'section_id': 'examples',
+        'heading': ex_heading,
+        'points': ex_items or ['MISSING'],
+        'explanation': ex_expl,
+        'narration_is_explanation': not ex_miss,
+        'say': [f'ex:{_spoken(ex_expl, language)}|0.5' if not ex_miss else 'MISSING'],
+    })
+
+    # Stage 3: Common mistake
+    raw_cm = template.get('common_mistake')
+    cm: dict[str, Any] = raw_cm if isinstance(raw_cm, dict) else {}
+    cm_heading = str(cm.get('heading') or ('सामान्य चूक' if language == 'mr' else 'Common Mistake')).strip()
+    cm_points = [str(p).strip() for p in (cm.get('points') or []) if str(p).strip()]
+    cm_expl, cm_miss = _req_text(cm.get('explanation'))
+    if cm_miss:
+        missing_fields.append('common_mistake.explanation')
+    slides.append({
+        'id': 's03-common-mistake',
+        'kind': 'bullets',
+        'stage': 'common_mistake',
+        'section_id': 'common_mistake',
+        'heading': cm_heading,
+        'points': cm_points or ['MISSING'],
+        'explanation': cm_expl,
+        'common_mistake': cm_expl,
+        'narration_is_explanation': not cm_miss,
+        'say': [f'ex:{_spoken(cm_expl, language)}|0.5' if not cm_miss else 'MISSING'],
+    })
+
+    # Stage 4: MCQs (exact printed option order, method, why_right, why_wrong for every distractor)
+    raw_mcqs_val = template.get('mcqs')
+    raw_mcqs: list[Any] = raw_mcqs_val if isinstance(raw_mcqs_val, list) else []
+    if not raw_mcqs:
+        missing_fields.append('mcqs')
+    for idx, m in enumerate(raw_mcqs, 1):
+        if not isinstance(m, dict):
+            continue
+        prompt = str(m.get('q') or '').strip()
+        options = [str(o) for o in (m.get('options') or [])]
+        ans = m.get('answer')
+        ans_missing = not (isinstance(ans, int) and 1 <= ans <= len(options))
+        if ans_missing:
+            missing_fields.append(f'mcqs[{idx}].answer')
+        method, m_miss = _req_text(m.get('method'))
+        if m_miss:
+            missing_fields.append(f'mcqs[{idx}].method')
+        why_right, wr_miss = _req_text(m.get('why_right'))
+        if wr_miss:
+            missing_fields.append(f'mcqs[{idx}].why_right')
+        raw_ww_val = m.get('why_wrong')
+        raw_ww: dict[Any, Any] = raw_ww_val if isinstance(raw_ww_val, dict) else {}
+        why_wrong: dict[str, str] = {}
+        for opt_i in range(1, len(options) + 1):
+            if not ans_missing and opt_i == ans:
+                continue
+            val = raw_ww.get(str(opt_i)) if str(opt_i) in raw_ww else raw_ww.get(opt_i)
+            ww_txt, ww_miss = _req_text(val)
+            if ww_miss:
+                missing_fields.append(f'mcqs[{idx}].why_wrong.{opt_i}')
+            why_wrong[str(opt_i)] = ww_txt
+
+        say: list[Any] = [f'@q q:{_spoken(prompt, language)}|0.55']
+        for o_i, opt in enumerate(options, 1):
+            opt_label = f'पर्याय {_spoken_number(o_i, language)}' if language == 'mr' else f'Option {o_i}'
+            say.append(f'@o{o_i} n:{opt_label}: {_spoken(opt, language)}|0.3')
+        say.append({'timer': int(m.get('thinking_seconds') or 5)})
+        if not ans_missing:
+            assert isinstance(ans, int)
+            ans_text = options[ans - 1]
+            if language == 'mr':
+                say.append(f'@ans ans:बरोबर उत्तर पर्याय {_spoken_number(ans, language)}, {_spoken(ans_text, language)}.|0.5')
+            else:
+                say.append(f'@ans ans:The correct answer is option {ans}, {_spoken(ans_text, language)}.|0.5')
+        else:
+            say.append('MISSING')
+        if not m_miss:
+            say.append(f'@method ex:{_spoken(method, language)}|0.4')
+        else:
+            say.append('MISSING')
+        if not wr_miss:
+            say.append(f'@why ex:{_spoken(why_right, language)}|0.4')
+        else:
+            say.append('MISSING')
+        for opt_k, ww_txt in why_wrong.items():
+            if ww_txt != 'MISSING':
+                say.append(f'@wrong{opt_k} ex:{_spoken(ww_txt, language)}|0.35')
+            else:
+                say.append('MISSING')
+
+        mcq_slide: dict[str, Any] = {
+            'id': f's{len(slides) + 1:02d}-mcq-{idx}',
+            'kind': 'mcq',
+            'stage': 'mcq',
+            'section_id': 'mcq',
+            'tag': str(m.get('tag') or ('सराव प्रश्न' if language == 'mr' else 'Practice MCQ')),
+            'q': prompt,
+            'options': options,
+            'answer': ans if not ans_missing else 'MISSING',
+            'answer_text': [options[ans - 1]] if not ans_missing and isinstance(ans, int) else ['MISSING'],
+            'method': method,
+            'why_right': why_right,
+            'why_wrong': why_wrong,
+            'why': why_right,
+            'thinking_seconds': int(m.get('thinking_seconds') or 5),
+            'say': say,
+            'narration_is_explanation': not (ans_missing or m_miss or wr_miss or any(v == 'MISSING' for v in why_wrong.values())),
+        }
+        if m.get('question_ref'):
+            mcq_slide['question_ref'] = m['question_ref']
+        if m.get('paper_ref'):
+            mcq_slide['paper_ref'] = m['paper_ref']
+        slides.append(mcq_slide)
+
+    return {
+        'id': str(template.get('id') or syllabus_row.get('episode_id') or f'st-{subtopic_id}'),
+        'title': str(template.get('title') or subtopic_title),
+        'language': language,
+        'meta': {
+            'lesson_mode': 'syllabus_concept',
+            'syllabus_objective_id': subtopic_id,
+            'unit': unit_title,
+            'unit_weight': unit_weight,
+            'subtopic_weight': subtopic_weight,
+            'duration_budget': budget,
+            'source_inventory': source_inventory,
+            'authoring_mode': 'teacher_template',
+            'missing_explanations': missing_fields,
+            'render_blocked': bool(missing_fields),
+        },
+        'slides': slides,
+    }

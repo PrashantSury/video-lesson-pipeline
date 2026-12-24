@@ -17,7 +17,7 @@ import re
 from typing import Any
 
 from vlp.depth_profiles import DEFAULT_DEPTH_PROFILE, normalize_depth_profile
-from vlp.exam_outline import Outline
+from vlp.exam_outline import Outline, order_generated_options
 from vlp.lesson import PEDAGOGY_STAGES
 from vlp.marathi_numbers import spell_digits
 from vlp.sprint14_pipeline import ObjectiveOutcome, run_objective
@@ -883,9 +883,7 @@ def _build_comprehension_mcqs(
         if len(distractors) < 3:
             continue
 
-        ans_pos = (start_seq + len(built) + 1) % 4
-        options = list(distractors)
-        options.insert(ans_pos, target_word)
+        options, ans_pos = order_generated_options(prompt, [*distractors, target_word], target_word)
         opt_set = frozenset(_norm_key(o) for o in options)
         if opt_set in used_option_sets:
             continue
@@ -997,8 +995,9 @@ def _rebalance_practice_mcqs(
         if isinstance(ans, int) and 1 <= ans <= len(opts) and len(opts) == 4:
             correct_text = opts[ans - 1]
             opt_set = frozenset(_norm_key(o) for o in opts)
-            # If option set collides with an earlier MCQ, rebuild distractors with varied stride
-            if opt_set in used_option_sets or (v_idx > 0 and len(opts) == 4):
+            # Preserve printed/past-paper options verbatim; only rebuild synthesized options on collision.
+            is_printed = bool(mcq.get("question_ref")) or str(mcq.get("origin") or "") == "answer key"
+            if not is_printed and opt_set in used_option_sets:
                 correct_key = _norm_key(correct_text)
                 stride = 2 if v_idx % 2 == 1 else 1
                 pool = [m for m in all_meanings if _norm_key(m) != correct_key]
@@ -1014,9 +1013,11 @@ def _rebalance_practice_mcqs(
                     if len(rebuilt_distractors) == 3:
                         break
                 if len(rebuilt_distractors) == 3:
-                    new_pos = (v_idx + 1) % 4
-                    new_opts = list(rebuilt_distractors)
-                    new_opts.insert(new_pos, correct_text)
+                    new_opts, new_pos = order_generated_options(
+                        str(mcq.get("q") or ""),
+                        [*rebuilt_distractors, correct_text],
+                        correct_text,
+                    )
                     new_set = frozenset(_norm_key(o) for o in new_opts)
                     if new_set not in used_option_sets:
                         cand_mcq = {**mcq, "options": new_opts, "answer": new_pos + 1, "answer_text": [correct_text]}
@@ -1294,7 +1295,8 @@ def enrich_exam_lesson_v2(
     # 2. Repack vocabulary into balanced even card grids (4 or 6 cards) + natural pauses between cards
     slides, reserved_pair, all_vocab_pairs = _rebalance_vocab_slides(slides, language=language)
 
-    # 3. Replace generic syllabus how_its_asked slide with 1 concrete chapter-grounded worked example
+    # 3. Replace generic syllabus how_its_asked slide with 1 concrete chapter-grounded worked example;
+    # drop any leftover shared filler slide instead of keeping it.
     slides, worked_word_key = _replace_how_its_asked_with_worked_example(
         slides,
         vocab_pairs=all_vocab_pairs,
@@ -1302,6 +1304,13 @@ def enrich_exam_lesson_v2(
         canonical_title=canonical_title,
         language=language,
     )
+    slides = [
+        s for s in slides
+        if str(s.get("heading") or "").strip() not in (
+            "परीक्षेत प्रश्न कसे विचारतात?",
+            "Question types in this exam",
+        )
+    ]
 
     # 4. Rebalance practice MCQs to 3-4 mixed questions (vocab + comprehension) with diverse distractors
     slides = _rebalance_practice_mcqs(

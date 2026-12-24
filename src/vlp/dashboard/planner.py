@@ -98,6 +98,63 @@ class PlannerPage:
         }
 
 
+def _group_videos_by_syllabus_hierarchy(
+    series: Any,
+    rows: list[dict[str, Any]],
+    syllabus_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Group videos by exam > class > paper > subject > syllabus topic and attach source files."""
+    from vlp.dashboard.series_setup import nice, series_files
+
+    src = series.data.get("sources") if isinstance(series.data.get("sources"), dict) else {}
+    exam = str(src.get("exam") or "")
+    klass = str(src.get("class") or "")
+    paper = str(src.get("paper") or "")
+    subject = str(src.get("subject") or "")
+
+    rows_by_ep = {str(r["episode"]): r for r in rows}
+    mapped_eps: set[str] = set()
+    units: dict[str, dict[str, Any]] = {}
+
+    for srow in syllabus_rows:
+        unit_name = str(srow.get("topic") or "General")
+        if unit_name not in units:
+            units[unit_name] = {
+                "unit": unit_name,
+                "unit_weight": srow.get("unit_weight") or srow.get("weight"),
+                "subtopics": [],
+            }
+        raw_ep_map = srow.get("episodes")
+        ep_map: dict[str, Any] = raw_ep_map if isinstance(raw_ep_map, dict) else {}
+        matched_rows = [rows_by_ep[ep_id] for ep_id in ep_map if ep_id in rows_by_ep]
+        for r in matched_rows:
+            mapped_eps.add(str(r["episode"]))
+        units[unit_name]["subtopics"].append({
+            "id": str(srow.get("id") or ""),
+            "objective": str(srow.get("objective") or ""),
+            "weight": srow.get("weight"),
+            "stage": str(srow.get("stage") or "Uncovered"),
+            "source": str(srow.get("source") or ""),
+            "videos": matched_rows,
+        })
+
+    unmapped = [r for r in rows if str(r["episode"]) not in mapped_eps]
+    return {
+        "hierarchy": [x for x in (exam, klass, paper, subject) if x],
+        "exam": exam,
+        "exam_label": nice(exam) if exam else "",
+        "class": klass,
+        "class_label": nice(klass) if klass else "",
+        "paper": paper,
+        "paper_label": nice(paper) if paper else "",
+        "subject": subject,
+        "subject_label": nice(subject) if subject else "",
+        "source_files": series_files(series),
+        "syllabus_topics": list(units.values()),
+        "unmapped_videos": unmapped,
+    }
+
+
 def _series_has_textbook(series: Any) -> bool:
     try:
         return textbook_lesson.has_textbook(series)
@@ -1010,6 +1067,7 @@ class Plan:
             series_catalog.append(_series_hierarchy(key, parsed))
         recent = list(dict.fromkeys(run for _, _, run in reversed(self.runs)))[:5]
         textbook_available = bool(textbook_lesson.has_textbook(self.series))
+        grouped_videos = _group_videos_by_syllabus_hierarchy(self.series, rows, self.syllabus)
         return {
             "series": self.key,
             "series_options": self.keys,
@@ -1017,6 +1075,8 @@ class Plan:
             "series_theme": self.series.data.get("theme"),
             "syllabus": self.syllabus,
             "syllabus_error": self.syllabus_error,
+            "grouped_videos": grouped_videos,
+            "source_files": grouped_videos["source_files"],
             "revision": self.rev,
             "suggested_prefix": self.suggested_prefix,
             "suggested_ids": mint_episode_ids(self.suggested_prefix, 32, set(self.reserved)),

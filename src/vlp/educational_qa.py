@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -647,6 +648,8 @@ def evaluate_educational_qa(
     for mismatch_msg in numeric_mismatches or []:
         blocking.append(Finding("g1a_numeric_mismatch", "blocking", mismatch_msg))
     if lesson is not None:
+        for st_finding in check_lesson_structure_and_explanations(lesson):
+            blocking.append(st_finding)
         g1a = check_g1a_numeric_consistency(lesson)
         for finding in g1a.findings:
             blocking.append(Finding("g1a_numeric_mismatch", "blocking", finding.message))
@@ -673,3 +676,83 @@ def evaluate_educational_qa(
         review=review,
         info=info,
     )
+
+FILLER_HEADINGS: frozenset[str] = frozenset({
+    "परीक्षेत प्रश्न कसे विचारतात?",
+    "Question types in this exam",
+})
+
+
+def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[Finding]:
+    """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations."""
+    findings: list[Finding] = []
+    slides = [s for s in (lesson.get("slides") or []) if isinstance(s, Mapping)]
+    raw_meta = lesson.get("meta")
+    meta: Mapping[str, Any] = raw_meta if isinstance(raw_meta, Mapping) else {}
+
+    for sl in slides:
+        sid = str(sl.get("id") or "?")
+        heading = str(sl.get("heading") or sl.get("title") or "").strip()
+        if heading in FILLER_HEADINGS:
+            findings.append(Finding(
+                "filler_slide_present",
+                "blocking",
+                f"Slide {sid} uses the banned shared filler heading '{heading}'.",
+            ))
+        for key in ("explanation", "why", "why_right", "method", "common_mistake"):
+            val = sl.get(key)
+            if isinstance(val, str) and val.strip().upper() == "MISSING":
+                findings.append(Finding(
+                    "missing_explanation",
+                    "blocking",
+                    f"Slide {sid} has MISSING required field '{key}'. Do not render until supplied by teacher template.",
+                ))
+        why_wrong = sl.get("why_wrong")
+        if isinstance(why_wrong, Mapping):
+            for opt_k, opt_v in why_wrong.items():
+                if not str(opt_v or "").strip() or str(opt_v).strip().upper() == "MISSING":
+                    findings.append(Finding(
+                        "missing_explanation",
+                        "blocking",
+                        f"Slide {sid} has MISSING why_wrong explanation for option {opt_k}.",
+                    ))
+        for line in sl.get("say") or []:
+            if isinstance(line, str) and "MISSING" in line.upper().split():
+                findings.append(Finding(
+                    "missing_explanation",
+                    "blocking",
+                    f"Slide {sid} narration contains MISSING placeholder.",
+                ))
+
+    if str(meta.get("lesson_mode") or "") == "syllabus_concept":
+        stages_present = {str(sl.get("stage") or sl.get("section_id") or "") for sl in slides}
+        for req in ("concept", "examples", "common_mistake", "mcq"):
+            if req not in stages_present:
+                findings.append(Finding(
+                    "missing_required_stage",
+                    "blocking",
+                    f"Syllabus concept lesson is missing required stage '{req}'.",
+                ))
+        for sl in slides:
+            if sl.get("kind") in ("mcq", "practice"):
+                sid = str(sl.get("id") or "?")
+                raw_opts = sl.get("options")
+                opts: list[Any] = raw_opts if isinstance(raw_opts, list) else []
+                ans = sl.get("answer")
+                if not str(sl.get("method") or "").strip():
+                    findings.append(Finding("missing_explanation", "blocking", f"MCQ {sid} missing 'method'."))
+                if not str(sl.get("why_right") or "").strip():
+                    findings.append(Finding("missing_explanation", "blocking", f"MCQ {sid} missing 'why_right'."))
+                raw_ww = sl.get("why_wrong")
+                ww: Mapping[Any, Any] = raw_ww if isinstance(raw_ww, Mapping) else {}
+                ans_set = set(ans) if isinstance(ans, list) else ({ans} if isinstance(ans, int) else set())
+                for idx in range(1, len(opts) + 1):
+                    if idx not in ans_set:
+                        reason = ww.get(str(idx)) if str(idx) in ww else ww.get(idx)
+                        if not str(reason or "").strip() or str(reason).strip().upper() == "MISSING":
+                            findings.append(Finding(
+                                "missing_explanation",
+                                "blocking",
+                                f"MCQ {sid} missing why_wrong explanation for option {idx}.",
+                            ))
+    return findings

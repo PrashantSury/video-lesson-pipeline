@@ -70,6 +70,28 @@ def to_int(text: str) -> int:
     return int(text.translate(_TO_ASCII))
 
 
+# Known recurring Marathi OCR misreads in scanned Balbharati Class 4 textbooks.
+OCR_CORRECTIONS: dict[str, str] = {
+    "सरावन मईन्यात": "श्रावण महिन्यात",
+    "सरावन महिन्यात": "श्रावण महिन्यात",
+    "मईन्यात": "महिन्यात",
+    "सरावन": "श्रावण",
+    "ईजा – विजा": "इजा – विजा",
+    "कारजात – काळजात": "काळजात – काळजात",
+}
+
+
+def apply_ocr_corrections(text: str) -> tuple[str, list[dict[str, str]]]:
+    """Apply known deterministic OCR phrase fixes and report every correction made."""
+    fixes: list[dict[str, str]] = []
+    updated = text
+    for wrong, right in OCR_CORRECTIONS.items():
+        if wrong in updated:
+            updated = updated.replace(wrong, right)
+            fixes.append({"from": wrong, "to": right})
+    return updated, fixes
+
+
 def repair_text(text: str) -> str:
     """Undo the fixed damage patterns of broken Devanagari text layers. Clean text passes through unchanged."""
     text = unicodedata.normalize("NFC", text).replace("\u200c", "").replace("\u200d", "")
@@ -85,6 +107,7 @@ def repair_text(text: str) -> str:
     text = _DUP_AFTER_REPH.sub(r"\1\2", text)
     text = _SPLIT_AFTER_ANUSVARA.sub(r"\1", text)
     text = _LONE_SIGN.sub("", text)
+    text, _ = apply_ocr_corrections(text)
     return text
 
 
@@ -682,6 +705,80 @@ def title_core(title: str) -> str:
     return re.sub(r"\s*\([^)]*\)\s*$", "", title).strip() or title
 
 
+def deduplicate_chapters(chapters: list[Chapter]) -> tuple[list[Chapter], list[dict[str, Any]]]:
+    """Remove duplicate chapters sharing the same repaired normalized title or start page.
+
+    Catches OCR-induced duplicate TOC entries such as lesson-0201 and lesson-0302
+    both resolving to 'श्रावण महिन्यात'.
+    """
+    kept: list[Chapter] = []
+    dropped: list[dict[str, Any]] = []
+    seen_titles: dict[str, Chapter] = {}
+    seen_pages: dict[int, Chapter] = {}
+    for ch in chapters:
+        clean_title = repair_text(ch.title)
+        key = squash(title_core(clean_title))
+        dup_of: Chapter | None = None
+        reason = ""
+        if key and key in seen_titles:
+            dup_of = seen_titles[key]
+            reason = "duplicate_title"
+        elif ch.page in seen_pages and key and squash(title_core(seen_pages[ch.page].title)) == key:
+            dup_of = seen_pages[ch.page]
+            reason = "duplicate_page_and_title"
+        if dup_of is not None:
+            dropped.append({
+                "dropped_number": ch.number,
+                "dropped_title": ch.title,
+                "kept_number": dup_of.number,
+                "kept_title": dup_of.title,
+                "reason": reason,
+            })
+            continue
+        cleaned = Chapter(
+            number=ch.number,
+            title=clean_title,
+            page=ch.page,
+            end=ch.end,
+            pdf_start=ch.pdf_start,
+            pdf_end=ch.pdf_end,
+        )
+        kept.append(cleaned)
+        if key:
+            seen_titles[key] = cleaned
+        seen_pages[ch.page] = cleaned
+    return kept, dropped
+
+
+def deduplicate_episode_entries(episodes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Deduplicate episode records (such as duplicate lesson-0201 / lesson-0302) by repaired title."""
+    kept: list[dict[str, Any]] = []
+    dropped: list[dict[str, Any]] = []
+    seen_keys: dict[str, dict[str, Any]] = {}
+    for ep in episodes:
+        raw_title = str(ep.get("topic") or ep.get("title") or "")
+        clean_title = repair_text(raw_title)
+        key = squash(title_core(clean_title))
+        if key and key in seen_keys:
+            dropped.append({
+                "dropped_id": ep.get("id") or ep.get("episode"),
+                "dropped_title": raw_title,
+                "kept_id": seen_keys[key].get("id") or seen_keys[key].get("episode"),
+                "kept_title": seen_keys[key].get("topic") or seen_keys[key].get("title"),
+                "reason": "duplicate_title",
+            })
+            continue
+        entry = dict(ep)
+        if "topic" in entry:
+            entry["topic"] = clean_title
+        if "title" in entry:
+            entry["title"] = clean_title
+        kept.append(entry)
+        if key:
+            seen_keys[key] = entry
+    return kept, dropped
+
+
 def squash(text: str) -> str:
     """Letters only, for matching titles against page text."""
     return re.sub(rf"[^{_DEV}A-Za-z]", "", unicodedata.normalize("NFC", text)).casefold().translate(
@@ -743,8 +840,9 @@ def read_contents(path: Path, *, lang: str = "mar", allow_ocr: bool = True, scan
             seen.add(number)
             later = [s for s in starts if s > page]
             end = (later[0] - 1) if later else range_ends.get(page)
-            chapters.append(Chapter(number=number, title=title, page=page, end=end))
-        contents.chapters = sorted(chapters, key=lambda c: c.number)
+            chapters.append(Chapter(number=number, title=repair_text(title), page=page, end=end))
+        deduped, _ = deduplicate_chapters(sorted(chapters, key=lambda c: c.number))
+        contents.chapters = deduped
         contents.offset = _find_offset(doc, contents, lang=lang, allow_ocr=ocr_ready)
         last_pdf = doc.page_count
         for c in contents.chapters:

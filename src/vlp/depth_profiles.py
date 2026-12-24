@@ -264,3 +264,32 @@ def allocate_stage_seconds(profile: DepthProfile | str, total_seconds: int | Non
 def profile_from_mapping(data: Mapping[str, Any]) -> str:
     """Read ``depth_profile`` from a B1 input mapping (absent/empty -> Standard)."""
     return normalize_depth_profile(data.get("depth_profile"))
+
+def duration_budget_for_syllabus_weight(
+    unit_weight_pct: float,
+    subtopic_weight_pct: float | None = None,
+) -> dict[str, Any]:
+    """Compute an honest target duration (usually 3-6 min / 180-360s) from official syllabus weight.
+
+    - Higher syllabus unit weight gets more time (up to 360s / 6 min).
+    - Lower syllabus unit weight stays concise (down to ~180-200s / ~3 min).
+    - Never pads a complete concept to hit a minimum (no_padding=True).
+    """
+    if unit_weight_pct < 0 or unit_weight_pct > 100:
+        raise DepthProfileError(f"Invalid syllabus unit weight: {unit_weight_pct!r}")
+    ratio = min(float(unit_weight_pct), 40.0) / 40.0
+    target_seconds = round(180 + ratio * 180)
+    min_seconds = max(120, target_seconds - 45)
+    max_seconds = min(360, target_seconds + 30)
+    profile_name = "quick" if target_seconds <= 220 else "standard"
+    return {
+        "unit_weight_pct": float(unit_weight_pct),
+        "subtopic_weight_pct": float(subtopic_weight_pct) if subtopic_weight_pct is not None else None,
+        "target_seconds": target_seconds,
+        "min_seconds": min_seconds,
+        "max_seconds": max_seconds,
+        "target_minutes": round(target_seconds / 60.0, 2),
+        "depth_profile": profile_name,
+        "no_padding": True,
+        "allow_short_without_padding": True,
+    }
