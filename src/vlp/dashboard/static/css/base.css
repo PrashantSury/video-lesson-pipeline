@@ -697,10 +697,11 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
 }
 
 /* Sprint 17 Slide Editor & Coverage Panel */
-.slide-editor-dialog { width: min(980px, 94vw); max-height: 88vh; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); padding: 1.25rem; }
+.slide-editor-dialog { width: min(980px, 94vw); max-height: 88vh; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elevated); color: var(--text); padding: 1.25rem; opacity: 1; }
+.slide-editor-dialog::backdrop { background: rgb(0 0 0 / 55%); }
 .slide-editor-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 0.75rem; }
 .slide-editor-header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.slide-editor-status { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--surface-alt, rgba(255,255,255,0.04)); font-size: 0.9rem; }
+.slide-editor-status { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--bg-hover); font-size: 0.9rem; }
 .slide-editor-layout { display: grid; grid-template-columns: 240px 1fr; gap: 1rem; }
 .slide-editor-list { display: flex; flex-direction: column; gap: 0.4rem; max-height: 60vh; overflow-y: auto; }
 .slide-editor-item { text-align: left; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 0.15rem; }
