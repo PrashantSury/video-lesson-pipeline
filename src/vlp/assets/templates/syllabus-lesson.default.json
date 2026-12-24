@@ -1,0 +1,33 @@
+{
+  "template_kind": "default",
+  "purpose": "One shared default template for any syllabus sub-topic. It is used for every missing part: missing sources and missing lesson content. It is a structure to fill in, not teaching content.",
+  "rules": [
+    "A sub-topic teacher template always wins. The default fills only fields that are still missing.",
+    "Found content and found sources are never overwritten.",
+    "Nothing here is written by AI, copied from a textbook, or an invented answer.",
+    "Every missing part stays MISSING, and rendering stays blocked while required explanations are MISSING."
+  ],
+  "sources": [
+    {"kind": "syllabus", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
+    {"kind": "textbook", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
+    {"kind": "practice-papers", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
+    {"kind": "previous-papers", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
+    {"kind": "answer-keys", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
+    {"kind": "teacher-template", "status": "MISSING", "file": "MISSING", "page": "MISSING"}
+  ],
+  "lesson": {
+    "concept": {"heading": "MISSING", "points": [], "explanation": "MISSING"},
+    "examples": {"heading": "MISSING", "items": [], "explanation": "MISSING"},
+    "common_mistake": {"heading": "MISSING", "points": [], "explanation": "MISSING"},
+    "mcqs": [
+      {
+        "q": "MISSING",
+        "options": [],
+        "answer": "MISSING",
+        "method": "MISSING",
+        "why_right": "MISSING",
+        "why_wrong": {"<option number>": "MISSING"}
+      }
+    ]
+  }
+}

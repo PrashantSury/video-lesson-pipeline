@@ -1795,6 +1795,117 @@ def _subject_scope(series: Series) -> tuple[str, str, str, str] | None:
     return tuple(str(src[k]) for k in keys)  # type: ignore[return-value]
 
 
+DEFAULT_TEMPLATE_REL = "src/vlp/assets/templates/syllabus-lesson.default.json"
+_LESSON_SECTIONS = ("concept", "examples", "common_mistake")
+
+
+def default_template_path() -> Path:
+    """The one shared default template for anything missing in a syllabus sub-topic lesson."""
+    return Path(__file__).resolve().parent / "assets" / "templates" / "syllabus-lesson.default.json"
+
+
+def load_default_template() -> dict[str, Any]:
+    try:
+        data = json.loads(default_template_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _default_template_label() -> str:
+    path = default_template_path()
+    repo = Path(__file__).resolve().parents[2]
+    return path.relative_to(repo).as_posix() if path.is_relative_to(repo) else str(path)
+
+
+def _is_missing_value(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip() or value.strip().upper() == "MISSING"
+    if isinstance(value, (list, dict)):
+        return len(value) == 0 or all(_is_missing_value(v) for v in (value.values() if isinstance(value, dict) else value))
+    return False
+
+
+def apply_default_template(
+    template: dict[str, Any], default: dict[str, Any],
+) -> tuple[dict[str, Any], list[str]]:
+    """Fill only the still-missing lesson fields of a sub-topic template from the default template.
+
+    The sub-topic template wins for every field it supplies. The default holds only MISSING markers
+    and empty lists, so filling never adds teaching content, never invents an answer, and never
+    removes a field from the missing list. Returns (merged template, fields taken from the default).
+    """
+    merged = json.loads(json.dumps(template, ensure_ascii=False))
+    lesson_default = default.get("lesson") if isinstance(default.get("lesson"), dict) else {}
+    from_default: list[str] = []
+    for section in _LESSON_SECTIONS:
+        d_sec = lesson_default.get(section) if isinstance(lesson_default.get(section), dict) else {}
+        t_sec = merged.get(section)
+        if not isinstance(t_sec, dict):
+            t_sec = {}
+            merged[section] = t_sec
+        for key, d_val in d_sec.items():
+            if key == "heading":
+                continue  # headings fall back to the syllabus sub-topic title or section label
+            if _is_missing_value(t_sec.get(key)):
+                t_sec[key] = json.loads(json.dumps(d_val, ensure_ascii=False))
+                from_default.append(f"{section}.{key}")
+    d_mcqs = lesson_default.get("mcqs") if isinstance(lesson_default.get("mcqs"), list) else []
+    d_mcq = d_mcqs[0] if d_mcqs and isinstance(d_mcqs[0], dict) else {}
+    t_mcqs = merged.get("mcqs")
+    if not isinstance(t_mcqs, list) or not t_mcqs:
+        from_default.append("mcqs")  # no question is invented; the MCQ slot stays MISSING
+    else:
+        for idx, m in enumerate(t_mcqs, 1):
+            if not isinstance(m, dict):
+                continue
+            for key in ("q", "options", "answer", "method", "why_right"):
+                if key in d_mcq and _is_missing_value(m.get(key)):
+                    m[key] = json.loads(json.dumps(d_mcq[key], ensure_ascii=False))
+                    from_default.append(f"mcqs[{idx}].{key}")
+            options = m.get("options") if isinstance(m.get("options"), list) else []
+            ans = m.get("answer")
+            ww = m.get("why_wrong") if isinstance(m.get("why_wrong"), dict) else {}
+            for opt_i in range(1, len(options) + 1):
+                if isinstance(ans, int) and opt_i == ans:
+                    continue
+                val = ww.get(str(opt_i)) if str(opt_i) in ww else ww.get(opt_i)
+                if _is_missing_value(val):
+                    ww[str(opt_i)] = "MISSING"
+                    from_default.append(f"mcqs[{idx}].why_wrong.{opt_i}")
+            if options or ww:
+                m["why_wrong"] = ww
+    return merged, from_default
+
+
+def apply_default_template_to_sources(
+    inventory: list[dict[str, Any]], default: dict[str, Any],
+) -> list[str]:
+    """Missing sources take the default template's MISSING slot. Found sources are left as they are.
+
+    A found source whose page could not be read keeps page MISSING, marked as from the default.
+    """
+    slots = {str(s.get("kind")): s for s in default.get("sources") or [] if isinstance(s, dict)}
+    used: list[str] = []
+    for entry in inventory:
+        slot = slots.get(str(entry.get("kind")))
+        if slot is None:
+            continue
+        if entry.get("status") == "MISSING":
+            entry["status"] = "MISSING"
+            entry["file"] = str(slot.get("file") or "MISSING")
+            entry["page"] = str(slot.get("page") or "MISSING")
+            entry["from_default_template"] = True
+            used.append(str(entry.get("kind")))
+        elif str(entry.get("page") or "").upper() == "MISSING":
+            entry["page"] = str(slot.get("page") or "MISSING")
+            entry["page_from_default_template"] = True
+            used.append(f"{entry.get('kind')}.page")
+    return used
+
+
 def teacher_template_path(series: Series, episode: str) -> Path | None:
     """Teacher-written template for one syllabus sub-topic, if a teacher saved one.
 
@@ -1922,11 +2033,20 @@ def build_syllabus_episode_lesson(
         except (OSError, ValueError):
             template = {}
     template.setdefault("id", episode)
+    # One shared default template for anything still missing. The sub-topic teacher template wins;
+    # the default only marks still-missing fields and sources as MISSING and never unblocks rendering.
+    default_template = load_default_template()
+    template, fields_from_default = apply_default_template(template, default_template)
     inventory = syllabus_source_inventory(series, row, template_path)
+    sources_from_default = apply_default_template_to_sources(inventory, default_template)
     lesson = build_syllabus_concept_lesson(
         template, syllabus_row=row, source_inventory=inventory, language=series.language,
     )
     lesson["id"] = episode
+    lesson["meta"]["default_template"] = _default_template_label() if default_template else None
+    lesson["meta"]["fields_from_default_template"] = fields_from_default
+    lesson["meta"]["sources_from_default_template"] = sources_from_default
+    lesson["meta"]["authoring_mode"] = "teacher_template" if template_path is not None else "default_template"
     lesson["meta"]["teacher_template"] = (
         template_path.relative_to(series.project.root).as_posix()
         if template_path is not None and template_path.is_relative_to(series.project.root)

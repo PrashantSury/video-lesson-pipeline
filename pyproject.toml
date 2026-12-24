@@ -53,7 +53,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "vlp.dashboard" = ["static/index.html", "static/css/*.css", "static/js/*.js"]
-vlp = ["assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/translit/*.json"]
+vlp = ["assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/translit/*.json", "assets/templates/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
