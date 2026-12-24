@@ -799,6 +799,7 @@ def rerender_dirty_chunks_workflow(
     series_key: str | None = None,
     episode_id: str | None = None,
     no_stitch: bool = False,
+    tts_provider: str | None = None,
 ) -> dict[str, Any]:
     """Re-render only the changed slide chunks for an edited lesson and restitch final.mp4.
 
@@ -806,7 +807,8 @@ def rerender_dirty_chunks_workflow(
     reports a clear plain-English status without failing.
     """
     from vlp import chunks as vlp_chunks
-    from vlp.lesson import Lesson
+    from vlp.exam_lesson import render_block_reason
+    from vlp.lesson import Lesson, LessonError
     from vlp.pipeline import Pipeline, StateError
 
     path_obj = Path(lesson_path)
@@ -827,8 +829,10 @@ def rerender_dirty_chunks_workflow(
             **_human_gate_flags(),
         }
 
-    pipe = Pipeline(series)
-    with pipe.store.open(read_only=True) as st:
+    fallback_label = series.path.stem if hasattr(series, "path") else getattr(series, "name", "")
+    series_label = str(getattr(series, "key", None) or fallback_label)
+    pipe = Pipeline(series) if tts_provider is None else Pipeline(series, tts_provider=tts_provider)
+    with pipe.store.open() as st:
         ep = st.episode(ep_id)
         pipe.sync(ep)
         state = ep.state
@@ -836,7 +840,7 @@ def rerender_dirty_chunks_workflow(
             return {
                 "rerendered": False,
                 "status": "uploaded_frozen",
-                "series": series.key,
+                "series": series_label,
                 "episode": ep_id,
                 "rendered_chunks": [],
                 "reused_chunks": [],
@@ -848,7 +852,7 @@ def rerender_dirty_chunks_workflow(
             return {
                 "rerendered": False,
                 "status": "saved_only",
-                "series": series.key,
+                "series": series_label,
                 "episode": ep_id,
                 "rendered_chunks": [],
                 "reused_chunks": [],
@@ -858,17 +862,30 @@ def rerender_dirty_chunks_workflow(
             }
 
     lesson = Lesson.load(path_obj)
+    block_reason = render_block_reason(lesson.data)
+    if block_reason:
+        return {
+            "rerendered": False,
+            "status": "blocked",
+            "series": series_label,
+            "episode": ep_id,
+            "rendered_chunks": [],
+            "reused_chunks": [],
+            "stitched": False,
+            "message": block_reason,
+            **_human_gate_flags(),
+        }
     infos = vlp_chunks.derive(lesson.slides)
     known_ids = {info.id for info in infos}
     matched_chunks = [cid for cid in (dirty_chunk_ids or []) if cid in known_ids]
 
     try:
         render_res = pipe.render(ep_id, chunk=matched_chunks or None, no_stitch=no_stitch)
-    except StateError as exc:
+    except (StateError, LessonError) as exc:
         return {
             "rerendered": False,
             "status": "error",
-            "series": series.key,
+            "series": series_label,
             "episode": ep_id,
             "rendered_chunks": [],
             "reused_chunks": [],
@@ -894,7 +911,7 @@ def rerender_dirty_chunks_workflow(
     return {
         "rerendered": not skipped and bool(rendered),
         "status": "skipped" if skipped else "updated",
-        "series": series.key,
+        "series": series_label,
         "episode": ep_id,
         "rendered_chunks": rendered,
         "reused_chunks": reused,

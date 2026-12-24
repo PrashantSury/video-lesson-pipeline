@@ -1749,6 +1749,7 @@ def build_syllabus_concept_lesson(
     source_inventory: list[dict[str, Any]],
     language: str = "mr",
     sources_root: Path | None = None,
+    subject: str = "",
 ) -> dict[str, Any]:
     """Build one syllabus-subtopic lesson from a teacher-written template (Tasks 4 & 5).
 
@@ -1790,6 +1791,7 @@ def build_syllabus_concept_lesson(
         "id": "s01-concept",
         "kind": "text",
         "stage": "concept",
+        "pedagogy_stage": "concept",
         "section_id": "concept",
         "heading": c_title,
         "points": c_points or [subtopic_title],
@@ -1813,6 +1815,7 @@ def build_syllabus_concept_lesson(
         "id": "s02-examples",
         "kind": "text",
         "stage": "examples",
+        "pedagogy_stage": "guided_application",
         "section_id": "examples",
         "heading": ex_heading,
         "points": ex_items or ["MISSING"],
@@ -1834,6 +1837,7 @@ def build_syllabus_concept_lesson(
         "id": "s03-common-mistake",
         "kind": "text",
         "stage": "common_mistake",
+        "pedagogy_stage": "misconception",
         "section_id": "common_mistake",
         "heading": cm_heading,
         "points": cm_points or ["MISSING"],
@@ -1933,6 +1937,7 @@ def build_syllabus_concept_lesson(
             "id": f"s{len(slides) + 1:02d}-mcq-{idx}",
             "kind": "mcq",
             "stage": "mcq",
+            "pedagogy_stage": "practice",
             "section_id": "mcq",
             "tag": str(m.get("tag") or ("सराव प्रश्न" if language == "mr" else "Practice MCQ")),
             "q": prompt,
@@ -1956,11 +1961,35 @@ def build_syllabus_concept_lesson(
             mcq_slide["paper_ref"] = m["paper_ref"]
         slides.append(mcq_slide)
 
+    from vlp.educational_qa import check_lesson_structure_and_explanations
+    from vlp.subject_strategies import resolve_strategy
+
+    found_kinds = {
+        str(item.get('kind') or '')
+        for item in source_inventory
+        if isinstance(item, dict) and str(item.get('status') or '').upper() == 'FOUND'
+    }
+    inferred_mode = 'combined' if {'syllabus', 'textbook'}.issubset(found_kinds) else 'syllabus'
+    resolved_source_mode = 'blocked' if missing_fields else inferred_mode
+    depth_profile = str(budget.get('depth_profile') or 'quick')
+    strategy_id = 'not_implemented'
+    if subject.strip():
+        strategy = resolve_strategy({
+            'objective_id': subtopic_id or str(syllabus_row.get('episode_id') or 'syllabus-objective'),
+            'subject': subject.strip(),
+            'medium': language,
+            'topic_title': subtopic_title or str(template.get('title') or ''),
+            'source_mode': resolved_source_mode,
+            'depth_profile': depth_profile,
+        })
+        strategy_id = str(getattr(strategy, 'strategy_id', 'not_implemented') or 'not_implemented')
+
     title = str(template.get("title") or subtopic_title)
-    return {
+    lesson: dict[str, Any] = {
         "id": str(template.get("id") or syllabus_row.get("episode_id") or f"st-{subtopic_id}"),
         "title": title,
         "language": language,
+        "source_mode": resolved_source_mode,
         "youtube": {"title": title},
         "meta": {
             "lesson_mode": "syllabus_concept",
@@ -1969,6 +1998,10 @@ def build_syllabus_concept_lesson(
             "unit": unit_title,
             "unit_weight": unit_weight,
             "subtopic_weight": subtopic_weight,
+            "depth_profile": depth_profile,
+            "source_mode": resolved_source_mode,
+            "strategy_id": strategy_id,
+            "pedagogy_stages": [str(s.get("pedagogy_stage") or "") for s in slides],
             "weight_source": str(
                 syllabus_row.get("weight_source")
                 or ("official_subtopic" if subtopic_weight is not None else "unit_only")
@@ -1982,6 +2015,16 @@ def build_syllabus_concept_lesson(
         },
         "slides": slides,
     }
+    qa_findings = check_lesson_structure_and_explanations(lesson)
+    lesson['meta']['educational_qa_findings'] = [
+        {'code': f.code, 'severity': f.severity, 'message': f.message}
+        for f in qa_findings
+    ]
+    if any(f.severity == 'blocking' for f in qa_findings):
+        lesson['meta']['render_blocked'] = True
+        lesson['source_mode'] = 'blocked'
+        lesson['meta']['source_mode'] = 'blocked'
+    return lesson
 
 
 def syllabus_subtopic_episode(series: Series, episode: str) -> dict[str, Any] | None:
@@ -2137,9 +2180,10 @@ def apply_default_template_to_sources(
                 "evidence_level": "missing",
             })
     for entry in inventory:
-        slot = slots.get(str(entry.get("kind")))
-        if slot is None:
+        slot_opt = slots.get(str(entry.get("kind")))
+        if slot_opt is None:
             continue
+        slot: dict[str, Any] = slot_opt
         if entry.get("status") == "MISSING":
             entry["status"] = "MISSING"
             entry["file"] = str(slot.get("file") or "MISSING")
@@ -2348,12 +2392,15 @@ def build_syllabus_episode_lesson(
     verified_refs = template.get("verified_sources") if isinstance(template.get("verified_sources"), dict) else None
     inventory = syllabus_source_inventory(series, row, template_path, verified_refs=verified_refs)
     sources_from_default = apply_default_template_to_sources(inventory, default_template)
+    src_cfg = series.data.get("sources")
+    subject_name = str(src_cfg.get("subject") or "") if isinstance(src_cfg, dict) else ""
     lesson = build_syllabus_concept_lesson(
         template,
         syllabus_row=row,
         source_inventory=inventory,
         language=series.language,
         sources_root=series.sources_root,
+        subject=subject_name,
     )
     lesson["id"] = episode
     lesson["meta"]["default_template"] = _default_template_label(series) if default_template else None
@@ -2482,12 +2529,15 @@ def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | 
         verified_refs = template.get("verified_sources") if isinstance(template.get("verified_sources"), dict) else None
         inventory = syllabus_source_inventory(series, row, template_path, verified_refs=verified_refs)
         apply_default_template_to_sources(inventory, default_template)
+        src_cfg = series.data.get("sources")
+        subject_name = str(src_cfg.get("subject") or "") if isinstance(src_cfg, dict) else ""
         preview = build_syllabus_concept_lesson(
             template,
             syllabus_row=row,
             source_inventory=inventory,
             language=series.language,
             sources_root=series.sources_root,
+            subject=subject_name,
         )
         raw_pmeta = preview.get("meta")
         pmeta: dict[str, Any] = raw_pmeta if isinstance(raw_pmeta, dict) else {}

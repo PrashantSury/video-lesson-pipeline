@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from vlp.educational_qa import check_g1a_numeric_consistency
+from vlp.educational_qa import check_g1a_numeric_consistency, check_lesson_structure_and_explanations
 from vlp.lesson import Lesson, Speech
 from vlp.timeline_cues import (
     TIMELINE_SCHEMA_VERSION,
@@ -251,7 +251,25 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
         ],
     }
 
+    struct_findings = check_lesson_structure_and_explanations(lesson.data)
+    struct_blocking = [f for f in struct_findings if f.severity == "blocking"]
+    lesson_structure_payload = {
+        "status": "FAIL" if struct_blocking else "PASS",
+        "passed": not struct_blocking,
+        "finding_count": len(struct_findings),
+        "blocking_count": len(struct_blocking),
+        "findings": [
+            {
+                "code": f.code,
+                "severity": f.severity,
+                "message": f.message,
+            }
+            for f in struct_findings
+        ],
+    }
+
     return {
         "g1a_numeric": g1a_payload,
         "g1b_voice_sync": g1b_payload,
+        "lesson_structure": lesson_structure_payload,
     }
