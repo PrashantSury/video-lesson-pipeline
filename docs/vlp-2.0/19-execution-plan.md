@@ -1,5 +1,10 @@
 # 19 — VLP 2.0 execution plan (start here)
 
+## Proposed integration sequence — 24 Dec 2026
+
+For the post-implementation qualification sequence, follow [EQ-00–10 educational quality wiring](20-educational-quality-wiring.md), beginning with EQ-00. This overlay supersedes historical start instructions for already-landed packages, not their requirements or gates. Runtime scope remains subject to owner approval.
+
+
 ## Sprints 13-18 local review (23 Dec 2026)
 
 Main f74eb1c contains Sprint 14-18 packages. The earlier status below is historical. Phase A and production exit evidence remain open. Use [the live checkpoint](../NEXT_TASK.md) and [local verification](../autopilot/PROGRESS.md).
