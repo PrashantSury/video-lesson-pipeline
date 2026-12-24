@@ -75,10 +75,50 @@ def test_inspect_legacy_example_kinds_and_fields() -> None:
     assert len(hook.revision) == 64
 
 
-def test_inspect_structured_rows_make_bullets_read_only() -> None:
-    steps = by_kind(legacy(), "steps")
-    assert "bullets" not in steps.editable_fields
-    assert "structured rows" in steps.reason
+def test_inspect_pair_rows_are_editable_slide_points() -> None:
+    d = legacy()
+    steps = by_kind(d, "steps")
+    assert "bullets" in steps.editable_fields
+    assert steps.fields["bullets"][0] == "सोमवार – {{Monday}}"
+    assert steps.fields["bullets"][3] == "गुरुवार · शुक्रवार · शनिवार · रविवार"
+    assert "structured rows" not in steps.reason
+
+
+def _vocab_lesson() -> dict[str, Any]:
+    return {"id": "lesson-0303", "slides": [{
+        "id": "s07-vocab",
+        "kind": "steps",
+        "heading": "शब्द आणि अर्थ",
+        "rows": [
+            {"pair": ["आवळणी पडणे", "सवय होणे."], "color": "blue"},
+            {"pair": ["चिवोळा", "लहान थेंब."], "color": "blue"},
+        ],
+        "say": ["@r1 ex:आवळणी पडणे म्हणजे सवय होणे.|0.45", "@r2 ex:चिवोळा म्हणजे लहान थेंब.|0.45"],
+    }]}
+
+
+def test_vocab_pair_rows_show_and_save_as_pairs() -> None:
+    d = _vocab_lesson()
+    v = se.inspect_lesson_slides(d)[0]
+    assert "bullets" in v.editable_fields
+    assert v.fields["bullets"] == ["आवळणी पडणे – सवय होणे.", "चिवोळा – लहान थेंब."]
+    same = se.apply_slide_edit(d, v.slide_id, {"bullets": list(v.fields["bullets"])}, v.lesson_revision)
+    assert same.no_op
+    edited = se.apply_slide_edit(
+        d, v.slide_id,
+        {"bullets": ["आवळणी पडणे – सवय होणे.", "चिवोळा – लहान थेंब."]},
+        v.lesson_revision,
+    )
+    assert edited.no_op
+    changed = se.apply_slide_edit(
+        d, v.slide_id,
+        {"bullets": ["आवळणी पडणे – सवय लागणे.", "चिवोळा – लहान थेंब."]},
+        v.lesson_revision,
+    )
+    rows = changed.lesson["slides"][0]["rows"]
+    assert rows[0] == {"pair": ["आवळणी पडणे", "सवय लागणे."], "color": "blue"}
+    assert rows[1] == {"pair": ["चिवोळा", "लहान थेंब."], "color": "blue"}
+    assert "tip" not in changed.lesson["slides"][0]
 
 
 def test_inspect_unsupported_kind_is_read_only() -> None:

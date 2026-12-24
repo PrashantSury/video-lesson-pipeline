@@ -148,7 +148,15 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
       bulletsInput.name = bodyKey;
       bulletsInput.rows = 4;
       const cur = fields[bodyKey];
-      bulletsInput.value = Array.isArray(cur) ? cur.join("\n") : String(cur || "");
+      bulletsInput.value = Array.isArray(cur)
+        ? cur.map(item => {
+            if (item && typeof item === "object") {
+              if (typeof item.t === "string") return item.t;
+              if (Array.isArray(item.pair)) return item.pair.join(" – ");
+            }
+            return String(item ?? "");
+          }).join("\n")
+        : String(cur || "");
       bulletsInput.disabled = Boolean(slide.read_only);
       lbl.append(bulletsInput);
       form.append(lbl);

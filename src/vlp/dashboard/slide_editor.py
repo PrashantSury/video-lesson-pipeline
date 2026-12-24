@@ -306,11 +306,35 @@ def _get_field(view: _LessonView, slide: Mapping[str, Any], kind: str, name: str
     return copy.deepcopy(slide.get(_storage_key(view, slide, kind, name)))
 
 
+_PAIR_SEPARATOR = " – "
+
+
+def _pair_parts(item: Any) -> tuple[str, str] | None:
+    if not isinstance(item, Mapping):
+        return None
+    pair = item.get("pair")
+    if isinstance(pair, Sequence) and not isinstance(pair, str) and len(pair) == 2 and all(isinstance(p, str) for p in pair):
+        return str(pair[0]), str(pair[1])
+    return None
+
+
 def _bullet_text(item: Any) -> str | None:
     if isinstance(item, str):
         return item
     if isinstance(item, Mapping) and isinstance(item.get("t"), str):
         return str(item["t"])
+    pair = _pair_parts(item)
+    if pair is not None:
+        return f"{pair[0]}{_PAIR_SEPARATOR}{pair[1]}"
+    return None
+
+
+def _split_pair_text(text: str) -> tuple[str, str] | None:
+    for sep in (_PAIR_SEPARATOR, " - ", " –", "– "):
+        if sep in text:
+            left, right = text.split(sep, 1)
+            if left.strip() and right.strip():
+                return left.strip(), right.strip()
     return None
 
 
@@ -414,6 +438,8 @@ def _slide_view(view: _LessonView, i: int, lesson_revision: str) -> EditableSlid
         allowed.remove("bullets")
         reasons.append("This slide uses structured rows, so its bullet list is read-only.")
     values = {name: _get_field(view, slide, kind, name) for name in allowed}
+    if "bullets" in values and isinstance(values["bullets"], list):
+        values["bullets"] = [_bullet_text(item) if _bullet_text(item) is not None else item for item in values["bullets"]]
     protected = {k: copy.deepcopy(v) for k, v in slide.items() if k in PROTECTED_FIELDS}
     return EditableSlideView(
         slide_id=view.ids[i],
@@ -646,10 +672,27 @@ def _apply_bullets(view: _LessonView, slide: dict[str, Any], kind: str, new: lis
     old_list: list[Any] = list(old) if isinstance(old, list) else ([old] if isinstance(old, str) else [])
     rebuilt: list[Any] = []
     for n, text in enumerate(new):
-        if n < len(old_list) and isinstance(old_list[n], Mapping):
+        if n < len(old_list) and isinstance(old_list[n], Mapping) and _pair_parts(old_list[n]) is not None:
+            item = dict(old_list[n])
+            parts = _split_pair_text(text)
+            if parts is None:
+                raise SlideFieldValidationError(
+                    f"'bullets[{n + 1}]' should be a word and its meaning, separated by ' – '."
+                )
+            item["pair"] = [parts[0], parts[1]]
+            item.pop("t", None)
+            rebuilt.append(item)
+        elif n < len(old_list) and isinstance(old_list[n], Mapping):
             item = dict(old_list[n])
             item["t"] = text
             rebuilt.append(item)
+        elif old_list and all(_pair_parts(old_item) is not None for old_item in old_list):
+            parts = _split_pair_text(text)
+            if parts is None:
+                raise SlideFieldValidationError(
+                    f"'bullets[{n + 1}]' should be a word and its meaning, separated by ' – '."
+                )
+            rebuilt.append({"pair": [parts[0], parts[1]], "color": "blue"})
         else:
             rebuilt.append(text)
     slide[key] = rebuilt
