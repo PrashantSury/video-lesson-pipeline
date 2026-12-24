@@ -1,5 +1,10 @@
 # 07 — Visual Intelligence Engine
 
+## Current integration direction — 24 Dec 2026
+
+Style-aware visual composition and semantic cues must support contextual storytelling, whiteboard, diagrams, dialogue and quiz reveals; preserve asset rights and crop gates. See [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md) · Proposed (Phase C)
 
 ## Lifecycle

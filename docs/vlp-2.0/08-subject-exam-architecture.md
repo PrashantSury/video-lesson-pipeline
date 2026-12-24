@@ -1,5 +1,10 @@
 # 08 — Subject and examination architecture
 
+## Current integration direction — 24 Dec 2026
+
+Extend subject dispatch to reusable verified concept families, independently select delivery style and block unsupported mappings. Current registry gaps and proposed families: [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md)
 
 ## Principle

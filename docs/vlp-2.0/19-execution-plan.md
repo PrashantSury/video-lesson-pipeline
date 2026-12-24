@@ -1,5 +1,10 @@
 # 19 — VLP 2.0 execution plan (start here)
 
+## Current integration direction — 24 Dec 2026
+
+Current execution overlay: [20 — EQ-00–10](20-educational-quality-wiring.md) supersedes historical start instructions, not requirements or gates. Start read-only EQ-00; runtime approval remains separate.
+
+
 ## Sprints 13-18 local review (23 Dec 2026)
 
 Main f74eb1c contains Sprint 14-18 packages. The earlier status below is historical. Phase A and production exit evidence remain open. Use [the live checkpoint](../NEXT_TASK.md) and [local verification](../autopilot/PROGRESS.md).

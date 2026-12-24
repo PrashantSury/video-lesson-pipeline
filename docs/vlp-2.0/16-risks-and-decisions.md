@@ -1,5 +1,10 @@
 # 16 — Risks and decisions
 
+## Current integration direction — 24 Dec 2026
+
+Owner requested documentation for AI-optional production and multiple teaching styles on 24 Dec 2026. Preserve V2-D3 zero paid cloud APIs and D4–D8 gates. HyperFrames/Whisper adoption, schema and rubric remain subject to scoped review; AI hallucination, untrusted renderer data and reference rights are explicit risks. See [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md)
 
 ## Risks

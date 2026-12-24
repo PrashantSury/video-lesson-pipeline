@@ -1,5 +1,10 @@
 # 06 — Educational Content Intelligence Engine
 
+## Current integration direction — 24 Dec 2026
+
+EQ-02A/B/C extends the existing registry and provider contracts, not a replacement engine. Manual, deterministic and optional local AI drafts share validation; mixed teaching styles preserve facts and coverage. V2-D3 zero paid cloud APIs remains. See [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md) · Sprint 14 (Phase B — local open-weight LLM + deterministic fallback approved)
 
 ## Approved Generation Scope (Owner Decision V2-D3, 22 Dec 2026)

@@ -1,5 +1,10 @@
 # VLP 2.0 — Learning Studio: Content Intelligence & Rich Video Generation
 
+## Current integration direction — 24 Dec 2026
+
+Current implementation and qualification entry point: [20 — Educational quality wiring](20-educational-quality-wiring.md). Sprints 14–18 code landed; earlier status statements are historical. Start EQ-00. Deterministic-first, optional local AI, concept strategies and independent teaching styles; release remains blocked.
+
+
 **Status:** **P0 Approved (22 Dec 2026)** · **Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4 documentation complete; Phase A evidence and sign-off pending** (four actual VLP outputs and five external reference uploads reviewed; Sprint 13.3 code/docs audit at `c7c252e`; Sprint 14 not approved). Zero production code or dependency changes in Phase A.
 **Priority:** **P0 — VLP 2.0: Content Intelligence & Rich Video Generation**, the highest-priority development work in the [active roadmap](../ROADMAP.md).
 **Scope Locked (22 Dec 2026):** Mapped to **Sprints 13–18**; **₹0 paid cloud AI APIs** — free open-source tools + optional **local open-weight LLMs** (Ollama / `llama.cpp`) alongside deterministic fallbacks. See [Phase A deliverables](phase-a/README.md) and [decisions](16-risks-and-decisions.md#decisions-requiring-owner-approval).

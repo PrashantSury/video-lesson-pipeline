@@ -1,5 +1,10 @@
 # 04 — Functional requirements
 
+## Current integration direction — 24 Dec 2026
+
+Additional integration requirements EQ-02A/B/C: concept-family dispatch, manual/deterministic/optional local AI authoring, seven teaching styles plus mixed beat-level delivery, auto recommendation and overrides; EQ-05 tool PoCs and EQ-06 matched style benchmarks. Normative details and acceptance: [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md)
 
 ## Functional requirements

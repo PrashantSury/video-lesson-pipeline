@@ -1,5 +1,10 @@
 # 05 — System architecture
 
+## Current integration direction — 24 Dec 2026
+
+Current integration flow: verified objective/source → concept strategy → style selection → authoring provider → validated pedagogy/scene contract → visual/timeline → renderer adapter → FFmpeg → ASR/QA/human review. CLI and Dashboard share orchestration; see [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md)
 
 ## Target flow

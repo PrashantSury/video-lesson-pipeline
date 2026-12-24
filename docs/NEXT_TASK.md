@@ -1,5 +1,10 @@
 # Active task - VLP 2.0 qualification and integration
 
+## Active next package — EQ-00 (24 Dec 2026)
+
+Read [educational quality wiring](vlp-2.0/20-educational-quality-wiring.md), AGENTS.md and execution plan. Audit actual runtime integration, concept strategies, teaching styles, optional local AI providers and renderer/ASR capabilities. Run baseline, produce gap matrix and focused EQ-01 proposal; obtain scoped approval before runtime edits. Release remains blocked. No new sprint.
+
+
 ## Sprints 13-18 local review (23 Dec 2026)
 
 Release remains **blocked**. See [verification](autopilot/PROGRESS.md) and [integration gaps](autopilot/KNOWN_ISSUES.md).

@@ -1,5 +1,10 @@
 # 11 — Editable scene schema
 
+## Current integration direction — 24 Dec 2026
+
+Proposed additive strategy/style/beat-style/authoring/speaker/renderer metadata and fingerprints; D5 approval and legacy compatibility required. See [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md) · Proposed; needs owner approval before implementation.
 
 ## Approach

@@ -1,5 +1,10 @@
 # 12 — Dashboard integration
 
+## Current integration direction — 24 Dec 2026
+
+Planner independently selects style, theme, depth, authoring and renderer; auto recommendations, mixed preview, per-concept batch overrides and capability warnings. Reuse existing UI and shared CLI service. See [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md) · Proposed. UI wording stays plain English, ChaiCode theme, no terminal commands.
 
 ## Planner (Concept B stays the central workspace)

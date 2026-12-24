@@ -1,5 +1,10 @@
 # 14 — Implementation roadmap
 
+## Current integration direction — 24 Dec 2026
+
+Current post-implementation integration order is EQ-00–10 with subpackages in [20](20-educational-quality-wiring.md), within existing Sprints 13.3–18. No new sprint; historical status below is not current.
+
+
 [Index](README.md) · **P0 & Sprint 13–18 mapping approved by owner (22 Dec 2026).** Phase A documentation (Sprint 13 + 13.1 + 13.2 + 13.3 + 13.4) is **complete; evidence/sign-off pending** ([deliverables](phase-a/README.md)); Phases B–F await phase-gate sign-off.
 
 **Execution:** use [19 — Execution plan](19-execution-plan.md) for the immediate preflight, ordered packages, exact entry/exit and checkpoint protocol. [NEXT_TASK](../NEXT_TASK.md) is the live pointer. This roadmap does not authorize starting runtime work.

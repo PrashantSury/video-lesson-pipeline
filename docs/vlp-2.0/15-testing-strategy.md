@@ -1,5 +1,10 @@
 # 15 — Testing strategy
 
+## Current integration direction — 24 Dec 2026
+
+Add concept/style dispatch, provider failures, mixed beats, source/answer invariance, legacy schema, renderer/ASR failure, cache and batch override tests; real video and teacher evidence remain mandatory. See [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md)
 
 ## Standard verification (same as CI)

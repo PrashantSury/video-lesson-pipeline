@@ -1,5 +1,10 @@
 # 01 — Product vision
 
+## Current integration direction — 24 Dec 2026
+
+Current product refinement: one independently assessable concept per video; distinct strategy, teaching style, theme, depth, authoring mode and renderer. Source-grounded optional local AI assists delivery, not authoritative facts. See [integration contract](20-educational-quality-wiring.md).
+
+
 [Index](README.md)
 
 ## Evolution

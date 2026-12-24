@@ -1,5 +1,10 @@
 # 13 — Video quality benchmark (Sprint 13.1 + 13.2)
 
+## Current integration direction — 24 Dec 2026
+
+EQ-06 adds matched same-concept style comparisons and mixed delivery, actual voiced Marathi pilot and teacher review; keep existing A/B/C evidence and hard gates. See [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md) · [Rubric](phase-a/02-teacher-quality-rubric.md) · [Pilot set](phase-a/05-pilot-lesson-list.md) · [Syllabus matrix](phase-a/07-syllabus-coverage-matrix.md)
 
 | Version | Meaning |

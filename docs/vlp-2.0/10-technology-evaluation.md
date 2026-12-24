@@ -1,5 +1,10 @@
 # 10 — Open-source technology evaluation
 
+## Current integration direction — 24 Dec 2026
+
+EQ-05A/B/C evaluates HyperFrames, existing renderer and local Whisper ASR; FFmpeg retained, yt-dlp optional authorized reference utility only, Manim deferred unless justified. No dependency adoption without D6. See [20](20-educational-quality-wiring.md).
+
+
 [Index](README.md)
 
 Licences were checked from each project's `LICENSE` file on GitHub on 22 Dec 2026, except where marked *unverified*. Maintenance status, performance and Windows/WSL behaviour were **not** benchmarked here; Phase A documents the PoC; execution in Sprints 14–16 requires approval. Historical licence checks are not independently reverified in Sprint 13.1; verify pinned releases/models and service terms before adoption.

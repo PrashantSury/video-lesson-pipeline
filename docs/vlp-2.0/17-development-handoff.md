@@ -1,5 +1,10 @@
 # 17 — Development handoff
 
+## Current integration direction — 24 Dec 2026
+
+Any coding platform starts EQ-00 from [20](20-educational-quality-wiring.md) and [NEXT_TASK](../NEXT_TASK.md). Reconcile actual runtime callers, baseline and owner gates; do not replay landed packages. Record exact next authorized subpackage.
+
+
 ## Sprints 13-18 local review (23 Dec 2026)
 
 Main f74eb1c contains Sprint 14-18 packages. The earlier status below is historical. Phase A and production exit evidence remain open. Use [the live checkpoint](../NEXT_TASK.md) and [local verification](../autopilot/PROGRESS.md).
