@@ -249,13 +249,17 @@ globalThis.fetch = async (url, options = {}) => {
         editable: true,
         editable_fields: ["title", "bullets", "narration"],
         fields: {title: "पहिले तुमचे काम", bullets: ["बिंदू एक"], narration: ["पहिले तुमचे काम"]},
-        quick_actions: [{action_id: "simplify_text", label: "Simplify text", description: "Shorten slide points"}],
+        quick_actions: [
+          {action_id: "simplify_text", label: "Simplify text", description: "Shorten slide points", available: true},
+          {action_id: "switch_constrained_layout", label: "Switch Approved Layout", description: "Change layout", available: true, requires_payload: true, allowed_values: ["concept_split", "worked_example_steps"]},
+          {action_id: "request_original_diagram_for_blocked_crop", label: "Request Original Diagram", description: "Replace blocked crop", available: false, reason: "Available only when a textbook crop on this slide is blocked or unverified."},
+        ],
       }],
     };
   }
   else if (url === "/api/v2/editor/slide/edit" && options.method === "POST") {
     const body = JSON.parse(options.body);
-    v2EditorCalls.push({method: "POST", url, body});
+    v2EditorCalls.push({method: "POST", url, body, headers: options.headers || {}});
     data = {
       lesson_revision: "rev-2",
       dirty_chunk_ids: [body.slide_id],
@@ -265,7 +269,7 @@ globalThis.fetch = async (url, options = {}) => {
   }
   else if (url === "/api/v2/editor/slide/quick-action" && options.method === "POST") {
     const body = JSON.parse(options.body);
-    v2EditorCalls.push({method: "POST", url, body});
+    v2EditorCalls.push({method: "POST", url, body, headers: options.headers || {}});
     data = {lesson_revision: "rev-3", summary: "Simplified slide text."};
   }
   else if (url.startsWith("/api/v2/coverage?")) {
@@ -1465,6 +1469,37 @@ assert.match(editorDlg.querySelector(".slide-editor-status").textContent, /Updat
 await tick();
 await tick();
 assert(v2EditorCalls.some(c => c.url === "/api/v2/editor/slide/quick-action" && c.body.action_id === "simplify_text"));
+// Edit slides POSTs must send the dashboard token the server checks (X-VLP-Token), not X-CSRF-Token.
+const editorPosts = v2EditorCalls.filter(c => c.method === "POST");
+assert(editorPosts.some(c => c.url === "/api/v2/editor/slide/edit"));
+assert(editorPosts.some(c => c.url === "/api/v2/editor/slide/quick-action"));
+for (const call of editorPosts) {
+  const headers = new Map(Object.entries(call.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  assert.equal(headers.get("x-vlp-token"), "test-token", `${call.url} must send X-VLP-Token`);
+  assert(!headers.has("x-csrf-token"), `${call.url} must not send X-CSRF-Token`);
+}
+const qaButtons = () => [...editorDlg.querySelectorAll(".slide-editor-qa-buttons button")];
+const diagramBtn = qaButtons().find(b => b.textContent === "Request Original Diagram");
+assert(diagramBtn.disabled, "Unavailable quick action must be disabled");
+assert.match(diagramBtn.title, /blocked or unverified/);
+const layoutSelect = editorDlg.querySelector("select.slide-editor-qa-layout");
+assert(layoutSelect, "Switch Approved Layout needs a layout choice");
+assert.deepEqual([...layoutSelect.options].map(o => o.value), ["", "concept_split", "worked_example_steps"]);
+const quickActionCount = () => v2EditorCalls.filter(c => c.url === "/api/v2/editor/slide/quick-action").length;
+const beforeLayout = quickActionCount();
+qaButtons().find(b => b.textContent === "Switch Approved Layout").click();
+await tick();
+assert.equal(quickActionCount(), beforeLayout, "Switch Approved Layout must not post without a chosen layout");
+assert.match(editorDlg.querySelector(".slide-editor-status").textContent, /Choose an approved layout/);
+layoutSelect.value = "worked_example_steps";
+qaButtons().find(b => b.textContent === "Switch Approved Layout").click();
+await tick();
+await tick();
+const layoutCall = v2EditorCalls.filter(c => c.url === "/api/v2/editor/slide/quick-action").at(-1);
+assert.equal(quickActionCount(), beforeLayout + 1);
+assert.equal(layoutCall.body.action_id, "switch_constrained_layout");
+assert.deepEqual(layoutCall.body.payload, {layout_family: "worked_example_steps"});
+assert.equal(new Map(Object.entries(layoutCall.headers).map(([k, v]) => [k.toLowerCase(), v])).get("x-vlp-token"), "test-token");
 headerBtns.find(b => b.textContent === "Close").click();
 console.log("Sprint 17 Slide Editor drawer, quick actions, dirty-chunk rerender, and Coverage panel passed");
 

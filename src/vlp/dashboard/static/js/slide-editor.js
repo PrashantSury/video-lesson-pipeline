@@ -14,7 +14,7 @@ async function jsonPost(url, payload) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-CSRF-Token": csrfToken(),
+      "X-VLP-Token": csrfToken(),
     },
     body: JSON.stringify(payload),
   });
@@ -244,10 +244,32 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
       for (const qa of quickActions) {
         const btn = node("button", qa.label || qa.action_id, "btn");
         btn.type = "button";
-        btn.disabled = busy;
-        btn.title = qa.description || "";
+        const unavailable = qa.available === false;
+        btn.disabled = busy || unavailable;
+        btn.title = (unavailable && qa.reason) ? qa.reason : (qa.description || "");
+        let layoutSelect = null;
+        const needsLayout = qa.action_id === "switch_constrained_layout" && qa.requires_payload;
+        if (needsLayout) {
+          layoutSelect = document.createElement("select");
+          layoutSelect.className = "slide-editor-qa-layout";
+          layoutSelect.setAttribute("aria-label", "Approved layout");
+          layoutSelect.disabled = busy || unavailable;
+          const placeholder = node("option", "Choose a layout");
+          placeholder.value = "";
+          layoutSelect.append(placeholder);
+          const current = slide.fields && slide.fields.layout_family;
+          for (const family of Array.isArray(qa.allowed_values) ? qa.allowed_values : []) {
+            const opt = node("option", String(family).replaceAll("_", " ") + (family === current ? " (current)" : ""));
+            opt.value = family;
+            layoutSelect.append(opt);
+          }
+        }
         btn.addEventListener("click", async () => {
-          if (busy) return;
+          if (busy || unavailable) return;
+          if (needsLayout && !layoutSelect.value) {
+            setStatus("Choose an approved layout from the list first, then click Switch Approved Layout.", true);
+            return;
+          }
           busy = true;
           setStatus("Applying " + (qa.label || qa.action_id) + "...");
           try {
@@ -260,6 +282,7 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
               action_id: qa.action_id,
               expected_revision: lessonPayload.lesson_revision,
               rerender: false,
+              ...(needsLayout ? {payload: {layout_family: layoutSelect.value}} : {}),
             });
             const msg = res.summary || res.message || "Quick action applied.";
             busy = false;
@@ -269,7 +292,13 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
             setStatus(err.message || "Could not apply quick action.", true);
           }
         });
-        qaBar.append(btn);
+        if (layoutSelect) {
+          const group = node("span", null, "slide-editor-qa-layout-group");
+          group.append(layoutSelect, btn);
+          qaBar.append(group);
+        } else {
+          qaBar.append(btn);
+        }
       }
       qaBox.append(qaBar);
       formCol.append(qaBox);

@@ -711,5 +711,7 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
 .slide-editor-fields input, .slide-editor-fields textarea { width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
 .slide-editor-save-row, .slide-editor-qa-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.35rem; }
 .slide-editor-quick-actions { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.slide-editor-qa-layout-group { display: inline-flex; gap: 0.35rem; align-items: center; }
+.slide-editor-qa-layout { padding: 0.4rem 0.5rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
 .planner-coverage-panel { margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
 .planner-coverage-list { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
