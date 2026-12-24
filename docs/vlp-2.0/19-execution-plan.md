@@ -1,5 +1,8 @@
 # 19 — VLP 2.0 execution plan (start here)
 
+**Mandatory integration gate (24 Dec 2026):** Follow the [architecture integration and traceability gate](20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). EQ-00 must inventory all earlier components and requirements, trace actual callers/consumers and establish end-to-end evidence; each package must prove upstream/downstream wiring. No isolated feature completion or duplicate engines.
+
+
 ## Current integration direction — 24 Dec 2026
 
 Current execution overlay: [20 — EQ-00–10](20-educational-quality-wiring.md) supersedes historical start instructions, not requirements or gates. Start read-only EQ-00; runtime approval remains separate.

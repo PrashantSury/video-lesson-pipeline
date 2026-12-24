@@ -1,5 +1,8 @@
 # Active task - VLP 2.0 qualification and integration
 
+**Mandatory integration gate (24 Dec 2026):** Follow the [architecture integration and traceability gate](vlp-2.0/20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). EQ-00 must inventory all earlier components and requirements, trace actual callers/consumers and establish end-to-end evidence; each package must prove upstream/downstream wiring. No isolated feature completion or duplicate engines.
+
+
 ## Active next package — EQ-00 (24 Dec 2026)
 
 Read [educational quality wiring](vlp-2.0/20-educational-quality-wiring.md), AGENTS.md and execution plan. Audit actual runtime integration, concept strategies, teaching styles, optional local AI providers and renderer/ASR capabilities. Run baseline, produce gap matrix and focused EQ-01 proposal; obtain scoped approval before runtime edits. Release remains blocked. No new sprint.

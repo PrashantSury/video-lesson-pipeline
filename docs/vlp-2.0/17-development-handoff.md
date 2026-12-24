@@ -1,5 +1,8 @@
 # 17 — Development handoff
 
+**Mandatory integration gate (24 Dec 2026):** Follow the [architecture integration and traceability gate](20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). EQ-00 must inventory all earlier components and requirements, trace actual callers/consumers and establish end-to-end evidence; each package must prove upstream/downstream wiring. No isolated feature completion or duplicate engines.
+
+
 ## Current integration direction — 24 Dec 2026
 
 Any coding platform starts EQ-00 from [20](20-educational-quality-wiring.md) and [NEXT_TASK](../NEXT_TASK.md). Reconcile actual runtime callers, baseline and owner gates; do not replay landed packages. Record exact next authorized subpackage.
