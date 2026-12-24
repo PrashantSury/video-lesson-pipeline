@@ -39,7 +39,7 @@ def test_default_template_exists_and_holds_only_missing_markers() -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["template_kind"] == "default"
     assert {s["kind"] for s in data["sources"]} == {
-        "syllabus", "textbook", "practice-papers", "previous-papers", "answer-keys", "teacher-template"}
+        "syllabus", "textbook", "practice-papers", "previous-papers", "answer-keys", "notes", "teacher-template"}
     assert all(s["status"] == "MISSING" for s in data["sources"])
     lesson = data["lesson"]
     assert lesson["concept"]["explanation"] == "MISSING"
@@ -138,3 +138,19 @@ def test_complete_subtopic_template_is_not_changed_by_default(tmp_path: Path) ->
     assert lesson["meta"]["fields_from_default_template"] == []
     assert render_block_reason(lesson) is None
     assert lesson["slides"][3]["answer"] == 3
+
+
+def test_subject_shared_default_template_is_used(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    series = project.series(SERIES)
+    shared = exam_lesson.subject_default_template_path(series)
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    shared.write_text(exam_lesson.packaged_default_template_path().read_text(encoding="utf-8"), encoding="utf-8")
+    build_exam_lesson(series, "st-2-2")
+    lesson = _lesson(project, "st-2-2")
+    meta = lesson["meta"]
+    assert meta["default_template"] == "sources/msce-scholarship/class-4/paper-1/marathi/templates/syllabus-lesson.default.json"
+    assert meta["authoring_mode"] == "default_template"
+    inv = {i["kind"]: i for i in meta["source_inventory"]}
+    assert "notes" in inv
+    assert meta["render_blocked"] is True

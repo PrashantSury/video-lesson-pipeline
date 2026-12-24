@@ -1799,21 +1799,43 @@ DEFAULT_TEMPLATE_REL = "src/vlp/assets/templates/syllabus-lesson.default.json"
 _LESSON_SECTIONS = ("concept", "examples", "common_mistake")
 
 
-def default_template_path() -> Path:
-    """The one shared default template for anything missing in a syllabus sub-topic lesson."""
+def packaged_default_template_path() -> Path:
+    """The packaged copy of the one shared default template."""
     return Path(__file__).resolve().parent / "assets" / "templates" / "syllabus-lesson.default.json"
 
 
-def load_default_template() -> dict[str, Any]:
+def subject_default_template_path(series: Series) -> Path:
+    """The one shared default template stored with the subject's templates."""
+    return series.subject_dir / "templates" / "syllabus-lesson.default.json"
+
+
+def default_template_path(series: Series | None = None) -> Path:
+    """The one shared default template for anything missing in a syllabus sub-topic lesson.
+
+    A shared default saved in the subject templates folder is used when it is present.
+    Otherwise the packaged shared default is used.
+    """
+    if series is not None:
+        shared = subject_default_template_path(series)
+        if shared.is_file() and not shared.is_symlink():
+            return shared
+    return packaged_default_template_path()
+
+
+def load_default_template(series: Series | None = None) -> dict[str, Any]:
     try:
-        data = json.loads(default_template_path().read_text(encoding="utf-8"))
+        data = json.loads(default_template_path(series).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
 
-def _default_template_label() -> str:
-    path = default_template_path()
+def _default_template_label(series: Series | None = None) -> str:
+    path = default_template_path(series)
+    if series is not None:
+        root = series.project.root
+        if path.is_relative_to(root):
+            return path.relative_to(root).as_posix()
     repo = Path(__file__).resolve().parents[2]
     return path.relative_to(repo).as_posix() if path.is_relative_to(repo) else str(path)
 
@@ -1889,6 +1911,10 @@ def apply_default_template_to_sources(
     """
     slots = {str(s.get("kind")): s for s in default.get("sources") or [] if isinstance(s, dict)}
     used: list[str] = []
+    present = {str(entry.get("kind")) for entry in inventory}
+    for kind, slot in slots.items():
+        if kind not in present:
+            inventory.append({"kind": kind, "status": "MISSING", "file": "MISSING", "page": "MISSING"})
     for entry in inventory:
         slot = slots.get(str(entry.get("kind")))
         if slot is None:
@@ -1918,6 +1944,8 @@ def teacher_template_path(series: Series, episode: str) -> Path | None:
         if path.is_file() and not path.is_symlink():
             return path
     return None
+
+
 
 
 def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path: Path | None) -> list[dict[str, Any]]:
@@ -1980,8 +2008,8 @@ def syllabus_source_inventory(series: Series, row: dict[str, Any], template_path
                 "file": ", ".join(books) if books else "MISSING",
                 "page": pages_in([root / b for b in books]) if books else "MISSING"})
 
-    for kind in ("practice-papers", "previous-papers", "answer-keys"):
-        found = files(subject / kind, (".pdf", ".json", ".txt", ".md"))
+    for kind in ("practice-papers", "previous-papers", "answer-keys", "notes"):
+        found = files(subject / kind, (".pdf", ".json", ".txt", ".md", ".yaml"))
         out.append({"kind": kind, "status": "FOUND" if found else "MISSING",
                     "file": ", ".join(found) if found else "MISSING",
                     "page": pages_in([subject / kind / name for name in found]) if found else "MISSING"})
@@ -2035,7 +2063,7 @@ def build_syllabus_episode_lesson(
     template.setdefault("id", episode)
     # One shared default template for anything still missing. The sub-topic teacher template wins;
     # the default only marks still-missing fields and sources as MISSING and never unblocks rendering.
-    default_template = load_default_template()
+    default_template = load_default_template(series)
     template, fields_from_default = apply_default_template(template, default_template)
     inventory = syllabus_source_inventory(series, row, template_path)
     sources_from_default = apply_default_template_to_sources(inventory, default_template)
@@ -2043,7 +2071,7 @@ def build_syllabus_episode_lesson(
         template, syllabus_row=row, source_inventory=inventory, language=series.language,
     )
     lesson["id"] = episode
-    lesson["meta"]["default_template"] = _default_template_label() if default_template else None
+    lesson["meta"]["default_template"] = _default_template_label(series) if default_template else None
     lesson["meta"]["fields_from_default_template"] = fields_from_default
     lesson["meta"]["sources_from_default_template"] = sources_from_default
     lesson["meta"]["authoring_mode"] = "teacher_template" if template_path is not None else "default_template"
@@ -2144,6 +2172,7 @@ def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | 
             other_lesson = not is_untouched_draft(data if isinstance(data, dict) else {})
     if lesson_built and isinstance(meta.get("source_inventory"), list):
         inventory = [dict(x) for x in meta["source_inventory"] if isinstance(x, dict)]
+        apply_default_template_to_sources(inventory, load_default_template(series))
         missing = [str(m) for m in (meta.get("missing_explanations") or [])]
         blocked = bool(meta.get("render_blocked")) or bool(missing)
     else:
@@ -2155,7 +2184,7 @@ def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | 
             except (OSError, ValueError):
                 template = {}
         template.setdefault("id", episode)
-        default_template = load_default_template()
+        default_template = load_default_template(series)
         template, _ = apply_default_template(template, default_template)
         inventory = syllabus_source_inventory(series, row, template_path)
         apply_default_template_to_sources(inventory, default_template)
@@ -2199,7 +2228,7 @@ def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | 
             if template_path is not None and template_path.is_relative_to(series.project.root)
             else (template_path.name if template_path is not None else "MISSING")
         ),
-        "default_template": _default_template_label(),
+        "default_template": _default_template_label(series),
         "sources": sources,
         "missing_sources": missing_sources,
         "missing_parts": missing,

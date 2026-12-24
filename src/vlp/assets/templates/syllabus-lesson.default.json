@@ -13,6 +13,7 @@
     {"kind": "practice-papers", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
     {"kind": "previous-papers", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
     {"kind": "answer-keys", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
+    {"kind": "notes", "status": "MISSING", "file": "MISSING", "page": "MISSING"},
     {"kind": "teacher-template", "status": "MISSING", "file": "MISSING", "page": "MISSING"}
   ],
   "lesson": {

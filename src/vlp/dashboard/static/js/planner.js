@@ -881,7 +881,7 @@ export function groupedVideosPanel(data, actions = {}) {
 
 const SYLLABUS_SOURCE_LABEL = {
   syllabus: "Syllabus", textbook: "Textbook", "practice-papers": "Practice papers",
-  "previous-papers": "Previous papers", "answer-keys": "Answer key", "teacher-template": "Teacher explanations",
+  "previous-papers": "Previous papers", "answer-keys": "Answer key", "notes": "Notes", "teacher-template": "Teacher explanations",
 };
 
 // One syllabus sub-topic: build its lesson, see sources and pages, see what is MISSING, make the video when allowed.
