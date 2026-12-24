@@ -1,0 +1,15 @@
+# Created from the Planner (New series). Lessons are added from the Planner.
+name: msce-scholarship-class-4-paper-1-maths
+language: mr
+audience: Class 4 students preparing for MSCE Scholarship (Std 4 PSE / Std 7 UPS;
+  Std 5 PUP / Std 8 PSS) (Maths)
+style:
+  qa:
+    duration_min: 180
+    duration_max: 420
+sources:
+  exam: msce-scholarship
+  class: class-4
+  paper: paper-1
+  subject: maths
+episodes: []

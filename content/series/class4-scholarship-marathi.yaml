@@ -309,3 +309,48 @@ episodes:
 - id: lesson-0306
   topic: मला माझ्या आईचा अभिमान वाटतो
   lesson: content/lessons/class4-scholarship-marathi/lesson-0306.json
+- id: lesson-0307
+  topic: आनंदी-आनंद गडे! (कविता)
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0307.json
+  textbook:
+    ref: b3507096fa13-6
+    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
+    chapter: 6
+    pages:
+    - 26
+    - 30
+    pdf_pages:
+    - 36
+    - 40
+- id: lesson-0308
+  topic: डोंगरदादा
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0308.json
+  textbook:
+    ref: b3507096fa13-7
+    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
+    chapter: 7
+    pages:
+    - 31
+    - 36
+    pdf_pages:
+    - 41
+    - 46
+- id: lesson-0309
+  topic: आनंदी-आनंद गडे! (कविता)
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0309.json
+- id: lesson-0310
+  topic: डोंगरदादा
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0310.json
+- id: lesson-0311
+  topic: माझ्या आठवणी
+  lesson: content/lessons/class4-scholarship-marathi/lesson-0311.json
+  textbook:
+    ref: b3507096fa13-8
+    file: boards/balbharati/class-4/marathi/marathi/401060001.pdf
+    chapter: 8
+    pages:
+    - 37
+    - 39
+    pdf_pages:
+    - 47
+    - 49
