@@ -2089,3 +2089,125 @@ def render_block_reason(lesson_data: dict[str, Any]) -> str | None:
     if meta.get("render_blocked") or missing:
         return "MISSING teacher explanation: " + (", ".join(missing) or "required content") + ". Rendering is blocked."
     return None
+
+
+
+_PART_LABELS = {
+    "concept.points": "Concept points",
+    "concept.explanation": "Concept explanation",
+    "examples.items": "Examples",
+    "examples.explanation": "Examples explanation",
+    "common_mistake.points": "Common mistake points",
+    "common_mistake.explanation": "Common mistake explanation",
+    "mcqs": "Practice questions (question, options, answer, method, why right, why each other option is wrong)",
+}
+
+
+def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | None:
+    """Read-only syllabus sub-topic status for the Dashboard. Writes nothing and generates nothing.
+
+    Shows the source files with pages, which sources and lesson parts are MISSING, the one default
+    template used for missing parts, whether the lesson can be built, and whether a video may start.
+    Before the lesson is built, the missing parts are worked out in memory with the same builder.
+    """
+    ep = syllabus_subtopic_episode(series, episode)
+    if ep is None:
+        return None
+    from vlp import syllabus as syllabus_mod
+
+    objective = str(ep.get("syllabus_objective_id") or "")
+    try:
+        rows = syllabus_mod.curriculum(series)
+    except Exception:
+        rows = []
+    row = next((r for r in rows if str(r.get("id")) == objective), None) or {
+        "id": objective, "topic": str(ep.get("unit") or ""),
+        "objective": str(ep.get("subtopic") or ep.get("topic") or episode),
+    }
+    template_path = teacher_template_path(series, episode)
+    lesson_path = series.lesson_path(episode)
+    lesson_built = False
+    meta: dict[str, Any] = {}
+    other_lesson = False
+    if lesson_path.is_file():
+        try:
+            data = json.loads(lesson_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        raw_meta = data.get("meta") if isinstance(data, dict) else None
+        if isinstance(raw_meta, dict) and raw_meta.get("lesson_mode") == "syllabus_concept":
+            lesson_built = True
+            meta = raw_meta
+        else:
+            from vlp.dashboard.lesson_form import is_untouched_draft
+
+            other_lesson = not is_untouched_draft(data if isinstance(data, dict) else {})
+    if lesson_built and isinstance(meta.get("source_inventory"), list):
+        inventory = [dict(x) for x in meta["source_inventory"] if isinstance(x, dict)]
+        missing = [str(m) for m in (meta.get("missing_explanations") or [])]
+        blocked = bool(meta.get("render_blocked")) or bool(missing)
+    else:
+        template: dict[str, Any] = {}
+        if template_path is not None:
+            try:
+                loaded = json.loads(template_path.read_text(encoding="utf-8"))
+                template = loaded if isinstance(loaded, dict) else {}
+            except (OSError, ValueError):
+                template = {}
+        template.setdefault("id", episode)
+        default_template = load_default_template()
+        template, _ = apply_default_template(template, default_template)
+        inventory = syllabus_source_inventory(series, row, template_path)
+        apply_default_template_to_sources(inventory, default_template)
+        preview = build_syllabus_concept_lesson(
+            template, syllabus_row=row, source_inventory=inventory, language=series.language,
+        )
+        pmeta = preview.get("meta") if isinstance(preview.get("meta"), dict) else {}
+        missing = [str(m) for m in (pmeta.get("missing_explanations") or [])]
+        blocked = bool(pmeta.get("render_blocked")) or bool(missing)
+    sources = [{
+        "kind": str(item.get("kind") or ""),
+        "status": str(item.get("status") or "MISSING"),
+        "file": str(item.get("file") or "MISSING"),
+        "page": str(item.get("page") or "MISSING"),
+        "from_default_template": bool(item.get("from_default_template") or item.get("page_from_default_template")),
+    } for item in inventory]
+    missing_sources = [s["kind"] for s in sources if s["status"] == "MISSING"]
+    frozen = _approved_or_protected(series, episode) is not None
+    can_build = not frozen and not other_lesson
+    if lesson_built:
+        build_label = "Rebuild syllabus lesson"
+        build_action = "rebuild"
+    else:
+        build_label = "Build syllabus lesson"
+        build_action = "script"
+    if not lesson_built:
+        video_reason = "Build the syllabus lesson first."
+    elif blocked:
+        video_reason = "Rendering is blocked: MISSING " + ", ".join(missing or ["required explanations"]) + "."
+    elif frozen:
+        video_reason = "This lesson is approved or uploaded and is kept as it is."
+    else:
+        video_reason = ""
+    return {
+        "episode": episode,
+        "syllabus_objective_id": objective,
+        "lesson_built": lesson_built,
+        "other_lesson": other_lesson,
+        "teacher_template": (
+            template_path.relative_to(series.project.root).as_posix()
+            if template_path is not None and template_path.is_relative_to(series.project.root)
+            else (template_path.name if template_path is not None else "MISSING")
+        ),
+        "default_template": _default_template_label(),
+        "sources": sources,
+        "missing_sources": missing_sources,
+        "missing_parts": missing,
+        "missing_part_labels": [_PART_LABELS.get(m, m) for m in missing],
+        "render_blocked": blocked,
+        "can_build": can_build,
+        "build_label": build_label,
+        "build_action": build_action,
+        "can_make_video": lesson_built and not blocked and not frozen,
+        "video_reason": video_reason,
+    }

@@ -1673,7 +1673,13 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                                     raw_lesson = json.loads(lesson_path.read_text(encoding="utf-8"))
                                 except (OSError, ValueError):
                                     raw_lesson = {}
-                                if exam_lesson.classify_lesson_origin(raw_lesson) == "user_authored":
+                                syllabus_built = (
+                                    isinstance(raw_lesson, dict)
+                                    and isinstance(raw_lesson.get("meta"), dict)
+                                    and raw_lesson["meta"].get("lesson_mode") == "syllabus_concept"
+                                    and exam_lesson.syllabus_subtopic_episode(series, episode) is not None
+                                )
+                                if not syllabus_built and exam_lesson.classify_lesson_origin(raw_lesson) == "user_authored":
                                     control_error(
                                         409, f"{episode} was written or edited by you and cannot be overwritten automatically.",
                                     )

@@ -57,10 +57,12 @@ def process(project: Project, job_id: str) -> None:
     if row is None:
         raise ValueError("unknown generation job")
     accepted = {"manual", "template", "textbook"}
-    actions = {"script", "plan-only", "use-plan"}
+    actions = {"script", "plan-only", "use-plan", "rebuild"}
     if row["provider"] not in accepted or row["action"] not in actions:
         raise ValueError("invalid generation job")
-    if row["action"] != "script" and row["provider"] != "template":
+    if row["action"] == "rebuild" and row["provider"] != "textbook":
+        raise ValueError("rebuild requires the textbook provider")
+    if row["action"] not in ("script", "rebuild") and row["provider"] != "template":
         raise ValueError("selected script provider does not support this action")
     store.update(job_id, status="running", progress=0)
     try:

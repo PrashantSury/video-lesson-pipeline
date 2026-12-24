@@ -813,7 +813,7 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
 }
 
 // Videos grouped as exam > class > paper > subject > syllabus topic > sub-topic, with the source files.
-export function groupedVideosPanel(data) {
+export function groupedVideosPanel(data, actions = {}) {
   const grouped = data.grouped_videos;
   if (!grouped || !(grouped.syllabus_topics || []).length) return null;
   const panel = el("details", null, "card planner-grouped-videos");
@@ -835,6 +835,9 @@ export function groupedVideosPanel(data) {
       const videos = (st.videos || []).map(v => v.episode + (v.display_status ? " (" + v.display_status + ")" : ""));
       item.append(el("strong", st.id + " " + st.objective),
         el("span", " · " + (st.stage || "Uncovered") + " · " + (videos.length ? videos.join(", ") : "No video yet")));
+      for (const v of st.videos || []) {
+        if (v.syllabus_lesson) item.append(syllabusLessonBox(v, actions));
+      }
       list.append(item);
     }
     box.append(list);
@@ -860,7 +863,78 @@ export function groupedVideosPanel(data) {
   if (!fileList.children.length) fileList.append(el("li", "No source files found yet."));
   sources.append(fileList);
   panel.append(sources);
+  const template = data.default_missing_template;
+  if (template && template.content) {
+    const box = el("details", null, "planner-default-template");
+    box.id = "planner-default-template";
+    box.append(el("summary", "Default template for anything missing"));
+    box.append(el("p", "File: " + template.path + ". It is used for every missing source and every missing "
+      + "lesson part. Missing parts stay MISSING; nothing is written by AI and no answer is invented.",
+      "planner-default-template-note"));
+    const pre = el("pre", JSON.stringify(template.content, null, 2), "planner-default-template-json");
+    pre.setAttribute("aria-label", "Default template contents");
+    box.append(pre);
+    panel.append(box);
+  }
   return panel;
+}
+
+const SYLLABUS_SOURCE_LABEL = {
+  syllabus: "Syllabus", textbook: "Textbook", "practice-papers": "Practice papers",
+  "previous-papers": "Previous papers", "answer-keys": "Answer key", "teacher-template": "Teacher explanations",
+};
+
+// One syllabus sub-topic: build its lesson, see sources and pages, see what is MISSING, make the video when allowed.
+function syllabusLessonBox(video, actions) {
+  const info = video.syllabus_lesson;
+  const box = el("div", null, "planner-syllabus-lesson");
+  box.dataset.episode = video.episode;
+  box.append(el("p", "Lesson: " + (info.lesson_built ? "built" : "not built yet")
+    + " · Teacher explanations: " + (info.teacher_template || "MISSING"), "planner-syllabus-lesson-state"));
+  const table = el("table", null, "planner-syllabus-sources");
+  const head = document.createElement("tr");
+  for (const label of ["Source", "Status", "File", "Page"]) head.append(el("th", label));
+  const thead = document.createElement("thead");
+  thead.append(head);
+  table.append(thead);
+  const body = document.createElement("tbody");
+  for (const s of info.sources || []) {
+    const tr = document.createElement("tr");
+    tr.dataset.status = s.status;
+    tr.append(el("td", SYLLABUS_SOURCE_LABEL[s.kind] || s.kind), el("td", s.status), el("td", s.file),
+      el("td", s.page + (s.from_default_template && s.status !== "MISSING" ? " (from default template)" : "")));
+    body.append(tr);
+  }
+  table.append(body);
+  box.append(table);
+  const missingSources = info.missing_sources || [];
+  box.append(el("p", "Missing sources: " + (missingSources.length
+    ? missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", ") : "none"), "planner-syllabus-missing-sources"));
+  const missingParts = info.missing_part_labels || [];
+  box.append(el("p", "Missing lesson parts: " + (missingParts.length ? missingParts.join("; ") : "none"),
+    "planner-syllabus-missing-parts"));
+  box.append(el("p", "Default template used for missing parts: " + (info.default_template || "-"),
+    "planner-syllabus-default"));
+  const buttons = el("div", null, "planner-syllabus-actions");
+  const build = el("button", info.build_label || "Build syllabus lesson", "btn planner-syllabus-build");
+  build.type = "button";
+  build.disabled = !info.can_build;
+  build.setAttribute("aria-label", (info.build_label || "Build syllabus lesson") + " " + video.episode);
+  build.addEventListener("click", () => actions.build && actions.build(video.episode, info.build_action || "script"));
+  buttons.append(build);
+  const make = el("button", "Make video", "btn planner-syllabus-video");
+  make.type = "button";
+  make.disabled = !info.can_make_video;
+  make.setAttribute("aria-label", "Make video " + video.episode);
+  make.addEventListener("click", () => actions.makeVideo && actions.makeVideo(video.episode));
+  buttons.append(make);
+  box.append(buttons);
+  box.append(el("small", info.can_make_video
+    ? "The lesson is ready. Press Make video, or select it and press Make videos for selected lessons."
+    : (info.video_reason || "") + (info.lesson_built
+      ? " Add the missing teacher explanations to the teacher template, then press Rebuild syllabus lesson."
+      : ""), "planner-syllabus-video-note"));
+  return box;
 }
 
 export function syllabusPanel(data) {
@@ -1832,7 +1906,12 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   checkResult.setAttribute("aria-live", "polite");
   checkResult.hidden = true;
   const syllabus = syllabusPanel(data);
-  const groupedVideos = groupedVideosPanel(data);
+  const groupedVideos = groupedVideosPanel(data, {
+    build: (episode, action) => startGeneration([episode], "textbook", action),
+    makeVideo: episode => change({
+      action: "run_selected", episodes: JSON.stringify([episode]), voice: voice.value,
+    }),
+  });
   lessons.append(queue, add);
   settings.append(start, generationForm);
   monitor.append(generationJobs, recent, approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
@@ -1840,7 +1919,8 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   if (resetSeries) message.textContent = "The previous series is unavailable. Check the series before continuing.";
   workspace = guidedWorkspace(view, data, [setup, lessons, settings, null, monitor], initial,
     () => start.requestSubmit());
-  if (groupedVideos) workspace.side.append(groupedVideos);
+  // Full width under the lesson table, so each sub-topic's sources, missing parts and buttons are readable.
+  if (groupedVideos) lessons.append(groupedVideos);
   if (syllabus) workspace.side.append(syllabus);
   workspace.side.append(createCoveragePanel());
   view.querySelector(".planner-guide").append(message, checkResult, generationStatus);

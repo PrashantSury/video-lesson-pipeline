@@ -556,6 +556,13 @@ class Plan:
                     ex.update(panel(s, e, lesson_data))
                 except (ValueError, OSError, KeyError, TypeError):
                     ex["image_warning"] = "Check the saved images and their source files."
+            if is_syllabus_subtopic:
+                try:
+                    status = exam_lesson.syllabus_dashboard_status(s, e)
+                except (OSError, ValueError, KeyError, TypeError):
+                    status = None
+                if status is not None:
+                    ex["syllabus_lesson"] = status
             self.exam_info[e] = ex
             if draft and form is None and not continue_run:
                 self.statuses[e] = {
@@ -595,6 +602,16 @@ class Plan:
         """
         if not IDENT.fullmatch(e) or e not in self.info:
             return f"{e} has an invalid episode ID. Fix the ID in the series file."
+        syllabus_status = (self.exam_info.get(e) or {}).get("syllabus_lesson")
+        if (
+            isinstance(syllabus_status, dict)
+            and not syllabus_status.get("can_make_video")
+            and syllabus_status.get("video_reason")
+        ):
+            return f"{e}: {syllabus_status['video_reason']} " + (
+                "Add the missing teacher explanations in the teacher template, then rebuild the lesson."
+                if syllabus_status.get("lesson_built") else "Press Build syllabus lesson on its row."
+            )
         i = self.info[e]
         ep = i["state"]
         if i["workflow_run"]:
@@ -652,7 +669,12 @@ class Plan:
         i = self.info[e]
         problems: list[str] = []
         notes: list[str] = []
-        if not i["lesson_exists"]:
+        syllabus_status = (self.exam_info.get(e) or {}).get("syllabus_lesson")
+        if isinstance(syllabus_status, dict) and not i["lesson_exists"]:
+            notes.append(f"{e} has no lesson yet. Press Build syllabus lesson on its row.")
+            if syllabus_status.get("missing_part_labels"):
+                notes.append("Missing: " + ", ".join(syllabus_status["missing_part_labels"]) + ".")
+        elif not i["lesson_exists"]:
             if not i["template_exists"] and i["textbook_ready"]:
                 notes.append(f"{e} has no lesson yet. It will be built from the textbook when you select it "
                              "and press Make videos.")
@@ -675,6 +697,7 @@ class Plan:
 
     def _check_lesson_file(self, e: str, problems: list[str], notes: list[str]) -> dict[str, Any]:
         s = self.series
+        syllabus_status = (self.exam_info.get(e) or {}).get("syllabus_lesson")
         data = json.loads(s.lesson_path(e).read_text(encoding="utf-8"))
         form = form_shape(data)
         if self.info[e]["draft"]:
@@ -685,6 +708,16 @@ class Plan:
                     problems.append("Every part is filled in. Press Save in Finish lesson to finish the draft.")
             else:
                 problems.append(explain_code("DRAFT", e) or "")
+        elif isinstance(syllabus_status, dict) and syllabus_status.get("lesson_built"):
+            if syllabus_status.get("missing_part_labels"):
+                problems.append("MISSING teacher explanation: "
+                                + ", ".join(syllabus_status["missing_part_labels"])
+                                + ". Add it in the teacher template, then press Rebuild syllabus lesson. "
+                                "Rendering is blocked.")
+            if syllabus_status.get("missing_sources"):
+                notes.append("Missing sources: " + ", ".join(syllabus_status["missing_sources"]) + ".")
+            if not problems:
+                return Plan._check_finished(self, e, s, notes)
         else:
             from vlp.lesson import validate
             from vlp.pipeline import Pipeline
@@ -701,6 +734,20 @@ class Plan:
                     notes.append(f"The finished video must last at least {int(low) // 60} min {int(low) % 60} s. "
                                  "The quality check measures this after the video is made; "
                                  "if it is too short, add more explanation.")
+        return {"episode": e, "ok": not problems, "problems": problems, "notes": notes}
+
+    def _check_finished(self, e: str, s: Any, notes: list[str]) -> dict[str, Any]:
+        problems: list[str] = []
+        from vlp.lesson import validate
+        from vlp.pipeline import Pipeline
+
+        pipe = Pipeline(s)
+        lesson = Lesson.load(s.lesson_path(e))
+        sty = pipe.style_for(lesson)
+        errors = validate(lesson, sty.get("speech_rules", {}), sty["voices"], sty, theme=pipe.theme(lesson))
+        problems += list(dict.fromkeys(plain_problem(err, form=False) for err in errors))
+        if not problems:
+            notes.append("No problems found. Select it and press Make videos.")
         return {"episode": e, "ok": not problems, "problems": problems, "notes": notes}
 
     def _own_run(self, run: str) -> list[Any]:
@@ -1108,6 +1155,10 @@ class Plan:
             "syllabus_error": self.syllabus_error,
             "grouped_videos": grouped_videos,
             "source_files": grouped_videos["source_files"],
+            "default_missing_template": (
+                {"path": exam_lesson._default_template_label(), "content": exam_lesson.load_default_template()}
+                if any(isinstance(x.get("syllabus_lesson"), dict) for x in self.exam_info.values()) else None
+            ),
             "revision": self.rev,
             "suggested_prefix": self.suggested_prefix,
             "suggested_ids": mint_episode_ids(self.suggested_prefix, 32, set(self.reserved)),
