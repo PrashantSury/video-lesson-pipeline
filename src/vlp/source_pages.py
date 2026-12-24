@@ -45,6 +45,16 @@ SUBTOPIC_PAGE_TERMS: dict[str, tuple[str, ...]] = {
 }
 
 
+_DIGESTS: dict[tuple[str, int, int], str] = {}
+_PAGE_TEXTS: dict[tuple[str, str], list[str]] = {}
+
+
+def _remember_pages(key: tuple[str, str], texts: list[str]) -> None:
+    if len(_PAGE_TEXTS) >= 64:
+        _PAGE_TEXTS.clear()
+    _PAGE_TEXTS[key] = list(texts)
+
+
 _DAMAGED = re.compile(r"[\ufffd\x00-\x08\x0e-\x1f]")
 
 
@@ -70,16 +80,34 @@ def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> lis
 
     Results are cached by file hash so a source is read once. Returns [] when the PDF cannot be read.
     """
+    # Hashing reads the whole PDF. Remember the hash while the file's size and time are unchanged,
+    # so repeated Planner lookups of the same source do not re-read large textbooks.
     try:
-        digest = hashlib.sha256(pdf.read_bytes()).hexdigest()[:20]
+        stat = pdf.stat()
     except OSError:
         return []
+    stamp_key = (str(pdf.resolve()), stat.st_mtime_ns, stat.st_size)
+    digest = _DIGESTS.get(stamp_key)
+    if digest is None:
+        try:
+            digest = hashlib.sha256(pdf.read_bytes()).hexdigest()[:20]
+        except OSError:
+            return []
+        if len(_DIGESTS) >= 256:
+            _DIGESTS.clear()
+        _DIGESTS[stamp_key] = digest
+    memory_key = (digest, ocr_lang)
+    remembered = _PAGE_TEXTS.get(memory_key)
+    if remembered is not None:
+        return list(remembered)
     cache = _cache_dir(cache_root) / f"{digest}-{ocr_lang}.json"
     if cache.is_file():
         try:
             data = json.loads(cache.read_text(encoding="utf-8"))
             if isinstance(data, list):
-                return [str(p) for p in data]
+                texts = [str(p) for p in data]
+                _remember_pages(memory_key, texts)
+                return list(texts)
         except (OSError, ValueError):
             pass
     try:
@@ -119,7 +147,8 @@ def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> lis
             texts.append(text)
     with contextlib.suppress(OSError):
         cache.write_text(json.dumps(texts, ensure_ascii=False), encoding="utf-8")
-    return texts
+    _remember_pages(memory_key, texts)
+    return list(texts)
 
 
 def find_pages(texts: list[str], terms: tuple[str, ...]) -> list[int]:

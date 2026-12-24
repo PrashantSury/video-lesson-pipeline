@@ -231,8 +231,10 @@ def load_board_config(sources_root: Path) -> dict[str, dict[str, Any]]:
 
 def _load_yaml(path: Path) -> Any:
     """Parsed YAML; an empty or comments-only file is {} (not an error)."""
+    from vlp.yaml_cache import load_yaml_cached
+
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = load_yaml_cached(path)
     except yaml.YAMLError as exc:
         raise BoardError(f"{path}: invalid YAML ({' '.join(str(exc).split())})") from exc
     return {} if data is None else data

@@ -118,7 +118,9 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise ProfileError(f"Profile not found: {path}")
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        from vlp.yaml_cache import load_yaml_cached
+
+        data = load_yaml_cached(path)
     except (OSError, yaml.YAMLError) as exc:
         raise ProfileError(f"{path.name}: could not be read ({exc.__class__.__name__})") from exc
     if not isinstance(data, dict):

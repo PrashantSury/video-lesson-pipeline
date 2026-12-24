@@ -42,8 +42,10 @@ def nice(name: str) -> str:
 
 
 def _yaml(path: Path) -> dict[str, Any]:
+    from vlp.yaml_cache import load_yaml_cached
+
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = load_yaml_cached(path) or {}
     except (OSError, yaml.YAMLError):
         return {}
     return data if isinstance(data, dict) else {}
