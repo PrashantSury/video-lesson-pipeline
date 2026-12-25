@@ -966,9 +966,26 @@ def _enrich_objective_payload(
 
 
 def list_prep_catalog(
-    project: Project, *, exam: str = "", subject: str = ""
+    project: Project,
+    *,
+    exam: str = "",
+    subject: str = "",
+    force_refresh: bool = False,
 ) -> dict[str, Any]:
     """List exams -> subjects -> syllabus objectives for the guided teacher workflow."""
+    from vlp.dashboard.cache import get_cached
+
+    cache_key = f"prep_catalog:{project.root.resolve()}:{exam.strip().casefold()}:{subject.strip().casefold()}"
+
+    def _compute() -> dict[str, Any]:
+        return _list_prep_catalog_uncached(project, exam=exam, subject=subject)
+
+    return get_cached(cache_key, _compute, force=force_refresh)
+
+
+def _list_prep_catalog_uncached(
+    project: Project, *, exam: str = "", subject: str = ""
+) -> dict[str, Any]:
     series_dir = project.root / "content" / "series"
     exam_filter = exam.strip().casefold()
     subject_filter = subject.strip().casefold()

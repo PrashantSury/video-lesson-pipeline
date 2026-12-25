@@ -60,6 +60,8 @@ export async function showStudio(container, options = {}) {
     ],
     selectedSeriesKey: "",
     selectedEpisode: "",
+    searchQuery: "",
+    statusFilter: "all", // "all" | "rendered" | "ready" | "not_started"
     topicStatus: null,
     publishPreview: null,
     ollama: { available: false, models: [], catalog: [], recommended_model: "" },
@@ -100,8 +102,8 @@ export async function showStudio(container, options = {}) {
     state.banner = text ? { text, type } : null;
   }
 
-  async function refreshSeries(preserveSelection = true) {
-    const data = await apiGet("/api/studio/series");
+  async function refreshSeries(preserveSelection = true, forceRefresh = false) {
+    const data = await apiGet(forceRefresh ? "/api/studio/series?refresh=1" : "/api/studio/series");
     if (!isActive()) return;
     state.seriesList = Array.isArray(data.series) ? data.series : [];
     state.teachingStyles = Array.isArray(data.teaching_styles) ? data.teaching_styles : [];
@@ -377,35 +379,72 @@ export async function showStudio(container, options = {}) {
     `;
   }
 
+  function renderProgressRing(done, total) {
+    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+    const r = 14;
+    const c = 2 * Math.PI * r;
+    const dash = (pct / 100) * c;
+    return `
+      <span class="bento-ring" aria-label="${pct}% rendered">
+        <svg viewBox="0 0 36 36" width="36" height="36">
+          <circle class="bento-ring-track" cx="18" cy="18" r="${r}" />
+          <circle class="bento-ring-fill" cx="18" cy="18" r="${r}"
+            stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)" />
+        </svg>
+        <span class="bento-ring-label">${pct}%</span>
+      </span>
+    `;
+  }
+
   function renderStage1() {
     const ser = currentSeries();
+    const top = currentTopic();
     const seriesHtml = state.seriesList.length
       ? state.seriesList.map(s => {
           const active = ser && s.series === ser.series ? " is-selected" : "";
           return `
-            <button type="button" class="studio-series-item${active}" data-series="${esc(s.series)}">
-              <div class="studio-series-name">${esc(s.title)}</div>
-              <div class="studio-series-meta">
-                <span>${s.topic_count} topics</span>
-                <span>·</span>
-                <span>${s.rendered_count} rendered</span>
-                <span>·</span>
-                <span>${esc(s.language_label)}</span>
-              </div>
+            <button type="button" class="bento-series-card${active}" data-series="${esc(s.series)}">
+              ${renderProgressRing(s.rendered_count || 0, s.topic_count || 0)}
+              <span class="bento-series-text">
+                <span class="studio-series-name">${esc(s.title)}</span>
+                <span class="studio-series-meta">${s.rendered_count || 0}/${s.topic_count || 0} rendered · ${esc(s.language_label)}</span>
+              </span>
             </button>
           `;
         }).join("")
-      : `<div class="studio-empty">No syllabus series found yet. Click <strong>+ New Series</strong> to upload your syllabus &amp; textbook PDFs.</div>`;
+      : `<div class="studio-empty">No syllabus series found yet. Click <strong>+ New Series</strong> to upload your PDFs.</div>`;
 
-    const topics = ser?.topics || [];
+    const allTopics = ser?.topics || [];
+    const q = (state.searchQuery || "").trim().toLowerCase();
+    const filter = state.statusFilter || "all";
+    const topics = allTopics.filter(t => {
+      if (filter !== "all" && t.status !== filter) return false;
+      if (!q) return true;
+      const hay = `${t.code || ""} ${t.title || ""} ${t.unit || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    const filterCounts = {
+      all: allTopics.length,
+      rendered: allTopics.filter(t => t.status === "rendered").length,
+      ready: allTopics.filter(t => t.status === "ready").length,
+      not_started: allTopics.filter(t => t.status === "not_started").length,
+    };
+    const filterPills = ["all", "rendered", "ready", "not_started"].map(key => {
+      const labelMap = { all: "All", rendered: "Rendered", ready: "Ready", not_started: "Not started" };
+      const act = filter === key ? " is-active" : "";
+      return `<button type="button" class="bento-filter-pill${act}" data-topic-filter="${key}">${labelMap[key]} <span>${filterCounts[key]}</span></button>`;
+    }).join("");
+
     const topicsHtml = !ser
-      ? `<div class="studio-empty">Select or create a series on the left to see its syllabus topics.</div>`
+      ? `<div class="studio-empty">Select or create a series to view its syllabus topics.</div>`
       : topics.length
         ? topics.map(t => {
-            const btnLabel = t.has_video ? "View / Regenerate →" : "Generate Video →";
+            const isSel = top && t.episode === top.episode ? " is-selected" : "";
+            const btnLabel = t.has_video ? "Open →" : "Generate →";
             const btnClass = t.has_video ? "studio-btn" : "studio-btn studio-btn-primary";
             return `
-              <div class="studio-topic-row">
+              <div class="studio-topic-row${isSel}" data-select-topic="${esc(t.episode)}">
                 <div class="studio-topic-info">
                   <div class="studio-topic-title">${esc(t.code && t.code !== t.title ? t.code + " — " + t.title : t.title)}</div>
                   <div class="studio-topic-meta">
@@ -418,30 +457,87 @@ export async function showStudio(container, options = {}) {
               </div>
             `;
           }).join("")
-        : `<div class="studio-empty">No topics parsed yet for <strong>${esc(ser.title)}</strong>. Upload a syllabus PDF in <strong>+ New Series</strong> to populate topics automatically.</div>`;
+        : `<div class="studio-empty">No topics match this filter.</div>`;
+
+    const styleObj = state.teachingStyles.find(st => (st.style_id || st.id) === (state.settings.teachingStyle || ser?.recommended_teaching_style));
+    const activeStyleLabel = styleObj ? (styleObj.label || styleObj.style_id) : "Auto (Recommended)";
+    const qaLabel = top?.qa_passed ? "PASS · Ready" : (top?.has_video ? "Check QA" : "Pending render");
+    const qaTone = top?.qa_passed ? "is-pass" : (top?.has_video ? "is-warn" : "");
+    const thumbUrl = ser && top && top.has_video
+      ? `/api/media/${encodeURIComponent(ser.series)}/${encodeURIComponent(top.episode)}/thumbnail.png`
+      : "";
 
     return `
-      <div class="studio-grid">
-        <section class="studio-card" aria-label="Syllabus Series">
-          <div class="studio-card-head">
-            <div>
-              <h2 class="studio-card-title">Syllabus Series</h2>
-              <div class="studio-card-sub">Auto-loaded from sources/</div>
+      <div class="bento-grid">
+        <div class="bento-col-left">
+          <section class="studio-card bento-tile" aria-label="Syllabus Series">
+            <div class="studio-card-head">
+              <div>
+                <h2 class="studio-card-title">Educational Series</h2>
+                <div class="studio-card-sub">Cached for instant loading</div>
+              </div>
+              <div class="studio-action-row">
+                <button type="button" class="studio-btn studio-btn-subtle" id="studio-refresh-btn" title="Re-scan sources/">Refresh</button>
+                <button type="button" class="studio-btn studio-btn-primary" id="studio-new-series-btn">+ New Series</button>
+              </div>
             </div>
-            <button type="button" class="studio-btn studio-btn-primary" id="studio-new-series-btn">+ New Series</button>
-          </div>
-          <div class="studio-series-list">${seriesHtml}</div>
-        </section>
+            <div class="bento-series-grid">${seriesHtml}</div>
+          </section>
 
-        <section class="studio-card" aria-label="Topics">
-          <div class="studio-card-head">
-            <div>
-              <h2 class="studio-card-title">${ser ? esc(ser.title) : "Syllabus Topics"}</h2>
-              <div class="studio-card-sub">${ser ? `${ser.topic_count} topics · Pick one to generate its video` : "Choose a series"}</div>
+          <section class="studio-card bento-tile" aria-label="Topic Queue">
+            <div class="studio-card-head">
+              <div>
+                <h2 class="studio-card-title">${ser ? esc(ser.title) : "Topic Queue"}</h2>
+                <div class="studio-card-sub">${topics.length} of ${allTopics.length} topics shown</div>
+              </div>
             </div>
+            <div class="bento-toolbar">
+              <input type="search" class="studio-input bento-search" id="studio-topic-search" placeholder="Search topics or units…" value="${esc(state.searchQuery)}" />
+              <div class="bento-filters">${filterPills}</div>
+            </div>
+            <div class="studio-topic-list bento-topic-scroll">${topicsHtml}</div>
+          </section>
+        </div>
+
+        <div class="bento-col-right">
+          <section class="studio-card bento-tile bento-preview-tile" aria-label="Selected Lesson Preview">
+            <div class="studio-card-head">
+              <div>
+                <h2 class="studio-card-title">${top ? esc(top.title) : "Lesson Preview"}</h2>
+                <div class="studio-card-sub">${top ? esc(top.unit || ser?.title || "") : "Select a topic"}</div>
+              </div>
+              ${top?.has_video ? '<span class="studio-badge studio-badge-rendered">Rendered</span>' : '<span class="studio-badge studio-badge-not_started">Preview</span>'}
+            </div>
+            <div class="bento-preview-frame">
+              ${thumbUrl
+                ? `<img src="${thumbUrl}" alt="Thumbnail for ${esc(top.title)}" class="bento-preview-img" onerror="this.style.display='none'" />`
+                : `<div class="studio-video-empty"><strong>${top ? esc(top.title) : "Select a topic"}</strong><span>Click Generate to build the 6-slide lesson, voiceover &amp; QA.</span></div>`}
+            </div>
+          </section>
+
+          <div class="bento-metrics-row">
+            <section class="studio-card bento-tile bento-metric">
+              <div class="bento-metric-label">QA Health</div>
+              <div class="bento-metric-value ${qaTone}">${esc(qaLabel)}</div>
+              <div class="studio-card-sub">Automated visual &amp; pronunciation checks</div>
+            </section>
+            <section class="studio-card bento-tile bento-metric">
+              <div class="bento-metric-label">Teaching Style</div>
+              <div class="bento-metric-value">${esc(activeStyleLabel)}</div>
+              <div class="studio-card-sub">Change anytime in Settings</div>
+            </section>
           </div>
-          <div class="studio-topic-list">${topicsHtml}</div>
-        </section>
+
+          <section class="studio-card bento-tile bento-cta-tile">
+            <div>
+              <div class="bento-metric-label">Next Action</div>
+              <div class="bento-cta-title">${top ? (top.has_video ? "Preview, tweak style, or publish" : "Generate video for this topic") : "Choose a topic to begin"}</div>
+            </div>
+            <button type="button" class="studio-btn studio-btn-primary bento-cta-btn"${ser && top ? ` data-run-topic="${esc(top.episode)}" data-has-video="${top.has_video ? "1" : "0"}"` : " disabled"}>
+              ${top?.has_video ? "Open in Studio →" : "Generate Video →"}
+            </button>
+          </section>
+        </div>
       </div>
     `;
   }
@@ -804,6 +900,44 @@ export async function showStudio(container, options = {}) {
         try { localStorage.setItem("vlp-theme", next); } catch { /* Session only. */ }
       }
       render();
+    });
+
+    container.querySelector("#studio-refresh-btn")?.addEventListener("click", async () => {
+      const btn = container.querySelector("#studio-refresh-btn");
+      if (btn) { btn.disabled = true; btn.textContent = "Scanning…"; }
+      try {
+        await refreshSeries(true, true);
+        setBanner("Sources re-scanned and cache refreshed.", "success");
+      } catch (err) {
+        setBanner(err?.message || "Refresh failed.", "error");
+      }
+      render();
+    });
+
+    container.querySelector("#studio-topic-search")?.addEventListener("input", e => {
+      state.searchQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const input = container.querySelector("#studio-topic-search");
+      if (input) {
+        input.focus();
+        if (typeof pos === "number") input.setSelectionRange(pos, pos);
+      }
+    });
+
+    container.querySelectorAll("[data-topic-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.statusFilter = btn.dataset.topicFilter || "all";
+        render();
+      });
+    });
+
+    container.querySelectorAll("[data-select-topic]").forEach(row => {
+      row.addEventListener("click", e => {
+        if (e.target.closest("[data-run-topic]")) return;
+        state.selectedEpisode = row.dataset.selectTopic || "";
+        render();
+      });
     });
 
     container.querySelector("#studio-admin-btn")?.addEventListener("click", () => {

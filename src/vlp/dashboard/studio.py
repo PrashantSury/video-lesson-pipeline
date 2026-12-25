@@ -278,29 +278,45 @@ def _summarize_series_entry(project: Project, raw_entry: Mapping[str, Any]) -> d
     }
 
 
-def list_studio_series(project: Project, *, discover: bool = True) -> dict[str, Any]:
-    """List all syllabus-wise series and clean topic summaries for Stage 1."""
-    if discover:
-        try:
-            discover_series_from_sources(project)
-        except Exception as exc:  # pragma: no cover - defensive against partial source trees
-            log.warning("Series auto-discovery skipped: %s", exc)
+def list_studio_series(
+    project: Project,
+    *,
+    discover: bool = True,
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    """List all syllabus-wise series and clean topic summaries for Stage 1.
 
-    catalog = list_prep_catalog(project)
-    series_list: list[dict[str, Any]] = []
-    for raw_entry in catalog.get("series") or []:
-        if isinstance(raw_entry, Mapping):
-            summary = _summarize_series_entry(project, raw_entry)
-            if summary is not None:
-                series_list.append(summary)
+    Uses the shared Dashboard TTL cache so repeated screen loads stay sub-second;
+    pass `force_refresh=True` (or `?refresh=1`) to re-scan `sources/` immediately.
+    """
+    from vlp.dashboard.cache import get_cached
 
-    return {
-        "series": series_list,
-        "teaching_styles": list_teaching_styles(),
-        "languages": [{"key": k, "label": v} for k, v in LANGUAGES.items()],
-        "publish_enabled": False,
-        **human_gate_flags(),
-    }
+    cache_key = f"studio_series:{project.root.resolve()}:discover={int(discover)}"
+
+    def _compute() -> dict[str, Any]:
+        if discover:
+            try:
+                discover_series_from_sources(project)
+            except Exception as exc:  # pragma: no cover - defensive against partial source trees
+                log.warning("Series auto-discovery skipped: %s", exc)
+
+        catalog = list_prep_catalog(project, force_refresh=force_refresh)
+        series_list: list[dict[str, Any]] = []
+        for raw_entry in catalog.get("series") or []:
+            if isinstance(raw_entry, Mapping):
+                summary = _summarize_series_entry(project, raw_entry)
+                if summary is not None:
+                    series_list.append(summary)
+
+        return {
+            "series": series_list,
+            "teaching_styles": list_teaching_styles(),
+            "languages": [{"key": k, "label": v} for k, v in LANGUAGES.items()],
+            "publish_enabled": False,
+            **human_gate_flags(),
+        }
+
+    return get_cached(cache_key, _compute, force=force_refresh)
 
 
 def create_studio_series(project: Project, payload: Mapping[str, Any]) -> dict[str, Any]:

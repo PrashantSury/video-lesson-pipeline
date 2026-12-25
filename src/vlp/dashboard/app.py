@@ -462,7 +462,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.get_ai_status()
                     return
                 if path == "/api/studio/series":
-                    self.get_studio_series()
+                    self.get_studio_series(query)
                     return
                 if path == "/api/studio/topics/status":
                     self.get_studio_topic_status(query)
@@ -1716,8 +1716,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             self.json_reply(200, result)
 
-        def get_studio_series(self) -> None:
-            self.json_reply(200, list_studio_series(project))
+        def get_studio_series(self, query: dict[str, list[str]] | None = None) -> None:
+            force_refresh = bool(query and query.get("refresh") == ["1"])
+            self.json_reply(200, list_studio_series(project, force_refresh=force_refresh))
 
         def get_studio_topic_status(self, query: dict[str, list[str]]) -> None:
             series_key = query.get("series", [""])[0]
@@ -1740,6 +1741,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             self.json_reply(200, result)
 
         def post_studio_series_create(self) -> None:
+            from vlp.dashboard.cache import invalidate_cache
+
             payload = self._read_source_json(max_bytes=68 * 1024 * 1024)
             if payload is None:
                 return
@@ -1748,6 +1751,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             except StudioError as exc:
                 self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
                 return
+            invalidate_cache()
             self.json_reply(201 if result.get("created") else 200, result)
 
         def post_studio_topic_run(self) -> None:

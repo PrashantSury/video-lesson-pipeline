@@ -662,3 +662,218 @@ body.studio-mode .view-container {
   font-size: 16px;
   color: var(--text);
 }
+
+/* Design 3 — Structured Bento Workspace (Light & Dark Chai) */
+.bento-grid {
+  display: grid;
+  grid-template-columns: minmax(420px, 1.15fr) minmax(360px, 0.95fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.bento-col-left,
+.bento-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.bento-tile {
+  border-radius: 14px;
+}
+
+.bento-series-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.bento-series-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.bento-series-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.bento-series-card.is-selected {
+  border-color: var(--accent);
+  background: var(--warning-bg);
+}
+
+.bento-series-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bento-ring {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bento-ring circle {
+  fill: none;
+  stroke-width: 3.5;
+}
+
+.bento-ring-track {
+  stroke: var(--border-strong);
+}
+
+.bento-ring-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+
+.bento-ring-label {
+  position: absolute;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.bento-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.bento-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bento-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bento-filter-pill.is-active {
+  border-color: var(--accent);
+  background: var(--warning-bg);
+  color: var(--text);
+}
+
+.bento-filter-pill span {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.bento-topic-scroll {
+  max-height: 410px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.studio-topic-row {
+  cursor: pointer;
+}
+
+.studio-topic-row.is-selected {
+  border-color: var(--accent);
+  background: var(--warning-bg);
+}
+
+.bento-preview-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0a09;
+  border: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bento-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bento-metrics-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.bento-metric-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-subtle);
+  margin-bottom: 6px;
+}
+
+.bento-metric-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.bento-metric-value.is-pass {
+  color: var(--success);
+}
+
+.bento-metric-value.is-warn {
+  color: var(--warning);
+}
+
+.bento-cta-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.bento-cta-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.bento-cta-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .bento-grid {
+    grid-template-columns: 1fr;
+  }
+  .bento-metrics-row {
+    grid-template-columns: 1fr;
+  }
+}
