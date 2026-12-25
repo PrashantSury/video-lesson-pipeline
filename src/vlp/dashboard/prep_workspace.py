@@ -880,6 +880,15 @@ def _enrich_objective_payload(
 
     video_status = _video_revision_status(series, episode_id)
     guided_step = _compute_guided_step(raw, video_status)
+    from vlp.teaching_styles import list_teaching_styles, recommend_teaching_style
+
+    style_rec = recommend_teaching_style(
+        subject=str(info["subject"] or ""),
+        concept_family=str(raw.get("concept_family") or ""),
+        objective_title=topic_title,
+        source_mode=str(raw.get("source_mode") or ""),
+        language=series.language,
+    )
 
     return {
         "series": series.name,
@@ -942,6 +951,8 @@ def _enrich_objective_payload(
         "source_change_detected": bool(raw.get("source_change_detected", False)),
         "changed_sources": list(raw.get("changed_sources") or []),
         "approval_invalidated": bool(raw.get("approval_invalidated", False)),
+        "teaching_style_recommendation": style_rec,
+        "teaching_styles": list_teaching_styles(),
         **human_gate_flags(),
     }
 
@@ -1035,11 +1046,14 @@ def list_prep_catalog(
             )
 
     backend = resolve_lesson_prep_backend()
+    from vlp.teaching_styles import list_teaching_styles
+
     return {
         "exams": list(exams_map.values()),
         "series": series_entries,
         "guided_steps": list(GUIDED_STEPS),
         "field_status_legend": FIELD_STATUS_META,
+        "teaching_styles": list_teaching_styles(),
         "backend_mode": "lesson_prep" if backend is not None else "fallback",
         **human_gate_flags(),
     }
@@ -1121,7 +1135,12 @@ def save_objective_field_edits(
 
 
 def build_objective_lesson_preview(
-    project: Project, series_key: str, episode_id: str, *, force: bool = False
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    *,
+    force: bool = False,
+    teaching_style: str | None = None,
 ) -> dict[str, Any]:
     """Preview or rebuild the lesson JSON using the existing lesson builder."""
     series, _ = _resolve_series_and_episode(project, series_key, episode_id)
@@ -1142,7 +1161,7 @@ def build_objective_lesson_preview(
         ep_sub = exam_lesson.syllabus_subtopic_episode(series, episode_id)
         if ep_sub is not None:
             result = exam_lesson.build_syllabus_episode_lesson(
-                series, episode_id, ep_sub, force=force
+                series, episode_id, ep_sub, force=force, teaching_style=teaching_style
             )
             if isinstance(result, Mapping) and isinstance(result.get("slides"), list):
                 lesson_data = dict(result)

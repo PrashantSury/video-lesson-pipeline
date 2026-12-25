@@ -153,7 +153,7 @@ def test_syllabus_concept_lesson_visual_intents_cues_and_mcq_walkthrough() -> No
         subject="marathi",
     )
     assert lesson["meta"]["strategy_id"] == "marathi_prose"
-    s_concept, s_examples, s_mistake, s_mcq = lesson["slides"]
+    s_concept, s_examples, s_mistake, s_mcq = lesson["slides"][:4]
 
     # Contextual visual intents with required 'purpose'
     assert s_concept["visual_intent"]["layout_family"] == "split_callout"

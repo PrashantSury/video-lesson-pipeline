@@ -58,7 +58,7 @@ def test_task4_syllabus_concept_lesson_structure_and_explanations() -> None:
     assert lesson["meta"]["missing_explanations"] == []
 
     stages = [s["stage"] for s in lesson["slides"]]
-    assert stages == ["concept", "examples", "common_mistake", "mcq"]
+    assert stages == ["concept", "examples", "common_mistake", "mcq", "practice", "revision"]
 
     # No filler slide
     assert all(s.get("heading") != "परीक्षेत प्रश्न कसे विचारतात?" for s in lesson["slides"])

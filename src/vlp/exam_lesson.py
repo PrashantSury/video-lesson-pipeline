@@ -1783,6 +1783,23 @@ def _verify_syllabus_mcq_answer(
     )
 
 
+def _semantic_cue_bindings(items: list[str], *, role: str, prefix: str = "b") -> list[dict[str, Any]]:
+    """Build explicit narration-to-visual cue bindings instead of positional guesswork."""
+    bindings: list[dict[str, Any]] = []
+    for idx, text in enumerate(items, 1):
+        clean = str(text or "").strip()
+        if not clean or clean == "MISSING":
+            continue
+        bindings.append({
+            "cue_id": f"{prefix}{idx}",
+            "role": role,
+            "target_index": idx - 1,
+            "target_text": clean[:120],
+            "visual_action": "highlight_and_reveal",
+        })
+    return bindings
+
+
 def build_syllabus_concept_lesson(
     template: dict[str, Any],
     *,
@@ -1791,14 +1808,17 @@ def build_syllabus_concept_lesson(
     language: str = "mr",
     sources_root: Path | None = None,
     subject: str = "",
+    teaching_style: str | None = None,
 ) -> dict[str, Any]:
-    """Build one syllabus-subtopic lesson from a teacher-written template (Tasks 4 & 5).
+    """Build one syllabus-subtopic lesson from a teacher-written template (Tasks 4 & 5 + Batch B).
 
-    Structure: concept -> examples -> common_mistake -> mcqs (with method, why_right, and why_wrong
-    for every other option). Never AI-generates explanations; missing explanations or unverified
-    MCQ answers are marked MISSING and set render_blocked=True so rendering does not proceed.
+    Structure follows the resolved teaching style (concept, examples, common_mistake, mcqs with
+    method / why_right / why_wrong, plus optional independent practice & revision derived strictly
+    from verified lesson content). Never AI-generates explanations; missing explanations or
+    unverified MCQ answers are marked MISSING and set render_blocked=True so rendering does not proceed.
     """
     from vlp.depth_profiles import duration_budget_for_syllabus_weight
+    from vlp.teaching_styles import DEFERRED_CAPABILITIES, resolve_teaching_style
 
     missing_fields: list[str] = []
     answer_errors: list[str] = []
@@ -1817,8 +1837,19 @@ def build_syllabus_concept_lesson(
         concept_complexity=complexity,
         depth_profile=depth_profile,
     )
+    requested_style = teaching_style if teaching_style is not None else (
+        str(template.get("teaching_style")) if template.get("teaching_style") else None
+    )
+    style_obj, style_meta = resolve_teaching_style(
+        requested_style,
+        subject=subject.strip() or ("marathi" if language == "mr" else ""),
+        concept_family=str(syllabus_row.get("concept_family") or template.get("concept_family") or ""),
+        objective_title=subtopic_title,
+        language=language,
+    )
+    leads = style_obj.narration_lead_mr if language == "mr" else style_obj.narration_lead_en
 
-    slides: list[dict[str, Any]] = []
+    slides_by_stage: dict[str, list[dict[str, Any]]] = {}
 
     # Stage 1: Concept
     raw_concept = template.get("concept")
@@ -1829,23 +1860,29 @@ def build_syllabus_concept_lesson(
     if c_miss:
         missing_fields.append("concept.explanation")
     c_body = c_points or [subtopic_title]
-    c_say, c_cues = (["MISSING"], 0) if c_miss else _cued_explanation_say(c_expl, c_body, language, subject=subject)
-    slides.append({
+    c_say, c_cues = (
+        (["MISSING"], 0)
+        if c_miss
+        else _cued_explanation_say(f"{leads.get('concept', '')} {c_expl}".strip(), c_body, language, subject=subject)
+    )
+    slides_by_stage["concept"] = [{
         "id": "s01-concept",
         "kind": "text",
         "language": language,
         "stage": "concept",
         "pedagogy_stage": "concept",
         "section_id": "concept",
+        "teaching_style": style_obj.style_id,
         "heading": c_title,
         "points": c_body,
         "body": c_body,
         "explanation": c_expl,
         "narration_is_explanation": not c_miss,
         "cue_count": c_cues,
+        "cue_bindings": _semantic_cue_bindings(c_body, role="concept_point"),
         "visual_intent": {
             "purpose": "concept_overview",
-            "layout_family": "split_callout",
+            "layout_family": style_obj.concept_layout,
             "stage_label": "संकल्पना" if language == "mr" else "Concept",
             "accent": "blue",
             "callout": {
@@ -1855,7 +1892,7 @@ def build_syllabus_concept_lesson(
             },
         },
         "say": c_say,
-    })
+    }]
 
     # Stage 2: Examples
     raw_examples = template.get("examples")
@@ -1868,8 +1905,12 @@ def build_syllabus_concept_lesson(
     if ex_miss:
         missing_fields.append("examples.explanation")
     ex_body = ex_items or ["MISSING"]
-    ex_say, ex_cues = (["MISSING"], 0) if ex_miss else _cued_explanation_say(ex_expl, ex_body, language, subject=subject)
-    ex_layout = "pair_card_grid" if _is_pair_items(ex_items) else "split_callout"
+    ex_say, ex_cues = (
+        (["MISSING"], 0)
+        if ex_miss
+        else _cued_explanation_say(f"{leads.get('examples', '')} {ex_expl}".strip(), ex_body, language, subject=subject)
+    )
+    ex_layout = style_obj.examples_layout if _is_pair_items(ex_items) else "split_callout"
     ex_intent: dict[str, Any] = {
         "purpose": "guided_examples",
         "layout_family": ex_layout,
@@ -1882,22 +1923,24 @@ def build_syllabus_concept_lesson(
             "body": ex_body[0] if ex_body else ex_heading,
             "accent": "green",
         }
-    slides.append({
+    slides_by_stage["examples"] = [{
         "id": "s02-examples",
         "kind": "text",
         "language": language,
         "stage": "examples",
         "pedagogy_stage": "guided_application",
         "section_id": "examples",
+        "teaching_style": style_obj.style_id,
         "heading": ex_heading,
         "points": ex_body,
         "body": ex_body,
         "explanation": ex_expl,
         "narration_is_explanation": not ex_miss,
         "cue_count": ex_cues,
+        "cue_bindings": _semantic_cue_bindings(ex_body, role="example_item"),
         "visual_intent": ex_intent,
         "say": ex_say,
-    })
+    }]
 
     # Stage 3: Common mistake
     raw_cm = template.get("common_mistake")
@@ -1908,14 +1951,19 @@ def build_syllabus_concept_lesson(
     if cm_miss:
         missing_fields.append("common_mistake.explanation")
     cm_body = cm_points or ["MISSING"]
-    cm_say, cm_cues = (["MISSING"], 0) if cm_miss else _cued_explanation_say(cm_expl, cm_body, language, subject=subject)
-    slides.append({
+    cm_say, cm_cues = (
+        (["MISSING"], 0)
+        if cm_miss
+        else _cued_explanation_say(f"{leads.get('common_mistake', '')} {cm_expl}".strip(), cm_body, language, subject=subject)
+    )
+    slides_by_stage["common_mistake"] = [{
         "id": "s03-common-mistake",
         "kind": "text",
         "language": language,
         "stage": "common_mistake",
         "pedagogy_stage": "misconception",
         "section_id": "common_mistake",
+        "teaching_style": style_obj.style_id,
         "heading": cm_heading,
         "points": cm_body,
         "body": cm_body,
@@ -1923,9 +1971,10 @@ def build_syllabus_concept_lesson(
         "common_mistake": cm_expl,
         "narration_is_explanation": not cm_miss,
         "cue_count": cm_cues,
+        "cue_bindings": _semantic_cue_bindings(cm_body, role="misconception_point"),
         "visual_intent": {
             "purpose": "misconception_warning",
-            "layout_family": "exam_trap_callout",
+            "layout_family": style_obj.mistake_layout,
             "stage_label": "सामान्य चूक" if language == "mr" else "Common Mistake",
             "accent": "red",
             "panel_title": "सावधान! परीक्षेतील सामान्य चूक" if language == "mr" else "Exam Trap Alert",
@@ -1936,9 +1985,10 @@ def build_syllabus_concept_lesson(
             },
         },
         "say": cm_say,
-    })
+    }]
 
     # Stage 4: MCQs (exact printed option order, verified answer, method, why_right, why_wrong)
+    slides_by_stage["mcq"] = []
     raw_mcqs_val = template.get("mcqs")
     raw_mcqs: list[Any] = raw_mcqs_val if isinstance(raw_mcqs_val, list) else []
     if not raw_mcqs:
@@ -2048,12 +2098,56 @@ def build_syllabus_concept_lesson(
         else:
             answer_texts = ["MISSING"]
 
+        mcq_cue_bindings: list[dict[str, Any]] = [
+            {
+                "cue_id": "q",
+                "role": "mcq_prompt",
+                "target_index": 0,
+                "target_text": prompt[:120],
+                "visual_action": "show_question",
+            }
+        ]
+        for o_i, opt in enumerate(options, 1):
+            mcq_cue_bindings.append({
+                "cue_id": f"o{o_i}",
+                "role": "mcq_option",
+                "target_index": o_i - 1,
+                "target_text": opt[:120],
+                "visual_action": "reveal_option",
+            })
+        if not m_miss:
+            mcq_cue_bindings.append({
+                "cue_id": "method",
+                "role": "solving_method",
+                "target_index": None,
+                "target_text": method[:120],
+                "visual_action": "highlight_method",
+            })
+        if not wr_miss:
+            mcq_cue_bindings.append({
+                "cue_id": "why_right",
+                "role": "correct_rationale",
+                "target_index": (ans - 1) if isinstance(ans, int) and ans_valid else None,
+                "target_text": why_right[:120],
+                "visual_action": "highlight_correct_option",
+            })
+        for _opt_k, ww_txt in why_wrong.items():
+            if ww_txt != "MISSING":
+                mcq_cue_bindings.append({
+                    "cue_id": f"why_wrong_{_opt_k}",
+                    "role": "distractor_rationale",
+                    "target_index": (int(_opt_k) - 1) if str(_opt_k).isdigit() else None,
+                    "target_text": ww_txt[:120],
+                    "visual_action": "focus_wrong_option",
+                })
+
         mcq_slide: dict[str, Any] = {
-            "id": f"s{len(slides) + 1:02d}-mcq-{idx}",
+            "id": f"s04-mcq-{idx}",
             "kind": "mcq",
             "stage": "mcq",
             "pedagogy_stage": "practice",
             "section_id": "mcq",
+            "teaching_style": style_obj.style_id,
             "tag": str(m.get("tag") or ("सराव प्रश्न" if language == "mr" else "Practice MCQ")),
             "q": prompt,
             "options": options,
@@ -2065,6 +2159,7 @@ def build_syllabus_concept_lesson(
             "why_wrong": why_wrong,
             "why": why_right,
             "why_steps": why_steps,
+            "cue_bindings": mcq_cue_bindings,
             "thinking_seconds": int(m.get("thinking_seconds") or 5),
             "say": say,
             "narration_is_explanation": not (
@@ -2075,7 +2170,100 @@ def build_syllabus_concept_lesson(
             mcq_slide["question_ref"] = m["question_ref"]
         if m.get("paper_ref"):
             mcq_slide["paper_ref"] = m["paper_ref"]
-        slides.append(mcq_slide)
+        slides_by_stage["mcq"].append(mcq_slide)
+
+    # Stage 5: Independent student-attempt practice (only from verified existing content, never fabricated)
+    if style_obj.include_practice and not ex_miss and ex_items:
+        practice_items = [str(it).strip() for it in ex_items[:2] if str(it).strip() and str(it).strip() != "MISSING"]
+        if practice_items:
+            p_heading = "स्वतंत्र सराव" if language == "mr" else "Independent Practice"
+            p_lead = leads.get("practice") or (
+                "आता या प्रश्नांचा स्वतः विचार करून प्रयत्न करा."
+                if language == "mr" else "Now try these on your own during the pause."
+            )
+            p_prompt = (
+                f"{p_lead} उदाहरणांचा आधार घ्या आणि योग्य उत्तर मनात ठरवा."
+                if language == "mr" else f"{p_lead} Recall the rule and pick your answer before checking."
+            )
+            p_say: list[Any] = [f"@practice_prompt q:{_spoken(p_prompt, language, subject=subject)}|0.5"]
+            for pi, ptxt in enumerate(practice_items, 1):
+                p_say.append(f"@b{pi} n:{_spoken(ptxt, language, subject=subject)}|0.3")
+            p_say.append({"timer": 5})
+            p_done = (
+                "छान! तुमचे उत्तर वरच्या नियमांशी जुळवून पहा."
+                if language == "mr" else "Great! Check your answer against the key rule."
+            )
+            p_say.append(f"@recap_check ans:{_spoken(p_done, language, subject=subject)}|0.4")
+            slides_by_stage["practice"] = [{
+                "id": "s05-practice",
+                "kind": "text",
+                "language": language,
+                "stage": "practice",
+                "pedagogy_stage": "practice",
+                "section_id": "practice",
+                "teaching_style": style_obj.style_id,
+                "heading": p_heading,
+                "points": practice_items,
+                "body": practice_items,
+                "narration_is_explanation": True,
+                "cue_bindings": [
+                    {"cue_id": "practice_prompt", "role": "practice_prompt", "target_index": None,
+                     "target_text": p_prompt[:120], "visual_action": "show_challenge"},
+                    *_semantic_cue_bindings(practice_items, role="practice_item"),
+                ],
+                "visual_intent": {
+                    "purpose": "independent_practice",
+                    "layout_family": style_obj.practice_layout,
+                    "stage_label": "स्वतंत्र सराव" if language == "mr" else "Try It Yourself",
+                    "accent": "orange",
+                    "callout": {
+                        "title": "विचार करा" if language == "mr" else "Pause & Think",
+                        "body": p_prompt,
+                        "accent": "orange",
+                    },
+                },
+                "say": p_say,
+            }]
+
+    # Stage 6: Concise revision recap (strictly from verified concept points & mistake takeaway)
+    if style_obj.include_revision and not c_miss and c_body:
+        recap_items = list(c_body[:3])
+        if cm_body and cm_body[0] != "MISSING":
+            recap_items.append(cm_body[0])
+        r_heading = "उजळणी — मुख्य मुद्दे" if language == "mr" else "Quick Revision"
+        r_lead = leads.get("revision") or (
+            "आजचे मुख्य मुद्दे एका दृष्टीक्षेपात पाहूया."
+            if language == "mr" else "Here is your quick revision checklist."
+        )
+        r_say: list[Any] = [f"@p0 n:{_spoken(r_lead, language, subject=subject)}|0.4"]
+        for ri, rtxt in enumerate(recap_items, 1):
+            r_say.append(f"@p{ri} ex:{_spoken(rtxt, language, subject=subject)}|0.35")
+        slides_by_stage["revision"] = [{
+            "id": "s06-revision",
+            "kind": "recap",
+            "language": language,
+            "stage": "revision",
+            "pedagogy_stage": "recap",
+            "section_id": "revision",
+            "teaching_style": style_obj.style_id,
+            "heading": r_heading,
+            "items": recap_items,
+            "points": recap_items,
+            "body": recap_items,
+            "narration_is_explanation": True,
+            "cue_bindings": _semantic_cue_bindings(recap_items, role="revision_takeaway", prefix="p"),
+            "visual_intent": {
+                "purpose": "revision_recap",
+                "layout_family": style_obj.revision_layout,
+                "stage_label": "उजळणी" if language == "mr" else "Revision",
+                "accent": "green",
+            },
+            "say": r_say,
+        }]
+
+    slides: list[dict[str, Any]] = []
+    for stage_key in style_obj.stage_order:
+        slides.extend(slides_by_stage.get(stage_key, []))
 
     from vlp.educational_qa import check_lesson_structure_and_explanations
     from vlp.subject_strategies import resolve_strategy
@@ -2118,6 +2306,20 @@ def build_syllabus_concept_lesson(
             "subject": subject.strip() or ("marathi" if language == "mr" else ""),
             "source_mode": resolved_source_mode,
             "strategy_id": strategy_id,
+            "teaching_style": style_obj.style_id,
+            "teaching_style_recommended": style_meta["recommended_style"],
+            "teaching_style_auto": style_meta["auto_selected"],
+            "teaching_style_reason": style_meta["reason"],
+            "teaching_style_stage_order": list(style_obj.stage_order),
+            "capability_report": {
+                "active": sorted({
+                    *style_obj.capabilities_required,
+                    "cue_bindings",
+                    "practice_slide" if "practice" in slides_by_stage else "no_practice",
+                    "revision_slide" if "revision" in slides_by_stage else "no_revision",
+                }),
+                "deferred": dict(DEFERRED_CAPABILITIES),
+            },
             "pedagogy_stages": [str(s.get("pedagogy_stage") or "") for s in slides],
             "weight_source": str(
                 syllabus_row.get("weight_source")
@@ -2469,6 +2671,7 @@ def build_syllabus_episode_lesson(
     ep: dict[str, Any],
     *,
     force: bool = False,
+    teaching_style: str | None = None,
 ) -> dict[str, Any]:
     """Build one syllabus sub-topic lesson from its teacher-written template (Tasks 2, 4, 5, 6).
 
@@ -2548,6 +2751,7 @@ def build_syllabus_episode_lesson(
         language=series.language,
         sources_root=series.sources_root,
         subject=subject_name,
+        teaching_style=teaching_style,
     )
     lesson["id"] = episode
     lesson["meta"]["default_template"] = _default_template_label(series) if default_template else None
