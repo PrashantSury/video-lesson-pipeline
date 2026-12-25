@@ -63,11 +63,14 @@ export async function showStudio(container, options = {}) {
     topicStatus: null,
     publishPreview: null,
     ollama: { available: false, models: [], catalog: [], recommended_model: "" },
+    cloud: { providers: {} },
     pullingModel: "",
     pullMessage: "",
     settings: {
+      aiProvider: "ollama", // "ollama" | "gemini" | "groq"
       useOllama: true,
       ollamaModel: "",
+      cloudModel: "",
       teachingStyle: "",
     },
     settingsOpen: false,
@@ -121,19 +124,35 @@ export async function showStudio(container, options = {}) {
 
   async function refreshOllama() {
     try {
-      const data = await apiGet("/api/ollama/status");
+      const data = await apiGet("/api/ai/status");
       if (!isActive()) return;
+      const ol = data.ollama || {};
       state.ollama = {
-        available: Boolean(data.available),
-        models: Array.isArray(data.models) ? data.models : [],
-        catalog: Array.isArray(data.catalog) ? data.catalog : [],
-        recommended_model: String(data.recommended_model || ""),
+        available: Boolean(ol.available),
+        models: Array.isArray(ol.models) ? ol.models : [],
+        catalog: Array.isArray(ol.catalog) ? ol.catalog : [],
+        recommended_model: String(ol.recommended_model || ""),
       };
+      state.cloud = data.cloud && typeof data.cloud === "object" ? data.cloud : { providers: {} };
       if (!state.settings.ollamaModel && state.ollama.recommended_model) {
         state.settings.ollamaModel = state.ollama.recommended_model;
       }
     } catch {
-      state.ollama = { available: false, models: [], catalog: [], recommended_model: "" };
+      try {
+        const data = await apiGet("/api/ollama/status");
+        if (!isActive()) return;
+        state.ollama = {
+          available: Boolean(data.available),
+          models: Array.isArray(data.models) ? data.models : [],
+          catalog: Array.isArray(data.catalog) ? data.catalog : [],
+          recommended_model: String(data.recommended_model || ""),
+        };
+        if (!state.settings.ollamaModel && state.ollama.recommended_model) {
+          state.settings.ollamaModel = state.ollama.recommended_model;
+        }
+      } catch {
+        state.ollama = { available: false, models: [], catalog: [], recommended_model: "" };
+      }
     }
   }
 
@@ -232,9 +251,17 @@ export async function showStudio(container, options = {}) {
   }
 
   function renderHeader() {
-    const ollamaLabel = state.ollama.available
-      ? `Ollama Local Ready${state.settings.ollamaModel || state.ollama.recommended_model ? " (" + (state.settings.ollamaModel || state.ollama.recommended_model) + ")" : ""}`
-      : "Ollama Off";
+    const aiProvider = state.settings.aiProvider || "ollama";
+    const cloudMap = state.cloud?.providers || {};
+    const cloudMeta = aiProvider !== "ollama" ? cloudMap[aiProvider] : null;
+    const isAiReady = aiProvider === "ollama" ? state.ollama.available : Boolean(cloudMeta?.configured);
+    const ollamaLabel = aiProvider === "ollama"
+      ? (state.ollama.available
+        ? `Ollama Local Ready${state.settings.ollamaModel || state.ollama.recommended_model ? " (" + (state.settings.ollamaModel || state.ollama.recommended_model) + ")" : ""}`
+        : "Ollama Off")
+      : (cloudMeta?.configured
+        ? `${aiProvider === "gemini" ? "Gemini Free" : "Groq Free"} (Cloud)`
+        : `${aiProvider === "gemini" ? "Gemini" : "Groq"} Key Missing`);
 
     const styleOptions = state.teachingStyles.map(st => {
       const sid = st.style_id || st.id || "";
@@ -282,7 +309,7 @@ export async function showStudio(container, options = {}) {
           <span class="studio-mode-pill">3-Step Mode</span>
         </div>
         <div class="studio-header-right">
-          <span class="studio-ollama-pill ${state.ollama.available ? "is-ready" : ""}" id="studio-ollama-pill">
+          <span class="studio-ollama-pill ${isAiReady ? "is-ready" : ""}" id="studio-ollama-pill">
             <span class="studio-ollama-dot" aria-hidden="true"></span>
             ${esc(ollamaLabel)}
           </span>
@@ -300,9 +327,18 @@ export async function showStudio(container, options = {}) {
               </select>
             </div>
             <div class="studio-field">
-              <label>Local Ollama Auto-fill</label>
+              <label for="studio-ai-provider">AI Explanation Drafter</label>
+              <select class="studio-select" id="studio-ai-provider">
+                <option value="ollama"${aiProvider === "ollama" ? " selected" : ""}>Local Ollama (Default · Offline)</option>
+                <option value="gemini"${aiProvider === "gemini" ? " selected" : ""}>Google Gemini Free Tier (Cloud · ${cloudMap.gemini?.configured ? "Key Set" : "Key Missing"})</option>
+                <option value="groq"${aiProvider === "groq" ? " selected" : ""}>Groq Free Tier (Cloud · ${cloudMap.groq?.configured ? "Key Set" : "Key Missing"})</option>
+              </select>
+              ${cloudMeta && !cloudMeta.configured ? `<span style="font-size:11.5px;color:var(--warning)">${esc(cloudMeta.signup_hint || "")}</span>` : ""}
+            </div>
+            <div class="studio-field">
+              <label>Auto-fill Missing Explanations</label>
               <div class="studio-toggle-row">
-                <span>Fill missing explanations locally</span>
+                <span>Fill only empty/MISSING fields</span>
                 <input type="checkbox" id="studio-ollama-toggle" ${state.settings.useOllama ? "checked" : ""}>
               </div>
             </div>
@@ -689,15 +725,32 @@ export async function showStudio(container, options = {}) {
 
       body.querySelector("#ed-ollama-btn")?.addEventListener("click", async () => {
         const msg = body.querySelector("#ed-msg");
+        const provider = state.settings.aiProvider || "ollama";
+        if (provider !== "ollama") {
+          const pname = provider === "gemini" ? "Google Gemini (Free Tier)" : "Groq (Free Tier)";
+          const ok = window.confirm(
+            `Send this topic's prompt to ${pname} to draft missing explanations?\nDrafted text will stay marked 'Needs teacher review'.`
+          );
+          if (!ok) return;
+        }
         msg.hidden = false;
-        msg.className = "studio-banner";
-        msg.textContent = "Drafting missing explanations with local Ollama…";
+        msg.className = "studio-banner is-info";
+        msg.textContent = provider === "ollama"
+          ? "Drafting missing explanations with local Ollama…"
+          : `Drafting missing explanations with ${provider === "gemini" ? "Gemini Free Tier" : "Groq Free Tier"}…`;
         try {
-          const filled = await apiPost("/api/v2/prep/ollama-fill", {
-            series: ser.series,
-            episode: top.episode,
-            model: state.settings.ollamaModel || undefined,
-          });
+          const filled = provider === "ollama"
+            ? await apiPost("/api/v2/prep/ollama-fill", {
+              series: ser.series,
+              episode: top.episode,
+              model: state.settings.ollamaModel || undefined,
+            })
+            : await apiPost("/api/v2/prep/cloud-fill", {
+              series: ser.series,
+              episode: top.episode,
+              provider,
+              consent: true,
+            });
           const nt = filled.template || {};
           const nc = typeof nt.concept?.explanation === "string"
             ? nt.concept.explanation
@@ -768,6 +821,11 @@ export async function showStudio(container, options = {}) {
 
     container.querySelector("#studio-style-select")?.addEventListener("change", e => {
       state.settings.teachingStyle = e.target.value;
+    });
+
+    container.querySelector("#studio-ai-provider")?.addEventListener("change", e => {
+      state.settings.aiProvider = e.target.value;
+      render();
     });
 
     container.querySelector("#studio-ollama-toggle")?.addEventListener("change", e => {

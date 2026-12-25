@@ -458,6 +458,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if path == "/api/ollama/status":
                     self.get_ollama_status()
                     return
+                if path == "/api/ai/status":
+                    self.get_ai_status()
+                    return
                 if path == "/api/studio/series":
                     self.get_studio_series()
                     return
@@ -563,6 +566,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/ollama/pull":
                 self.post_ollama_pull()
+                return
+            if post_path == "/api/v2/prep/cloud-fill":
+                self.post_v2_prep_cloud_fill()
                 return
             if post_path == "/api/v2/prep/build":
                 self.post_v2_prep_build()
@@ -1479,6 +1485,40 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             from vlp.ollama_explainer import check_ollama_status
 
             self.json_reply(200, check_ollama_status())
+
+        def get_ai_status(self) -> None:
+            from vlp.cloud_explainer import cloud_ai_status
+            from vlp.ollama_explainer import check_ollama_status
+
+            self.json_reply(200, {"ollama": check_ollama_status(), "cloud": cloud_ai_status()})
+
+        def post_v2_prep_cloud_fill(self) -> None:
+            from vlp.dashboard.prep_workspace import fill_missing_explanations_with_cloud
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            if payload.get("consent") is not True:
+                self.json_reply(
+                    400,
+                    {"error": "User consent is required before sending lesson prompts to a cloud AI provider."},
+                )
+                return
+            raw_model = payload.get("model")
+            model = raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else None
+            try:
+                result = fill_missing_explanations_with_cloud(
+                    project,
+                    str(payload.get("series") or "").strip(),
+                    str(payload.get("episode") or "").strip(),
+                    provider=str(payload.get("provider") or "").strip(),
+                    model=model,
+                    consent=True,
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
+                return
+            self.json_reply(200, result)
 
         def post_ollama_pull(self) -> None:
             from vlp.ollama_explainer import pull_ollama_model

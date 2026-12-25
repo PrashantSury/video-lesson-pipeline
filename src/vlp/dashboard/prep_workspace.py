@@ -1517,6 +1517,85 @@ def _copy_drafted_fields(
     return copied
 
 
+def fill_missing_explanations_with_cloud(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    *,
+    provider: str,
+    model: str | None = None,
+    consent: bool = False,
+) -> dict[str, Any]:
+    """Draft ONLY empty/MISSING explanations using an opted-in free-tier cloud AI provider.
+
+    Requires explicit consent=True. Never overwrites teacher-written text, backs up before
+    writing, marks drafted fields NEEDS_REVIEW, and keeps approve/signoff disabled.
+    """
+    from vlp import cloud_explainer, lesson_prep
+
+    if not consent:
+        raise PrepWorkspaceError(
+            "Explicit user consent is required before sending lesson prompts to a cloud AI provider.",
+            status=400,
+        )
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    video_status = _video_revision_status(series, episode_id)
+    if video_status.get("protected"):
+        raise PrepWorkspaceError(
+            "This lesson is already approved or published. Changes require a new revision.",
+            status=409,
+        )
+
+    backend = resolve_lesson_prep_backend()
+    if backend is not None:
+        record = backend.load_prepared_objective(series, episode_id)
+        record_path = lesson_prep.prepared_objective_path(series, episode_id)
+    else:
+        record = _fallback_load_or_prepare(series, episode_id, mark_prepared=False)
+        record_path = _fallback_template_path(series, episode_id)
+        record = {"template": record["template"], "field_statuses": record["field_statuses"]}
+
+    drafted = cloud_explainer.draft_missing_explanations_cloud(
+        record, provider=provider, model=model, language=series.language
+    )
+    if not drafted["ok"]:
+        raise PrepWorkspaceError(
+            " ".join(drafted["warnings"]) or "Cloud AI could not draft explanations.",
+            status=503,
+        )
+
+    filled_fields: list[str] = list(drafted["filled_fields"])
+    backup: dict[str, Any] = {"backed_up": False, "revision_id": "", "files": []}
+    if filled_fields:
+        backup = _backup_before_ollama(
+            series,
+            episode_id,
+            [("prepared.json" if backend is not None else "syllabus-lesson.json", record_path)],
+        )
+        new_record = drafted["lesson"]
+        statuses = dict(new_record.get("field_statuses") or {})
+        for field in filled_fields:
+            statuses[_ollama_status_key(field)] = "NEEDS_REVIEW"
+        new_record["field_statuses"] = statuses
+        if backend is not None:
+            lesson_prep._recompute_record_statuses(new_record)
+            lesson_prep.atomic_write_json(record_path, new_record)
+        else:
+            _atomic_write_json(record_path, new_record["template"])
+
+    workspace = inspect_objective(project, series_key, episode_id)
+    return {
+        "ok": True,
+        "provider": drafted["provider"],
+        "model": drafted["model"],
+        "filled_fields": filled_fields,
+        "skipped_fields": list(drafted.get("skipped_fields") or []),
+        "warnings": list(drafted.get("warnings") or []),
+        "backup": backup,
+        **workspace,
+    }
+
+
 def fill_missing_explanations_with_ollama(
     project: Project,
     series_key: str,
