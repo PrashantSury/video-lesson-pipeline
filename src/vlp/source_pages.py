@@ -117,20 +117,24 @@ def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> lis
         except ImportError:
             return []
     texts: list[str] = []
+    ocr_incomplete = False
     try:
         doc = pymupdf.open(pdf)
     except Exception:
         return []
+    from vlp.textbook import tesseract_command, tesseract_env
+
+    tess_exe = tesseract_command()
     with doc:
         for page_idx in range(len(doc)):
             page = doc[page_idx]
             text = page.get_text("text") or ""
             devanagari = len(re.findall(r"[\u0900-\u097F]", text))
             damaged = len(_DAMAGED.findall(text))
-            from vlp.textbook import tesseract_command, tesseract_env
-
-            tess_exe = tesseract_command()
-            if (devanagari < 20 or damaged > 2) and tess_exe:
+            needs_ocr = devanagari < 20 or damaged > 2
+            if needs_ocr and not tess_exe:
+                ocr_incomplete = True
+            elif needs_ocr and tess_exe:
                 try:
                     pix = page.get_pixmap(dpi=150)
                     proc = subprocess.run(
@@ -138,19 +142,23 @@ def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> lis
                         input=pix.tobytes("png"), capture_output=True, timeout=120, check=False,
                         env=tesseract_env(),
                     )
-                    ocr = proc.stdout.decode("utf-8", "replace")
-                    if damaged > 2:
-                        better = len(_DAMAGED.findall(ocr)) < damaged
+                    if proc.returncode != 0:
+                        ocr_incomplete = True
                     else:
-                        better = len(re.findall(r"[\u0900-\u097F]", ocr)) > devanagari
-                    if better:
-                        text = ocr
+                        ocr = proc.stdout.decode("utf-8", "replace")
+                        if damaged > 2:
+                            better = len(_DAMAGED.findall(ocr)) < damaged
+                        else:
+                            better = len(re.findall(r"[\u0900-\u097F]", ocr)) > devanagari
+                        if better:
+                            text = ocr
                 except (OSError, subprocess.SubprocessError):
-                    pass
+                    ocr_incomplete = True
             texts.append(text)
-    with contextlib.suppress(OSError):
-        cache.write_text(json.dumps(texts, ensure_ascii=False), encoding="utf-8")
-    _remember_pages(memory_key, texts)
+    if not ocr_incomplete:
+        with contextlib.suppress(OSError):
+            cache.write_text(json.dumps(texts, ensure_ascii=False), encoding="utf-8")
+        _remember_pages(memory_key, texts)
     return list(texts)
 
 

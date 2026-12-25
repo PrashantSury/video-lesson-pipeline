@@ -6,6 +6,7 @@ import importlib
 import os
 import platform
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -81,9 +82,31 @@ def run(project: Project) -> int:
               "Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Desktop app) -> Download JSON")
     except ConfigError as exc:
         check("config/channel.yaml", False, str(exc).splitlines()[0], "copy config/channel.example.yaml and fill it in")
-    from vlp.textbook import tesseract_command
+    from vlp.textbook import tesseract_command, tesseract_env
 
-    check("tesseract (optional OCR)", True, tesseract_command() or "not installed (only for scanned PDFs)")
+    tess = tesseract_command()
+    if not tess:
+        check("tesseract (optional OCR)", True, "not installed (only for scanned/legacy-font PDFs)")
+    else:
+        langs: list[str] = []
+        try:
+            proc = subprocess.run(
+                [tess, "--list-langs"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+                env=tesseract_env(),
+            )
+            langs = [ln.strip() for ln in (proc.stdout or "").splitlines()[1:] if ln.strip()]
+        except (OSError, subprocess.SubprocessError):
+            langs = []
+        lang_str = ", ".join(langs) if langs else "unknown"
+        has_mar = "mar" in langs
+        detail = f"{tess} (langs: {lang_str})"
+        if langs and not has_mar:
+            detail += " — missing 'mar' for Marathi OCR"
+        check("tesseract (optional OCR)", True, detail)
     width = max(len(r[0]) for r in results)
     bad = 0
     for name, ok, detail, how in results:
