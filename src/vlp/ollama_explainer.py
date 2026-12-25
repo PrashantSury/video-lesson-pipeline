@@ -483,7 +483,14 @@ def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], text: str) -> bool:
 
 
 def _generate(base_url: str, model: str, prompt: str, timeout: float) -> tuple[Any, str | None]:
-    body = {"model": model, "prompt": prompt, "stream": False, "format": "json", "options": {"temperature": 0.2}}
+    body = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+        "format": "json",
+        "keep_alive": "10m",
+        "options": {"temperature": 0.2, "num_ctx": 2048, "num_predict": 600},
+    }
     try:
         reply = _http_json(base_url + "/api/generate", body, timeout)
     except TimeoutError:
