@@ -81,7 +81,9 @@ def run(project: Project) -> int:
               "Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Desktop app) -> Download JSON")
     except ConfigError as exc:
         check("config/channel.yaml", False, str(exc).splitlines()[0], "copy config/channel.example.yaml and fill it in")
-    check("tesseract (optional OCR)", True, shutil.which("tesseract") or "not installed (only for scanned PDFs)")
+    from vlp.textbook import tesseract_command
+
+    check("tesseract (optional OCR)", True, tesseract_command() or "not installed (only for scanned PDFs)")
     width = max(len(r[0]) for r in results)
     bad = 0
     for name, ok, detail, how in results:

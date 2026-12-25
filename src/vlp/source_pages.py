@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -128,12 +127,16 @@ def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> lis
             text = page.get_text("text") or ""
             devanagari = len(re.findall(r"[\u0900-\u097F]", text))
             damaged = len(_DAMAGED.findall(text))
-            if (devanagari < 20 or damaged > 2) and shutil.which("tesseract"):
+            from vlp.textbook import tesseract_command, tesseract_env
+
+            tess_exe = tesseract_command()
+            if (devanagari < 20 or damaged > 2) and tess_exe:
                 try:
                     pix = page.get_pixmap(dpi=150)
                     proc = subprocess.run(
-                        ["tesseract", "stdin", "stdout", "-l", ocr_lang, "--psm", "6"],
+                        [tess_exe, "stdin", "stdout", "-l", ocr_lang, "--psm", "6"],
                         input=pix.tobytes("png"), capture_output=True, timeout=120, check=False,
+                        env=tesseract_env(),
                     )
                     ocr = proc.stdout.decode("utf-8", "replace")
                     if damaged > 2:

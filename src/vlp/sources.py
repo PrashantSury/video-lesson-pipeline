@@ -13,7 +13,6 @@ describe the page regions for YOUR edition instead of the code hard-coding them)
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 import unicodedata
 from pathlib import Path
@@ -65,13 +64,16 @@ def _clean(text: str) -> str:
 
 
 def _ocr(page: Any, lang: str, clip: Any = None) -> str:
-    if shutil.which("tesseract") is None:
+    from vlp.textbook import tesseract_command, tesseract_env
+
+    cmd = tesseract_command()
+    if cmd is None:
         raise RuntimeError("Tesseract not found. Install it with the language data you need "
                            "(Windows: `winget install UB-Mannheim.TesseractOCR`; Ubuntu: `apt install tesseract-ocr "
                            "tesseract-ocr-mar`; macOS: `brew install tesseract tesseract-lang`).")
     pix = page.get_pixmap(dpi=300, clip=clip)
-    r = subprocess.run(["tesseract", "stdin", "stdout", "-l", lang, "--psm", "6"], input=pix.tobytes("png"),
-                       capture_output=True, check=True, timeout=300)
+    r = subprocess.run([cmd, "stdin", "stdout", "-l", lang, "--psm", "6"], input=pix.tobytes("png"),
+                       capture_output=True, check=True, timeout=300, env=tesseract_env())
     return _clean(r.stdout.decode("utf-8", "replace"))
 
 
