@@ -1,0 +1,995 @@
+"""Dashboard Teacher-Review Workspace service for Milestone 1 Step G.
+
+Provides the guided flow:
+  Select exam -> Select subject -> Select syllabus objective ->
+  Prepare content -> Review missing content -> Build lesson -> Make video
+
+Integrates directly with vlp.lesson_prep when available (after merging
+feat/m1-source-prep-core or when injected in tests), and falls back cleanly
+to a deterministic, read-safe local-file implementation so this branch passes
+ruff, mypy, and tests independently before merge.
+
+Hard rules:
+- Zero AI-generated explanations or fabricated answers; missing content stays MISSING.
+- Approve, signoff, and upload remain terminal-only human gates and stay disabled.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import tempfile
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Protocol, runtime_checkable
+
+from vlp import exam_lesson
+from vlp.config import ConfigError, Project, Series
+from vlp.dashboard.planner import _series_hierarchy
+from vlp.dashboard.snapshot import IDENT
+from vlp.manifest import StateStore
+
+FIELD_STATUSES: tuple[str, ...] = (
+    "SOURCE_EXTRACTED",
+    "VERIFIED",
+    "DETERMINISTICALLY_PREPARED",
+    "TEACHER_SUPPLIED",
+    "TEACHER_REVIEWED",
+    "NEEDS_REVIEW",
+    "MISSING",
+    "CONFLICTING",
+    "NOT_APPLICABLE",
+)
+
+BLOCKING_FIELD_STATUSES: frozenset[str] = frozenset({"MISSING", "CONFLICTING", "NEEDS_REVIEW"})
+
+READY_FIELD_STATUSES: frozenset[str] = frozenset(
+    {
+        "SOURCE_EXTRACTED",
+        "VERIFIED",
+        "DETERMINISTICALLY_PREPARED",
+        "TEACHER_SUPPLIED",
+        "TEACHER_REVIEWED",
+        "NOT_APPLICABLE",
+    }
+)
+
+FIELD_STATUS_META: dict[str, dict[str, str]] = {
+    "SOURCE_EXTRACTED": {"label": "From official source", "tone": "info"},
+    "VERIFIED": {"label": "Verified", "tone": "success"},
+    "DETERMINISTICALLY_PREPARED": {"label": "Prepared from sources", "tone": "info"},
+    "TEACHER_SUPPLIED": {"label": "Teacher written", "tone": "success"},
+    "TEACHER_REVIEWED": {"label": "Teacher reviewed", "tone": "success"},
+    "NEEDS_REVIEW": {"label": "Needs teacher review", "tone": "warning"},
+    "MISSING": {"label": "Missing", "tone": "danger"},
+    "CONFLICTING": {"label": "Conflicting source", "tone": "danger"},
+    "NOT_APPLICABLE": {"label": "Not required", "tone": "muted"},
+}
+
+GUIDED_STEPS: tuple[dict[str, str], ...] = (
+    {"id": "select_exam", "label": "Select exam"},
+    {"id": "select_subject", "label": "Select subject"},
+    {"id": "select_objective", "label": "Select syllabus objective"},
+    {"id": "prepare_content", "label": "Prepare content"},
+    {"id": "review_missing", "label": "Review missing content"},
+    {"id": "build_lesson", "label": "Build lesson"},
+    {"id": "make_video", "label": "Make video"},
+)
+
+PROTECTED_STATES: frozenset[str] = frozenset({"approved", "uploaded", "published"})
+
+
+class PrepWorkspaceError(ValueError):
+    """Structured error raised by prep workspace operations."""
+
+    def __init__(self, message: str, *, status: int = 400) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+@runtime_checkable
+class LessonPrepBackend(Protocol):
+    """Contract exposed by vlp.lesson_prep."""
+
+    def prepare_objective(
+        self, series: Series, episode_id: str, *, force: bool = False
+    ) -> dict[str, Any]: ...
+
+    def load_prepared_objective(self, series: Series, episode_id: str) -> dict[str, Any]: ...
+
+    def save_teacher_field_edits(
+        self,
+        series: Series,
+        episode_id: str,
+        edits: dict[str, Any],
+        *,
+        reviewer: str = "teacher",
+        save_to_bank: bool = False,
+    ) -> dict[str, Any]: ...
+
+    def prepare_series_bulk(
+        self, series: Series, *, force: bool = False, resume: bool = True
+    ) -> dict[str, Any]: ...
+
+
+def human_gate_flags() -> dict[str, Any]:
+    """Terminal-only human gate flags enforced across every prep workspace response."""
+    return {
+        "approve_enabled": False,
+        "signoff_enabled": False,
+        "upload_enabled": False,
+        "human_gate_note": (
+            "Signoff, approve, and upload are terminal-only human gates and remain disabled here."
+        ),
+    }
+
+
+def resolve_lesson_prep_backend() -> Any | None:
+    """Return vlp.lesson_prep if installed/merged, otherwise None."""
+    try:
+        module = importlib.import_module("vlp.lesson_prep")
+    except ModuleNotFoundError as exc:
+        if exc.name in {"vlp.lesson_prep", "lesson_prep"}:
+            return None
+        raise
+    required = (
+        "prepare_objective",
+        "load_prepared_objective",
+        "save_teacher_field_edits",
+        "prepare_series_bulk",
+    )
+    if all(callable(getattr(module, attr, None)) for attr in required):
+        return module
+    return None
+
+
+def _utc_now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        tmp_path.replace(path)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+
+def _is_missing_value(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip() or value.strip().upper() == "MISSING"
+    if isinstance(value, list):
+        return len(value) == 0 or all(_is_missing_value(item) for item in value)
+    if isinstance(value, dict):
+        return len(value) == 0 or all(_is_missing_value(item) for item in value.values())
+    return False
+
+
+def _resolve_series_and_episode(
+    project: Project, series_key: str, episode_id: str
+) -> tuple[Series, dict[str, Any]]:
+    key = series_key.strip()
+    ep_id = episode_id.strip()
+    if not key or not IDENT.fullmatch(key):
+        raise PrepWorkspaceError("Choose a valid series.", status=400)
+    if not ep_id or not IDENT.fullmatch(ep_id):
+        raise PrepWorkspaceError("Choose a valid syllabus objective.", status=400)
+    try:
+        series = project.series(key)
+    except (ConfigError, OSError, ValueError) as exc:
+        raise PrepWorkspaceError(f"Series '{key}' was not found.", status=404) from exc
+    try:
+        episode = series.episode(ep_id)
+    except (ConfigError, KeyError, ValueError) as exc:
+        raise PrepWorkspaceError(
+            f"Objective '{ep_id}' was not found in series '{key}'.", status=404
+        ) from exc
+    return series, episode
+
+
+def _fallback_template_path(series: Series, episode_id: str) -> Path:
+    existing = exam_lesson.teacher_template_path(series, episode_id)
+    if existing is not None:
+        return existing
+    return series.subject_dir / "templates" / f"{episode_id}.syllabus-lesson.json"
+
+
+def _fallback_state_path(series: Series, episode_id: str) -> Path:
+    return series.subject_dir / "templates" / ".prep-state" / f"{episode_id}.json"
+
+
+def _fallback_bank_path(series: Series, episode_id: str) -> Path:
+    return series.subject_dir / "teaching_bank" / f"{episode_id}.json"
+
+
+def _load_json_dict(path: Path) -> dict[str, Any]:
+    if not path.is_file() or path.is_symlink():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _scan_series_sources(series: Series) -> list[dict[str, Any]]:
+    """Inspect real source files under the series subject directory (read-only)."""
+    sources: list[dict[str, Any]] = []
+    subject_dir = series.subject_dir
+    source_groups = (
+        ("syllabus", "Syllabus", subject_dir / "syllabus"),
+        ("textbook", "Textbook", subject_dir / "textbooks"),
+        ("pyq", "Past Exam Papers", subject_dir / "pyqs"),
+        ("answer_key", "Official Answer Keys", subject_dir / "answer-keys"),
+        ("notes", "Teacher Notes", subject_dir / "notes"),
+        ("practice", "Practice Papers", subject_dir / "practice"),
+    )
+    for kind, label, folder in source_groups:
+        files: list[str] = []
+        if folder.is_dir():
+            files = sorted(
+                p.name
+                for p in folder.iterdir()
+                if p.is_file() and not p.name.startswith(".") and not p.is_symlink()
+            )
+        sources.append(
+            {
+                "kind": kind,
+                "label": label,
+                "status": "AVAILABLE" if files else "MISSING",
+                "verified": bool(files) and kind in {"syllabus", "answer_key", "textbook"},
+                "files": files,
+                "count": len(files),
+            }
+        )
+    return sources
+
+
+def _normalize_template_structure(raw: Mapping[str, Any], topic_title: str) -> dict[str, Any]:
+    template: dict[str, Any] = json.loads(json.dumps(dict(raw), ensure_ascii=False)) if raw else {}
+    for section in ("concept", "examples", "common_mistake"):
+        sec = template.get(section)
+        if not isinstance(sec, dict):
+            sec = {}
+            template[section] = sec
+        if section == "concept":
+            sec.setdefault("heading", topic_title)
+            sec.setdefault("explanation", "MISSING")
+        elif section == "examples":
+            sec.setdefault("items", [])
+            sec.setdefault("explanation", "MISSING")
+        elif section == "common_mistake":
+            sec.setdefault("explanation", "MISSING")
+    mcqs = template.get("mcqs")
+    if not isinstance(mcqs, list):
+        template["mcqs"] = []
+    return template
+
+
+def _evaluate_fallback_statuses(
+    template: Mapping[str, Any],
+    saved_statuses: Mapping[str, str],
+) -> tuple[dict[str, str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Compute honest field statuses, missing report, and mapped questions without inventing data."""
+    field_statuses: dict[str, str] = {}
+    missing_report: list[dict[str, Any]] = []
+    mapped_questions: list[dict[str, Any]] = []
+
+    def classify(field_key: str, value: Any, label: str) -> None:
+        recorded = saved_statuses.get(field_key)
+        if _is_missing_value(value):
+            status = "MISSING"
+        elif recorded in FIELD_STATUSES and recorded != "MISSING":
+            status = recorded
+        else:
+            status = "TEACHER_SUPPLIED"
+        field_statuses[field_key] = status
+        if status in BLOCKING_FIELD_STATUSES:
+            missing_report.append(
+                {
+                    "field": field_key,
+                    "label": label,
+                    "status": status,
+                    "reason": (
+                        f"{label} is missing. Add teacher-written content before building the video."
+                        if status == "MISSING"
+                        else f"{label} needs review ({status})."
+                    ),
+                }
+            )
+
+    raw_concept = template.get("concept")
+    concept: dict[str, Any] = raw_concept if isinstance(raw_concept, dict) else {}
+    raw_examples = template.get("examples")
+    examples: dict[str, Any] = raw_examples if isinstance(raw_examples, dict) else {}
+    raw_mistake = template.get("common_mistake")
+    mistake: dict[str, Any] = raw_mistake if isinstance(raw_mistake, dict) else {}
+
+    classify("concept.explanation", concept.get("explanation"), "Concept explanation")
+    classify("examples.items", examples.get("items"), "Worked examples")
+    classify("examples.explanation", examples.get("explanation"), "Examples explanation")
+    classify("common_mistake.explanation", mistake.get("explanation"), "Common mistake explanation")
+
+    raw_mcqs = template.get("mcqs")
+    mcqs: list[Any] = raw_mcqs if isinstance(raw_mcqs, list) else []
+    if not mcqs:
+        field_statuses["mcqs"] = "MISSING"
+        missing_report.append(
+            {
+                "field": "mcqs",
+                "label": "Practice / Past Exam Questions",
+                "status": "MISSING",
+                "reason": "No mapped past-exam or teacher-verified questions are present yet.",
+            }
+        )
+    else:
+        for idx, item in enumerate(mcqs, start=1):
+            if not isinstance(item, dict):
+                continue
+            prefix = f"mcqs[{idx}]"
+            classify(f"{prefix}.q", item.get("q"), f"Question {idx} text")
+            classify(f"{prefix}.options", item.get("options"), f"Question {idx} options")
+            ans_val = item.get("answer")
+            ans_status = saved_statuses.get(f"{prefix}.answer")
+            if _is_missing_value(ans_val):
+                field_statuses[f"{prefix}.answer"] = "MISSING"
+                missing_report.append(
+                    {
+                        "field": f"{prefix}.answer",
+                        "label": f"Question {idx} verified answer",
+                        "status": "MISSING",
+                        "reason": f"Question {idx} does not have a verified answer key yet.",
+                    }
+                )
+            elif ans_status in FIELD_STATUSES and ans_status != "MISSING":
+                field_statuses[f"{prefix}.answer"] = ans_status
+            else:
+                field_statuses[f"{prefix}.answer"] = "VERIFIED"
+            classify(f"{prefix}.method", item.get("method"), f"Question {idx} solving method")
+            classify(
+                f"{prefix}.why_right",
+                item.get("why_right"),
+                f"Question {idx} why the answer is right",
+            )
+            why_wrong = item.get("why_wrong")
+            classify(
+                f"{prefix}.why_wrong",
+                why_wrong,
+                f"Question {idx} why other options are wrong",
+            )
+            mapped_questions.append(
+                {
+                    "index": idx,
+                    "question": item.get("q", ""),
+                    "options": item.get("options", []),
+                    "answer": ans_val,
+                    "answer_status": field_statuses[f"{prefix}.answer"],
+                    "paper_ref": item.get("paper_ref", ""),
+                    "method": item.get("method", ""),
+                    "why_right": item.get("why_right", ""),
+                    "why_wrong": why_wrong if isinstance(why_wrong, dict) else {},
+                }
+            )
+
+    return field_statuses, missing_report, mapped_questions
+
+
+def _fallback_load_or_prepare(
+    series: Series, episode_id: str, *, force: bool = False, mark_prepared: bool = False
+) -> dict[str, Any]:
+    episode = series.episode(episode_id)
+    subtopic = exam_lesson.syllabus_subtopic_episode(series, episode_id) or {}
+    objective_id = str(
+        subtopic.get("subtopic_id")
+        or episode.get("syllabus_subtopic_id")
+        or episode.get("objective_id")
+        or episode_id
+    )
+    topic_title = str(
+        subtopic.get("title") or episode.get("topic") or episode.get("title") or episode_id
+    )
+
+    tpl_path = _fallback_template_path(series, episode_id)
+    raw_tpl = _load_json_dict(tpl_path)
+    default_tpl = exam_lesson.load_default_template(series)
+    merged_tpl, _ = exam_lesson.apply_default_template(raw_tpl, default_tpl)
+    template = _normalize_template_structure(merged_tpl, topic_title)
+
+    state_path = _fallback_state_path(series, episode_id)
+    state = _load_json_dict(state_path)
+    saved_statuses_raw = state.get("field_statuses")
+    saved_statuses: dict[str, str] = (
+        {str(k): str(v) for k, v in saved_statuses_raw.items()}
+        if isinstance(saved_statuses_raw, dict)
+        else {}
+    )
+
+    sources = _scan_series_sources(series)
+    field_statuses, missing_report, mapped_questions = _evaluate_fallback_statuses(
+        template, saved_statuses
+    )
+
+    has_blocking = any(st in BLOCKING_FIELD_STATUSES for st in field_statuses.values())
+    render_eligible = not has_blocking and len(missing_report) == 0
+    if render_eligible:
+        review_status = "ready"
+    elif any(st == "CONFLICTING" for st in field_statuses.values()):
+        review_status = "conflicting"
+    elif any(st == "MISSING" for st in field_statuses.values()):
+        review_status = "missing_content"
+    else:
+        review_status = "needs_review"
+
+    provenance: dict[str, Any] = {
+        "backend": "fallback",
+        "template_path": str(tpl_path),
+        "template_exists": tpl_path.is_file(),
+        "prepared_at_utc": _utc_now() if mark_prepared else state.get("prepared_at_utc"),
+        "force": force,
+    }
+    if mark_prepared:
+        state_payload = {
+            "episode_id": episode_id,
+            "objective_id": objective_id,
+            "prepared_at_utc": provenance["prepared_at_utc"],
+            "field_statuses": field_statuses,
+            "review_status": review_status,
+            "render_eligible": render_eligible,
+        }
+        _atomic_write_json(state_path, state_payload)
+
+    return {
+        "episode_id": episode_id,
+        "objective_id": objective_id,
+        "template": template,
+        "field_statuses": field_statuses,
+        "missing_report": missing_report,
+        "sources": sources,
+        "mapped_questions": mapped_questions,
+        "render_eligible": render_eligible,
+        "review_status": review_status,
+        "provenance": provenance,
+    }
+
+
+def _apply_dotted_edit(template: dict[str, Any], field_path: str, value: Any) -> None:
+    """Apply one field edit like concept.explanation or mcqs[1].method."""
+    parts = [part for part in field_path.split(".") if part]
+    if not parts:
+        raise PrepWorkspaceError("Field name cannot be empty.", status=400)
+    if parts[0] in {"concept", "examples", "common_mistake"} and len(parts) == 2:
+        section = template.setdefault(parts[0], {})
+        if not isinstance(section, dict):
+            section = {}
+            template[parts[0]] = section
+        key = parts[1]
+        if parts[0] == "examples" and key == "items" and isinstance(value, str):
+            section[key] = [line.strip() for line in value.splitlines() if line.strip()]
+        else:
+            section[key] = value
+        return
+    if parts[0].startswith("mcqs[") and parts[0].endswith("]") and len(parts) >= 2:
+        index_str = parts[0][5:-1]
+        if not index_str.isdigit() or int(index_str) < 1:
+            raise PrepWorkspaceError(f"Invalid question index in '{field_path}'.", status=400)
+        idx = int(index_str) - 1
+        mcqs = template.setdefault("mcqs", [])
+        if not isinstance(mcqs, list):
+            mcqs = []
+            template["mcqs"] = mcqs
+        while len(mcqs) <= idx:
+            mcqs.append({})
+        mcq = mcqs[idx]
+        if not isinstance(mcq, dict):
+            mcq = {}
+            mcqs[idx] = mcq
+        if parts[1] == "why_wrong" and len(parts) == 3:
+            ww = mcq.setdefault("why_wrong", {})
+            if not isinstance(ww, dict):
+                ww = {}
+                mcq["why_wrong"] = ww
+            ww[parts[2]] = value
+        elif parts[1] == "options" and isinstance(value, str):
+            mcq["options"] = [line.strip() for line in value.splitlines() if line.strip()]
+        else:
+            mcq[parts[1]] = value
+        return
+    raise PrepWorkspaceError(f"Unsupported field path '{field_path}'.", status=400)
+
+
+def _fallback_save_teacher_edits(
+    series: Series,
+    episode_id: str,
+    edits: Mapping[str, Any],
+    *,
+    reviewer: str = "teacher",
+    save_to_bank: bool = False,
+) -> dict[str, Any]:
+    current = _fallback_load_or_prepare(series, episode_id)
+    template = dict(current["template"])
+    state_path = _fallback_state_path(series, episode_id)
+    state = _load_json_dict(state_path)
+    saved_statuses_raw = state.get("field_statuses")
+    saved_statuses: dict[str, str] = (
+        {str(k): str(v) for k, v in saved_statuses_raw.items()}
+        if isinstance(saved_statuses_raw, dict)
+        else dict(current["field_statuses"])
+    )
+
+    for field_path, val in edits.items():
+        _apply_dotted_edit(template, field_path, val)
+        saved_statuses[field_path] = "MISSING" if _is_missing_value(val) else "TEACHER_SUPPLIED"
+
+    tpl_path = _fallback_template_path(series, episode_id)
+    _atomic_write_json(tpl_path, template)
+
+    field_statuses, missing_report, mapped_questions = _evaluate_fallback_statuses(
+        template, saved_statuses
+    )
+    render_eligible = not any(st in BLOCKING_FIELD_STATUSES for st in field_statuses.values())
+    review_status = "ready" if render_eligible else "missing_content"
+
+    state_payload: dict[str, Any] = {
+        "episode_id": episode_id,
+        "objective_id": current["objective_id"],
+        "prepared_at_utc": state.get("prepared_at_utc") or _utc_now(),
+        "last_edited_utc": _utc_now(),
+        "reviewer": reviewer,
+        "field_statuses": field_statuses,
+        "review_status": review_status,
+        "render_eligible": render_eligible,
+    }
+    _atomic_write_json(state_path, state_payload)
+
+    bank_path: str | None = None
+    if save_to_bank:
+        bpath = _fallback_bank_path(series, episode_id)
+        _atomic_write_json(
+            bpath,
+            {
+                "episode_id": episode_id,
+                "objective_id": current["objective_id"],
+                "saved_at_utc": _utc_now(),
+                "reviewer": reviewer,
+                "template": template,
+            },
+        )
+        bank_path = str(bpath)
+
+    return {
+        "episode_id": episode_id,
+        "objective_id": current["objective_id"],
+        "template": template,
+        "field_statuses": field_statuses,
+        "missing_report": missing_report,
+        "sources": current["sources"],
+        "mapped_questions": mapped_questions,
+        "render_eligible": render_eligible,
+        "review_status": review_status,
+        "provenance": {
+            "backend": "fallback",
+            "template_path": str(tpl_path),
+            "reviewer": reviewer,
+            "saved_to_bank": save_to_bank,
+            "bank_path": bank_path,
+        },
+    }
+
+
+def _video_revision_status(series: Series, episode_id: str) -> dict[str, Any]:
+    """Inspect existing lesson file, rendered video, and recorded pipeline state."""
+    lesson_path = series.lesson_path(episode_id)
+    ep_dir = series.episode_dir(episode_id)
+    video_path = ep_dir / "final.mp4"
+    state_name = "planned"
+    open_review = 0
+    try:
+        with StateStore(series.out_dir).open(read_only=True) as store:
+            ep_state = store.episode(episode_id)
+            state_name = str(ep_state.state or "planned")
+            open_review = len(ep_state.open_review_items())
+    except Exception:
+        state_name = "planned"
+
+    lesson_mtime: str | None = None
+    if lesson_path.is_file():
+        lesson_mtime = datetime.fromtimestamp(lesson_path.stat().st_mtime, tz=UTC).isoformat(
+            timespec="seconds"
+        )
+    video_mtime: str | None = None
+    if video_path.is_file():
+        video_mtime = datetime.fromtimestamp(video_path.stat().st_mtime, tz=UTC).isoformat(
+            timespec="seconds"
+        )
+
+    return {
+        "lesson_exists": lesson_path.is_file(),
+        "lesson_path": str(lesson_path),
+        "lesson_updated_utc": lesson_mtime,
+        "video_exists": video_path.is_file(),
+        "video_updated_utc": video_mtime,
+        "state": state_name,
+        "open_review": open_review,
+        "protected": state_name in PROTECTED_STATES,
+    }
+
+
+def _compute_guided_step(
+    prepared: Mapping[str, Any], video_status: Mapping[str, Any]
+) -> str:
+    if not prepared.get("field_statuses"):
+        return "prepare_content"
+    if not prepared.get("render_eligible"):
+        return "review_missing"
+    if not video_status.get("lesson_exists"):
+        return "build_lesson"
+    return "make_video"
+
+
+def _enrich_objective_payload(
+    series: Series,
+    episode_id: str,
+    raw: Mapping[str, Any],
+    *,
+    backend_mode: str,
+) -> dict[str, Any]:
+    episode = series.episode(episode_id)
+    subtopic = exam_lesson.syllabus_subtopic_episode(series, episode_id) or {}
+    info = _series_hierarchy(series.name, series.data)
+    topic_title = str(
+        subtopic.get("title") or episode.get("topic") or episode.get("title") or episode_id
+    )
+    field_statuses_raw = raw.get("field_statuses")
+    field_statuses: dict[str, str] = (
+        {str(k): str(v) for k, v in field_statuses_raw.items()}
+        if isinstance(field_statuses_raw, Mapping)
+        else {}
+    )
+    field_status_details: dict[str, dict[str, Any]] = {}
+    for field_key, status in field_statuses.items():
+        meta = FIELD_STATUS_META.get(
+            status, {"label": status.replace("_", " ").title(), "tone": "info"}
+        )
+        field_status_details[field_key] = {
+            "status": status,
+            "label": meta["label"],
+            "tone": meta["tone"],
+            "blocking": status in BLOCKING_FIELD_STATUSES,
+            "editable": status != "NOT_APPLICABLE",
+        }
+
+    missing_raw = raw.get("missing_report")
+    missing_report: list[Any] = list(missing_raw) if isinstance(missing_raw, list) else []
+    render_eligible = bool(raw.get("render_eligible", False))
+    block_reasons: list[str] = []
+    if not render_eligible:
+        for item in missing_report:
+            if isinstance(item, Mapping):
+                reason = str(item.get("reason") or item.get("label") or item.get("field") or "")
+                if reason:
+                    block_reasons.append(reason)
+            elif isinstance(item, str) and item.strip():
+                block_reasons.append(item.strip())
+        if not block_reasons:
+            block_reasons.append(
+                "Some required lesson fields are missing or need teacher review before video rendering."
+            )
+
+    video_status = _video_revision_status(series, episode_id)
+    guided_step = _compute_guided_step(raw, video_status)
+
+    return {
+        "series": series.name,
+        "series_title": info["title"],
+        "exam": info["exam"],
+        "paper": info["paper"],
+        "subject": info["subject"],
+        "episode_id": str(raw.get("episode_id") or episode_id),
+        "objective_id": str(
+            raw.get("objective_id")
+            or subtopic.get("subtopic_id")
+            or episode.get("syllabus_subtopic_id")
+            or episode_id
+        ),
+        "topic_title": topic_title,
+        "template": raw.get("template") if isinstance(raw.get("template"), Mapping) else {},
+        "field_statuses": field_statuses,
+        "field_status_details": field_status_details,
+        "missing_report": missing_report,
+        "sources": raw.get("sources") if isinstance(raw.get("sources"), list) else [],
+        "mapped_questions": (
+            raw.get("mapped_questions") if isinstance(raw.get("mapped_questions"), list) else []
+        ),
+        "render_eligible": render_eligible,
+        "render_block_reasons": block_reasons,
+        "review_status": str(
+            raw.get("review_status") or ("ready" if render_eligible else "needs_review")
+        ),
+        "provenance": raw.get("provenance") if isinstance(raw.get("provenance"), Mapping) else {},
+        "video_status": video_status,
+        "guided_step": guided_step,
+        "guided_steps": list(GUIDED_STEPS),
+        "backend_mode": backend_mode,
+        **human_gate_flags(),
+    }
+
+
+def list_prep_catalog(
+    project: Project, *, exam: str = "", subject: str = ""
+) -> dict[str, Any]:
+    """List exams -> subjects -> syllabus objectives for the guided teacher workflow."""
+    series_dir = project.root / "content" / "series"
+    exam_filter = exam.strip().casefold()
+    subject_filter = subject.strip().casefold()
+
+    series_entries: list[dict[str, Any]] = []
+    exams_map: dict[str, dict[str, Any]] = {}
+
+    if series_dir.is_dir():
+        for path in sorted(series_dir.glob("*.yaml")):
+            key = path.stem
+            if not IDENT.fullmatch(key):
+                continue
+            try:
+                series = project.series(key)
+            except (ConfigError, OSError, ValueError):
+                continue
+            info = _series_hierarchy(key, series.data)
+            exam_label = info["exam"] or "General"
+            subject_label = info["subject"] or info["title"] or key
+            if exam_filter and exam_label.casefold() != exam_filter:
+                continue
+            if subject_filter and subject_label.casefold() != subject_filter:
+                continue
+
+            objectives: list[dict[str, Any]] = []
+            raw_episodes = series.data.get("episodes")
+            episodes = raw_episodes if isinstance(raw_episodes, list) else []
+            for ep in episodes:
+                if not isinstance(ep, Mapping):
+                    continue
+                ep_id = str(ep.get("id") or "").strip()
+                if not ep_id:
+                    continue
+                subtopic = exam_lesson.syllabus_subtopic_episode(series, ep_id) or {}
+                obj_id = str(
+                    subtopic.get("subtopic_id")
+                    or ep.get("syllabus_subtopic_id")
+                    or ep.get("objective_id")
+                    or ep_id
+                )
+                title = str(subtopic.get("title") or ep.get("topic") or ep.get("title") or ep_id)
+                vid = _video_revision_status(series, ep_id)
+                tpl_exists = exam_lesson.teacher_template_path(series, ep_id) is not None
+                objectives.append(
+                    {
+                        "episode_id": ep_id,
+                        "objective_id": obj_id,
+                        "title": title,
+                        "unit": str(subtopic.get("unit") or ep.get("unit") or ""),
+                        "unit_weight": subtopic.get("unit_weight") or ep.get("unit_weight"),
+                        "has_template": tpl_exists,
+                        "lesson_exists": vid["lesson_exists"],
+                        "video_exists": vid["video_exists"],
+                        "state": vid["state"],
+                    }
+                )
+
+            entry = {
+                "series": key,
+                "title": info["title"],
+                "exam": exam_label,
+                "paper": info["paper"],
+                "subject": subject_label,
+                "language": series.language,
+                "objective_count": len(objectives),
+                "objectives": objectives,
+            }
+            series_entries.append(entry)
+
+            exam_bucket = exams_map.setdefault(
+                exam_label,
+                {"id": exam_label, "label": exam_label, "subjects": []},
+            )
+            exam_bucket["subjects"].append(
+                {
+                    "id": subject_label,
+                    "label": subject_label,
+                    "series": key,
+                    "title": info["title"],
+                    "paper": info["paper"],
+                    "objective_count": len(objectives),
+                }
+            )
+
+    backend = resolve_lesson_prep_backend()
+    return {
+        "exams": list(exams_map.values()),
+        "series": series_entries,
+        "guided_steps": list(GUIDED_STEPS),
+        "field_status_legend": FIELD_STATUS_META,
+        "backend_mode": "lesson_prep" if backend is not None else "fallback",
+        **human_gate_flags(),
+    }
+
+
+def inspect_objective(
+    project: Project, series_key: str, episode_id: str
+) -> dict[str, Any]:
+    """Load prepared content, sources, mapped questions, statuses, and video status."""
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    backend = resolve_lesson_prep_backend()
+    if backend is not None:
+        raw = backend.load_prepared_objective(series, episode_id)
+        mode = "lesson_prep"
+    else:
+        raw = _fallback_load_or_prepare(series, episode_id, mark_prepared=False)
+        mode = "fallback"
+    return _enrich_objective_payload(series, episode_id, raw, backend_mode=mode)
+
+
+def prepare_objective_workspace(
+    project: Project, series_key: str, episode_id: str, *, force: bool = False
+) -> dict[str, Any]:
+    """Run prepare_objective for one syllabus objective and return the updated workspace."""
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    backend = resolve_lesson_prep_backend()
+    if backend is not None:
+        raw = backend.prepare_objective(series, episode_id, force=force)
+        mode = "lesson_prep"
+    else:
+        raw = _fallback_load_or_prepare(series, episode_id, force=force, mark_prepared=True)
+        mode = "fallback"
+    return _enrich_objective_payload(series, episode_id, raw, backend_mode=mode)
+
+
+def save_objective_field_edits(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    edits: Mapping[str, Any],
+    *,
+    reviewer: str = "teacher",
+    save_to_bank: bool = False,
+) -> dict[str, Any]:
+    """Save teacher field edits via save_teacher_field_edits and optionally save to bank."""
+    if not isinstance(edits, Mapping) or not edits:
+        raise PrepWorkspaceError("Provide at least one field edit to save.", status=400)
+    clean_reviewer = reviewer.strip() or "teacher"
+    if len(clean_reviewer) > 80:
+        raise PrepWorkspaceError("Reviewer name must be 80 characters or fewer.", status=400)
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    backend = resolve_lesson_prep_backend()
+    if backend is not None:
+        raw = backend.save_teacher_field_edits(
+            series,
+            episode_id,
+            dict(edits),
+            reviewer=clean_reviewer,
+            save_to_bank=save_to_bank,
+        )
+        mode = "lesson_prep"
+    else:
+        raw = _fallback_save_teacher_edits(
+            series,
+            episode_id,
+            edits,
+            reviewer=clean_reviewer,
+            save_to_bank=save_to_bank,
+        )
+        mode = "fallback"
+    enriched = _enrich_objective_payload(series, episode_id, raw, backend_mode=mode)
+    enriched["saved_fields"] = sorted(str(k) for k in edits)
+    enriched["saved_to_bank"] = bool(save_to_bank)
+    return enriched
+
+
+def build_objective_lesson_preview(
+    project: Project, series_key: str, episode_id: str, *, force: bool = False
+) -> dict[str, Any]:
+    """Preview or rebuild the lesson JSON using the existing lesson builder."""
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    workspace = inspect_objective(project, series_key, episode_id)
+    video_status = workspace["video_status"]
+    if video_status.get("protected"):
+        raise PrepWorkspaceError(
+            "This lesson is already approved or published. Changes require a new revision.",
+            status=409,
+        )
+
+    build_status = "built"
+    build_message = "Lesson built and ready for preview."
+    lesson_data: dict[str, Any] = {}
+    lesson_path = series.lesson_path(episode_id)
+
+    try:
+        ep_sub = exam_lesson.syllabus_subtopic_episode(series, episode_id)
+        if ep_sub is not None:
+            result = exam_lesson.build_syllabus_episode_lesson(
+                series, episode_id, ep_sub, force=force
+            )
+            if isinstance(result, Mapping):
+                lesson_data = dict(result)
+            elif lesson_path.is_file():
+                lesson_data = _load_json_dict(lesson_path)
+        else:
+            exam_lesson.build_exam_lesson(series, episode_id, force=force)
+            if lesson_path.is_file():
+                lesson_data = _load_json_dict(lesson_path)
+    except Exception as exc:
+        build_status = "blocked"
+        build_message = str(exc) or "Lesson could not be built with the current content."
+        if lesson_path.is_file():
+            lesson_data = _load_json_dict(lesson_path)
+
+    raw_slides = lesson_data.get("slides")
+    slides: list[dict[str, Any]] = []
+    if isinstance(raw_slides, list):
+        for idx, slide in enumerate(raw_slides, start=1):
+            if not isinstance(slide, Mapping):
+                continue
+            slides.append(
+                {
+                    "index": idx,
+                    "id": str(slide.get("id") or f"slide-{idx}"),
+                    "title": str(slide.get("title") or slide.get("heading") or f"Slide {idx}"),
+                    "stage": str(slide.get("pedagogy_stage") or slide.get("kind") or ""),
+                    "narration_preview": str(slide.get("narration") or "")[:180],
+                }
+            )
+
+    refreshed = inspect_objective(project, series_key, episode_id)
+    if not refreshed["render_eligible"] and build_status == "built":
+        build_status = "preview_only"
+        build_message = (
+            "Lesson preview updated, but missing or unverified fields still block video rendering."
+        )
+
+    return {
+        "status": build_status,
+        "message": build_message,
+        "series": series.name,
+        "episode_id": episode_id,
+        "lesson_path": str(lesson_path),
+        "slide_count": len(slides),
+        "slides_preview": slides,
+        "render_eligible": refreshed["render_eligible"],
+        "render_block_reasons": refreshed["render_block_reasons"],
+        "missing_report": refreshed["missing_report"],
+        "video_status": refreshed["video_status"],
+        **human_gate_flags(),
+    }
+
+
+def check_video_production_eligibility(
+    project: Project, series_key: str, episode_id: str
+) -> dict[str, Any]:
+    """Verify whether an objective is eligible to enter video production."""
+    workspace = inspect_objective(project, series_key, episode_id)
+    block_reasons = list(workspace["render_block_reasons"])
+    video_status = workspace["video_status"]
+    if video_status.get("protected"):
+        block_reasons.append(
+            f"Episode is in protected state '{video_status['state']}' and cannot be overwritten."
+        )
+    eligible = bool(workspace["render_eligible"]) and not bool(video_status.get("protected"))
+    return {
+        "eligible": eligible,
+        "series": series_key,
+        "episode_id": episode_id,
+        "block_reasons": block_reasons,
+        "lesson_exists": bool(video_status.get("lesson_exists")),
+        "state": str(video_status.get("state") or "planned"),
+        **human_gate_flags(),
+    }

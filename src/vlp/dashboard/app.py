@@ -30,12 +30,22 @@ from filelock import FileLock, Timeout
 from vlp import exam_lesson, image_mapping, textbook_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
-from vlp.dashboard.batches import batch_history
+from vlp.dashboard.batches import batch_history, load_bulk_prep_status, prepare_series_batch
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
 from vlp.dashboard.inputs import resume_selection
 from vlp.dashboard.lesson_form import is_untouched_draft
 from vlp.dashboard.media import serve_media
 from vlp.dashboard.planner import PageError, Plan, PlanError, PlannerPage
+from vlp.dashboard.prep_workspace import (
+    PrepWorkspaceError,
+    build_objective_lesson_preview,
+    check_video_production_eligibility,
+    human_gate_flags,
+    inspect_objective,
+    list_prep_catalog,
+    prepare_objective_workspace,
+    save_objective_field_edits,
+)
 from vlp.dashboard.publish import (
     DISABLED_MESSAGE,
     Confirmations,
@@ -130,6 +140,7 @@ UI_FILES = {
     "/ui/js/playback-speed.js": "text/javascript",
     "/ui/js/views.js": "text/javascript",
     "/ui/js/planner.js": "text/javascript",
+    "/ui/js/prep.js": "text/javascript",
     "/ui/js/slide-editor.js": "text/javascript",
     "/ui/js/library.js": "text/javascript",
     "/ui/js/list-controls.js": "text/javascript",
@@ -425,6 +436,15 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if path == "/api/v2/coverage":
                     self.get_v2_coverage(query)
                     return
+                if path == "/api/v2/prep/catalog":
+                    self.get_v2_prep_catalog(query)
+                    return
+                if path == "/api/v2/prep/objective":
+                    self.get_v2_prep_objective(query)
+                    return
+                if path == "/api/v2/prep/bulk":
+                    self.get_v2_prep_bulk(query)
+                    return
                 if path == "/api/health":
                     self.send(200, "application/json", json.dumps(health_snapshot(project, now)).encode())
                     return
@@ -509,6 +529,21 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/v2/editor/rerender":
                 self.post_v2_editor_rerender()
+                return
+            if post_path == "/api/v2/prep/prepare":
+                self.post_v2_prep_prepare()
+                return
+            if post_path == "/api/v2/prep/edits":
+                self.post_v2_prep_edits()
+                return
+            if post_path == "/api/v2/prep/build":
+                self.post_v2_prep_build()
+                return
+            if post_path == "/api/v2/prep/produce":
+                self.post_v2_prep_produce()
+                return
+            if post_path == "/api/v2/prep/bulk":
+                self.post_v2_prep_bulk()
                 return
             # Drain bounded bodies before early denials so Windows can deliver the HTTP status.
             try:
@@ -1361,6 +1396,162 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             self.json_reply(200, result)
 
+        def get_v2_prep_catalog(self, query: dict[str, list[str]]) -> None:
+            exam = query.get("exam", [""])[0]
+            subject = query.get("subject", [""])[0]
+            result = list_prep_catalog(project, exam=exam, subject=subject)
+            self.json_reply(200, result)
+
+        def get_v2_prep_objective(self, query: dict[str, list[str]]) -> None:
+            series_key = query.get("series", [""])[0]
+            episode_id = query.get("episode", [""])[0]
+            try:
+                result = inspect_objective(project, series_key, episode_id)
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def get_v2_prep_bulk(self, query: dict[str, list[str]]) -> None:
+            series_key = query.get("series", [""])[0]
+            try:
+                result = load_bulk_prep_status(project, series_key)
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_prepare(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            series_key = str(payload.get("series") or "").strip()
+            episode_id = str(payload.get("episode") or "").strip()
+            force = bool(payload.get("force", False))
+            try:
+                result = prepare_objective_workspace(project, series_key, episode_id, force=force)
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_edits(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            series_key = str(payload.get("series") or "").strip()
+            episode_id = str(payload.get("episode") or "").strip()
+            edits = payload.get("edits")
+            reviewer = str(payload.get("reviewer") or "teacher").strip() or "teacher"
+            save_to_bank = bool(payload.get("save_to_bank", False))
+            if not isinstance(edits, dict) or not edits:
+                self.json_reply(400, {"error": "Provide at least one field edit to save."})
+                return
+            try:
+                result = save_objective_field_edits(
+                    project,
+                    series_key,
+                    episode_id,
+                    edits,
+                    reviewer=reviewer,
+                    save_to_bank=save_to_bank,
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_build(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            series_key = str(payload.get("series") or "").strip()
+            episode_id = str(payload.get("episode") or "").strip()
+            force = bool(payload.get("force", False))
+            try:
+                result = build_objective_lesson_preview(
+                    project, series_key, episode_id, force=force
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_produce(self) -> None:
+            nonlocal child
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            series_key = str(payload.get("series") or "").strip()
+            episode_id = str(payload.get("episode") or "").strip()
+            tts = str(payload.get("tts") or "").strip()
+            try:
+                check = check_video_production_eligibility(project, series_key, episode_id)
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            if not check["eligible"]:
+                self.json_reply(409, {"status": "blocked", **check})
+                return
+            with controls:
+                if child is not None and child.poll() is None:
+                    self.json_reply(
+                        409,
+                        {"error": "Another production worker is already running.", **human_gate_flags()},
+                    )
+                    return
+                project.output_dir.mkdir(parents=True, exist_ok=True)
+                try:
+                    with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
+                        plan = Plan(project, series_key)
+                        change_fields = {"action": "start", "series": series_key, "episodes": episode_id}
+                        if tts:
+                            change_fields["tts"] = tts
+                        new_run_id = plan.change(change_fields)
+                    if not new_run_id:
+                        self.json_reply(
+                            409,
+                            {"error": "Production batch could not be queued for this objective.", **human_gate_flags()},
+                        )
+                        return
+                    child = subprocess.Popen(
+                        command(project.root, "resume", new_run_id, plan.redo),
+                        cwd=project.root,
+                        stdin=subprocess.DEVNULL,
+                    )
+                except Timeout:
+                    self.json_reply(409, {"error": "Another batch holds the project lock.", **human_gate_flags()})
+                    return
+                except (PlanError, PageError, ValueError, KeyError) as exc:
+                    self.json_reply(409, {"error": str(exc), **human_gate_flags()})
+                    return
+                except (OSError, sqlite3.Error, WorkflowError):
+                    self.json_reply(503, {"error": "Workflow unavailable.", **human_gate_flags()})
+                    return
+            self.json_reply(
+                202,
+                {
+                    "status": "queued",
+                    "run_id": new_run_id,
+                    "series": series_key,
+                    "episode_id": episode_id,
+                    **human_gate_flags(),
+                },
+            )
+
+        def post_v2_prep_bulk(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            series_key = str(payload.get("series") or "").strip()
+            force = bool(payload.get("force", False))
+            resume = bool(payload.get("resume", True))
+            try:
+                result = prepare_series_batch(project, series_key, force=force, resume=resume)
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
         def json_reply(self, status: int, payload: dict) -> None:
             self.send(status, "application/json", json.dumps(payload).encode())
 

@@ -1,0 +1,511 @@
+// Teacher-Review & Guided Lesson Preparation Workspace (Milestone 1 Step G).
+// Plain English, non-technical UX. No raw JSON editing. Signoff/Approve stay disabled.
+
+const GUIDED_STEPS = [
+  {id: "select_exam", label: "1. Select exam"},
+  {id: "select_subject", label: "2. Select subject"},
+  {id: "select_objective", label: "3. Select syllabus objective"},
+  {id: "prepare_content", label: "4. Prepare content"},
+  {id: "review_missing", label: "5. Review missing content"},
+  {id: "build_lesson", label: "6. Build lesson"},
+  {id: "make_video", label: "7. Make video"},
+];
+
+const STATUS_LABELS = {
+  SOURCE_EXTRACTED: {label: "From official source", tone: "info"},
+  VERIFIED: {label: "Verified", tone: "success"},
+  DETERMINISTICALLY_PREPARED: {label: "Prepared from sources", tone: "info"},
+  TEACHER_SUPPLIED: {label: "Teacher written", tone: "success"},
+  TEACHER_REVIEWED: {label: "Teacher reviewed", tone: "success"},
+  NEEDS_REVIEW: {label: "Needs teacher review", tone: "warning"},
+  MISSING: {label: "Missing", tone: "danger"},
+  CONFLICTING: {label: "Conflicting source", tone: "danger"},
+  NOT_APPLICABLE: {label: "Not required", tone: "muted"},
+};
+
+function csrfToken() {
+  return document.querySelector('meta[name="csrf-token"]')?.content || "";
+}
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
+export function statusBadge(status) {
+  const meta = STATUS_LABELS[status] || {label: String(status || "Unknown"), tone: "info"};
+  const badge = el("span", meta.label, "pill pill-" + meta.tone);
+  badge.dataset.fieldStatus = status || "";
+  return badge;
+}
+
+export function renderStepBar(activeStep) {
+  const nav = el("ol", null, "prep-steps");
+  nav.setAttribute("aria-label", "Guided lesson preparation steps");
+  const activeIdx = Math.max(0, GUIDED_STEPS.findIndex(s => s.id === activeStep));
+  GUIDED_STEPS.forEach((step, idx) => {
+    const li = el("li", step.label, "prep-step" + (idx === activeIdx ? " active" : idx < activeIdx ? " done" : ""));
+    li.dataset.step = step.id;
+    if (idx === activeIdx) li.setAttribute("aria-current", "step");
+    nav.append(li);
+  });
+  return nav;
+}
+
+export function renderHumanGateCard() {
+  const card = el("section", null, "stat-card prep-human-gate");
+  card.append(el("strong", "Signoff & Approval (Terminal Only)"));
+  card.append(el("p", "Only you can sign off, approve, or upload a video from the terminal. Nothing is approved automatically."));
+  const row = el("div", null, "prep-actions-row");
+  const signoffBtn = el("button", "Signoff", "btn");
+  signoffBtn.type = "button";
+  signoffBtn.disabled = true;
+  signoffBtn.id = "prep-signoff-btn";
+  const approveBtn = el("button", "Approve (after signoff)", "btn");
+  approveBtn.type = "button";
+  approveBtn.disabled = true;
+  approveBtn.id = "prep-approve-btn";
+  row.append(signoffBtn, approveBtn);
+  card.append(row);
+  return card;
+}
+
+export function renderBulkSummary(summary) {
+  const wrap = el("div", null, "prep-bulk-result");
+  const strip = el("div", null, "stats-strip prep-bulk-summary");
+  const metrics = [
+    ["Total objectives", summary.total_objectives ?? 0, "info"],
+    ["Prepared", summary.prepared ?? 0, "info"],
+    ["Render ready", summary.render_ready ?? 0, "success"],
+    ["Needs review", summary.needs_review ?? 0, "warning"],
+    ["Missing sources", summary.missing_sources ?? 0, "warning"],
+    ["Missing explanations", summary.missing_explanations ?? 0, "danger"],
+    ["Conflicting keys", summary.conflicting_keys ?? 0, "danger"],
+    ["Failed", summary.failed ?? 0, "danger"],
+  ];
+  for (const [label, value, tone] of metrics) {
+    const card = el("div", null, "stat-card");
+    card.append(el("div", label, "stat-label"), el("span", String(value), "pill pill-" + tone));
+    strip.append(card);
+  }
+  wrap.append(strip);
+  const note = el("p", "Blocked objectives are never rendered automatically. Review and fill missing fields first.", "prep-note");
+  wrap.append(note);
+  if (Array.isArray(summary.items) && summary.items.length) {
+    const list = el("ul", null, "prep-bulk-items");
+    for (const item of summary.items) {
+      const li = el("li", null, "prep-bulk-item");
+      const tone = item.render_eligible ? "success" : item.error ? "danger" : "warning";
+      const stateText = item.render_eligible ? "Ready for video" : (item.error ? "Failed: " + item.error : "Needs teacher review");
+      li.append(el("strong", (item.objective_id || item.episode_id) + " "), el("span", stateText, "pill pill-" + tone));
+      list.append(li);
+    }
+    wrap.append(list);
+  }
+  return wrap;
+}
+
+export function renderObjectiveDetail(data, handlers = {}) {
+  const root = el("div", null, "prep-detail");
+  root.id = "prep-objective-detail";
+  root.append(renderStepBar(data.guided_step || "prepare_content"));
+
+  // Header & main action bar
+  const header = el("section", null, "stat-card prep-header-card");
+  const heading = el("h3", (data.objective_id ? data.objective_id + " · " : "") + (data.topic_title || data.episode_id));
+  const metaLine = el("p", [data.exam, data.paper, data.subject, data.series_title].filter(Boolean).join(" › "), "prep-note");
+  const statusRow = el("div", null, "prep-actions-row");
+  statusRow.append(
+    el("span", data.render_eligible ? "Ready to make video" : "Blocked until missing fields are reviewed", "pill pill-" + (data.render_eligible ? "success" : "warning")),
+    el("span", "Recorded state: " + (data.video_status?.state || "planned"), "pill pill-info"),
+    el("span", data.video_status?.video_exists ? "Video exists" : "No video yet", "pill pill-" + (data.video_status?.video_exists ? "success" : "muted")),
+  );
+
+  const actions = el("div", null, "prep-actions-row");
+  const prepareBtn = el("button", "Prepare content", "btn");
+  prepareBtn.type = "button";
+  prepareBtn.id = "prep-run-prepare";
+  prepareBtn.onclick = () => handlers.onPrepare?.(false);
+
+  const buildBtn = el("button", "Build & preview lesson", "btn");
+  buildBtn.type = "button";
+  buildBtn.id = "prep-run-build";
+  buildBtn.onclick = () => handlers.onBuild?.();
+
+  const videoBtn = el("button", "Make video", "btn btn-primary");
+  videoBtn.type = "button";
+  videoBtn.id = "prep-run-video";
+  videoBtn.disabled = !data.render_eligible;
+  videoBtn.title = data.render_eligible ? "Start video production for this objective" : "Complete all missing fields before making the video";
+  videoBtn.onclick = () => handlers.onMakeVideo?.();
+
+  actions.append(prepareBtn, buildBtn, videoBtn);
+  header.append(heading, metaLine, statusRow, actions);
+  root.append(header);
+
+  // Sources availability & verification
+  const srcCard = el("section", null, "stat-card");
+  srcCard.append(el("h4", "Sources & verification"));
+  if (Array.isArray(data.sources) && data.sources.length) {
+    const srcList = el("ul", null, "prep-list");
+    for (const s of data.sources) {
+      const li = el("li");
+      const avail = s.status === "AVAILABLE" || s.available;
+      li.append(el("strong", (s.label || s.kind || "Source") + ": "), el("span", avail ? (s.verified ? "Available & verified" : "Available") : "Missing", "pill pill-" + (avail ? "success" : "danger")));
+      if (Array.isArray(s.files) && s.files.length) {
+        li.append(" — " + s.files.join(", "));
+      }
+      srcList.append(li);
+    }
+    srcCard.append(srcList);
+  } else {
+    srcCard.append(el("p", "No source inventory recorded yet. Click Prepare content to scan sources."));
+  }
+
+  // Missing content checklist
+  const missingCard = el("section", null, "stat-card");
+  missingCard.id = "prep-missing-report";
+  missingCard.append(el("h4", "Missing content checklist"));
+  if (Array.isArray(data.missing_report) && data.missing_report.length) {
+    const ul = el("ul", null, "prep-list");
+    for (const item of data.missing_report) {
+      const li = el("li");
+      const text = typeof item === "string" ? item : (item.reason || item.label || item.field || "Missing item");
+      const status = typeof item === "object" && item ? item.status || "MISSING" : "MISSING";
+      li.append(statusBadge(status), " " + text);
+      ul.append(li);
+    }
+    missingCard.append(ul);
+  } else {
+    missingCard.append(el("p", "All required fields are complete and verified. Ready to build the lesson and make the video."));
+  }
+
+  // Mapped questions & verified answers
+  const qCard = el("section", null, "stat-card");
+  qCard.id = "prep-mapped-questions";
+  qCard.append(el("h4", "Mapped questions & verified answers"));
+  if (Array.isArray(data.mapped_questions) && data.mapped_questions.length) {
+    const ol = el("ol", null, "prep-list");
+    for (const q of data.mapped_questions) {
+      const li = el("li");
+      li.append(el("strong", q.question || q.q || "Question"), " ", statusBadge(q.answer_status || "VERIFIED"));
+      if (q.answer != null && q.answer !== "") {
+        li.append(el("div", "Verified answer: Option " + q.answer + (q.paper_ref ? " · " + q.paper_ref : ""), "prep-note"));
+      }
+      ol.append(li);
+    }
+    qCard.append(ol);
+  } else {
+    qCard.append(el("p", "No past-exam or practice questions mapped yet."));
+  }
+
+  // Teacher review & edit form (plain fields, zero JSON editing)
+  const form = el("form", null, "stat-card prep-edit-form");
+  form.id = "prep-edit-form";
+  form.append(el("h4", "Review & edit teaching fields"));
+  form.append(el("p", "Fill in any missing explanations below in plain text. Your edits are saved directly for this objective.", "prep-note"));
+
+  const tpl = data.template || {};
+  const statuses = data.field_statuses || {};
+  const editableFields = [
+    {key: "concept.explanation", label: "Concept explanation", value: tpl.concept?.explanation || ""},
+    {key: "examples.items", label: "Worked examples (one per line)", value: Array.isArray(tpl.examples?.items) ? tpl.examples.items.join("\n") : (tpl.examples?.items || "")},
+    {key: "examples.explanation", label: "Examples explanation", value: tpl.examples?.explanation || ""},
+    {key: "common_mistake.explanation", label: "Common mistake explanation", value: tpl.common_mistake?.explanation || ""},
+  ];
+  if (Array.isArray(tpl.mcqs)) {
+    tpl.mcqs.forEach((mcq, idx) => {
+      const n = idx + 1;
+      editableFields.push(
+        {key: `mcqs[${n}].method`, label: `Question ${n} — Solving method`, value: mcq?.method || ""},
+        {key: `mcqs[${n}].why_right`, label: `Question ${n} — Why the answer is right`, value: mcq?.why_right || ""},
+      );
+    });
+  }
+
+  const inputs = new Map();
+  for (const field of editableFields) {
+    const group = el("div", null, "prep-field-card");
+    const head = el("div", null, "prep-field-head");
+    const lbl = el("label", field.label);
+    const inputId = "prep-field-" + field.key.replace(/[^a-zA-Z0-9_-]/g, "_");
+    lbl.htmlFor = inputId;
+    head.append(lbl, statusBadge(statuses[field.key] || "MISSING"));
+    const ta = el("textarea", null, "prep-textarea");
+    ta.id = inputId;
+    ta.name = field.key;
+    ta.rows = 3;
+    ta.value = field.value === "MISSING" ? "" : String(field.value || "");
+    ta.placeholder = "Write teacher explanation here…";
+    inputs.set(field.key, ta);
+    group.append(head, ta);
+    form.append(group);
+  }
+
+  const saveOpts = el("div", null, "prep-actions-row");
+  const bankLabel = el("label", null, "prep-checkbox");
+  const bankCheck = el("input");
+  bankCheck.type = "checkbox";
+  bankCheck.id = "prep-save-to-bank";
+  bankLabel.append(bankCheck, " Save reusable teaching content");
+
+  const reviewerInput = el("input", null, "select");
+  reviewerInput.type = "text";
+  reviewerInput.id = "prep-reviewer";
+  reviewerInput.value = "teacher";
+  reviewerInput.setAttribute("aria-label", "Reviewer name");
+
+  const saveBtn = el("button", "Save field edits", "btn btn-primary");
+  saveBtn.type = "submit";
+  saveBtn.id = "prep-save-edits";
+
+  saveOpts.append(bankLabel, reviewerInput, saveBtn);
+  form.append(saveOpts);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const edits = {};
+    for (const [k, ta] of inputs.entries()) {
+      const trimmed = ta.value.trim();
+      if (trimmed) edits[k] = k === "examples.items" ? trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : trimmed;
+    }
+    handlers.onSaveEdits?.({
+      edits,
+      reviewer: reviewerInput.value.trim() || "teacher",
+      save_to_bank: bankCheck.checked,
+    });
+  });
+
+  const grid = el("div", null, "prep-grid");
+  grid.append(srcCard, missingCard, qCard);
+  root.append(grid, form, renderHumanGateCard());
+  return root;
+}
+
+export function bulkPrepPanel(seriesList = [], initialSeries = "") {
+  const section = el("section", null, "stat-card prep-bulk-panel");
+  section.id = "prep-bulk-panel";
+  section.append(el("h3", "Bulk Prepare Series"));
+  section.append(el("p", "Prepare all syllabus objectives in a series with safe resume and per-objective isolation. Blocked objectives are never auto-rendered.", "prep-note"));
+
+  const controls = el("div", null, "prep-actions-row");
+  const select = el("select", null, "select");
+  select.id = "prep-bulk-series";
+  select.setAttribute("aria-label", "Series for bulk preparation");
+  for (const item of seriesList) {
+    const opt = new Option((item.title || item.series) + " (" + (item.objective_count ?? 0) + " objectives)", item.series);
+    select.add(opt);
+  }
+  if (initialSeries) select.value = initialSeries;
+
+  const resumeLabel = el("label", null, "prep-checkbox");
+  const resumeCheck = el("input");
+  resumeCheck.type = "checkbox";
+  resumeCheck.checked = true;
+  resumeCheck.id = "prep-bulk-resume";
+  resumeLabel.append(resumeCheck, " Resume unfinished only");
+
+  const runBtn = el("button", "Prepare entire series", "btn btn-primary");
+  runBtn.type = "button";
+  runBtn.id = "prep-bulk-run";
+
+  const statusMsg = el("p", "", "prep-note");
+  statusMsg.setAttribute("role", "status");
+  const output = el("div", null, "prep-bulk-output");
+
+  async function loadSaved(seriesKey) {
+    if (!seriesKey) return;
+    try {
+      const res = await fetch("/api/v2/prep/bulk?series=" + encodeURIComponent(seriesKey));
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.status && data.status !== "not_started") output.replaceChildren(renderBulkSummary(data));
+      else output.replaceChildren();
+    } catch { /* ignore */ }
+  }
+
+  runBtn.onclick = async () => {
+    const seriesKey = select.value;
+    if (!seriesKey) { statusMsg.textContent = "Choose a series first."; return; }
+    runBtn.disabled = true;
+    statusMsg.textContent = "Preparing syllabus objectives…";
+    try {
+      const res = await fetch("/api/v2/prep/bulk", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+        body: JSON.stringify({series: seriesKey, resume: resumeCheck.checked, force: !resumeCheck.checked}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Bulk preparation failed.");
+      statusMsg.textContent = `Prepared ${data.prepared}/${data.total_objectives} objectives (${data.render_ready} render ready, ${data.failed} failed).`;
+      output.replaceChildren(renderBulkSummary(data));
+    } catch (err) {
+      statusMsg.textContent = err.message || "Bulk preparation failed.";
+    } finally {
+      runBtn.disabled = false;
+    }
+  };
+
+  select.addEventListener("change", () => loadSaved(select.value));
+  controls.append(select, resumeLabel, runBtn);
+  section.append(controls, statusMsg, output);
+  if (select.value) void loadSaved(select.value);
+  return section;
+}
+
+export async function showPrep(container, isCurrent) {
+  const workspace = el("div", null, "prep-workspace");
+  const statusMsg = el("p", "Loading syllabus catalog…", "prep-note");
+  statusMsg.setAttribute("role", "status");
+  workspace.append(statusMsg);
+  container.replaceChildren(workspace);
+
+  let catalog;
+  try {
+    const res = await fetch("/api/v2/prep/catalog");
+    if (!res.ok) throw new Error("Could not load preparation catalog.");
+    catalog = await res.json();
+  } catch (err) {
+    if (!isCurrent()) return;
+    statusMsg.setAttribute("role", "alert");
+    statusMsg.textContent = err.message || "Preparation catalog unavailable.";
+    return;
+  }
+  if (!isCurrent()) return;
+
+  statusMsg.textContent = "";
+  const selectorCard = el("section", null, "stat-card prep-selectors");
+  selectorCard.append(el("h3", "Guided Lesson Preparation"));
+  selectorCard.append(el("p", "Choose an exam, subject, and syllabus objective to prepare, review missing fields, build the lesson, and make the video.", "prep-note"));
+
+  const row = el("div", null, "prep-actions-row");
+  const examSelect = el("select", null, "select");
+  examSelect.id = "prep-exam-select";
+  examSelect.setAttribute("aria-label", "Select exam");
+  const subjectSelect = el("select", null, "select");
+  subjectSelect.id = "prep-subject-select";
+  subjectSelect.setAttribute("aria-label", "Select subject");
+  const objSelect = el("select", null, "select");
+  objSelect.id = "prep-objective-select";
+  objSelect.setAttribute("aria-label", "Select syllabus objective");
+  row.append(examSelect, subjectSelect, objSelect);
+  selectorCard.append(row);
+
+  const detailHost = el("div", null, "prep-detail-host");
+  const previewHost = el("div", null, "prep-preview-host");
+  const feedback = el("p", "", "prep-note");
+  feedback.setAttribute("role", "status");
+
+  const exams = Array.isArray(catalog.exams) ? catalog.exams : [];
+  const seriesList = Array.isArray(catalog.series) ? catalog.series : [];
+  if (!exams.length) {
+    detailHost.append(el("p", "No series configured yet. Add sources in Sources or Planner first.", "stat-card"));
+    workspace.replaceChildren(selectorCard, detailHost, renderHumanGateCard());
+    return;
+  }
+
+  for (const ex of exams) examSelect.add(new Option(ex.label, ex.id));
+
+  async function loadObjective(seriesKey, episodeId) {
+    if (!seriesKey || !episodeId) return;
+    feedback.textContent = "Loading objective…";
+    try {
+      const res = await fetch(`/api/v2/prep/objective?series=${encodeURIComponent(seriesKey)}&episode=${encodeURIComponent(episodeId)}`);
+      const data = await res.json();
+      if (!isCurrent()) return;
+      if (!res.ok) throw new Error(data.error || "Could not load objective.");
+      feedback.textContent = "";
+      renderDetail(data);
+    } catch (err) {
+      if (!isCurrent()) return;
+      feedback.textContent = err.message || "Objective unavailable.";
+    }
+  }
+
+  function renderDetail(data) {
+    detailHost.replaceChildren(renderObjectiveDetail(data, {
+      async onPrepare(force) {
+        feedback.textContent = "Preparing content from sources…";
+        const res = await fetch("/api/v2/prep/prepare", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+          body: JSON.stringify({series: data.series, episode: data.episode_id, force}),
+        });
+        const updated = await res.json();
+        feedback.textContent = res.ok ? "Content prepared." : (updated.error || "Prepare failed.");
+        if (res.ok) renderDetail(updated);
+      },
+      async onSaveEdits({edits, reviewer, save_to_bank}) {
+        if (!Object.keys(edits).length) { feedback.textContent = "Enter at least one field before saving."; return; }
+        feedback.textContent = "Saving teacher edits…";
+        const res = await fetch("/api/v2/prep/edits", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+          body: JSON.stringify({series: data.series, episode: data.episode_id, edits, reviewer, save_to_bank}),
+        });
+        const updated = await res.json();
+        feedback.textContent = res.ok ? (save_to_bank ? "Edits saved and added to reusable teaching bank." : "Edits saved.") : (updated.error || "Save failed.");
+        if (res.ok) renderDetail(updated);
+      },
+      async onBuild() {
+        feedback.textContent = "Building lesson preview…";
+        const res = await fetch("/api/v2/prep/build", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+          body: JSON.stringify({series: data.series, episode: data.episode_id, force: true}),
+        });
+        const built = await res.json();
+        feedback.textContent = built.message || (res.ok ? "Lesson preview built." : (built.error || "Build failed."));
+        if (res.ok && Array.isArray(built.slides_preview)) {
+          const card = el("section", null, "stat-card");
+          card.append(el("h4", `Lesson Preview (${built.slide_count} slides)`));
+          const ol = el("ol", null, "prep-list");
+          for (const s of built.slides_preview) {
+            ol.append(el("li", `${s.title}${s.stage ? " · " + s.stage : ""}`));
+          }
+          card.append(ol);
+          previewHost.replaceChildren(card);
+        }
+      },
+      async onMakeVideo() {
+        feedback.textContent = "Starting video production…";
+        const res = await fetch("/api/v2/prep/produce", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+          body: JSON.stringify({series: data.series, episode: data.episode_id}),
+        });
+        const prod = await res.json();
+        feedback.textContent = res.ok ? `Video queued in batch ${prod.run_id}. Signoff and approval remain terminal-only.` : (prod.error || (prod.block_reasons || []).join(" ") || "Video production blocked.");
+      },
+    }));
+  }
+
+  function populateObjectives(seriesKey) {
+    objSelect.replaceChildren();
+    const entry = seriesList.find(s => s.series === seriesKey);
+    const objs = entry?.objectives || [];
+    for (const o of objs) {
+      objSelect.add(new Option((o.objective_id ? o.objective_id + " · " : "") + o.title, o.episode_id));
+    }
+    if (objs.length) void loadObjective(seriesKey, objSelect.value);
+    else detailHost.replaceChildren(el("p", "No syllabus objectives in this series yet.", "stat-card"));
+  }
+
+  function populateSubjects(examId) {
+    subjectSelect.replaceChildren();
+    const ex = exams.find(e => e.id === examId);
+    const subs = ex?.subjects || [];
+    for (const sub of subs) {
+      subjectSelect.add(new Option(sub.label + (sub.paper ? " · " + sub.paper : ""), sub.series));
+    }
+    if (subs.length) populateObjectives(subjectSelect.value);
+  }
+
+  examSelect.addEventListener("change", () => populateSubjects(examSelect.value));
+  subjectSelect.addEventListener("change", () => populateObjectives(subjectSelect.value));
+  objSelect.addEventListener("change", () => loadObjective(subjectSelect.value, objSelect.value));
+
+  workspace.replaceChildren(selectorCard, feedback, detailHost, previewHost, bulkPrepPanel(seriesList, seriesList[0]?.series || ""));
+  populateSubjects(examSelect.value);
+}
