@@ -219,7 +219,15 @@ export async function showStudio(container, options = {}) {
           clearPoll();
           state.pollTimer = setTimeout(() => loadTopicStatus(seriesKey, episodeId).then(render), 3000);
         } else if (res.status === "needs_content") {
-          setBanner("Some explanation fields are still missing. Click Edit Text / Tweak Style or start Ollama to fill them.", "info");
+          const rawMissing = Array.isArray(res.blocking_fields) && res.blocking_fields.length
+            ? res.blocking_fields
+            : (Array.isArray(res.missing_fields) && res.missing_fields.length
+              ? res.missing_fields
+              : (Array.isArray(state.topicStatus?.blocking_fields) ? state.topicStatus.blocking_fields : []));
+          const msg = rawMissing.length
+            ? `Still missing required fields: ${rawMissing.join(", ")}. Open Edit Text / Tweak Style → Full Editor (Admin) to complete them.`
+            : "Some required fields are still missing or need review (e.g. concept points, examples, common mistake points, or MCQs). Open Edit Text / Tweak Style → Full Editor (Admin) to complete them.";
+          setBanner(msg, "info");
         } else if (res.status === "busy") {
           setBanner("Another video render is already running. Wait a moment and try Regenerate Video.", "error");
         } else {
