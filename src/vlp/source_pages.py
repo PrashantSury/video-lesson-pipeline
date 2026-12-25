@@ -105,9 +105,9 @@ def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> lis
         try:
             data = json.loads(cache.read_text(encoding="utf-8"))
             if isinstance(data, list):
-                texts = [str(p) for p in data]
-                _remember_pages(memory_key, texts)
-                return list(texts)
+                cached_texts = [str(p) for p in data]
+                _remember_pages(memory_key, cached_texts)
+                return list(cached_texts)
         except (OSError, ValueError):
             pass
     try:
