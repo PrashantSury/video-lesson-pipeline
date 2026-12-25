@@ -27,6 +27,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vlp import image_mapping
+from vlp.render.icons import ICON_KEYS, resolve_slide_icons
 from vlp.teaching_styles import DEFERRED_CAPABILITIES
 from vlp.visual_assets import VisualAssetError, asset_record_from_crop_metadata, classify_fallback
 from vlp.visual_diagrams import DIAGRAM_KINDS, generate_diagram
@@ -49,6 +50,12 @@ DIAGRAM_CAPABLE_FAMILIES = frozenset({"split_callout", "exam_trap_callout"})
 DEFERRED_ASSET_SOURCES: dict[str, str] = {
     "reusable_asset_library": DEFERRED_CAPABILITIES["custom_characters"],
     "optional_image_ai": DEFERRED_CAPABILITIES["ai_illustrations"],
+}
+
+REUSABLE_ASSET_LIBRARY_STATUS: dict[str, Any] = {
+    "status": "built_in_vector_icons",
+    "vector_icon_count": len(ICON_KEYS),
+    "custom_characters": DEFERRED_CAPABILITIES["custom_characters"],
 }
 
 _PEDAGOGY_KIND_TO_DIAGRAM: dict[str, str] = {
@@ -318,6 +325,7 @@ def plan_slide_visual_asset(
     rejected = [ev for ev in crop_evals if not ev["usable"]]
     fallback_notes.extend(f"crop {ev['asset_id'] or '?'}: {ev['reason_code']}" for ev in rejected)
 
+    icon_keys = resolve_slide_icons(slide)
     plan: Record = {
         "schema_version": PLAN_SCHEMA_VERSION,
         "slide_id": str(slide.get("id") or ""),
@@ -325,6 +333,8 @@ def plan_slide_visual_asset(
         "subject": subject_key,
         "concept_family": concept_family,
         "priority_order": list(ASSET_SOURCES),
+        "icon_keys": icon_keys,
+        "reusable_asset_library": dict(REUSABLE_ASSET_LIBRARY_STATUS),
         "deferred": dict(DEFERRED_ASSET_SOURCES),
         "auto_verified": False,
     }
@@ -439,7 +449,14 @@ def apply_visual_asset_selection(
             "selected_source": plan["selected_source"],
             "reason": plan["reason"],
             "fallback_action": plan["fallback_action"],
+            "icon_keys": list(plan.get("icon_keys") or []),
         })
+
+    lesson_icons: list[str] = []
+    for entry in per_slide:
+        for key in entry.get("icon_keys") or []:
+            if key not in lesson_icons:
+                lesson_icons.append(key)
 
     return {
         "schema_version": PLAN_SCHEMA_VERSION,
@@ -448,6 +465,8 @@ def apply_visual_asset_selection(
         "concept_family": concept_family,
         "counts": counts,
         "slides": per_slide,
+        "icon_keys": lesson_icons,
+        "reusable_asset_library": dict(REUSABLE_ASSET_LIBRARY_STATUS),
         "textbook_crop_candidates": len(crops),
         "pedagogy_plan_signals": len(signals),
         "deferred": dict(DEFERRED_ASSET_SOURCES),

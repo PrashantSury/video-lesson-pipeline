@@ -25,13 +25,20 @@ from vlp.render.text import FontBook, RenderReport
 from vlp.render.theme import HEADER_SEP, Theme, make_theme
 
 POP = 0.35
-POP_STEPS = (0.0, 0.12, 0.24)
+POP_STEPS = (0.0, 0.07, 0.14, 0.22, 0.29)
+VARIANT_POP = 0.24
+VARIANT_STEPS = (0.0, 0.08, 0.16)
 
 
 def ease_back(p: float) -> float:
     c1 = 1.70158
     c3 = c1 + 1
     return 1 + c3 * (p - 1) ** 3 + c1 * (p - 1) ** 2
+
+
+def ease_out_cubic(p: float) -> float:
+    q = 1.0 - max(0.0, min(1.0, p))
+    return 1.0 - q * q * q
 
 
 @dataclass
@@ -69,6 +76,22 @@ class Compositor:
                                          "needed": [round(x0), round(y0), round(x1), round(y1)],
                                          "box": [m, m, self.W - m, self.H - m]})
 
+    def _variant_change_time(self, el: Element, s: BuiltSlide, t: float, start: float) -> float | None:
+        if el.variant is None:
+            return None
+        cur_v = el.variant_at(t, s.cues)
+        best: float | None = None
+        for name, ct in s.cues.items():
+            if name == "_timers":
+                continue
+            ctf = float(ct)
+            if ctf <= start + POP * 0.5 or ctf > t or (t - ctf) >= VARIANT_POP:
+                continue
+            prev_v = el.variant_at(max(start, ctf - 1e-4), s.cues)
+            if prev_v != cur_v and (best is None or ctf > best):
+                best = ctf
+        return best
+
     # ---- frame state
     def frame(self, s: BuiltSlide, t: float) -> Image.Image:
         fr = s.background.copy()
@@ -79,12 +102,32 @@ class Compositor:
             im = el.image(el.variant_at(t, s.cues))
             progress = (t - start) / POP
             if el.anim and progress < 1:
-                sc = 0.85 + 0.15 * ease_back(max(0.0, progress))
-                alpha = min(1.0, progress * 2 + 0.25)
+                p = max(0.0, min(1.0, progress))
+                eased = ease_out_cubic(p)
+                sc = 0.94 + 0.06 * ease_back(p)
+                alpha = min(1.0, eased * 1.15)
+                dy = int(round(20.0 * (1.0 - eased)))
                 im2 = im.resize((max(1, int(im.width * sc)), max(1, int(im.height * sc))), Image.Resampling.BILINEAR)
                 if alpha < 1:
                     im2.putalpha(im2.getchannel("A").point(lambda x, a=alpha: int(x * a)))
-                fr.paste(im2, (int(el.x + (im.width - im2.width) / 2), int(el.y + (im.height - im2.height) / 2)), im2)
+                px = int(el.x + (im.width - im2.width) / 2)
+                py_base = int(el.y + (im.height - im2.height) / 2)
+                max_py = max(py_base, self.H - self.margin - im2.height)
+                fr.paste(im2, (px, min(py_base + dy, max_py)), im2)
+            elif el.anim:
+                vt = self._variant_change_time(el, s, t, start)
+                if vt is not None:
+                    vp = max(0.0, min(1.0, (t - vt) / VARIANT_POP))
+                    eased = ease_out_cubic(vp)
+                    sc = 0.97 + 0.03 * ease_back(vp)
+                    dy = int(round(8.0 * (1.0 - eased)))
+                    im2 = im.resize((max(1, int(im.width * sc)), max(1, int(im.height * sc))), Image.Resampling.BILINEAR)
+                    px = int(el.x + (im.width - im2.width) / 2)
+                    py_base = int(el.y + (im.height - im2.height) / 2)
+                    max_py = max(py_base, self.H - self.margin - im2.height)
+                    fr.paste(im2, (px, min(py_base + dy, max_py)), im2)
+                else:
+                    fr.paste(im, (int(el.x), int(el.y)), im)
             else:
                 fr.paste(im, (int(el.x), int(el.y)), im)
         for a, b in s.timing["timers"]:
@@ -94,7 +137,7 @@ class Compositor:
 
     def _start(self, el: Element, s: BuiltSlide) -> float:
         if el.cue is None:
-            return s.timing["start"] - 1
+            return float(s.timing["start"]) if el.anim else float(s.timing["start"]) - 1.0
         return float(s.cues.get(el.cue, s.timing["start"]))
 
     def _timer(self, fr: Image.Image, remaining: float, total: float, th: Theme | None = None) -> None:
@@ -116,9 +159,13 @@ class Compositor:
                 times.add(st)
                 if el.anim:
                     times.update(st + k for k in (*POP_STEPS[1:], POP))
+        has_variant_anim = any(el.anim and el.variant is not None for el in s.elements)
         for name, value in s.cues.items():
             if name != "_timers" and start <= value < end:
-                times.add(float(value))
+                vf = float(value)
+                times.add(vf)
+                if has_variant_anim:
+                    times.update(vf + k for k in (*VARIANT_STEPS[1:], VARIANT_POP))
         for a, b in s.timing["timers"]:
             k = 0.0
             while a + k < b:

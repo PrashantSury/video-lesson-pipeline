@@ -12,6 +12,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.render import shapes
+from vlp.render.icons import draw_icon, resolve_callout_icon, resolve_word_icon
 from vlp.render.text import draw_markup, fit
 from vlp.render.theme import Colour, Theme
 
@@ -95,33 +96,48 @@ def _v2_heading(ctx: Any, text: str, y: int = 205) -> Any:
     return Element("heading", None, th.X0, y - 48, dr, anim=False)
 
 
-def _callout_element(ctx: Any, callout: dict[str, Any], x: float, y: float, w: float, h: float) -> Any:
+def _callout_element(
+    ctx: Any,
+    callout: dict[str, Any],
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    *,
+    stage: str = "",
+    layout_family: str = "",
+    purpose: str = "",
+    icon_key: str | None = None,
+) -> Any:
     from vlp.render.layouts import Element
 
     th: Theme = ctx.theme
-    tone = str(callout.get("tone") or "orange")
+    tone = str(callout.get("tone") or callout.get("accent") or "orange")
     title = str(callout.get("title") or "Tip").strip()
     body = str(callout.get("body") or "").strip()
     accent = th.colour(tone)
     fill, border = _surface(th, accent, tint=0.14)
     dark = _is_dark(th)
     ink = (245, 247, 250) if dark else th.ink
-    badge_sym = "!" if tone == "red" else ("✓" if tone == "green" else "★")
+    resolved_icon = icon_key or str(callout.get("icon") or "") or resolve_callout_icon(
+        stage=stage, layout_family=layout_family, purpose=purpose, tone=tone, title=title,
+    )
 
     def dr(_: int) -> Image.Image:
         im = _rgba(w, h)
         shapes.rrect(im, (4, 4, w - 4, h - 4), 22, fill=(*fill, 245), outline=(*border, 230), width=3)
         # Top accent header bar
-        header_h = 74
+        header_h = 76
         shapes.rrect(im, (4, 4, w - 4, header_h), 20, fill=(*accent, 235))
         d = ImageDraw.Draw(im)
         d.rectangle((4, header_h - 18, w - 4, header_h), fill=(*accent, 235))
-        # Icon circle
-        d.ellipse((22, 17, 62, 57), fill=(255, 255, 255, 235))
-        ctx.book.get(28, bold=True).draw(im, (42, 37), badge_sym, accent, "mm")
+        # Icon circle badge with crisp vector icon
+        d.ellipse((18, 14, 66, 62), fill=(255, 255, 255, 245))
+        ico = draw_icon(resolved_icon, 38)
+        im.alpha_composite(ico, (23, 19))
         # Header title
-        t_font, t_lines, _t_lh = fit(ctx.book, title, w - 92, 48, 32, max_lines=1, where="v2-callout-title")
-        t_font.draw(im, (76, 38), t_lines[0], _contrast_ink(accent), "lm")
+        t_font, t_lines, _t_lh = fit(ctx.book, title, w - 96, 48, 32, max_lines=1, where="v2-callout-title")
+        t_font.draw(im, (78, 39), t_lines[0], _contrast_ink(accent), "lm")
         # Body text
         if body:
             b_font, b_lines, b_lh = fit(
@@ -397,10 +413,9 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
             fill=(*fill, 238), outline=(*border, 210), width=3 if is_trap else 2,
         )
         if is_trap:
-            shapes.rrect(im, (4, 4, left_w - 4, 52), 20, fill=(*accent, 235))
-            shapes.rrect(im, (22, 13, 52, 43), 15, fill=(255, 255, 255, 240))
-            f_bang = ctx.book.get(24, True)
-            f_bang.draw(im, (37, 29), "!", accent, "mm")
+            shapes.rrect(im, (4, 4, left_w - 4, 54), 20, fill=(*accent, 235))
+            shapes.rrect(im, (18, 9, 54, 45), 18, fill=(255, 255, 255, 245))
+            im.alpha_composite(draw_icon("warning_shield", 28), (22, 13))
             f_hdr = ctx.book.get(24, True)
             f_hdr.draw(im, (66, 29), trap_title, _contrast_ink(accent), "lm")
         else:
@@ -408,6 +423,12 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
         return im
 
     els.append(Element("v2-split-panel", None, th.X0, top, bg_panel, anim=False))
+
+    reveal_raw = slide.get("reveal_body")
+    reveal_list = [str(x) for x in reveal_raw] if isinstance(reveal_raw, list) else []
+    reveal_cue = str(slide.get("reveal_cue") or "").strip()
+    ok_col = th.colour("green")
+    ok_fill, ok_border = _surface(th, ok_col, tint=0.18 if not dark else 0.24)
 
     inner_top = top + header_h + 18.0
     bh = (avail_h - header_h - 36.0) / max(1, len(body))
@@ -417,28 +438,109 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
         by = inner_top + (idx - 1) * bh
         cue_idx = (1 + ((idx - 1) * cue_total) // n_items) if 0 < cue_total < n_items else idx
         cue_name = f"b{cue_idx}"
+        rev_txt = reveal_list[idx - 1] if idx - 1 < len(reveal_list) else ""
 
-        def make_variant(cn: str = cue_name) -> Any:
+        def make_variant(cn: str = cue_name, rc: str = reveal_cue, has_rev: bool = bool(rev_txt)) -> Any:
             def var(t: float, cues: dict[str, float]) -> int:
+                if has_rev and rc and rc in cues and t >= float(cues[rc]):
+                    return 2
                 return 1 if latest(cues, t, "b") == cn else 0
             return var
 
-        def make_line(txt: str = str(line_txt), row_h: float = bh, i: int = idx) -> Any:
+        def make_line(
+            txt: str = str(line_txt),
+            r_txt: str = rev_txt,
+            row_h: float = bh,
+            i: int = idx,
+        ) -> Any:
             def dr(v: int) -> Image.Image:
                 w = left_w - 48
                 im = _rgba(w, row_h)
-                if v == 1:
-                    shapes.rrect(im, (2, 4, w - 4, row_h - 4), 14, fill=(*hi_fill, 235), outline=(*hi_border, 220), width=2)
-                    shapes.rrect(im, (2, 12, 10, row_h - 12), 4, fill=(*accent, 245))
-                badge_x = 28
-                shapes.rrect(im, (badge_x - 14, row_h / 2 - 14, badge_x + 14, row_h / 2 + 14), 14,
-                             fill=(*accent, 240 if v == 1 else 190))
-                ctx.book.get(18, True).draw(im, (badge_x, row_h / 2 + 1), "!" if is_trap else str(i),
-                                            _contrast_ink(accent), "mm")
-                f, ls, lh = fit(ctx.book, txt, w - 78, row_h - 16, 42, where=f"v2-body {txt[:20]}")
+                active_txt = r_txt if (v == 2 and r_txt) else txt
+                if v == 2:
+                    shapes.rrect(im, (2, 6, w - 4, row_h - 6), 16, fill=(*ok_fill, 242), outline=(*ok_border, 240), width=3)
+                    shapes.rrect(im, (2, 16, 11, row_h - 16), 4, fill=(*ok_col, 250))
+                elif v == 1:
+                    shapes.rrect(im, (2, 6, w - 4, row_h - 6), 16, fill=(*hi_fill, 240), outline=(*hi_border, 235), width=3)
+                    shapes.rrect(im, (2, 16, 11, row_h - 16), 4, fill=(*accent, 250))
+                badge_x = 30
+                if v == 2:
+                    im.alpha_composite(draw_icon("check_badge", 34), (badge_x - 17, int(row_h / 2 - 17)))
+                else:
+                    shapes.rrect(im, (badge_x - 15, row_h / 2 - 15, badge_x + 15, row_h / 2 + 15), 15,
+                                 fill=(*accent, 245 if v == 1 else 195))
+                    ctx.book.get(18, True).draw(im, (badge_x, row_h / 2 + 1), "!" if is_trap else str(i),
+                                                _contrast_ink(accent), "mm")
+
+                pair = _split_pair_item(active_txt) if (r_txt or slide.get("stage") == "practice") else None
+                if pair is not None:
+                    left_w_txt, right_w_txt = pair
+                    li_key = resolve_word_icon(left_w_txt)
+                    ri_key = resolve_word_icon(right_w_txt)
+                    px0 = 60.0
+                    inner_w = w - px0 - 18.0
+                    mid_x = px0 + inner_w / 2
+                    pill_w = (inner_w - 64.0) / 2
+                    pill_h = min(row_h - 32.0, 140.0)
+                    py0 = (row_h - pill_h) / 2
+                    py1 = py0 + pill_h
+                    pill_bg = (255, 255, 255, 235) if not dark else (30, 36, 48, 225)
+                    p_outline = (*ok_col, 200) if v == 2 else (*accent, 175)
+                    # Left pill
+                    lx0, lx1 = px0, mid_x - 32.0
+                    shapes.rrect(im, (lx0, py0, lx1, py1), 16, fill=pill_bg, outline=p_outline, width=2)
+                    ico_sz = min(48, max(34, int(pill_h * 0.36)))
+                    if li_key:
+                        im.alpha_composite(draw_icon(li_key, ico_sz), (int((lx0 + lx1 - ico_sz) / 2), int(py0 + 8)))
+                        t_top = py0 + ico_sz + 10
+                        f1, ls1, lh1 = fit(
+                            ctx.book, left_w_txt, max(70.0, pill_w - 16),
+                            max(34.0, py1 - t_top - 6), 36, max_lines=2, where="practice-left",
+                        )
+                        y1 = t_top + (py1 - t_top - 6 - lh1 * len(ls1)) / 2 + lh1 / 2
+                    else:
+                        f1, ls1, lh1 = fit(
+                            ctx.book, left_w_txt, max(70.0, pill_w - 16),
+                            pill_h - 14, 38, max_lines=2, where="practice-left",
+                        )
+                        y1 = py0 + (pill_h - lh1 * len(ls1)) / 2 + lh1 / 2
+                    for li, ln in enumerate(ls1):
+                        draw_markup(im, f1, (lx0 + lx1) / 2, y1 + li * lh1, ln, ink, centre=True, **th.mark())
+                    # Vector arrow between pills
+                    arr_col = ok_col if v == 2 else accent
+                    ax0, ax1, mid_y = mid_x - 20, mid_x + 20, row_h / 2
+                    shapes.line(im, [(ax0, mid_y - 6), (ax1, mid_y - 6)], arr_col, 4)
+                    shapes.line(im, [(ax1 - 8, mid_y - 13), (ax1, mid_y - 6), (ax1 - 8, mid_y + 1)], arr_col, 4)
+                    shapes.line(im, [(ax1, mid_y + 6), (ax0, mid_y + 6)], arr_col, 4)
+                    shapes.line(im, [(ax0 + 8, mid_y - 1), (ax0, mid_y + 6), (ax0 + 8, mid_y + 13)], arr_col, 4)
+                    # Right pill
+                    rx0, rx1 = mid_x + 32.0, w - 18.0
+                    r_bg = (240, 253, 244, 240) if (v == 2 and not dark) else (
+                        (255, 251, 235, 235) if ("_" in right_w_txt and not dark) else pill_bg
+                    )
+                    shapes.rrect(im, (rx0, py0, rx1, py1), 16, fill=r_bg, outline=p_outline, width=2)
+                    if ri_key:
+                        im.alpha_composite(draw_icon(ri_key, ico_sz), (int((rx0 + rx1 - ico_sz) / 2), int(py0 + 8)))
+                        t_top = py0 + ico_sz + 10
+                        f2, ls2, lh2 = fit(
+                            ctx.book, right_w_txt, max(70.0, pill_w - 16),
+                            max(34.0, py1 - t_top - 6), 36, max_lines=2, where="practice-right",
+                        )
+                        y2 = t_top + (py1 - t_top - 6 - lh2 * len(ls2)) / 2 + lh2 / 2
+                    else:
+                        f2, ls2, lh2 = fit(
+                            ctx.book, right_w_txt, max(70.0, pill_w - 16),
+                            pill_h - 14, 38, max_lines=2, where="practice-right",
+                        )
+                        y2 = py0 + (pill_h - lh2 * len(ls2)) / 2 + lh2 / 2
+                    for li, ln in enumerate(ls2):
+                        draw_markup(im, f2, (rx0 + rx1) / 2, y2 + li * lh2, ln, ink, centre=True, **th.mark())
+                    return im
+
+                f, ls, lh = fit(ctx.book, active_txt, w - 82, row_h - 16, 42, where=f"v2-body {active_txt[:20]}")
                 cy = (row_h - lh * len(ls)) / 2 + lh / 2
                 for li, ln in enumerate(ls):
-                    draw_markup(im, f, 54, cy + li * lh, ln, ink, **th.mark())
+                    draw_markup(im, f, 58, cy + li * lh, ln, ink, **th.mark())
                 return im
             return dr
 
@@ -449,7 +551,12 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
     if isinstance(diag, dict):
         els.append(_diagram_element(ctx, diag, right_x, top, right_w, avail_h))
     elif isinstance(callout, dict):
-        els.append(_callout_element(ctx, callout, right_x, top, right_w, min(avail_h, 460.0)))
+        els.append(_callout_element(
+            ctx, callout, right_x, top, right_w, min(avail_h, 460.0),
+            stage=str(slide.get("stage") or slide.get("pedagogy_stage") or ""),
+            layout_family=str(intent.get("layout_family") or ""),
+            purpose=str(intent.get("purpose") or ""),
+        ))
 
     return els
 
@@ -513,7 +620,7 @@ def _worked_steps_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]
 
 
 def _takeaway_checklist_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> list[Any]:
-    from vlp.render.layouts import Element, _block
+    from vlp.render.layouts import Element, _block, latest
 
     th: Theme = ctx.theme
     els: list[Any] = []
@@ -534,21 +641,30 @@ def _takeaway_checklist_layout(slide: dict[str, Any], ctx: Any, intent: dict[str
     row_gap = 20.0
     row_h = min(145.0, (avail_h - row_gap * max(0, len(pts) - 1)) / max(1, len(pts)))
     acc = th.colour("green")
-    fill, border = _surface(th, acc, tint=0.10)
+    fill, border = _surface(th, acc, tint=0.09)
+    hi_fill, hi_border = _surface(th, acc, tint=0.22 if not _is_dark(th) else 0.28)
     dark = _is_dark(th)
     ink = (245, 247, 250) if dark else th.ink
 
     for idx, pt in enumerate(pts, 1):
         py = top + (idx - 1) * (row_h + row_gap)
+        cn = f"p{idx}"
+
+        def make_variant(cue_n: str = cn) -> Any:
+            def var(t: float, cues: dict[str, float]) -> int:
+                return 1 if latest(cues, t, "p") == cue_n else 0
+            return var
 
         def make_pt(text: str = str(pt)) -> Any:
-            def dr(_: int) -> Image.Image:
+            def dr(v: int) -> Image.Image:
                 im = _rgba(left_w, row_h)
-                shapes.rrect(im, (4, 4, left_w - 4, row_h - 4), 18, fill=(*fill, 245), outline=(*border, 220), width=2)
-                d = ImageDraw.Draw(im)
-                cx, cy = 42, row_h / 2
-                d.ellipse((cx - 22, cy - 22, cx + 22, cy + 22), fill=(*acc, 255))
-                ctx.book.get(28, bold=True).draw(im, (cx, cy), "✓", _contrast_ink(acc), "mm")
+                c_fill = hi_fill if v == 1 else fill
+                c_border = hi_border if v == 1 else border
+                shapes.rrect(im, (4, 4, left_w - 4, row_h - 4), 18, fill=(*c_fill, 245),
+                             outline=(*c_border, 240 if v == 1 else 210), width=4 if v == 1 else 2)
+                if v == 1:
+                    shapes.rrect(im, (4, 16, 13, row_h - 16), 4, fill=(*acc, 250))
+                im.alpha_composite(draw_icon("check_badge", 42), (24, int(row_h / 2 - 21)))
                 f, ls, lh = fit(ctx.book, text, left_w - 110, row_h - 20, 40, where=f"v2-recap {text[:20]}")
                 ty = (row_h - lh * len(ls)) / 2 + lh / 2
                 for li, ln in enumerate(ls):
@@ -556,11 +672,16 @@ def _takeaway_checklist_layout(slide: dict[str, Any], ctx: Any, intent: dict[str
                 return im
             return dr
 
-        els.append(Element(f"p{idx}", f"p{idx}", th.X0, py, make_pt()))
+        els.append(Element(cn, cn, th.X0, py, make_pt(), variant=make_variant()))
 
     if isinstance(callout, dict):
         right_w = ctx.width - left_w - gap
-        els.append(_callout_element(ctx, callout, th.X0 + left_w + gap, top, right_w, min(avail_h, 440.0)))
+        els.append(_callout_element(
+            ctx, callout, th.X0 + left_w + gap, top, right_w, min(avail_h, 440.0),
+            stage=str(slide.get("stage") or "revision"),
+            layout_family="takeaway_checklist",
+            purpose=str(intent.get("purpose") or "revision"),
+        ))
 
     if has_next:
         els.append(_block(ctx, "next", "next", slide["next"], th.H - 175, 108, size=38, colour="blue",
@@ -599,15 +720,20 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
 
     cols = 2 if len(items) > 2 else 1
     rows_n = (len(items) + cols - 1) // cols
-    top = 278.0
-    bottom = float(th.H - 96)
-    gap_x = 30.0
-    gap_y = 22.0
+    top = 270.0
+    bottom = float(th.H - 84)
+    gap_x = 28.0
+    gap_y = 18.0
     cw = (ctx.width - gap_x * (cols - 1)) / cols
-    ch = min(195.0, (bottom - top - gap_y * max(0, rows_n - 1)) / max(1, rows_n))
+    ch = min(214.0, (bottom - top - gap_y * max(0, rows_n - 1)) / max(1, rows_n))
     dark = _is_dark(th)
     ink = (245, 247, 250) if dark else th.ink
     accent_names = ("blue", "green", "orange", "purple")
+    reveal_raw = slide.get("reveal_body")
+    reveal_list = [str(x).strip() for x in reveal_raw] if isinstance(reveal_raw, list) else []
+    reveal_cue = str(slide.get("reveal_cue") or "").strip()
+    ok_col = th.colour("green")
+    ok_fill, ok_border = _surface(th, ok_col, tint=0.20 if not dark else 0.26)
 
     cue_total = int(slide.get("cue_count") or 0)
     n_items = max(1, len(items))
@@ -618,18 +744,20 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
         acc = th.colour(accent_names[(idx - 1) % len(accent_names)])
         fill, border = _surface(th, acc, tint=0.09 if not dark else 0.14)
         hi_fill, hi_border = _surface(th, acc, tint=0.22 if not dark else 0.28)
-        pair = _split_pair_item(raw_item)
+        rev_item = reveal_list[idx - 1] if idx - 1 < len(reveal_list) else ""
         cue_idx = (1 + ((idx - 1) * cue_total) // n_items) if 0 < cue_total < n_items else idx
         cue_name = f"b{cue_idx}"
 
-        def make_variant(cn: str = cue_name) -> Any:
+        def make_variant(cn: str = cue_name, rc: str = reveal_cue, has_rev: bool = bool(rev_item)) -> Any:
             def var(t: float, cues: dict[str, float]) -> int:
+                if has_rev and rc and rc in cues and t >= float(cues[rc]):
+                    return 2
                 return 1 if latest(cues, t, "b") == cn else 0
             return var
 
         def make_card(
             item_txt: str = raw_item,
-            item_pair: tuple[str, str] | None = pair,
+            rev_txt: str = rev_item,
             accent: Colour = acc,
             fl: Colour = fill,
             br: Colour = border,
@@ -638,46 +766,58 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
         ) -> Any:
             def dr(v: int) -> Image.Image:
                 im = _rgba(cw, ch)
-                card_fill = hfl if v == 1 else fl
-                card_border = hbr if v == 1 else br
-                shapes.rrect(im, (4, 4, cw - 4, ch - 4), 22, fill=(*card_fill, 244),
-                             outline=(*card_border, 240 if v == 1 else 200), width=4 if v == 1 else 2)
-                shapes.rrect(im, (4, 18, 14, ch - 18), 5, fill=(*accent, 245))
-                if item_pair is not None:
-                    left_txt, right_txt = item_pair
+                cur_txt = rev_txt if (v == 2 and rev_txt) else item_txt
+                cur_pair = _split_pair_item(cur_txt)
+                card_accent = ok_col if v == 2 else accent
+                card_fill = ok_fill if v == 2 else (hfl if v == 1 else fl)
+                card_border = ok_border if v == 2 else (hbr if v == 1 else br)
+                shapes.rrect(im, (4, 4, cw - 4, ch - 4), 22, fill=(*card_fill, 246),
+                             outline=(*card_border, 245 if v in (1, 2) else 205), width=4 if v in (1, 2) else 2)
+                shapes.rrect(im, (4, 18, 14, ch - 18), 5, fill=(*card_accent, 250))
+                if cur_pair is not None:
+                    left_txt, right_txt = cur_pair
                     mid_x = cw / 2 + 6
                     mid_y = ch / 2
                     pill_w = (cw - 110) / 2
-                    pill_h = min(ch - 36, 108.0)
+                    pill_h = min(ch - 26.0, 178.0)
                     py0 = (ch - pill_h) / 2
                     py1 = py0 + pill_h
-                    pill_bg = (255, 255, 255, 225) if not dark else (30, 36, 48, 220)
-                    # Left word pill
-                    lx0, lx1 = 28.0, mid_x - 36.0
-                    shapes.rrect(im, (lx0, py0, lx1, py1), 16, fill=pill_bg, outline=(*accent, 140), width=2)
-                    f1, ls1, lh1 = fit(
-                        ctx.book, left_txt, max(80.0, pill_w - 20), pill_h - 14, 44, max_lines=2, where="pair-left",
-                    )
-                    y1 = py0 + (pill_h - lh1 * len(ls1)) / 2 + lh1 / 2
-                    for li, ln in enumerate(ls1):
-                        draw_markup(im, f1, (lx0 + lx1) / 2, y1 + li * lh1, ln, ink, centre=True, **th.mark())
+                    pill_bg = (255, 255, 255, 236) if not dark else (30, 36, 48, 226)
+                    pill_outline = (*card_accent, 210 if v in (1, 2) else 145)
+                    ico_sz = min(58, max(42, int(pill_h * 0.36)))
+
+                    def _draw_word_pill(x0: float, x1: float, word: str, where: str) -> None:
+                        shapes.rrect(im, (x0, py0, x1, py1), 16, fill=pill_bg, outline=pill_outline, width=2)
+                        icon_key = resolve_word_icon(word)
+                        if icon_key is not None:
+                            ico = draw_icon(icon_key, ico_sz)
+                            ix = int((x0 + x1 - ico_sz) / 2)
+                            iy = int(py0 + 10)
+                            im.alpha_composite(ico, (ix, iy))
+                            text_top = py0 + ico_sz + 14.0
+                            text_h = max(42.0, py1 - text_top - 8.0)
+                            f_w, ls_w, lh_w = fit(
+                                ctx.book, word, max(80.0, pill_w - 18), text_h, 40, max_lines=2, where=where,
+                            )
+                            yw = text_top + (text_h - lh_w * len(ls_w)) / 2 + lh_w / 2
+                        else:
+                            f_w, ls_w, lh_w = fit(
+                                ctx.book, word, max(80.0, pill_w - 20), pill_h - 14, 44, max_lines=2, where=where,
+                            )
+                            yw = py0 + (pill_h - lh_w * len(ls_w)) / 2 + lh_w / 2
+                        for li, ln in enumerate(ls_w):
+                            draw_markup(im, f_w, (x0 + x1) / 2, yw + li * lh_w, ln, ink, centre=True, **th.mark())
+
+                    _draw_word_pill(28.0, mid_x - 36.0, left_txt, "pair-left")
                     # Vector bidirectional arrow between left and right pills (zero glyph dependency)
                     ax0, ax1 = mid_x - 24, mid_x + 24
-                    shapes.line(im, [(ax0, mid_y - 7), (ax1, mid_y - 7)], accent, 4)
-                    shapes.line(im, [(ax1 - 9, mid_y - 15), (ax1, mid_y - 7), (ax1 - 9, mid_y + 1)], accent, 4)
-                    shapes.line(im, [(ax1, mid_y + 7), (ax0, mid_y + 7)], accent, 4)
-                    shapes.line(im, [(ax0 + 9, mid_y - 1), (ax0, mid_y + 7), (ax0 + 9, mid_y + 15)], accent, 4)
-                    # Right word pill
-                    rx0, rx1 = mid_x + 36.0, cw - 20.0
-                    shapes.rrect(im, (rx0, py0, rx1, py1), 16, fill=pill_bg, outline=(*accent, 140), width=2)
-                    f2, ls2, lh2 = fit(
-                        ctx.book, right_txt, max(80.0, pill_w - 20), pill_h - 14, 44, max_lines=2, where="pair-right",
-                    )
-                    y2 = py0 + (pill_h - lh2 * len(ls2)) / 2 + lh2 / 2
-                    for li, ln in enumerate(ls2):
-                        draw_markup(im, f2, (rx0 + rx1) / 2, y2 + li * lh2, ln, ink, centre=True, **th.mark())
+                    shapes.line(im, [(ax0, mid_y - 7), (ax1, mid_y - 7)], card_accent, 4)
+                    shapes.line(im, [(ax1 - 9, mid_y - 15), (ax1, mid_y - 7), (ax1 - 9, mid_y + 1)], card_accent, 4)
+                    shapes.line(im, [(ax1, mid_y + 7), (ax0, mid_y + 7)], card_accent, 4)
+                    shapes.line(im, [(ax0 + 9, mid_y - 1), (ax0, mid_y + 7), (ax0 + 9, mid_y + 15)], card_accent, 4)
+                    _draw_word_pill(mid_x + 36.0, cw - 20.0, right_txt, "pair-right")
                 else:
-                    f, ls, lh = fit(ctx.book, item_txt, cw - 52, ch - 24, 44, max_lines=2, where="pair-fallback")
+                    f, ls, lh = fit(ctx.book, cur_txt, cw - 52, ch - 24, 44, max_lines=2, where="pair-fallback")
                     y0 = (ch - lh * len(ls)) / 2 + lh / 2
                     for li, ln in enumerate(ls):
                         draw_markup(im, f, cw / 2, y0 + li * lh, ln, ink, centre=True, **th.mark())

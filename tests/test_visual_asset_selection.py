@@ -419,3 +419,93 @@ def test_renderer_draws_selected_diagram_and_falls_back_cleanly() -> None:
     mr = _build(_mr_template(), "marathi", "mr", "विरुद्धार्थी शब्द")
     for s in mr["slides"]:
         assert "v2-diagram" not in [el.name for el in build(s, ctx)]
+
+
+# ------------------------------------------------------------------ icons, animation, practice spoiler
+
+
+def test_vector_icon_resolution_and_rendering() -> None:
+    from vlp.render.icons import ICON_KEYS, draw_icon, resolve_word_icon
+
+    expected = {
+        "दिवस": "sun",
+        "रात्र": "moon",
+        "आनंद": "happy",
+        "दुःख": "sad",
+        "खरे": "check_badge",
+        "खोटे": "cross_badge",
+        "विलंब": "slow_clock",
+        "घाई": "fast_bolt",
+        "____": "question_badge",
+    }
+    for word, key in expected.items():
+        assert resolve_word_icon(word) == key
+
+    for key in ICON_KEYS:
+        im = draw_icon(key, 56)
+        assert im.mode == "RGBA"
+        assert im.size == (56, 56)
+        assert im.getchannel("A").getbbox() is not None
+
+    mr = _build(_mr_template(), "marathi", "mr", "विरुद्धार्थी शब्द")
+    summary = mr["meta"]["visual_asset_plan"]
+    assert summary["reusable_asset_library"]["status"] == "built_in_vector_icons"
+    assert "sun" in summary["icon_keys"]
+    assert "moon" in summary["icon_keys"]
+    ex_slide = _slide(mr, "s02-examples")
+    assert "sun" in ex_slide["visual_asset_plan"]["icon_keys"]
+    assert "moon" in ex_slide["visual_asset_plan"]["icon_keys"]
+
+
+def test_animated_cue_timing_and_1080p_render(tmp_path: Path) -> None:
+    from vlp.config import Project
+    from vlp.render.compositor import POP, POP_STEPS, Compositor
+
+    mr = _build(_mr_template(), "marathi", "mr", "विरुद्धार्थी शब्द")
+    path = tmp_path / "lesson.json"
+    path.write_text(json.dumps(mr, ensure_ascii=False), encoding="utf-8")
+    style = Project(Path(__file__).resolve().parents[1]).style()
+    comp = Compositor(Lesson.load(path), style, "chai_light")
+    timing = {"start": 0.0, "end": 12.0, "cues": {"b1": 1.0, "b2": 4.0, "b3": 7.0, "b4": 9.0}, "timers": []}
+    built = comp.build_slide(1, timing)
+    ev = comp.events(built)
+    # Entrance keyframes for b1 at 1.0s over POP=0.35s
+    for step in (*POP_STEPS[1:], POP):
+        assert any(abs(t - (1.0 + step)) < 1e-6 for t in ev)
+    # Render frames at entrance mid-animation and settled state at 1080p
+    mid = comp.frame(built, 1.14)
+    settled = comp.frame(built, 1.60)
+    assert mid.size == (1920, 1080)
+    assert settled.size == (1920, 1080)
+    assert mid.tobytes() != settled.tobytes()
+
+
+def test_practice_slide_masks_answers_before_timer_and_reveals_after(tmp_path: Path) -> None:
+    from vlp.render.layouts import build
+
+    mr = _build(_mr_template(), "marathi", "mr", "विरुद्धार्थी शब्द")
+    assert _validate(mr, tmp_path) == []
+
+    p_slide = _slide(mr, "s05-practice")
+    assert p_slide["body"] == ["दिवस × ____", "आनंद × ____"]
+    assert p_slide["reveal_body"] == ["दिवस × रात्र", "आनंद × दुःख"]
+    assert p_slide["reveal_cue"] == "p_ans"
+
+    # Answers must not leak into pre-timer narration or visible body
+    say = p_slide["say"]
+    timer_idx = next(i for i, item in enumerate(say) if isinstance(item, dict) and item.get("timer"))
+    pre_timer_say = " ".join(str(x) for x in say[:timer_idx])
+    post_timer_say = " ".join(str(x) for x in say[timer_idx + 1 :])
+    assert "रात्र" not in pre_timer_say
+    assert "दुःख" not in pre_timer_say
+    assert "@p_ans" in post_timer_say
+    assert "रात्र" in post_timer_say
+
+    # Renderer switches b1 from masked (v in {0,1}) before p_ans to revealed (v==2) at/after p_ans
+    ctx = _ctx()
+    els = {el.name: el for el in build(p_slide, ctx)}
+    b1 = els["b1"]
+    cues = {"b1": 1.0, "b2": 3.0, "p_ans": 10.0}
+    assert b1.variant_at(5.0, cues) in (0, 1)
+    assert b1.variant_at(10.0, cues) == 2
+    assert b1.image(0).tobytes() != b1.image(2).tobytes()

@@ -2185,16 +2185,51 @@ def build_syllabus_concept_lesson(
                 f"{p_lead} उदाहरणांचा आधार घ्या आणि योग्य उत्तर मनात ठरवा."
                 if language == "mr" else f"{p_lead} Recall the rule and pick your answer before checking."
             )
+            masked_items: list[str] = []
+            masked_prompts: list[str] = []
+            has_masked = False
+            for ptxt in practice_items:
+                split_res: tuple[str, str, str] | None = None
+                for sep in (" × ", "×", " ⇄ ", "⇄", " ↔ ", "↔", " -> ", " – ", " — ", " - ", " : "):
+                    if sep in ptxt:
+                        left, right = ptxt.split(sep, 1)
+                        left, right = left.strip(), right.strip()
+                        if left and right:
+                            split_res = (left, sep.strip(), right)
+                            break
+                if split_res is not None:
+                    left_tok, sep_tok, _right_tok = split_res
+                    masked_items.append(f"{left_tok} {sep_tok} ____")
+                    has_masked = True
+                    if language == "mr":
+                        if sep_tok in ("×", "⇄", "↔"):
+                            masked_prompts.append(f"{left_tok} या शब्दाचा विरुद्धार्थी शब्द कोणता?")
+                        else:
+                            masked_prompts.append(f"{left_tok} साठी योग्य उत्तर कोणते?")
+                    else:
+                        masked_prompts.append(f"What completes {left_tok}?")
+                else:
+                    masked_items.append(ptxt)
+                    masked_prompts.append(ptxt)
+
             p_say: list[Any] = [f"q:{_spoken(p_prompt, language, subject=subject)}|0.5"]
-            for pi, ptxt in enumerate(practice_items, 1):
-                p_say.append(f"@b{pi} n:{_spoken(ptxt, language, subject=subject)}|0.3")
+            for pi, mp_txt in enumerate(masked_prompts, 1):
+                p_say.append(f"@b{pi} n:{_spoken(mp_txt, language, subject=subject)}|0.3")
             p_say.append({"timer": 5})
-            p_done = (
-                "छान! तुमचे उत्तर वरच्या नियमांशी जुळवून पहा."
-                if language == "mr" else "Great! Check your answer against the key rule."
-            )
-            p_say.append(f"ans:{_spoken(p_done, language, subject=subject)}|0.4")
-            slides_by_stage["practice"] = [{
+            if has_masked:
+                if language == "mr":
+                    ans_join = ", आणि ".join(practice_items)
+                    p_done = f"छान! योग्य उत्तरे पहा: {ans_join}."
+                else:
+                    ans_join = ", and ".join(practice_items)
+                    p_done = f"Great! Check the answers: {ans_join}."
+            else:
+                p_done = (
+                    "छान! तुमचे उत्तर वरच्या नियमांशी जुळवून पहा."
+                    if language == "mr" else "Great! Check your answer against the key rule."
+                )
+            p_say.append(f"@p_ans ans:{_spoken(p_done, language, subject=subject)}|0.4")
+            practice_slide: dict[str, Any] = {
                 "id": "s05-practice",
                 "kind": "text",
                 "language": language,
@@ -2203,13 +2238,17 @@ def build_syllabus_concept_lesson(
                 "section_id": "practice",
                 "teaching_style": style_obj.style_id,
                 "heading": p_heading,
-                "points": practice_items,
-                "body": practice_items,
+                "points": masked_items,
+                "body": masked_items,
+                "reveal_body": practice_items,
+                "reveal_cue": "p_ans",
                 "narration_is_explanation": True,
                 "cue_bindings": [
                     {"cue_id": "practice_prompt", "role": "practice_prompt", "target_index": None,
                      "target_text": p_prompt[:120], "visual_action": "show_challenge"},
-                    *_semantic_cue_bindings(practice_items, role="practice_item"),
+                    *_semantic_cue_bindings(masked_items, role="practice_item"),
+                    {"cue_id": "p_ans", "role": "practice_reveal", "target_index": None,
+                     "target_text": ", ".join(practice_items)[:120], "visual_action": "reveal_practice_answers"},
                 ],
                 "visual_intent": {
                     "purpose": "independent_practice",
@@ -2219,11 +2258,13 @@ def build_syllabus_concept_lesson(
                     "callout": {
                         "title": "विचार करा" if language == "mr" else "Pause & Think",
                         "body": p_prompt,
+                        "tone": "orange",
                         "accent": "orange",
                     },
                 },
                 "say": p_say,
-            }]
+            }
+            slides_by_stage["practice"] = [practice_slide]
 
     # Stage 6: Concise revision recap (strictly from verified concept points & mistake takeaway)
     if style_obj.include_revision and not c_miss and c_body:

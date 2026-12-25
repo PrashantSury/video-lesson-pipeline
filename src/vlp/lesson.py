@@ -281,7 +281,11 @@ def _layout_cues(slide: dict[str, Any]) -> set[str]:
                     cues.add(step["cue"].strip())
         return cues
     prefix = {"steps": "r", "flow": "r", "recap": "p", "text": "b"}[kind]
-    extra = {"steps": {"tip"}, "recap": {"next"}}.get(kind, set())
+    extra = set({"steps": {"tip"}, "recap": {"next"}}.get(kind, set()))
+    if kind == "text":
+        rc = slide.get("reveal_cue")
+        if isinstance(rc, str) and rc.strip():
+            extra.add(rc.strip())
     return extra | {f"{prefix}{k}" for k in range(1, n[kind] + 1)}
 
 
