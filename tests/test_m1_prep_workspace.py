@@ -79,7 +79,8 @@ def _make_project(tmp_path: Path) -> Project:
 def test_catalog_and_fallback_keep_missing_honest(tmp_path: Path) -> None:
     project = _make_project(tmp_path)
     catalog = list_prep_catalog(project)
-    assert catalog["backend_mode"] == "fallback"
+    # After merging feat/m1-source-prep-core the real vlp.lesson_prep backend is used.
+    assert catalog["backend_mode"] == "lesson_prep"
     assert catalog["approve_enabled"] is False
     assert catalog["signoff_enabled"] is False
     assert catalog["upload_enabled"] is False
@@ -97,7 +98,7 @@ def test_catalog_and_fallback_keep_missing_honest(tmp_path: Path) -> None:
     assert inspected["guided_step"] == "review_missing"
     source_kinds = {s["kind"]: s["status"] for s in inspected["sources"]}
     assert source_kinds["syllabus"] == "AVAILABLE"
-    assert source_kinds["answer_key"] == "AVAILABLE"
+    assert source_kinds["answer-keys"] == "AVAILABLE"
     assert source_kinds["notes"] == "MISSING"
 
 
@@ -107,6 +108,8 @@ def test_fallback_teacher_edits_and_save_to_bank(tmp_path: Path) -> None:
     assert prepared["render_eligible"] is False
 
     edits = {
+        "concept.points": ["उलट अर्थ असणारे शब्द म्हणजे विरुद्धार्थी शब्द."],
+        "common_mistake.points": ["समानार्थी जोडी विरुद्धार्थी म्हणून निवडणे."],
         "concept.explanation": "विरुद्धार्थी शब्द म्हणजे उलट अर्थाचे शब्द.",
         "examples.items": ["दिवस x रात्र", "मोठा x लहान"],
         "examples.explanation": "जोड्या लक्षात ठेवून अर्थ तपासा.",
@@ -123,10 +126,14 @@ def test_fallback_teacher_edits_and_save_to_bank(tmp_path: Path) -> None:
     )
     assert saved["render_eligible"] is True
     assert saved["saved_to_bank"] is True
-    assert saved["field_statuses"]["concept.explanation"] == "TEACHER_SUPPLIED"
-    assert saved["missing_report"] == []
-    bank_file = project.series("class4-marathi").subject_dir / "teaching_bank" / "st-2-2.json"
+    assert saved["field_statuses"]["concept.explanation"] == "TEACHER_REVIEWED"  # named reviewer
+    assert [m for m in saved["missing_report"] if m.get("blocks_render")] == []
+    # The real reusable teaching bank lives under sources/_teaching_bank/bank.json.
+    from vlp import teaching_bank
+
+    bank_file = teaching_bank.default_bank_path(project.series("class4-marathi").sources_root)
     assert bank_file.is_file()
+    assert len(saved["bank_items_saved"]) == 3
 
     elig = check_video_production_eligibility(project, "class4-marathi", "st-2-2")
     assert elig["eligible"] is True
@@ -263,6 +270,16 @@ def test_bulk_prep_fallback_resume_and_error_isolation(tmp_path: Path, monkeypat
         return real_fn(series, ep_id, force=force, mark_prepared=mark_prepared)
 
     monkeypatch.setattr(prep_workspace, "_fallback_load_or_prepare", flaky)
+    from vlp import lesson_prep
+
+    real_prep = lesson_prep.prepare_objective
+
+    def flaky_lesson_prep(series: Any, ep_id: str, *, force: bool = False) -> dict[str, Any]:
+        if ep_id == "st-2-2":
+            raise RuntimeError("Simulated PDF read error")
+        return real_prep(series, ep_id, force=force)
+
+    monkeypatch.setattr(lesson_prep, "prepare_objective", flaky_lesson_prep)
     isolated = prepare_series_batch(project, "class4-marathi", force=True, resume=False, max_retries=0)
     assert isolated["failed"] == 1
     assert isolated["prepared"] == 1

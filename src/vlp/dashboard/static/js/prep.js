@@ -157,6 +157,12 @@ export function renderObjectiveDetail(data, handlers = {}) {
       if (Array.isArray(s.files) && s.files.length) {
         li.append(" — " + s.files.join(", "));
       }
+      if (Array.isArray(s.candidate_pages) && s.candidate_pages.length) {
+        li.append(" (candidate pages: " + s.candidate_pages.join(", ") + ")");
+      }
+      if (!avail && s.optional) {
+        li.append(el("span", " optional — does not block video", "prep-note"));
+      }
       srcList.append(li);
     }
     srcCard.append(srcList);
@@ -173,8 +179,12 @@ export function renderObjectiveDetail(data, handlers = {}) {
     for (const item of data.missing_report) {
       const li = el("li");
       const text = typeof item === "string" ? item : (item.reason || item.label || item.field || "Missing item");
+      const why = typeof item === "object" && item && item.why_required ? " — " + item.why_required : "";
       const status = typeof item === "object" && item ? item.status || "MISSING" : "MISSING";
-      li.append(statusBadge(status), " " + text);
+      li.append(statusBadge(status), " " + text + why);
+      if (typeof item === "object" && item && item.blocks_render === false) {
+        li.append(el("span", " (does not block video)", "prep-note"));
+      }
       ul.append(li);
     }
     missingCard.append(ul);
@@ -190,9 +200,17 @@ export function renderObjectiveDetail(data, handlers = {}) {
     const ol = el("ol", null, "prep-list");
     for (const q of data.mapped_questions) {
       const li = el("li");
-      li.append(el("strong", q.question || q.q || "Question"), " ", statusBadge(q.answer_status || "VERIFIED"));
+      const answerStatus = q.answer_status || "NEEDS_REVIEW";
+      const qLabel = (q.question_number != null ? "Q" + q.question_number + ": " : "") + (q.question || q.q || "Question");
+      li.append(el("strong", qLabel), " ", statusBadge(answerStatus));
+      if (Array.isArray(q.options) && q.options.length) {
+        const opts = el("ol", null, "prep-list");
+        q.options.forEach(o => opts.append(el("li", String(o))));
+        li.append(opts);
+      }
       if (q.answer != null && q.answer !== "") {
-        li.append(el("div", "Verified answer: Option " + q.answer + (q.paper_ref ? " · " + q.paper_ref : ""), "prep-note"));
+        const prefix = answerStatus === "VERIFIED" ? "Verified answer: Option " : "Recorded answer: Option ";
+        li.append(el("div", prefix + q.answer + (q.paper_ref ? " · " + q.paper_ref : ""), "prep-note"));
       }
       ol.append(li);
     }
@@ -209,10 +227,13 @@ export function renderObjectiveDetail(data, handlers = {}) {
 
   const tpl = data.template || {};
   const statuses = data.field_statuses || {};
+  const lines = v => Array.isArray(v) ? v.join("\n") : (v || "");
   const editableFields = [
+    {key: "concept.points", label: "Concept points (one per line)", value: lines(tpl.concept?.points), list: true},
     {key: "concept.explanation", label: "Concept explanation", value: tpl.concept?.explanation || ""},
-    {key: "examples.items", label: "Worked examples (one per line)", value: Array.isArray(tpl.examples?.items) ? tpl.examples.items.join("\n") : (tpl.examples?.items || "")},
+    {key: "examples.items", label: "Worked examples (one per line)", value: lines(tpl.examples?.items), list: true},
     {key: "examples.explanation", label: "Examples explanation", value: tpl.examples?.explanation || ""},
+    {key: "common_mistake.points", label: "Common mistake points (one per line)", value: lines(tpl.common_mistake?.points), list: true},
     {key: "common_mistake.explanation", label: "Common mistake explanation", value: tpl.common_mistake?.explanation || ""},
   ];
   if (Array.isArray(tpl.mcqs)) {
@@ -222,10 +243,24 @@ export function renderObjectiveDetail(data, handlers = {}) {
         {key: `mcqs[${n}].method`, label: `Question ${n} — Solving method`, value: mcq?.method || ""},
         {key: `mcqs[${n}].why_right`, label: `Question ${n} — Why the answer is right`, value: mcq?.why_right || ""},
       );
+      const opts = Array.isArray(mcq?.options) ? mcq.options : [];
+      const ans = mcq?.answer;
+      const ansSet = new Set(Array.isArray(ans) ? ans : [ans]);
+      opts.forEach((_, oi) => {
+        const optNo = oi + 1;
+        if (ansSet.has(optNo)) return;
+        if (statuses[`mcqs.${idx}.why_wrong.${optNo}`] === "NOT_APPLICABLE") return;
+        editableFields.push({
+          key: `mcqs[${n}].why_wrong.${optNo}`,
+          label: `Question ${n} — Why option ${optNo} is wrong`,
+          value: mcq?.why_wrong?.[String(optNo)] || "",
+        });
+      });
     });
   }
 
   const inputs = new Map();
+  const listKeys = new Set(editableFields.filter(f => f.list).map(f => f.key));
   for (const field of editableFields) {
     const group = el("div", null, "prep-field-card");
     const head = el("div", null, "prep-field-head");
@@ -268,7 +303,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
     const edits = {};
     for (const [k, ta] of inputs.entries()) {
       const trimmed = ta.value.trim();
-      if (trimmed) edits[k] = k === "examples.items" ? trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : trimmed;
+      if (trimmed) edits[k] = listKeys.has(k) ? trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : trimmed;
     }
     handlers.onSaveEdits?.({
       edits,

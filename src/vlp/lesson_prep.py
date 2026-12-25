@@ -113,7 +113,7 @@ def _series_scope(series: Series) -> dict[str, str]:
 
 def _find_syllabus_row(series: Series, episode_id: str, rows: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
     ep = series.episode(episode_id)
-    obj_id = str(ep.get("syllabus_objective_id") or "")
+    obj_id = str(ep.get("syllabus_objective_id") or ep.get("syllabus_subtopic_id") or "")
     row = next((r for r in rows if str(r.get("id")) == obj_id), None)
     if row is None:
         row = {
@@ -872,6 +872,16 @@ def save_teacher_field_edits(
                 project_root=series.project.root,
             )
             bank_saved.append(res["item"]["item_id"])
+            # The objective that saved the item depends on it too, so later bank updates
+            # mark this prepared record stale and roll back a stale approval.
+            record_consumer(
+                bank_path,
+                res["item"]["item_id"],
+                series_name=series.name,
+                episode_id=episode_id,
+                consumed_version=int(res["item"]["version"]),
+                prepared_path=prep_path.as_posix(),
+            )
         if not _is_missing_val(template["examples"].get("explanation")) or not _is_missing_val(template["examples"].get("items")):
             res = upsert_bank_item(
                 bank_path,
@@ -889,6 +899,16 @@ def save_teacher_field_edits(
                 project_root=series.project.root,
             )
             bank_saved.append(res["item"]["item_id"])
+            # The objective that saved the item depends on it too, so later bank updates
+            # mark this prepared record stale and roll back a stale approval.
+            record_consumer(
+                bank_path,
+                res["item"]["item_id"],
+                series_name=series.name,
+                episode_id=episode_id,
+                consumed_version=int(res["item"]["version"]),
+                prepared_path=prep_path.as_posix(),
+            )
         cm = template["common_mistake"]
         if not _is_missing_val(cm.get("explanation")) or not _is_missing_val(cm.get("points")):
             res = upsert_bank_item(
@@ -904,6 +924,16 @@ def save_teacher_field_edits(
                 project_root=series.project.root,
             )
             bank_saved.append(res["item"]["item_id"])
+            # The objective that saved the item depends on it too, so later bank updates
+            # mark this prepared record stale and roll back a stale approval.
+            record_consumer(
+                bank_path,
+                res["item"]["item_id"],
+                series_name=series.name,
+                episode_id=episode_id,
+                consumed_version=int(res["item"]["version"]),
+                prepared_path=prep_path.as_posix(),
+            )
     record["bank_items_saved"] = bank_saved
     return record
 
@@ -917,7 +947,7 @@ def prepare_series_bulk(
     """Bulk-prepare all syllabus objectives in a series with retry/resume and per-objective isolation."""
     syllabus_eps = [
         ep for ep in series.data.get("episodes", [])
-        if isinstance(ep, dict) and ep.get("syllabus_objective_id")
+        if isinstance(ep, dict) and (ep.get("syllabus_objective_id") or ep.get("syllabus_subtopic_id"))
     ]
     results: list[dict[str, Any]] = []
     counts = {
@@ -933,8 +963,9 @@ def prepare_series_bulk(
     for ep in syllabus_eps:
         ep_id = str(ep["id"])
         prep_path = prepared_objective_path(series, ep_id)
+        skipped_by_resume = bool(resume and not force and prep_path.is_file())
         try:
-            if resume and not force and prep_path.is_file():
+            if skipped_by_resume:
                 rec = load_prepared_objective(series, ep_id)
                 counts["skipped_resumed"] += 1
             else:
@@ -955,6 +986,7 @@ def prepare_series_bulk(
                 "blocking_count": len(rec.get("blocking_fields") or []),
                 "mapped_questions": len(rec.get("mapped_questions") or []),
                 "unsupported_concept": bool(rec.get("unsupported_concept")),
+                "skipped_by_resume": skipped_by_resume,
                 "error": None,
             })
         except Exception as exc:
@@ -962,7 +994,9 @@ def prepare_series_bulk(
             counts["blocked"] += 1
             results.append({
                 "episode_id": ep_id,
-                "syllabus_objective_id": str(ep.get("syllabus_objective_id") or ""),
+                "syllabus_objective_id": str(
+                    ep.get("syllabus_objective_id") or ep.get("syllabus_subtopic_id") or ""
+                ),
                 "review_status": "failed",
                 "render_eligible": False,
                 "blocking_count": 0,

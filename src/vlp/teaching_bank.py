@@ -292,6 +292,7 @@ def invalidate_consumers(
                         stale.append(entry)
                         rec["stale_bank_items"] = stale
                         rec["review_status"] = "needs_review"
+                        rec["render_eligible"] = False
                         atomic_write_json(prep_path, rec)
                         prepared_marked_stale = True
                 except (OSError, ValueError):

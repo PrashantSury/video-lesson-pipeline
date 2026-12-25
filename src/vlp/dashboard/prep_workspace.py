@@ -19,6 +19,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 import tempfile
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -587,6 +588,128 @@ def _fallback_save_teacher_edits(
     }
 
 
+
+_SOURCE_LABELS: dict[str, str] = {
+    "syllabus": "Syllabus",
+    "textbook": "Textbook",
+    "previous-papers": "Past exam papers",
+    "answer-keys": "Official answer keys",
+    "practice-papers": "Practice papers",
+    "notes": "Teacher notes",
+    "books": "Reference books",
+    "teacher-template": "Teacher template",
+}
+_OPTIONAL_SOURCE_KINDS: frozenset[str] = frozenset({"practice-papers", "notes", "teacher-template"})
+_ANSWER_STATUS_BY_VERIFICATION: dict[str, str] = {
+    "verified": "VERIFIED",
+    "conflicting": "CONFLICTING",
+}
+_BRACKET_MCQ_KEY = re.compile(r"^mcqs\[(\d+)\](?:\.(.+))?$")
+_SECTION_FIELDS: dict[str, frozenset[str]] = {
+    "concept": frozenset({"heading", "points", "explanation"}),
+    "examples": frozenset({"heading", "items", "explanation"}),
+    "common_mistake": frozenset({"heading", "points", "explanation"}),
+}
+_MCQ_FIELDS: frozenset[str] = frozenset({"q", "options", "answer", "method", "why_right", "why_wrong"})
+
+
+def _sources_from_inventory(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Translate vlp.lesson_prep source_inventory rows into the Dashboard sources shape."""
+    inventory = raw.get("source_inventory")
+    if not isinstance(inventory, list):
+        return []
+    searched = {
+        str(s.get("kind")): s
+        for s in (raw.get("sources_searched") or [])
+        if isinstance(s, Mapping)
+    }
+    out: list[dict[str, Any]] = []
+    for row in inventory:
+        if not isinstance(row, Mapping):
+            continue
+        kind = str(row.get("kind") or "")
+        found = str(row.get("status") or "").upper() == "FOUND"
+        file_name = str(row.get("file") or "")
+        files = [file_name] if found and file_name and file_name != "MISSING" else []
+        pages = row.get("candidate_pages")
+        candidate_pages = [int(x) for x in pages if isinstance(x, int)] if isinstance(pages, list) else []
+        src = searched.get(kind) or {}
+        out.append(
+            {
+                "kind": kind,
+                "label": _SOURCE_LABELS.get(kind, kind.replace("-", " ").title()),
+                "status": "AVAILABLE" if found else "MISSING",
+                "verified": found and str(row.get("evidence_level") or "") == "available_file",
+                "files": files,
+                "count": len(files),
+                "page": str(row.get("page") or ""),
+                "candidate_pages": candidate_pages,
+                "evidence_level": str(row.get("evidence_level") or ""),
+                "optional": kind in _OPTIONAL_SOURCE_KINDS,
+                "checksum": str(src.get("checksum") or ""),
+            }
+        )
+    return out
+
+
+def _normalize_mapped_questions(raw: Any) -> list[dict[str, Any]]:
+    """Add Dashboard display keys (answer_status, paper_ref, question_number) to mapped questions."""
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for q in raw:
+        if not isinstance(q, Mapping):
+            continue
+        item = dict(q)
+        raw_prov = q.get("provenance")
+        prov: Mapping[str, Any] = raw_prov if isinstance(raw_prov, Mapping) else {}
+        verification = str(prov.get("verification_status") or "candidate")
+        item.setdefault("answer_status", _ANSWER_STATUS_BY_VERIFICATION.get(verification, "NEEDS_REVIEW"))
+        raw_paper = q.get("paper_identity")
+        paper: Mapping[str, Any] = raw_paper if isinstance(raw_paper, Mapping) else {}
+        if not item.get("paper_ref"):
+            item["paper_ref"] = str(paper.get("paper_id") or prov.get("source_document") or "")
+        if item.get("question_number") is None and prov.get("question_number") is not None:
+            item["question_number"] = prov.get("question_number")
+        out.append(item)
+    return out
+
+
+def normalize_edit_keys(edits: Mapping[str, Any]) -> dict[str, Any]:
+    """Translate Dashboard edit keys (mcqs[1].method, 1-based) to lesson_prep keys (mcqs.0.method).
+
+    Rejects unknown field paths so a typo can never be silently dropped.
+    """
+    normalized: dict[str, Any] = {}
+    for raw_key, value in edits.items():
+        key = str(raw_key).strip()
+        match = _BRACKET_MCQ_KEY.match(key)
+        if match:
+            number = int(match.group(1))
+            if number < 1:
+                raise PrepWorkspaceError(f"Invalid question index in '{key}'.", status=400)
+            rest = match.group(2)
+            key = f"mcqs.{number - 1}" + (f".{rest}" if rest else "")
+        parts = key.split(".")
+        ok = False
+        if parts[0] in _SECTION_FIELDS:
+            ok = (len(parts) == 1 and isinstance(value, Mapping)) or (
+                len(parts) == 2 and parts[1] in _SECTION_FIELDS[parts[0]]
+            )
+        elif parts[0] == "mcqs":
+            if len(parts) == 1:
+                ok = isinstance(value, list)
+            elif len(parts) >= 2 and parts[1].isdigit():
+                if len(parts) == 2:
+                    ok = isinstance(value, Mapping)
+                elif parts[2] in _MCQ_FIELDS:
+                    ok = len(parts) == 3 or (parts[2] == "why_wrong" and len(parts) == 4)
+        if not ok:
+            raise PrepWorkspaceError(f"Unsupported field path '{raw_key}'.", status=400)
+        normalized[key] = value
+    return normalized
+
+
 def _video_revision_status(series: Series, episode_id: str) -> dict[str, Any]:
     """Inspect existing lesson file, rendered video, and recorded pipeline state."""
     lesson_path = series.lesson_path(episode_id)
@@ -676,6 +799,8 @@ def _enrich_objective_payload(
     if not render_eligible:
         for item in missing_report:
             if isinstance(item, Mapping):
+                if item.get("blocks_render") is False:
+                    continue
                 reason = str(item.get("reason") or item.get("label") or item.get("field") or "")
                 if reason:
                     block_reasons.append(reason)
@@ -698,6 +823,7 @@ def _enrich_objective_payload(
         "episode_id": str(raw.get("episode_id") or episode_id),
         "objective_id": str(
             raw.get("objective_id")
+            or raw.get("syllabus_objective_id")
             or subtopic.get("subtopic_id")
             or episode.get("syllabus_subtopic_id")
             or episode_id
@@ -707,10 +833,12 @@ def _enrich_objective_payload(
         "field_statuses": field_statuses,
         "field_status_details": field_status_details,
         "missing_report": missing_report,
-        "sources": raw.get("sources") if isinstance(raw.get("sources"), list) else [],
-        "mapped_questions": (
-            raw.get("mapped_questions") if isinstance(raw.get("mapped_questions"), list) else []
+        "sources": (
+            raw.get("sources")
+            if isinstance(raw.get("sources"), list)
+            else _sources_from_inventory(raw)
         ),
+        "mapped_questions": _normalize_mapped_questions(raw.get("mapped_questions")),
         "render_eligible": render_eligible,
         "render_block_reasons": block_reasons,
         "review_status": str(
@@ -721,6 +849,21 @@ def _enrich_objective_payload(
         "guided_step": guided_step,
         "guided_steps": list(GUIDED_STEPS),
         "backend_mode": backend_mode,
+        "blocking_fields": [str(f) for f in (raw.get("blocking_fields") or [])],
+        "optional_missing_sources": [str(f) for f in (raw.get("optional_missing_sources") or [])],
+        "mandatory_missing_sources": [str(f) for f in (raw.get("mandatory_missing_sources") or [])],
+        "answer_verification_summary": (
+            dict(raw["answer_verification_summary"])
+            if isinstance(raw.get("answer_verification_summary"), Mapping)
+            else {}
+        ),
+        "duration_budget": (
+            dict(raw["duration_budget"]) if isinstance(raw.get("duration_budget"), Mapping) else {}
+        ),
+        "syllabus_row": dict(raw["syllabus_row"]) if isinstance(raw.get("syllabus_row"), Mapping) else {},
+        "teaching_bank_items_used": list(raw.get("teaching_bank_items_used") or []),
+        "stale_bank_items": list(raw.get("stale_bank_items") or []),
+        "unsupported_concept": bool(raw.get("unsupported_concept", False)),
         **human_gate_flags(),
     }
 
@@ -871,11 +1014,12 @@ def save_objective_field_edits(
         raise PrepWorkspaceError("Reviewer name must be 80 characters or fewer.", status=400)
     series, _ = _resolve_series_and_episode(project, series_key, episode_id)
     backend = resolve_lesson_prep_backend()
+    normalized_edits = normalize_edit_keys(edits) if backend is not None else dict(edits)
     if backend is not None:
         raw = backend.save_teacher_field_edits(
             series,
             episode_id,
-            dict(edits),
+            normalized_edits,
             reviewer=clean_reviewer,
             save_to_bank=save_to_bank,
         )
@@ -892,6 +1036,9 @@ def save_objective_field_edits(
     enriched = _enrich_objective_payload(series, episode_id, raw, backend_mode=mode)
     enriched["saved_fields"] = sorted(str(k) for k in edits)
     enriched["saved_to_bank"] = bool(save_to_bank)
+    enriched["bank_items_saved"] = [str(x) for x in (raw.get("bank_items_saved") or [])]
+    if "approval_invalidated" in raw:
+        enriched["approval_invalidated"] = bool(raw.get("approval_invalidated"))
     return enriched
 
 
@@ -919,9 +1066,10 @@ def build_objective_lesson_preview(
             result = exam_lesson.build_syllabus_episode_lesson(
                 series, episode_id, ep_sub, force=force
             )
-            if isinstance(result, Mapping):
+            if isinstance(result, Mapping) and isinstance(result.get("slides"), list):
                 lesson_data = dict(result)
             elif lesson_path.is_file():
+                # build_syllabus_episode_lesson returns a step summary, not the lesson itself.
                 lesson_data = _load_json_dict(lesson_path)
         else:
             exam_lesson.build_exam_lesson(series, episode_id, force=force)
@@ -945,7 +1093,16 @@ def build_objective_lesson_preview(
                     "id": str(slide.get("id") or f"slide-{idx}"),
                     "title": str(slide.get("title") or slide.get("heading") or f"Slide {idx}"),
                     "stage": str(slide.get("pedagogy_stage") or slide.get("kind") or ""),
-                    "narration_preview": str(slide.get("narration") or "")[:180],
+                    "narration_preview": (
+                        str(slide.get("narration") or "")
+                        or " ".join(
+                            str(part.get("text") or "")
+                            if isinstance(part, Mapping)
+                            else str(part).split(":", 1)[-1].rsplit("|", 1)[0]
+                            for part in (slide.get("say") or [])
+                            if isinstance(part, (Mapping, str))
+                        ).strip()
+                    )[:180],
                 }
             )
 

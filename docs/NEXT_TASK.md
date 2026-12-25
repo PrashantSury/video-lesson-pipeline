@@ -1,15 +1,20 @@
 # Active task - VLP 2.0 six-task integration stabilization
 
-## Milestone 1 — Automated Source-Driven Lesson Preparation (Step G: Zumi's half, local, not pushed)
+## Milestone 1 — Automated Source-Driven Lesson Preparation (Steps A–H complete & verified locally; not pushed)
 
-- **Branch / worktree:** `feat/m1-dashboard-review-bulk` at `/workspace/vlp-m1-zumi` (branched from `origin/main` `de80e19`).
-- **Implemented (Step G — Dashboard Teacher-Review Workspace + Batch Bulk Prep):**
-  - `src/vlp/dashboard/prep_workspace.py`: Guided 7-step flow (`Select exam -> Select subject -> Select syllabus objective -> Prepare content -> Review missing content -> Build lesson -> Make video`), dynamic delegation to `vlp.lesson_prep` (`prepare_objective`, `load_prepared_objective`, `save_teacher_field_edits`, `prepare_series_bulk`) with an honest, zero-fabrication local fallback when `vlp.lesson_prep` is not yet merged, 9-status field vocabulary, missing-content checklist, lesson preview/rebuild wrapper, and render-eligibility + protected-state checks.
-  - `src/vlp/dashboard/batches.py`: Added `prepare_series_batch` and `load_bulk_prep_status` with safe resume/retry, per-objective error isolation, summary counts (`total_objectives`, `prepared`, `needs_review`, `missing_sources`, `missing_explanations`, `conflicting_keys`, `render_ready`, `failed`, `items`), and explicit guarantee that blocked objectives are never auto-rendered.
-  - `src/vlp/dashboard/app.py`: Added `/api/v2/prep/catalog`, `/api/v2/prep/objective`, `/api/v2/prep/prepare`, `/api/v2/prep/edits`, `/api/v2/prep/build`, `/api/v2/prep/produce` (returns HTTP 409 when blocked, never bypasses terminal-only signoff/approve/upload gates), and `/api/v2/prep/bulk` (GET/POST), plus `/ui/js/prep.js` in `UI_FILES`.
-  - `src/vlp/dashboard/static/`: Added `js/prep.js` and wired `#prep` and `#batch/prep` in `index.html`, `js/navigation.js`, `js/app.js`, `js/batch-history.js`, and `css/base.css` using existing ChaiCode theme tokens, plain-English labels, inline field editing (no raw JSON editing), reusable teaching-bank checkbox, and disabled Signoff/Approve buttons.
-  - Tests: `tests/test_m1_prep_workspace.py` and `tests/dashboard_m1_prep_ui.mjs` (covering both mocked `vlp.lesson_prep` contract and standalone fallback).
-- **Pending:** Merge with Lumi's parallel `feat/m1-source-prep-core` branch (`src/vlp/lesson_prep.py`, `src/vlp/teaching_bank.py`), integrated verification, and owner review.
+- **Combined branch / worktree:** `feat/vlp-m1-source-driven-prep` at `/workspace/vlp-m1-merge` (branched from `origin/main` `de80e19`, merging `feat/m1-source-prep-core` `977cd40` and `feat/m1-dashboard-review-bulk` `9882111` plus live contract alignment and integration tests).
+- **Implemented & integrated (Steps A–G):**
+  - `src/vlp/source_intelligence.py`: Source extraction, checksum-keyed caching, classification, content-based question-to-objective mapping, and official answer-key verification (preserving printed option order).
+  - `src/vlp/teaching_bank.py`: Scoped reusable teacher-reviewed teaching content store (`sources/_teaching_bank/bank.json`) with consumer tracking and stale-approval rollback on version bump.
+  - `src/vlp/lesson_prep.py` + `src/vlp/exam_lesson.py`: Automatic template preparation (`prepare_objective`, `load_prepared_objective`, `save_teacher_field_edits`, `prepare_series_bulk`), 9-status field vocabulary, mandatory vs optional source separation (`practice-papers` and `notes` never block), syllabus-weight duration budget, and pedagogy/QA wiring.
+  - `src/vlp/dashboard/prep_workspace.py`, `src/vlp/dashboard/batches.py`, `src/vlp/dashboard/app.py`, `src/vlp/dashboard/static/js/prep.js`: Guided 7-step Teacher-Review Workspace (`#prep`), Batch Bulk Prep (`#batch/prep`), `/api/v2/prep/*` CSRF-protected endpoints, live `vlp.lesson_prep` contract binding (`backend_mode: "lesson_prep"`), inline plain-text field edits (including `mcqs[N].*` -> `mcqs.{N-1}.*` translation), and disabled terminal-only human gates (`approve_enabled: False`, `signoff_enabled: False`, `upload_enabled: False`).
+- **Step H pilot benchmark (objective `2.2` `विरुद्धार्थी शब्द`, real April 2026 Marathi Paper 1 PDF + `2026-A.json` + Balbharati textbook in isolated `/tmp/vlp-m1-pilot`):**
+  - Auto-extracted and mapped Q8 (`विलंब > घाई`, option `3`, `VERIFIED` against `2026-A`, printed option order preserved), surfaced syllabus + textbook candidate pages (`[16, 21, 27, 32, 38, 67, 90]`), kept missing teacher explanations `MISSING` with `render_eligible == False`, and confirmed missing optional `practice-papers`/`notes` do not block.
+  - After supplying reviewed Marathi fields with `save_to_bank=True`, `render_eligible == True`, 0 blocking fields, 3 reusable bank items saved, lesson built cleanly (`4` slides, `educational_qa` 0 blocking findings, syllabus-weight duration budget `315–360s` / estimated `155.6s`, printed option order preserved, `eligible == True` with `approve`/`signoff`/`upload` disabled).
+  - Confirmed stale-approval rollback (`approved` -> `reviewed`) on both direct field edits and reusable teaching-bank version updates (which also mark the prepared record stale and block video production until re-reviewed).
+- **Tests:** `tests/test_lesson_prep_core.py`, `tests/test_m1_prep_workspace.py`, `tests/test_m1_integration.py`, `tests/dashboard_m1_prep_ui.mjs`, `tests/dashboard_six_tasks_ui.mjs`.
+- **Next:** Owner review of Milestone 1 (`feat/vlp-m1-source-driven-prep`) before any push to GitHub; then **Milestone 2 (Steps I–J)**.
+
 ## Current status — 25 Dec 2026 (baseline `origin/main` `55abde5`)
 
 Owner review is **pending** across all six owner tasks. Release remains **blocked** and no human approval, signoff, or upload has been run.

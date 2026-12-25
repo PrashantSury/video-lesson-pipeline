@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from vlp.config import ConfigError, Project
+from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.planner import PageError, _series_hierarchy
 from vlp.dashboard.snapshot import IDENT, _iso, batch_status
 
@@ -167,6 +167,44 @@ def load_bulk_prep_status(project: Project, series_key: str) -> dict[str, Any]:
     }
 
 
+def _lesson_prep_bulk_detail_counts(series: Series, raw: dict[str, Any]) -> dict[str, int]:
+    """Derive Dashboard bulk counters that vlp.lesson_prep reports per objective, not in counts."""
+    import json
+
+    from vlp import lesson_prep
+
+    missing_sources = 0
+    missing_explanations = 0
+    conflicting_keys = 0
+    objectives = raw.get("objectives")
+    for item in objectives if isinstance(objectives, list) else []:
+        if not isinstance(item, dict) or item.get("error"):
+            continue
+        ep_id = str(item.get("episode_id") or "")
+        path = lesson_prep.prepared_objective_path(series, ep_id)
+        if not ep_id or not path.is_file():
+            continue
+        try:
+            rec = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("mandatory_missing_sources"):
+            missing_sources += 1
+        statuses = rec.get("field_statuses")
+        statuses = statuses if isinstance(statuses, dict) else {}
+        if any(str(k).endswith(".explanation") and v == "MISSING" for k, v in statuses.items()):
+            missing_explanations += 1
+        if any(v == "CONFLICTING" for v in statuses.values()):
+            conflicting_keys += 1
+    return {
+        "missing_sources": missing_sources,
+        "missing_explanations": missing_explanations,
+        "conflicting_keys": conflicting_keys,
+    }
+
+
 def _normalize_bulk_result(
     series_key: str,
     raw: dict[str, Any],
@@ -180,9 +218,23 @@ def _normalize_bulk_result(
     from vlp.dashboard.prep_workspace import human_gate_flags
 
     items_raw = raw.get("items")
+    if not isinstance(items_raw, list) and isinstance(raw.get("objectives"), list):
+        # vlp.lesson_prep.prepare_series_bulk returns {"counts": {...}, "objectives": [...]}.
+        items_raw = raw.get("objectives")
     items: list[dict[str, Any]] = [
         dict(item) for item in items_raw if isinstance(item, dict)
     ] if isinstance(items_raw, list) else []
+    for item in items:
+        if not item.get("objective_id") and item.get("syllabus_objective_id"):
+            item["objective_id"] = str(item["syllabus_objective_id"])
+        if not item.get("status"):
+            item["status"] = (
+                "failed"
+                if item.get("error")
+                else ("render_ready" if item.get("render_eligible") else str(item.get("review_status") or "needs_review"))
+            )
+        if "missing_count" not in item and "blocking_count" in item:
+            item["missing_count"] = int(item.get("blocking_count") or 0)
     blocked_objectives: list[dict[str, Any]] = []
     for item in items:
         item.setdefault("auto_render_triggered", False)
@@ -196,9 +248,11 @@ def _normalize_bulk_result(
                 }
             )
 
-    total = int(raw.get("total_objectives", len(items)))
-    prepared = int(raw.get("prepared", 0))
-    failed = int(raw.get("failed", 0))
+    raw_counts = raw.get("counts")
+    counts: dict[str, Any] = raw_counts if isinstance(raw_counts, dict) else {}
+    failed = int(raw.get("failed", counts.get("failed", 0)))
+    total = int(raw.get("total_objectives", counts.get("total", len(items))))
+    prepared = int(raw.get("prepared", max(0, len(items) - failed) if counts else 0))
     completed = min(total, prepared + failed) if total else 0
     percent = round((completed / total) * 100) if total > 0 else 100
 
@@ -211,11 +265,16 @@ def _normalize_bulk_result(
         "backend_mode": backend_mode,
         "total_objectives": total,
         "prepared": prepared,
-        "needs_review": int(raw.get("needs_review", 0)),
+        "needs_review": int(
+            raw.get(
+                "needs_review",
+                sum(1 for i in items if not i.get("render_eligible") and not i.get("error")) if counts else 0,
+            )
+        ),
         "missing_sources": int(raw.get("missing_sources", 0)),
         "missing_explanations": int(raw.get("missing_explanations", 0)),
         "conflicting_keys": int(raw.get("conflicting_keys", 0)),
-        "render_ready": int(raw.get("render_ready", 0)),
+        "render_ready": int(raw.get("render_ready", counts.get("render_ready", 0))),
         "failed": failed,
         "items": items,
         "blocked_objectives": blocked_objectives,
@@ -257,7 +316,9 @@ def prepare_series_batch(
 
     backend = resolve_lesson_prep_backend()
     if backend is not None:
-        raw = backend.prepare_series_bulk(series, force=force, resume=resume)
+        raw = dict(backend.prepare_series_bulk(series, force=force, resume=resume))
+        if isinstance(raw.get("counts"), dict) and "missing_sources" not in raw:
+            raw.update(_lesson_prep_bulk_detail_counts(series, raw))
         summary = _normalize_bulk_result(
             key, dict(raw), force=force, resume=resume, backend_mode="lesson_prep"
         )
