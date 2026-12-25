@@ -41,8 +41,33 @@ def ease_out_cubic(p: float) -> float:
     return 1.0 - q * q * q
 
 
+def _clean_word(word: str) -> str:
+    return word.strip(" \t\n.,!?;:।‘’'\"()[]-")
+
+
 def _word_time(segs: list[dict[str, Any]], word: str, not_before: float = -1.0) -> float | None:
-    """Approximate when a word is spoken: segment start + its character offset share of the segment."""
+    """Return real Edge TTS WordBoundary start time when available, else approximate from char offset."""
+    needle = _clean_word(word)
+    # 1. Prefer real word-boundary timestamps (from Edge TTS WordBoundary events).
+    if needle:
+        for seg in segs:
+            raw_words = seg.get("words")
+            if not isinstance(raw_words, list):
+                continue
+            for entry in raw_words:
+                if not isinstance(entry, dict):
+                    continue
+                ew = _clean_word(str(entry.get("word") or ""))
+                if not ew:
+                    continue
+                if ew == needle or needle in ew or (len(ew) >= 2 and ew in needle):
+                    try:
+                        t = float(entry["t0"])
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    if t >= not_before - 1e-6:
+                        return t
+    # 2. Fallback: segment start + character-offset share (legacy cache / silent / non-edge providers).
     for seg in segs:
         text = str(seg.get("text") or "")
         pos = text.find(word)

@@ -18,7 +18,7 @@ import numpy as np
 
 from vlp.lesson import Lesson, Speech
 from vlp.speech import resolve
-from vlp.tts import SR, TTS, read_wav, voice_for, write_wav
+from vlp.tts import SR, TTS, read_wav, read_words, voice_for, write_wav
 
 
 def _default_pause(it: Speech, p: dict[str, Any]) -> float:
@@ -74,12 +74,29 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS,
                     carry = float(p["lang_switch"]) * scale  # optional `en:` voice switch
                 t += carry
                 voice = voice_for(voices, vlang, it.overrides, it.style)
-                audio = read_wav(tts.get(text, voice))
+                wav_path = tts.get(text, voice)
+                audio = read_wav(wav_path)
+                raw_words = read_words(wav_path)
                 for c in it.cues:
                     cues[c] = t
                 chunks.append((t, audio))
-                segs.append({"t0": t, "t1": t + len(audio) / SR, "lang": vlang, "text": text, "style": it.style,
-                             "voice": voice.voice, "rate": voice.rate, "pitch": voice.pitch})
+                seg: dict[str, Any] = {
+                    "t0": t,
+                    "t1": t + len(audio) / SR,
+                    "lang": vlang,
+                    "text": text,
+                    "style": it.style,
+                    "voice": voice.voice,
+                    "rate": voice.rate,
+                    "pitch": voice.pitch,
+                }
+                if raw_words:
+                    seg["words"] = [
+                        {"word": w["word"], "t0": round(t + w["t0"], 4), "t1": round(t + w["t1"], 4)}
+                        for w in raw_words
+                    ]
+                    seg["word_timing_source"] = "edge_tts"
+                segs.append(seg)
                 t += len(audio) / SR
                 carry = _default_pause(it, p) * scale
                 prev = (it, vlang)

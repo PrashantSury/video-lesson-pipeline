@@ -97,6 +97,62 @@ class Provider:
         raise NotImplementedError
 
 
+def words_path_for(wav_path: Path) -> Path:
+    """Sidecar JSON path storing real WordBoundary timestamps for a cached WAV file."""
+    return wav_path.with_suffix(".words.json")
+
+
+def read_words(wav_path: Path) -> list[dict[str, Any]]:
+    """Read cached word-boundary timestamps ({word, t0, t1} in seconds), or [] when absent."""
+    sidecar = words_path_for(wav_path)
+    if not sidecar.is_file():
+        return []
+    try:
+        raw = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        word = str(item.get("word") or "").strip()
+        try:
+            t0 = float(item["t0"])
+            t1 = float(item["t1"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if word and t1 >= t0 >= 0.0:
+            out.append({"word": word, "t0": round(t0, 4), "t1": round(t1, 4)})
+    return out
+
+
+def write_words(wav_path: Path, words: list[dict[str, Any]]) -> None:
+    """Atomically write word-boundary timestamps to the WAV sidecar file."""
+    sidecar = words_path_for(wav_path)
+    tmp = sidecar.with_suffix(".words.tmp")
+    tmp.write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, sidecar)
+
+
+def align_words_to_wav(words: list[dict[str, Any]], wav_duration: float) -> list[dict[str, Any]]:
+    """Shift raw Edge TTS WordBoundary timestamps to match leading-silence-trimmed WAV duration."""
+    if not words or wav_duration <= 0.0:
+        return []
+    first_t0 = max(0.0, float(words[0]["t0"]))
+    last_t1 = float(words[-1]["t1"])
+    shift = min(first_t0, max(0.0, last_t1 - wav_duration))
+    aligned: list[dict[str, Any]] = []
+    for item in words:
+        t0 = max(0.0, min(wav_duration, float(item["t0"]) - shift))
+        t1 = max(t0, min(wav_duration, float(item["t1"]) - shift))
+        word = str(item.get("word") or "").strip()
+        if word:
+            aligned.append({"word": word, "t0": round(t0, 4), "t1": round(t1, 4)})
+    return aligned
+
+
 class EdgeProvider(Provider):
     name = "edge"
 
@@ -105,17 +161,50 @@ class EdgeProvider(Provider):
 
         text = marathi_tts_readable(text, voice.voice)
         mp3 = out_wav.with_suffix(".part.mp3")
+        raw_words: list[dict[str, Any]] = []
 
-        async def run() -> None:
-            comm = edge_tts.Communicate(text, voice.voice, rate=voice.rate, pitch=voice.pitch, volume=voice.volume,
-                                        connect_timeout=15, receive_timeout=60)
-            await comm.save(str(mp3))
+        async def run() -> list[dict[str, Any]]:
+            collected: list[dict[str, Any]] = []
+            comm = edge_tts.Communicate(
+                text,
+                voice.voice,
+                rate=voice.rate,
+                pitch=voice.pitch,
+                volume=voice.volume,
+                boundary="WordBoundary",
+                connect_timeout=15,
+                receive_timeout=60,
+            )
+            with mp3.open("wb") as handle:
+                async for chunk in comm.stream():
+                    ctype = chunk.get("type")
+                    if ctype == "audio" and chunk.get("data"):
+                        handle.write(chunk["data"])
+                    elif ctype == "WordBoundary":
+                        word_txt = str(chunk.get("text") or "").strip()
+                        offset_s = float(chunk.get("offset") or 0) / 10_000_000.0
+                        dur_s = float(chunk.get("duration") or 0) / 10_000_000.0
+                        if word_txt:
+                            collected.append({
+                                "word": word_txt,
+                                "t0": offset_s,
+                                "t1": offset_s + max(0.0, dur_s),
+                            })
+            return collected
 
-        retry(lambda: asyncio.run(run()), attempts=4, what=f"edge-tts '{text[:30]}'")
+        raw_words = retry(lambda: asyncio.run(run()), attempts=4, what=f"edge-tts '{text[:30]}'")
         try:
             ffmpeg_to_wav(mp3, out_wav)
         finally:
             mp3.unlink(missing_ok=True)
+        if raw_words and out_wav.is_file():
+            try:
+                wav_dur = len(read_wav(out_wav)) / SR
+                aligned = align_words_to_wav(raw_words, wav_dur)
+                if aligned:
+                    write_words(out_wav, aligned)
+            except (OSError, TTSError, wave.Error):
+                log.debug("could not save word boundaries for %s", out_wav.name)
 
 
 def _post_json(url: str, body: dict[str, Any], headers: dict[str, str], timeout: int = 60) -> bytes:
@@ -230,14 +319,34 @@ class TTS:
             provider = self._provider(voice.provider)
             provider.synth(head, voice, a)
             provider.synth(tail, lifted, b)
-            write_wav(part, np.concatenate([read_wav(a), np.zeros(int(0.05 * SR), np.float32), read_wav(b)]))
+            head_audio = read_wav(a)
+            tail_audio = read_wav(b)
+            head_words = read_words(a)
+            tail_words = read_words(b)
+            write_wav(part, np.concatenate([head_audio, np.zeros(int(0.05 * SR), np.float32), tail_audio]))
+            if head_words or tail_words:
+                tail_shift = len(head_audio) / SR + 0.05
+                combined = [
+                    *head_words,
+                    *[{"word": w["word"], "t0": round(w["t0"] + tail_shift, 4), "t1": round(w["t1"] + tail_shift, 4)}
+                      for w in tail_words],
+                ]
+                write_words(out, combined)
             a.unlink(missing_ok=True)
             b.unlink(missing_ok=True)
+            words_path_for(a).unlink(missing_ok=True)
+            words_path_for(b).unlink(missing_ok=True)
         elif voice.style == "q" and voice.lift:
             lifted = replace(voice, pitch=f"{_num(voice.pitch) + voice.lift:+d}Hz")
             self._provider(voice.provider).synth(text, lifted, part)
+            part_words = words_path_for(part)
+            if part_words.is_file():
+                os.replace(part_words, words_path_for(out))
         else:
             self._provider(voice.provider).synth(text, voice, part)
+            part_words = words_path_for(part)
+            if part_words.is_file():
+                os.replace(part_words, words_path_for(out))
         os.replace(part, out)
         return out
 
