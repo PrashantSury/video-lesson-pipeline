@@ -25,7 +25,13 @@ from vlp import depth_profiles
 from vlp import syllabus as syllabus_mod
 from vlp.config import Series
 from vlp.manifest import StateStore
-from vlp.source_intelligence import collect_objective_evidence, resolve_concept_family
+from vlp.source_intelligence import (
+    canonical_subject_name,
+    collect_objective_evidence,
+    compute_source_fingerprint,
+    current_series_source_checksums,
+    resolve_concept_family,
+)
 from vlp.subject_strategies import resolve_strategy
 from vlp.teaching_bank import (
     default_bank_path,
@@ -460,6 +466,249 @@ def _apply_bank_items(
     return consumed
 
 
+def resolve_series_source_mode(
+    series: Series,
+    files_by_kind: dict[str, list[str]],
+    *,
+    canonical_subject: str = "",
+    syllabus_present: bool = False,
+    has_approved_bank: bool = False,
+) -> dict[str, Any]:
+    """Resolve applicable source mode dynamically from series config and discovered sources.
+
+    Supports:
+    - textbook_based (strategy mode textbook)
+    - syllabus_based (strategy mode textbookless_iq for IQ without textbook, else syllabus)
+    - combined (strategy mode combined)
+    - blocked when neither syllabus nor textbook sources are available
+    """
+    raw_src_cfg = series.data.get("sources")
+    src_cfg: dict[str, Any] = raw_src_cfg if isinstance(raw_src_cfg, dict) else {}
+    raw_explicit = str(series.data.get("source_mode") or src_cfg.get("source_mode") or "").strip().lower().replace("-", "_")
+    has_textbook = bool(files_by_kind.get("textbook"))
+    has_syllabus = bool(syllabus_present or files_by_kind.get("syllabus"))
+    has_papers_or_material = bool(
+        files_by_kind.get("previous-papers")
+        or files_by_kind.get("practice-papers")
+        or files_by_kind.get("notes")
+        or files_by_kind.get("teaching-material")
+        or has_approved_bank
+    )
+
+    if raw_explicit in ("textbook", "textbook_based", "textbook_driven"):
+        return {
+            "source_mode": "textbook_based",
+            "strategy_source_mode": "textbook",
+            "textbook_required": True,
+            "reason": "configured_textbook_based",
+        }
+    if raw_explicit in ("combined", "combined_sources"):
+        return {
+            "source_mode": "combined",
+            "strategy_source_mode": "combined",
+            "textbook_required": False,
+            "reason": "configured_combined",
+        }
+    if raw_explicit in ("syllabus", "syllabus_based", "syllabus_driven", "textbookless_iq"):
+        strat_mode = "textbookless_iq" if (canonical_subject == "iq" or raw_explicit == "textbookless_iq") else "syllabus"
+        return {
+            "source_mode": "syllabus_based",
+            "strategy_source_mode": strat_mode,
+            "textbook_required": False,
+            "reason": f"configured_{strat_mode}",
+        }
+
+    if canonical_subject == "iq" and not has_textbook:
+        if has_syllabus or has_papers_or_material:
+            return {
+                "source_mode": "syllabus_based",
+                "strategy_source_mode": "textbookless_iq",
+                "textbook_required": False,
+                "reason": "iq_syllabus_and_approved_material_no_textbook",
+            }
+        return {
+            "source_mode": "blocked",
+            "strategy_source_mode": "blocked",
+            "textbook_required": False,
+            "reason": "missing_syllabus_and_approved_material",
+        }
+
+    if has_textbook and has_papers_or_material:
+        return {
+            "source_mode": "combined",
+            "strategy_source_mode": "combined",
+            "textbook_required": False,
+            "reason": "textbook_plus_exam_and_teaching_sources",
+        }
+    if has_textbook:
+        return {
+            "source_mode": "textbook_based",
+            "strategy_source_mode": "textbook",
+            "textbook_required": True,
+            "reason": "textbook_discovered",
+        }
+    if has_syllabus:
+        return {
+            "source_mode": "syllabus_based",
+            "strategy_source_mode": "syllabus",
+            "textbook_required": False,
+            "reason": "syllabus_and_supporting_sources_without_textbook",
+        }
+    return {
+        "source_mode": "blocked",
+        "strategy_source_mode": "blocked",
+        "textbook_required": False,
+        "reason": "no_syllabus_or_textbook_discovered",
+    }
+
+
+def _diff_source_checksums(
+    prev_checksums: dict[str, Any] | None,
+    cur_checksums: dict[str, str],
+) -> list[dict[str, str]]:
+    """Return a deterministic list of added, modified, or removed source files."""
+    if not isinstance(prev_checksums, dict):
+        return []
+    prev = {str(k): str(v) for k, v in prev_checksums.items()}
+    changes: list[dict[str, str]] = []
+    for path in sorted(set(prev) | set(cur_checksums)):
+        old_val = prev.get(path)
+        new_val = cur_checksums.get(path)
+        if old_val is None and new_val is not None:
+            changes.append({"path": path, "change": "added"})
+        elif new_val is None and old_val is not None:
+            changes.append({"path": path, "change": "removed"})
+        elif old_val != new_val:
+            changes.append({"path": path, "change": "modified"})
+    return changes
+
+
+def _mcq_identity(mcq: dict[str, Any]) -> tuple[str, str]:
+    """Stable matching key for a source-extracted MCQ across re-preparations."""
+    raw_qref = mcq.get("question_ref")
+    qref: dict[str, Any] = raw_qref if isinstance(raw_qref, dict) else {}
+    paper_ref = str(mcq.get("paper_ref") or (mcq.get("provenance") or {}).get("source_document") or "")
+    qnum = qref.get("q") if qref.get("q") is not None else qref.get("question_number")
+    if qnum is None and isinstance(mcq.get("provenance"), dict):
+        qnum = mcq["provenance"].get("question_number")
+    if paper_ref and qnum is not None:
+        return ("ref", f"{paper_ref}#{qnum}")
+    norm_q = " ".join(str(mcq.get("q") or "").split()).casefold()
+    return ("stem", norm_q)
+
+
+def _preserve_teacher_mcqs(
+    template: dict[str, Any],
+    field_statuses: dict[str, str],
+    prev_mcqs: list[Any],
+    prev_statuses: dict[str, Any],
+    *,
+    sources_changed: bool,
+) -> None:
+    """Preserve valid teacher-reviewed MCQ fields while reconciling source/answer-key changes."""
+    if not prev_mcqs:
+        return
+    if not sources_changed and prev_statuses.get("mcqs") in PROTECTED_TEACHER_STATUSES:
+        template["mcqs"] = copy.deepcopy(prev_mcqs)
+        field_statuses["mcqs"] = str(prev_statuses["mcqs"])
+        for k, v in prev_statuses.items():
+            if k.startswith("mcqs.") and v in PROTECTED_TEACHER_STATUSES:
+                field_statuses[k] = str(v)
+        return
+
+    prev_by_id: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
+    teacher_only_mcqs: list[tuple[int, dict[str, Any]]] = []
+    for pidx, raw_pm in enumerate(prev_mcqs):
+        if not isinstance(raw_pm, dict):
+            continue
+        has_source_prov = bool(raw_pm.get("provenance") or raw_pm.get("paper_ref") or raw_pm.get("question_ref"))
+        if not has_source_prov and prev_statuses.get(f"mcqs.{pidx}.q") in PROTECTED_TEACHER_STATUSES:
+            teacher_only_mcqs.append((pidx, raw_pm))
+            continue
+        ident = _mcq_identity(raw_pm)
+        if ident[1]:
+            prev_by_id[ident] = (pidx, raw_pm)
+
+    cur_mcqs = template.get("mcqs") or []
+    for idx, cur_mcq in enumerate(cur_mcqs):
+        if not isinstance(cur_mcq, dict):
+            continue
+        match = prev_by_id.get(_mcq_identity(cur_mcq))
+        if match is None and not sources_changed and idx < len(prev_mcqs) and isinstance(prev_mcqs[idx], dict):
+            match = (idx, prev_mcqs[idx])
+        if match is None:
+            continue
+        pidx, pm = match
+
+        stem_changed = str(pm.get("q") or "").strip() != str(cur_mcq.get("q") or "").strip()
+        opts_changed = list(pm.get("options") or []) != list(cur_mcq.get("options") or [])
+        answer_changed = pm.get("answer") != cur_mcq.get("answer")
+        evidence_changed = sources_changed and (stem_changed or opts_changed or answer_changed)
+
+        if not evidence_changed:
+            for sub in ("q", "options", "answer", "method", "why_right"):
+                pfkey = f"mcqs.{pidx}.{sub}"
+                cfkey = f"mcqs.{idx}.{sub}"
+                if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(pm.get(sub)):
+                    cur_mcq[sub] = copy.deepcopy(pm[sub])
+                    field_statuses[cfkey] = str(prev_statuses[pfkey])
+            raw_p_ww = pm.get("why_wrong")
+            p_ww: dict[str, Any] = raw_p_ww if isinstance(raw_p_ww, dict) else {}
+            c_ww = cur_mcq.setdefault("why_wrong", {})
+            for opt_k, opt_v in p_ww.items():
+                pfkey = f"mcqs.{pidx}.why_wrong.{opt_k}"
+                cfkey = f"mcqs.{idx}.why_wrong.{opt_k}"
+                if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(opt_v):
+                    c_ww[str(opt_k)] = opt_v
+                    field_statuses[cfkey] = str(prev_statuses[pfkey])
+        else:
+            cur_mcq["source_change_review_required"] = True
+            reasons: list[str] = []
+            if answer_changed:
+                reasons.append(f"answer changed ({pm.get('answer')} -> {cur_mcq.get('answer')})")
+            if stem_changed:
+                reasons.append("question text changed")
+            if opts_changed:
+                reasons.append("options changed")
+            cur_mcq["source_change_reason"] = "; ".join(reasons)
+            for sub in ("method", "why_right"):
+                pfkey = f"mcqs.{pidx}.{sub}"
+                cfkey = f"mcqs.{idx}.{sub}"
+                if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(pm.get(sub)):
+                    cur_mcq[sub] = copy.deepcopy(pm[sub])
+                    field_statuses[cfkey] = "NEEDS_REVIEW"
+            raw_p_ww = pm.get("why_wrong")
+            p_ww = raw_p_ww if isinstance(raw_p_ww, dict) else {}
+            c_ww = cur_mcq.setdefault("why_wrong", {})
+            ans_val = cur_mcq.get("answer")
+            ans_set = set(ans_val) if isinstance(ans_val, list) else ({ans_val} if isinstance(ans_val, int) else set())
+            for opt_k, opt_v in p_ww.items():
+                if str(opt_k).isdigit() and int(opt_k) in ans_set:
+                    continue
+                pfkey = f"mcqs.{pidx}.why_wrong.{opt_k}"
+                cfkey = f"mcqs.{idx}.why_wrong.{opt_k}"
+                if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(opt_v):
+                    c_ww[str(opt_k)] = opt_v
+                    field_statuses[cfkey] = "NEEDS_REVIEW"
+
+    for pidx, pm in teacher_only_mcqs:
+        new_idx = len(cur_mcqs)
+        cur_mcqs.append(copy.deepcopy(pm))
+        for sub in ("q", "options", "answer", "method", "why_right"):
+            pfkey = f"mcqs.{pidx}.{sub}"
+            if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(pm.get(sub)):
+                field_statuses[f"mcqs.{new_idx}.{sub}"] = str(prev_statuses[pfkey])
+        raw_p_ww = pm.get("why_wrong")
+        if isinstance(raw_p_ww, dict):
+            for opt_k, opt_v in raw_p_ww.items():
+                pfkey = f"mcqs.{pidx}.why_wrong.{opt_k}"
+                if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(opt_v):
+                    field_statuses[f"mcqs.{new_idx}.why_wrong.{opt_k}"] = str(prev_statuses[pfkey])
+    if cur_mcqs:
+        template["mcqs"] = cur_mcqs
+        if field_statuses.get("mcqs") == "MISSING":
+            field_statuses["mcqs"] = "TEACHER_SUPPLIED"
+
 def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -> dict[str, Any]:
     """Automatically prepare a source-driven lesson record for one syllabus objective.
 
@@ -490,6 +739,12 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         force=force,
     )
 
+    changed_sources = _diff_source_checksums(
+        existing_record.get("source_checksums") if existing_record else None,
+        evidence["checksums"],
+    )
+    sources_changed = bool(existing_record and changed_sources)
+
     # Fast path: if not forced, prepared record exists, no stale bank items, and checksums match.
     if (
         not force
@@ -504,6 +759,8 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         objective_id,
         objective_title,
         subject=scope["subject"],
+        topic=str(row.get("topic") or ""),
+        language=series.language,
     )
     headings = _default_section_headings(row, series.language)
     template = _empty_template(episode_id, headings)
@@ -614,31 +871,13 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
                     template[sec][key] = copy.deepcopy(p_sec[key])
                     field_statuses[fkey] = str(prev_statuses[fkey])
         prev_mcqs = prev_tpl.get("mcqs") if isinstance(prev_tpl.get("mcqs"), list) else []
-        if prev_statuses.get("mcqs") in PROTECTED_TEACHER_STATUSES and prev_mcqs:
-            template["mcqs"] = copy.deepcopy(prev_mcqs)
-            field_statuses["mcqs"] = str(prev_statuses["mcqs"])
-            for k, v in prev_statuses.items():
-                if k.startswith("mcqs.") and v in PROTECTED_TEACHER_STATUSES:
-                    field_statuses[k] = str(v)
-        else:
-            # Preserve individual teacher-edited MCQ subfields on matching indices
-            for idx, cur_mcq in enumerate(template.get("mcqs") or []):
-                if idx >= len(prev_mcqs) or not isinstance(prev_mcqs[idx], dict):
-                    continue
-                pm = prev_mcqs[idx]
-                for sub in ("q", "options", "answer", "method", "why_right"):
-                    fkey = f"mcqs.{idx}.{sub}"
-                    if prev_statuses.get(fkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(pm.get(sub)):
-                        cur_mcq[sub] = copy.deepcopy(pm[sub])
-                        field_statuses[fkey] = str(prev_statuses[fkey])
-                raw_p_ww = pm.get("why_wrong")
-                p_ww: dict[str, Any] = raw_p_ww if isinstance(raw_p_ww, dict) else {}
-                c_ww = cur_mcq.setdefault("why_wrong", {})
-                for opt_k, opt_v in p_ww.items():
-                    fkey = f"mcqs.{idx}.why_wrong.{opt_k}"
-                    if prev_statuses.get(fkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(opt_v):
-                        c_ww[str(opt_k)] = opt_v
-                        field_statuses[fkey] = str(prev_statuses[fkey])
+        _preserve_teacher_mcqs(
+            template,
+            field_statuses,
+            prev_mcqs,
+            prev_statuses,
+            sources_changed=sources_changed,
+        )
 
     # 4. Fill still-missing fields from strictly scoped teacher-reviewed teaching_bank items.
     bank_items_used: list[dict[str, Any]] = []
@@ -655,14 +894,26 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
     # 5. Source inventory & mandatory vs optional source separation.
     from vlp.exam_lesson import syllabus_source_inventory
 
+    canonical_subj = canonical_subject_name(scope["subject"], language=series.language)
+    mode_info = resolve_series_source_mode(
+        series,
+        evidence.get("files_by_kind") or {},
+        canonical_subject=canonical_subj,
+        syllabus_present=bool(rows),
+        has_approved_bank=bool(bank_items_used),
+    )
+
     inventory = syllabus_source_inventory(series, row, teacher_tpl_path)
+    effective_optional = set(OPTIONAL_SOURCE_KINDS)
+    if mode_info["strategy_source_mode"] == "textbookless_iq" or mode_info["reason"].startswith("configured_syllabus"):
+        effective_optional.add("textbook")
     optional_missing = [
         str(s["kind"]) for s in inventory
-        if s.get("status") == "MISSING" and s.get("kind") in OPTIONAL_SOURCE_KINDS
+        if s.get("status") == "MISSING" and s.get("kind") in effective_optional
     ]
     mandatory_missing = [
         str(s["kind"]) for s in inventory
-        if s.get("status") == "MISSING" and s.get("kind") not in OPTIONAL_SOURCE_KINDS and s.get("kind") != "teacher-template"
+        if s.get("status") == "MISSING" and s.get("kind") not in effective_optional and s.get("kind") != "teacher-template"
     ]
 
     # 6. Connect pedagogy strategy & syllabus-weight duration budget.
@@ -675,9 +926,9 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         subtopic_weight_pct,
     )
     strategy = resolve_strategy({
-        "subject": scope["subject"] or "marathi",
+        "subject": canonical_subj or scope["subject"],
         "topic_title": objective_title,
-        "source_mode": "syllabus_driven",
+        "source_mode": mode_info["strategy_source_mode"],
         "language": series.language,
     })
 
@@ -703,16 +954,26 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
             "unit_weight": row.get("unit_weight"),
             "weight": row.get("weight"),
         },
+        "canonical_subject": canonical_subj,
         "concept_family": concept_info["concept_family"],
+        "concept_family_status": str(
+            concept_info.get("status") or ("supported" if concept_info["supported"] else "unsupported_concept_family")
+        ),
         "unsupported_concept": not bool(concept_info["supported"]),
         "unsupported_concept_reason": "" if concept_info["supported"] else concept_info["reason"],
         "strategy": strategy.strategy_id,
+        "source_mode": mode_info["source_mode"],
+        "strategy_source_mode": mode_info["strategy_source_mode"],
+        "source_mode_reason": mode_info["reason"],
         "duration_budget": duration_budget,
         "source_inventory": inventory,
         "optional_missing_sources": optional_missing,
         "mandatory_missing_sources": mandatory_missing,
         "sources_searched": evidence["sources_searched"],
         "source_checksums": evidence["checksums"],
+        "source_fingerprint": evidence.get("source_fingerprint") or compute_source_fingerprint(evidence["checksums"]),
+        "source_change_detected": sources_changed,
+        "changed_sources": changed_sources,
         "extracted_items": evidence["extracted_items"],
         "mapped_questions": mapped_qs,
         "answer_verification_summary": answer_summary,
@@ -724,10 +985,17 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         "blocking_fields": [],
         "review_status": "blocked",
         "render_eligible": False,
+        "approval_invalidated": False,
         "prepared_at": now_iso(),
         "prepared_path": prep_path.as_posix(),
     }
     _recompute_record_statuses(record)
+    if sources_changed:
+        record["approval_invalidated"] = _invalidate_stale_approval(
+            series,
+            episode_id,
+            f"source checksum changed ({len(changed_sources)} source file(s))",
+        )
     atomic_write_json(prep_path, record)
     return record
 
@@ -955,6 +1223,8 @@ def prepare_series_bulk(
         if isinstance(ep, dict) and (ep.get("syllabus_objective_id") or ep.get("syllabus_subtopic_id"))
     ]
     results: list[dict[str, Any]] = []
+    live_checksums = current_series_source_checksums(series)
+    live_fingerprint = compute_source_fingerprint(live_checksums)
     counts = {
         "total": len(syllabus_eps),
         "fully_prepared": 0,
@@ -963,17 +1233,37 @@ def prepare_series_bulk(
         "render_ready": 0,
         "failed": 0,
         "skipped_resumed": 0,
+        "invalidated_stale": 0,
     }
 
     for ep in syllabus_eps:
         ep_id = str(ep["id"])
         prep_path = prepared_objective_path(series, ep_id)
-        skipped_by_resume = bool(resume and not force and prep_path.is_file())
+        can_skip = False
+        stale_changes: list[dict[str, str]] = []
+        invalidated_stale = False
+        if resume and not force and prep_path.is_file():
+            try:
+                existing = json.loads(prep_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                existing = None
+            if (
+                isinstance(existing, dict)
+                and existing.get("episode_id") == ep_id
+                and existing.get("schema_version") == PREPARED_SCHEMA_VERSION
+            ):
+                stale_changes = _diff_source_checksums(existing.get("source_checksums"), live_checksums)
+                if not stale_changes and not existing.get("stale_bank_items"):
+                    can_skip = True
+                else:
+                    invalidated_stale = True
         try:
-            if skipped_by_resume:
+            if can_skip:
                 rec = load_prepared_objective(series, ep_id)
                 counts["skipped_resumed"] += 1
             else:
+                if invalidated_stale:
+                    counts["invalidated_stale"] += 1
                 rec = prepare_objective(series, ep_id, force=force)
             if rec.get("render_eligible"):
                 counts["fully_prepared"] += 1
@@ -991,7 +1281,12 @@ def prepare_series_bulk(
                 "blocking_count": len(rec.get("blocking_fields") or []),
                 "mapped_questions": len(rec.get("mapped_questions") or []),
                 "unsupported_concept": bool(rec.get("unsupported_concept")),
-                "skipped_by_resume": skipped_by_resume,
+                "source_mode": rec.get("source_mode"),
+                "strategy": rec.get("strategy"),
+                "skipped_by_resume": can_skip,
+                "invalidated_by_source_change": invalidated_stale,
+                "changed_sources": stale_changes,
+                "approval_invalidated": bool(rec.get("approval_invalidated")),
                 "error": None,
             })
         except Exception as exc:
@@ -1013,6 +1308,7 @@ def prepare_series_bulk(
     summary = {
         "schema_version": PREPARED_SCHEMA_VERSION,
         "series": series.name,
+        "source_fingerprint": live_fingerprint,
         "prepared_at": now_iso(),
         "counts": counts,
         "objectives": results,

@@ -484,11 +484,84 @@ def discover_series_from_sources(project: Project) -> list[dict[str, Any]]:
                         key, created, _ = ensure_series_from_sources(
                             project, *scope, language=_scope_language(project, exam["key"], subject["key"])
                         )
-                        notes = sync_series_syllabus_episodes(project, key)
+                        init = initialize_series_for_preparation(project, key)
+                        notes = list(init["notes"])
                     except (SetupError, OSError, ValueError, yaml.YAMLError):
                         continue
-                    results.append({"series": key, "created": created, "notes": notes})
+                    results.append({
+                        "series": key,
+                        "created": created,
+                        "notes": notes,
+                        "initialization": init,
+                    })
     return results
+
+
+def initialize_series_for_preparation(project: Project, key: str) -> dict[str, Any]:
+    """Automatically initialize a newly created or discovered series for source-driven preparation.
+
+    Resolves exam/class/paper/subject/medium, reconciles official syllabus episodes, discovers
+    local sources, selects the applicable source_mode and subject strategy, and enables single/bulk
+    preparation and teacher review — without triggering video rendering or bypassing review.
+    """
+    from vlp.lesson_prep import resolve_series_source_mode
+    from vlp.source_intelligence import canonical_subject_name, discover_subject_source_files
+    from vlp.subject_strategies import ScaffoldStrategy, resolve_strategy
+    from vlp.syllabus import curriculum
+
+    notes = sync_series_syllabus_episodes(project, key)
+    series = project.series(key)
+    raw_src = series.data.get("sources")
+    src: dict[str, Any] = raw_src if isinstance(raw_src, dict) else {}
+    exam = str(src.get("exam") or "")
+    klass = str(src.get("class") or "")
+    paper = str(src.get("paper") or "")
+    subject = str(src.get("subject") or "")
+    canonical_subj = canonical_subject_name(subject, language=series.language)
+
+    rows = curriculum(series)
+    files_by_kind = discover_subject_source_files(series)
+    files_map = {k: [p.as_posix() for p in v] for k, v in files_by_kind.items()}
+    mode_info = resolve_series_source_mode(
+        series,
+        files_map,
+        canonical_subject=canonical_subj,
+        syllabus_present=bool(rows),
+    )
+    strategy = resolve_strategy({
+        "subject": canonical_subj or subject,
+        "topic_title": str(rows[0].get("objective") or "") if rows else "",
+        "source_mode": mode_info["strategy_source_mode"],
+        "language": series.language,
+    })
+    strategy_supported = not isinstance(strategy, ScaffoldStrategy) or canonical_subj == "marathi"
+    syllabus_eps = [
+        ep for ep in (series.data.get("episodes") or [])
+        if isinstance(ep, dict) and (ep.get("syllabus_objective_id") or ep.get("syllabus_subtopic_id"))
+    ]
+    return {
+        "series": key,
+        "exam": exam,
+        "class_level": klass,
+        "paper": paper,
+        "subject": subject,
+        "canonical_subject": canonical_subj,
+        "language": series.language,
+        "syllabus_objectives_count": len(rows),
+        "syllabus_episodes_count": len(syllabus_eps),
+        "discovered_sources": {k: len(v) for k, v in files_by_kind.items()},
+        "source_mode": mode_info["source_mode"],
+        "strategy_source_mode": mode_info["strategy_source_mode"],
+        "source_mode_reason": mode_info["reason"],
+        "strategy": strategy.strategy_id,
+        "strategy_supported": strategy_supported,
+        "preparation_enabled": True,
+        "teacher_review_enabled": True,
+        "bulk_preparation_enabled": True,
+        "video_production_enabled": True,
+        "auto_render_triggered": False,
+        "notes": notes,
+    }
 
 
 def syllabus_scope_available(project: Project, exam: str, klass: str, paper: str, subject: str) -> bool:

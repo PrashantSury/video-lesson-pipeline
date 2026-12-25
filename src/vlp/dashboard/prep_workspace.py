@@ -863,7 +863,18 @@ def _enrich_objective_payload(
         "syllabus_row": dict(raw["syllabus_row"]) if isinstance(raw.get("syllabus_row"), Mapping) else {},
         "teaching_bank_items_used": list(raw.get("teaching_bank_items_used") or []),
         "stale_bank_items": list(raw.get("stale_bank_items") or []),
+        "concept_family": str(raw.get("concept_family") or ""),
+        "concept_family_status": str(raw.get("concept_family_status") or ""),
         "unsupported_concept": bool(raw.get("unsupported_concept", False)),
+        "unsupported_concept_reason": str(raw.get("unsupported_concept_reason") or ""),
+        "strategy": str(raw.get("strategy") or ""),
+        "source_mode": str(raw.get("source_mode") or ""),
+        "strategy_source_mode": str(raw.get("strategy_source_mode") or ""),
+        "source_mode_reason": str(raw.get("source_mode_reason") or ""),
+        "source_fingerprint": str(raw.get("source_fingerprint") or ""),
+        "source_change_detected": bool(raw.get("source_change_detected", False)),
+        "changed_sources": list(raw.get("changed_sources") or []),
+        "approval_invalidated": bool(raw.get("approval_invalidated", False)),
         **human_gate_flags(),
     }
 

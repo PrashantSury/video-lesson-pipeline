@@ -24,6 +24,11 @@
   - Resume skipped all 28 without touching a teacher edit; `force=True` kept teacher-supplied fields; one simulated failure (`st-3-4`) did not stop the other 27.
 - **Bugs fixed:** Q11 lost because OCR read `11.` as `1.` (and its text was glued into Q10's options); Q19/Q21 option markers damaged by OCR; trailing-noise cleanup deleting a real final `व`; long source blocks truncated at 600 characters (later syllabus rows and textbook page 45 were lost); generic title words attaching unrelated textbook pages; passage questions Q16/Q19 drifting to 3.3; Q5, Q9 and Q2 wording not matched.
 - **Step J:** `tests/test_m2_bulk_prep_regression.py` (synthetic fixtures always run; real-source checks only when the local sources exist). Traceability updated in `docs/vlp-2.0/20-educational-quality-wiring.md`.
+- **Steps I–J — New-Series Automatic Preparation Generalisation (`feat/new-series-auto-prep`, based on `origin/main` `aa69d70`; committed locally, not pushed):**
+  - Configuration-driven subject & concept-family strategy resolution in `src/vlp/source_intelligence.py` (Marathi, Mathematics, IQ/Reasoning, English, Science) with explicit `unsupported_subject` / `unsupported_concept_family` reporting and no silent fallback.
+  - Deterministic source/answer-key SHA-256 checksum invalidation in `src/vlp/lesson_prep.py` (`prepare_series_bulk(..., resume=True)` never reuses stale prep records, preserves valid teacher-reviewed fields, flags changed MCQs for re-review, and rolls back stale video approvals via `StateStore`).
+  - Dynamic `source_mode` (`textbook_based`, `syllabus_based` / `textbookless_iq`, `combined`) + automatic series initialization (`initialize_series_for_preparation`) surfaced in `#prep` without auto-rendering or bypassing human approval gates.
+  - Cross-series acceptance suite: `tests/test_new_series_auto_prep.py` (Scenarios A–E, unsupported reporting, checksum invalidation, no auto-render; synthetic fixtures clearly distinguished from real-source Marathi verification).
 - **Next owner action:** sync the PC with this branch after review, then review objective `2.2` in the Teacher-Review workspace, supply the teacher-written explanations, and render the `2.2` sample video. Approve, signoff, and upload stay terminal-only.
 
 ## Current status — 25 Dec 2026 (baseline `origin/main` `55abde5`)

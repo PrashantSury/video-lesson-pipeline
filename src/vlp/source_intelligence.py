@@ -47,8 +47,38 @@ VERIFICATION_STATUSES: tuple[str, ...] = (
     "ambiguous_key",
 )
 
-# Canonical concept-family registry keyed by (subject, objective_id).
-# Used for scoping reusable teaching-bank items and explicitly reporting unsupported concept families.
+# Canonical subject alias table aligned with vlp.subject_strategies and exam_profiles.
+_CANONICAL_SUBJECT_ALIASES: dict[str, str] = {
+    "marathi": "marathi",
+    "mr": "marathi",
+    "मराठी": "marathi",
+    "marathi_poetry": "marathi",
+    "marathi_prose": "marathi",
+    "first_language": "marathi",
+    "mathematics": "mathematics",
+    "maths": "mathematics",
+    "math": "mathematics",
+    "arithmetic": "mathematics",
+    "गणित": "mathematics",
+    "iq": "iq",
+    "intelligence": "iq",
+    "mental_ability": "iq",
+    "mental_ability_test": "iq",
+    "reasoning": "iq",
+    "mat": "iq",
+    "बुद्धिमापन": "iq",
+    "english": "english",
+    "en": "english",
+    "second_language": "english",
+    "third_language": "english",
+    "language": "english",
+    "science": "science",
+    "general_science": "science",
+    "evs": "science",
+    "विज्ञान": "science",
+}
+
+# Backward-compatible Marathi official syllabus objective IDs.
 _MARATHI_CONCEPT_FAMILIES: dict[str, str] = {
     "1.1": "comprehension_passage",
     "1.2": "comprehension_poetry",
@@ -78,6 +108,153 @@ _MARATHI_CONCEPT_FAMILIES: dict[str, str] = {
     "3.9": "spelling_orthography",
     "3.10": "prefix_suffix",
     "4": "language_general_knowledge",
+}
+
+# Reusable, configuration-driven concept-family strategy contracts keyed by canonical subject.
+# Never hardcodes class, exam, paper, or series IDs; unsupported subjects/concepts report explicitly.
+CONCEPT_FAMILY_STRATEGIES: dict[str, dict[str, Any]] = {
+    "marathi": {
+        "strategy_id": "marathi",
+        "registered_ids": _MARATHI_CONCEPT_FAMILIES,
+        "keyword_rules": (
+            ("comprehension_passage", ("उतारा", "उताऱ्या", "गद्य", "passage")),
+            ("comprehension_poetry", ("कविता", "पद्य", "काव्य", "poem", "poetry")),
+            ("comprehension_dialogue", ("संवाद", "dialogue")),
+            ("coherent_paragraph", ("परिच्छेद", "सुसंगत", "paragraph")),
+            ("comprehension_advertisement", ("जाहिरात", "बातमी", "advertisement")),
+            ("synonyms", ("समानार्थी", "पर्यायवाची", "synonym")),
+            ("antonyms", ("विरुद्धार्थी", "antonym", "opposite")),
+            ("collective_nouns", ("समूहदर्शक", "collective")),
+            ("one_word_substitution", ("शब्दसमूहा", "एक शब्द", "one word")),
+            ("figurative_words", ("अलंकारिक", "figurative")),
+            ("compound_words", ("जोडशब्द", "समास", "compound")),
+            ("word_puzzles", ("कोडी", "puzzle")),
+            ("homonyms_multiple_meanings", ("भिन्न अर्थ", "अनेकार्थी", "homonym")),
+            ("letter_rearrangement", ("अक्षर जुळवून", "अक्षरांपासून", "rearrangement")),
+            ("animal_young_home_sound", ("पिलू", "घर", "ध्वनी", "प्राणी")),
+            ("proverbs", ("म्हणी", "म्हण", "proverb")),
+            ("idioms", ("वाक्प्रचार", "idiom")),
+            ("alphabet_order", ("वर्णानुक्रम", "alphabet")),
+            ("dictionary_order", ("शब्दकोश", "dictionary")),
+            ("parts_of_speech", ("शब्दांच्या जाती", "नाम", "सर्वनाम", "विशेषण", "क्रियापद")),
+            ("gender", ("लिंग", "पुल्लिंग", "स्त्रीलिंग", "gender")),
+            ("number_singular_plural", ("वचन", "एकवचन", "अनेकवचन")),
+            ("tense", ("काळ", "वर्तमानकाळ", "भूतकाळ", "भविष्यकाळ", "tense")),
+            ("punctuation", ("विरामचिन्हे", "punctuation")),
+            ("subject_predicate", ("उद्देश्य", "विधेय", "वाक्यांचे")),
+            ("spelling_orthography", ("शुद्धलेखन", "शुद्ध - अशुद्ध", "अशुद्ध")),
+            ("prefix_suffix", ("प्रत्यय", "उपसर्ग", "prefix", "suffix")),
+            ("language_general_knowledge", ("भाषाविषयक", "सामान्यज्ञान")),
+        ),
+    },
+    "mathematics": {
+        "strategy_id": "mathematics",
+        "registered_ids": {},
+        "keyword_rules": (
+            ("number_system", (
+                "number work", "number system", "place value", "roman", "numeral",
+                "odd", "even", "prime", "divisibility",
+                "संख्याज्ञान", "संख्या", "रोमन", "स्थानिक किंमत", "सम", "विषम", "मूळ",
+            )),
+            ("number_operations", (
+                "addition", "subtraction", "multiplication", "division", "bodmas",
+                "simplification", "operation", "arithmetic",
+                "बेरीज", "वजाबाकी", "गुणाकार", "भागाकार", "पदावली", "क्रिया",
+            )),
+            ("fractions", ("fraction", "mixed number", "equivalent fraction", "अपूर्णांक")),
+            ("decimals", ("decimal", "दशांश")),
+            ("factors_multiples", ("lcm", "hcf", "gcd", "factor", "multiple", "विभाज्य", "विभाजक", "मसावि", "लसावि")),
+            ("ratio_proportion_percentage", (
+                "ratio", "proportion", "percentage", "profit", "loss", "simple interest",
+                "average", "unitary", "speed", "distance",
+                "शेकडेवारी", "नफा", "तोटा", "सरळव्याज", "सरासरी", "गुणोत्तर",
+            )),
+            ("measurement", (
+                "measurement", "length", "mass", "weight", "capacity", "time", "calendar",
+                "money", "currency", "coin", "मापन", "लांबी", "वस्तुमान", "धारकता", "कालमापन", "नाणी", "नोटा",
+            )),
+            ("geometry", (
+                "geometry", "angle", "triangle", "circle", "quadrilateral", "perimeter",
+                "area", "volume", "symmetry", "line",
+                "भूमिती", "कोन", "त्रिकोण", "चौकोन", "वर्तुळ", "परिमिती", "क्षेत्रफळ",
+            )),
+            ("data_handling", ("pictograph", "bar graph", "data", "chart", "graph", "चित्रालेख", "स्तंभालेख")),
+            ("algebra_patterns", ("pattern", "equation", "algebra", "expression", "आकृतिबंध", "समीकरण")),
+        ),
+    },
+    "iq": {
+        "strategy_id": "iq",
+        "registered_ids": {},
+        "keyword_rules": (
+            ("comprehension_following_instructions", (
+                "comprehension", "instruction", "following directions", "आकलन", "सूचनापालन",
+            )),
+            ("classification_odd_one_out", (
+                "classification", "odd one out", "odd man out", "odd figure", "वर्गीकरण", "गटात न बसणारे",
+            )),
+            ("series_completion", (
+                "series", "sequence", "number series", "letter series", "figure series",
+                "क्रमसंबंध", "मालिका", "संख्यामालिका", "अक्षरमालिका",
+            )),
+            ("analogy", ("analogy", "correlation", "relationship", "समसंबंध", "सहसंबंध")),
+            ("coding_decoding", ("coding", "decoding", "code language", "सांकेतिक भाषा", "सांकेतिक")),
+            ("mirror_water_reflection", ("mirror", "water image", "reflection", "आरशातील", "पाण्यातील", "प्रतिबिंब")),
+            ("spatial_figures", (
+                "embedded figure", "paper folding", "paper cutting", "pattern completion",
+                "figure matching", "geometric figure", "space visualization",
+                "लपलेली आकृती", "घडी", "कात्रण", "आकृती पूर्ण",
+            )),
+            ("logical_puzzles", (
+                "calendar", "clock", "venn", "blood relation", "direction", "ranking",
+                "seating", "puzzle", "logic", "reasoning",
+                "तर्कसंगती", "अनुमान", "दिनदर्शिका", "दिशा", "नातेसंबंध", "रांगेतील",
+            )),
+            ("rhythmic_arrangement", ("rhythmic", "arrangement", "लयबद्ध")),
+        ),
+    },
+    "english": {
+        "strategy_id": "english",
+        "registered_ids": {},
+        "keyword_rules": (
+            ("letters_and_phonics", ("alphabet", "letter", "phonics", "sound", "vowel", "consonant", "alphabetical")),
+            ("vocabulary", (
+                "vocabulary", "synonym", "antonym", "opposite", "homophone", "word building",
+                "word register", "word puzzle", "rhyming", "contraction", "compound word",
+                "spelling", "prefix", "suffix",
+            )),
+            ("grammar_parts_of_speech", (
+                "grammar", "noun", "pronoun", "verb", "adjective", "adverb", "preposition",
+                "conjunction", "article", "parts of speech", "gender", "singular", "plural",
+                "tense", "punctuation", "sentence", "subject", "predicate",
+            )),
+            ("reading_comprehension", (
+                "comprehension", "passage", "prose", "story", "poem", "poetry",
+                "dialogue", "notice", "advertisement", "reading",
+            )),
+            ("language_functions", (
+                "greeting", "request", "permission", "conversation", "riddle", "proverb",
+                "idiom", "time", "calendar", "creative thinking", "language",
+            )),
+        ),
+    },
+    "science": {
+        "strategy_id": "science",
+        "registered_ids": {},
+        "keyword_rules": (
+            ("living_world", (
+                "living", "plant", "animal", "ecosystem", "habitat", "cell", "nutrition", "body", "health", "food",
+            )),
+            ("matter_and_materials", (
+                "matter", "solid", "liquid", "gas", "acid", "base", "metal", "mixture", "separation", "material",
+            )),
+            ("force_energy_motion", (
+                "force", "motion", "work", "energy", "light", "sound", "electricity", "magnet", "heat",
+            )),
+            ("earth_and_space", (
+                "earth", "solar", "weather", "climate", "water", "air", "soil", "environment", "natural resource",
+            )),
+        ),
+    },
 }
 
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -178,32 +355,84 @@ def _read_source_pages(path: Path, cache_root: Path, *, ocr_lang: str = "mar") -
     return [], "unsupported_format"
 
 
+def canonical_subject_name(subject: str, *, language: str = "") -> str:
+    """Normalize a subject slug or alias into a canonical subject strategy key."""
+    norm = subject.strip().lower().replace("-", "_").replace(" ", "_")
+    if norm == "language":
+        lang = language.strip().lower()[:2]
+        if lang == "mr":
+            return "marathi"
+        if lang == "en":
+            return "english"
+    return _CANONICAL_SUBJECT_ALIASES.get(norm, norm)
+
+
 def resolve_concept_family(
     objective_id: str,
     objective_title: str = "",
     *,
     subject: str = "",
+    topic: str = "",
+    language: str = "",
 ) -> dict[str, Any]:
-    """Resolve canonical concept family for a syllabus objective.
+    """Resolve canonical concept family for a syllabus objective via reusable subject strategies.
 
-    Returns {concept_family, supported, reason} so unsupported concept families are reported
-    explicitly instead of failing silently or inventing content.
+    Returns {concept_family, supported, status, canonical_subject, strategy_id, reason} so
+    unsupported subjects and concept families are reported explicitly instead of silently
+    falling back to an inappropriate teaching strategy.
     """
-    subj = subject.strip().lower()
+    canonical = canonical_subject_name(subject, language=language)
     obj = str(objective_id or "").strip()
-    if subj in ("marathi", "mr", "first-language", "first_language"):
-        family = _MARATHI_CONCEPT_FAMILIES.get(obj)
-        if family:
-            return {"concept_family": family, "supported": True, "reason": "registered_marathi_objective"}
+    spec = CONCEPT_FAMILY_STRATEGIES.get(canonical)
+    if spec is None:
         return {
-            "concept_family": f"unsupported:{subj}:{obj or 'unknown'}",
+            "concept_family": f"unsupported_subject:{canonical or 'unknown'}:{obj or 'unknown'}",
             "supported": False,
-            "reason": f"Objective '{obj}' ({objective_title or 'untitled'}) is not registered in the Marathi concept-family map.",
+            "status": "unsupported_subject",
+            "canonical_subject": canonical or "unknown",
+            "strategy_id": f"scaffold:{canonical or 'unknown'}",
+            "reason": (
+                f"Subject '{subject or 'unknown'}' is not registered with an implemented "
+                f"subject strategy (no silent fallback)."
+            ),
         }
+
+    strategy_id = str(spec["strategy_id"])
+    registered_ids: dict[str, str] = spec.get("registered_ids") or {}
+    if obj and obj in registered_ids:
+        return {
+            "concept_family": registered_ids[obj],
+            "supported": True,
+            "status": "supported",
+            "canonical_subject": canonical,
+            "strategy_id": strategy_id,
+            "reason": f"registered_{canonical}_objective",
+        }
+
+    for candidate_text in (objective_title.strip().casefold(), topic.strip().casefold()):
+        if not candidate_text:
+            continue
+        for family, keywords in spec.get("keyword_rules") or ():
+            if any(kw.casefold() in candidate_text for kw in keywords):
+                return {
+                    "concept_family": str(family),
+                    "supported": True,
+                    "status": "supported",
+                    "canonical_subject": canonical,
+                    "strategy_id": strategy_id,
+                    "reason": f"strategy_{canonical}_keyword_match",
+                }
+
     return {
-        "concept_family": f"unsupported:{subj or 'unknown'}:{obj or 'unknown'}",
+        "concept_family": f"unsupported:{canonical}:{obj or 'unknown'}",
         "supported": False,
-        "reason": f"Subject '{subject or 'unknown'}' objective '{obj}' does not have a registered concept-family mapping yet.",
+        "status": "unsupported_concept_family",
+        "canonical_subject": canonical,
+        "strategy_id": strategy_id,
+        "reason": (
+            f"Objective '{obj}' ({objective_title or 'untitled'}) is not registered in the "
+            f"{canonical} concept-family strategy."
+        ),
     }
 
 
@@ -835,13 +1064,15 @@ _GENERIC_TITLE_TOKENS: frozenset[str] = frozenset({
 })
 
 
-def _objective_terms(row: dict[str, Any]) -> tuple[str, ...]:
+def _objective_terms(row: dict[str, Any], *, canonical_subject: str = "") -> tuple[str, ...]:
     obj_id = str(row.get("id") or "").strip()
-    terms: list[str] = list(SUBTOPIC_PAGE_TERMS.get(obj_id, ()))
+    terms: list[str] = list(SUBTOPIC_PAGE_TERMS.get(obj_id, ())) if canonical_subject in ("", "marathi") else []
     title = str(row.get("objective") or "").strip()
     if title:
-        for tok in re.findall(r"[\u0900-\u097F]{4,}|[A-Za-z]{4,}", title):
+        for tok in re.findall(r"[\u0900-\u097F]{4,}|[A-Za-z]{3,}", title):
             if tok in _GENERIC_TITLE_TOKENS:
+                continue
+            if tok.casefold() in ("with", "from", "that", "this", "based", "questions", "question", "using", "into", "about"):
                 continue
             if tok not in ("आधारित", "प्रश्न", "शब्द", "वाक्य", "ओळखा", "वापर") and tok not in terms:
                 terms.append(tok)
@@ -864,6 +1095,8 @@ _COMPREHENSION_TITLE_MARKERS: tuple[str, ...] = (
 def map_item_to_objectives(
     item: dict[str, Any],
     syllabus_rows: list[dict[str, Any]],
+    *,
+    canonical_subject: str = "",
 ) -> list[dict[str, Any]]:
     """Map one extracted item to matching syllabus objective(s) by deterministic content matching.
 
@@ -880,7 +1113,11 @@ def map_item_to_objectives(
             title = str(row.get("objective") or "")
             if not any(marker in title for marker in _COMPREHENSION_TITLE_MARKERS):
                 continue
-            hit_terms = [t for t in _objective_terms(row) if t in header]
+            header_cf = header.casefold()
+            hit_terms = [
+                t for t in _objective_terms(row, canonical_subject=canonical_subject)
+                if (t.casefold() in header_cf if t.isascii() else t in header)
+            ]
             if hit_terms:
                 header_matches.append({
                     "objective_id": obj_id,
@@ -904,8 +1141,9 @@ def map_item_to_objectives(
         obj_id = str(row.get("id") or "").strip()
         if not obj_id:
             continue
-        terms = _objective_terms(row)
-        hit_terms = [t for t in terms if t in searchable]
+        terms = _objective_terms(row, canonical_subject=canonical_subject)
+        searchable_cf = searchable.casefold()
+        hit_terms = [t for t in terms if (t.casefold() in searchable_cf if t.isascii() else t in searchable)]
         if hit_terms:
             score = sum(len(t) for t in hit_terms)
             matches.append({
@@ -929,6 +1167,7 @@ def discover_subject_source_files(series: Series) -> dict[str, list[Path]]:
         "answer-keys": [],
         "practice-papers": [],
         "notes": [],
+        "teaching-material": [],
     }
 
     def list_dir(folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
@@ -944,6 +1183,12 @@ def discover_subject_source_files(series: Series) -> dict[str, list[Path]]:
     discovered["answer-keys"] = list_dir(subject / "answer-keys", (".json",))
     discovered["practice-papers"] = list_dir(subject / "practice-papers", (".pdf", ".txt", ".md"))
     discovered["notes"] = list_dir(subject / "notes", (".pdf", ".txt", ".md", ".json", ".yaml"))
+    tm_files: list[Path] = []
+    for folder_name in ("teaching-material", "rule-banks", "approved-material"):
+        for p in list_dir(subject / folder_name, (".pdf", ".txt", ".md", ".json", ".yaml")):
+            if p not in tm_files:
+                tm_files.append(p)
+    discovered["teaching-material"] = tm_files
 
     books: list[Path] = []
     try:
@@ -963,6 +1208,22 @@ def discover_subject_source_files(series: Series) -> dict[str, list[Path]]:
     return discovered
 
 
+def compute_source_fingerprint(checksums: dict[str, str]) -> str:
+    """Deterministic SHA-256 fingerprint across all discovered source file checksums."""
+    canonical = "|".join(f"{k}={checksums[k]}" for k in sorted(checksums))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def current_series_source_checksums(series: Series) -> dict[str, str]:
+    """Compute live SHA-256 checksums for all discovered source files of a series (no OCR)."""
+    files_by_kind = discover_subject_source_files(series)
+    checksums: dict[str, str] = {}
+    for kind in ("syllabus", "textbook", "previous-papers", "practice-papers", "notes", "teaching-material", "answer-keys"):
+        for path in files_by_kind.get(kind, []):
+            checksums[path.as_posix()] = file_sha256(path)
+    return checksums
+
+
 def collect_objective_evidence(
     series: Series,
     syllabus_rows: list[dict[str, Any]],
@@ -973,12 +1234,15 @@ def collect_objective_evidence(
 ) -> dict[str, Any]:
     """Extract, classify, and map all local source evidence relevant to one syllabus objective."""
     files_by_kind = discover_subject_source_files(series)
+    raw_src_val = series.data.get("sources")
+    raw_src: dict[str, Any] = raw_src_val if isinstance(raw_src_val, dict) else {}
+    canonical_subj = canonical_subject_name(str(raw_src.get("subject") or ""), language=series.language)
     sources_searched: list[dict[str, Any]] = []
     extracted_items: list[dict[str, Any]] = []
     mapped_questions: list[dict[str, Any]] = []
     checksums: dict[str, str] = {}
 
-    for kind in ("syllabus", "textbook", "previous-papers", "practice-papers", "notes"):
+    for kind in ("syllabus", "textbook", "previous-papers", "practice-papers", "notes", "teaching-material"):
         for path in files_by_kind.get(kind, []):
             rec = extract_source_file(
                 path,
@@ -1001,7 +1265,7 @@ def collect_objective_evidence(
                 "availability": "available_file",
             })
             for item in rec.get("items") or []:
-                mappings = map_item_to_objectives(item, syllabus_rows)
+                mappings = map_item_to_objectives(item, syllabus_rows, canonical_subject=canonical_subj)
                 if not mappings:
                     continue
                 is_q = item.get("kind") in ("previous_paper_question", "practice_question")
@@ -1037,6 +1301,7 @@ def collect_objective_evidence(
         "objective_id": objective_id,
         "sources_searched": sources_searched,
         "checksums": checksums,
+        "source_fingerprint": compute_source_fingerprint(checksums),
         "extracted_items": extracted_items,
         "mapped_questions": mapped_questions,
         "files_by_kind": {k: [p.as_posix() for p in v] for k, v in files_by_kind.items()},
