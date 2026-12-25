@@ -1,4 +1,6 @@
-/* VLP Lesson Studio — ChaiCode Warm Dark 3-Stage Minimal UI */
+/* VLP Lesson Studio — Chai Light/Dark 3-Stage Minimal UI
+   Uses the exact CSS custom properties from themes.css so Studio and Admin stay visually identical
+   across Light (chai_light), Dark (chai_dark), and High-Contrast modes. */
 
 body.studio-mode .sidebar,
 body.studio-mode .topbar {
@@ -13,8 +15,8 @@ body.studio-mode .main {
   margin-left: 0;
   width: 100%;
   min-height: 100vh;
-  background: #100e0c;
-  color: #f4efe9;
+  background: var(--bg);
+  color: var(--text);
 }
 
 body.studio-mode .view-container {
@@ -24,8 +26,8 @@ body.studio-mode .view-container {
 
 .studio-shell {
   min-height: 100vh;
-  background: radial-gradient(circle at top center, #1b1713 0%, #100e0c 55%);
-  color: #f4efe9;
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font, "Mukta", "Segoe UI", system-ui, -apple-system, sans-serif);
   display: flex;
   flex-direction: column;
@@ -38,9 +40,8 @@ body.studio-mode .view-container {
   justify-content: space-between;
   gap: 16px;
   padding: 14px 28px;
-  border-bottom: 1px solid #29241f;
-  background: rgba(16, 14, 12, 0.92);
-  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sidebar);
   position: sticky;
   top: 0;
   z-index: 30;
@@ -55,22 +56,22 @@ body.studio-mode .view-container {
 .studio-logo {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-  color: #16120d;
+  border-radius: var(--radius, 8px);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 800;
   font-size: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.28);
+  box-shadow: var(--shadow);
 }
 
 .studio-brand-name {
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: #f8f4ee;
+  color: var(--text);
 }
 
 .studio-mode-pill {
@@ -78,9 +79,9 @@ body.studio-mode .view-container {
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 999px;
-  background: #241d13;
-  color: #f3c46b;
-  border: 1px solid #44331a;
+  background: var(--warning-bg);
+  color: var(--warning);
+  border: 1px solid var(--border-strong);
 }
 
 .studio-header-right {
@@ -98,27 +99,26 @@ body.studio-mode .view-container {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  border: 1px solid #2e2925;
-  background: #1a1714;
-  color: #bdb3a9;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
 }
 
 .studio-ollama-pill.is-ready {
-  background: #11261b;
-  border-color: #1f4d35;
-  color: #6ee7b7;
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: var(--success);
 }
 
 .studio-ollama-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #78716c;
+  background: var(--text-subtle);
 }
 
 .studio-ollama-pill.is-ready .studio-ollama-dot {
-  background: #10b981;
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+  background: var(--success);
 }
 
 .studio-btn {
@@ -127,43 +127,43 @@ body.studio-mode .view-container {
   justify-content: center;
   gap: 8px;
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius, 8px);
   font-size: 13px;
   font-weight: 600;
-  border: 1px solid #352f29;
-  background: #1c1916;
-  color: #f3eee8;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .studio-btn:hover:not(:disabled) {
-  background: #28231e;
-  border-color: #4d433a;
+  background: var(--bg-hover);
+  border-color: var(--accent);
 }
 
 .studio-btn-primary {
-  background: linear-gradient(180deg, #f59e0b 0%, #e08e0b 100%);
-  border-color: #f59e0b;
-  color: #17120c;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 700;
 }
 
 .studio-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
-  border-color: #fbbf24;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .studio-btn-subtle {
   background: transparent;
-  border-color: #312b26;
-  color: #d6cdc3;
+  border-color: var(--border);
+  color: var(--text-muted);
 }
 
 .studio-btn:disabled {
-  background: #1f1c19;
-  border-color: #2e2925;
-  color: #9a9086;
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
+  color: var(--disabled-text);
   cursor: not-allowed;
 }
 
@@ -171,13 +171,13 @@ body.studio-mode .view-container {
 .studio-settings-popover {
   position: absolute;
   top: calc(100% + 10px);
-  right: 84px;
+  right: 0;
   width: 340px;
-  background: #1a1714;
-  border: 1px solid #383028;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
   border-radius: 12px;
   padding: 16px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow);
   z-index: 40;
 }
 
@@ -189,7 +189,7 @@ body.studio-mode .view-container {
   margin: 0 0 12px;
   font-size: 14px;
   font-weight: 700;
-  color: #f4efe9;
+  color: var(--text);
 }
 
 .studio-field {
@@ -208,7 +208,7 @@ body.studio-mode .view-container {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #a89f95;
+  color: var(--text-muted);
 }
 
 .studio-input,
@@ -216,27 +216,26 @@ body.studio-mode .view-container {
 .studio-textarea {
   width: 100%;
   box-sizing: border-box;
-  background: #12100e;
-  border: 1px solid #332d27;
-  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius, 8px);
   padding: 9px 12px;
-  color: #f4efe9;
+  color: var(--text);
   font-size: 13.5px;
   font-family: inherit;
-  color-scheme: dark;
 }
 
 .studio-select option {
-  background: #1a1612;
-  color: #f4efe9;
+  background: var(--bg-elevated);
+  color: var(--text);
 }
 
 .studio-input:focus,
 .studio-select:focus,
 .studio-textarea:focus {
   outline: none;
-  border-color: #f59e0b;
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .studio-toggle-row {
@@ -245,14 +244,14 @@ body.studio-mode .view-container {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  background: #12100e;
-  border: 1px solid #2e2925;
-  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 8px);
 }
 
 .studio-toggle-row span {
   font-size: 13px;
-  color: #ece6df;
+  color: var(--text);
 }
 
 /* 3-Stage Stepper */
@@ -270,9 +269,9 @@ body.studio-mode .view-container {
   gap: 10px;
   padding: 9px 18px;
   border-radius: 10px;
-  border: 1px solid #2e2925;
-  background: #171411;
-  color: #9f968c;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
@@ -280,16 +279,17 @@ body.studio-mode .view-container {
 }
 
 .studio-step-btn:hover {
-  border-color: #4a4036;
-  color: #e6dfd7;
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--text);
 }
 
 .studio-step-num {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #2b2621;
-  color: #bdb3a9;
+  background: var(--bg-hover);
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 700;
   display: inline-flex;
@@ -298,37 +298,36 @@ body.studio-mode .view-container {
 }
 
 .studio-step-btn.is-active {
-  border-color: #f59e0b;
-  background: #211a10;
-  color: #fff8ed;
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
+  border-color: var(--accent);
+  background: var(--warning-bg);
+  color: var(--text);
 }
 
 .studio-step-btn.is-active .studio-step-num {
-  background: #f59e0b;
-  color: #16120d;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .studio-step-btn.is-done {
-  border-color: #1f4d35;
-  background: #11241a;
-  color: #a7f3d0;
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success);
 }
 
 .studio-step-btn.is-done .studio-step-num {
-  background: #10b981;
-  color: #072216;
+  background: var(--success);
+  color: var(--bg-elevated);
 }
 
 .studio-step-line {
   width: 44px;
   height: 2px;
-  background: #2b2621;
+  background: var(--border-strong);
   border-radius: 2px;
 }
 
 .studio-step-line.is-done {
-  background: #10b981;
+  background: var(--success);
 }
 
 /* Main workspace container */
@@ -353,11 +352,11 @@ body.studio-mode .view-container {
 }
 
 .studio-card {
-  background: #171411;
-  border: 1px solid #2b2621;
-  border-radius: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   padding: 20px 22px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow);
 }
 
 .studio-card-head {
@@ -372,12 +371,12 @@ body.studio-mode .view-container {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: #f8f4ee;
+  color: var(--text);
 }
 
 .studio-card-sub {
   font-size: 12px;
-  color: #9b9187;
+  color: var(--text-subtle);
 }
 
 /* Series list (Stage 1 left) */
@@ -392,28 +391,27 @@ body.studio-mode .view-container {
   text-align: left;
   padding: 13px 15px;
   border-radius: 10px;
-  border: 1px solid #2b2621;
-  background: #12100e;
-  color: #f3eee8;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .studio-series-item:hover {
-  border-color: #4a3f34;
-  background: #1a1613;
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
 }
 
 .studio-series-item.is-selected {
-  border-color: #f59e0b;
-  background: #201910;
-  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.22);
+  border-color: var(--accent);
+  background: var(--warning-bg);
 }
 
 .studio-series-name {
   font-size: 14px;
   font-weight: 700;
-  color: #f8f4ee;
+  color: var(--text);
   margin-bottom: 4px;
 }
 
@@ -422,7 +420,7 @@ body.studio-mode .view-container {
   flex-wrap: wrap;
   gap: 8px;
   font-size: 12px;
-  color: #a89f95;
+  color: var(--text-muted);
 }
 
 /* Topic list (Stage 1 right) */
@@ -439,13 +437,13 @@ body.studio-mode .view-container {
   gap: 14px;
   padding: 13px 15px;
   border-radius: 10px;
-  border: 1px solid #2b2621;
-  background: #12100e;
+  border: 1px solid var(--border);
+  background: var(--bg);
   transition: border-color 0.15s ease;
 }
 
 .studio-topic-row:hover {
-  border-color: #4a3f34;
+  border-color: var(--border-strong);
 }
 
 .studio-topic-info {
@@ -456,7 +454,7 @@ body.studio-mode .view-container {
 .studio-topic-title {
   font-size: 14.5px;
   font-weight: 700;
-  color: #f8f4ee;
+  color: var(--text);
   margin-bottom: 4px;
 }
 
@@ -465,7 +463,7 @@ body.studio-mode .view-container {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #9b9187;
+  color: var(--text-subtle);
 }
 
 .studio-badge {
@@ -480,21 +478,21 @@ body.studio-mode .view-container {
 }
 
 .studio-badge-rendered {
-  background: #11261b;
-  border-color: #1f4d35;
-  color: #6ee7b7;
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: var(--success);
 }
 
 .studio-badge-ready {
-  background: #271e10;
-  border-color: #543d18;
-  color: #fcd34d;
+  background: var(--warning-bg);
+  border-color: var(--accent);
+  color: var(--warning);
 }
 
 .studio-badge-not_started {
-  background: #1f1c19;
-  border-color: #352f29;
-  color: #b5aba0;
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
+  color: var(--disabled-text);
 }
 
 /* Stage 2 video & pipeline */
@@ -503,7 +501,7 @@ body.studio-mode .view-container {
   aspect-ratio: 16 / 9;
   border-radius: 10px;
   background: #0b0a09;
-  border: 1px solid #2e2925;
+  border: 1px solid var(--border-strong);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -521,7 +519,7 @@ body.studio-mode .view-container {
 .studio-video-empty {
   text-align: center;
   padding: 28px;
-  color: #a89f95;
+  color: #bdb3a9;
   max-width: 380px;
 }
 
@@ -552,19 +550,19 @@ body.studio-mode .view-container {
   gap: 12px;
   padding: 11px 14px;
   border-radius: 9px;
-  background: #12100e;
-  border: 1px solid #2a2520;
+  background: var(--bg);
+  border: 1px solid var(--border);
 }
 
 .studio-pipe-label {
   font-size: 13.5px;
   font-weight: 600;
-  color: #f2ece5;
+  color: var(--text);
 }
 
 .studio-pipe-note {
   font-size: 11.5px;
-  color: #9b9187;
+  color: var(--text-subtle);
   margin-top: 2px;
 }
 
@@ -574,24 +572,24 @@ body.studio-mode .view-container {
   white-space: nowrap;
 }
 
-.studio-pipe-status.is-done { color: #34d399; }
-.studio-pipe-status.is-running { color: #fbbf24; }
-.studio-pipe-status.is-attention { color: #f59e0b; }
-.studio-pipe-status.is-pending { color: #8c8278; }
+.studio-pipe-status.is-done { color: var(--success); }
+.studio-pipe-status.is-running { color: var(--accent); }
+.studio-pipe-status.is-attention { color: var(--warning); }
+.studio-pipe-status.is-pending { color: var(--text-subtle); }
 
 .studio-qa-banner {
   padding: 13px 15px;
   border-radius: 10px;
-  border: 1px solid #1f4d35;
-  background: #102419;
-  color: #a7f3d0;
+  border: 1px solid var(--success);
+  background: var(--success-bg);
+  color: var(--success);
   margin-bottom: 16px;
 }
 
 .studio-qa-banner.is-warn {
-  border-color: #543d18;
-  background: #241b0e;
-  color: #fde68a;
+  border-color: var(--accent);
+  background: var(--warning-bg);
+  color: var(--warning);
 }
 
 .studio-qa-banner strong {
@@ -603,4 +601,64 @@ body.studio-mode .view-container {
 .studio-qa-banner p {
   margin: 0;
   font-size: 12px;
-  opacity: 0.9;
+  opacity: 0.92;
+}
+
+/* Status banner */
+.studio-banner {
+  padding: 11px 14px;
+  border-radius: var(--radius, 8px);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.studio-banner.is-success {
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.studio-banner.is-error {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.studio-banner.is-info {
+  background: var(--warning-bg);
+  border-color: var(--accent);
+  color: var(--warning);
+}
+
+/* Dialogs */
+.studio-dialog {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: var(--shadow);
+  max-width: 560px;
+  width: min(560px, 92vw);
+}
+
+.studio-dialog::backdrop {
+  background: rgba(14, 13, 12, 0.55);
+}
+
+.studio-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.studio-dialog-head h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}

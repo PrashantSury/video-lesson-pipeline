@@ -245,6 +245,9 @@ export async function showStudio(container, options = {}) {
       .map(m => `<option value="${esc(m)}"${m === state.settings.ollamaModel ? " selected" : ""}>${esc(m)}</option>`)
       .join("");
 
+    const currentTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    const nextThemeLabel = currentTheme === "dark" ? "Light" : "Dark";
+
     return `
       <header class="studio-header">
         <div class="studio-brand">
@@ -257,6 +260,7 @@ export async function showStudio(container, options = {}) {
             <span class="studio-ollama-dot" aria-hidden="true"></span>
             ${esc(ollamaLabel)}
           </span>
+          <button type="button" class="studio-btn studio-btn-subtle" id="studio-theme-toggle" aria-label="Switch to ${nextThemeLabel.toLowerCase()} theme">${nextThemeLabel} theme</button>
           <button type="button" class="studio-btn studio-btn-subtle" id="studio-settings-btn" aria-expanded="${state.settingsOpen}">Settings</button>
           <button type="button" class="studio-btn" id="studio-admin-btn">Admin ▾</button>
 
@@ -709,6 +713,18 @@ export async function showStudio(container, options = {}) {
   }
 
   function bindEvents() {
+    container.querySelector("#studio-theme-toggle")?.addEventListener("click", () => {
+      const adminToggle = document.getElementById("theme-toggle");
+      if (adminToggle) {
+        adminToggle.click();
+      } else {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem("vlp-theme", next); } catch { /* Session only. */ }
+      }
+      render();
+    });
+
     container.querySelector("#studio-admin-btn")?.addEventListener("click", () => {
       clearPoll();
       openAdmin("board");
