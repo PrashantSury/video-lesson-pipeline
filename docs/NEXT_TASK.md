@@ -5,6 +5,15 @@
 Follow the [mandatory lifecycle integration and execution order](vlp-2.0/20-educational-quality-wiring.md#mandatory-lifecycle-integration-and-execution-order--25-dec-2026). Order: (1) documentation standard, (2) focused retrospective wiring audit and scoped approval, (3) combined quality refinement, (4) Dashboard upgrade of existing 2.2 video, (5) before/after and actual listening/QA evidence, (6) owner acceptance, (7) Steps I–J qualification and eligible bulk production/upgrades. Baseline main `11c8fbc` includes new-series and bulk preparation implementation; do not repeat it. Owner reports first sample generated; local evidence and quality acceptance remain pending. Source Master drives series discovery; existing videos must be upgradeable through shared services. Historical status below is not the active start instruction. Release remains blocked. This documentation-only change does not authorize runtime implementation or human gates.
 
 
+## Video Quality Benchmark pass (25 Dec 2026 — `feat/st-2-2-video-quality-benchmark`, local, not pushed)
+
+- **Strategy & series setup:** Marathi vocabulary/grammar/comprehension topics resolve to `marathi_prose` instead of `scaffold:marathi_unknown_genre`; `create_series()` and `ensure_series_from_sources()` invoke `initialize_series_for_preparation()` when local syllabus sources are present.
+- **Marathi speech normalization:** Context-aware ordinals (`इयत्ता ४ थी` -> `इयत्ता चौथी`), option/question labels (`पर्याय क्र. ३`, `प्र. ८`), and `×` (`विरुद्ध` in Marathi vocabulary context vs `गुणिले` in Mathematics) without altering displayed slide text.
+- **Contextual visuals & progressive reveals:** Syllabus concept lessons emit sentence-synced `@b1..@bN` cues and strategy-driven `visual_intent` (`split_callout` for Concept, 2-column `pair_card_grid` with vector bidirectional arrows for word pairs, `exam_trap_callout` warning panel for Common Mistakes).
+- **MCQ per-option walkthrough:** Emits `@method`, `@why_right`, and `@why_wrong_{i}` cues + `why_steps`; `render/layouts.py` highlights each wrong option in turn (active error frame + vector `×`) and updates the bottom rationale card in sync with narration.
+- **`v2_g1b_voice_sync` QA fixes:** Recognizes `practice_prompt` as a practice question cue, excludes declared `practice_pause` timer windows from inter-caption dead-air gaps, aligns caption boundaries to `work/timeline.json`, and prevents standalone Marathi `लक्ष` ("attention") from parsing as `100000`.
+- **Verification:** `st-2-2` refined preview rendered outside git with Edge TTS (`mr-IN-AarohiNeural`, 130.7 s, `qa.json` `_pass: true`, `v2_g1b_voice_sync: PASS`, 0 warnings). Ready for owner review and push approval.
+
 ## Milestone 1 — Automated Source-Driven Lesson Preparation (Steps A–H complete; pushed to `origin/main` as `fd4e327`)
 
 - **Combined branch / worktree:** `feat/vlp-m1-source-driven-prep` at `/workspace/vlp-m1-merge` (branched from `origin/main` `de80e19`, merging `feat/m1-source-prep-core` `977cd40` and `feat/m1-dashboard-review-bulk` `9882111` plus live contract alignment and integration tests).

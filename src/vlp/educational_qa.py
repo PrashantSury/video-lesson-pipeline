@@ -165,6 +165,10 @@ def _parse_marathi(tokens: list[str], start: int) -> tuple[int, int] | None:
             group += _MR_HUNDREDS[tok]
             last_kind = "hundred"
         elif tok in _MR_SCALES:
+            if tok == "लक्ष" and group == 0:
+                # Standalone "लक्ष" in Marathi means "attention/focus" (e.g. "भान – लक्ष", "लक्ष द्या"),
+                # not 100,000, unless preceded by a numeric multiplier like "एक लक्ष".
+                break
             scale = _MR_SCALES[tok]
             if scale == 100:
                 group = (group if group else 1) * 100

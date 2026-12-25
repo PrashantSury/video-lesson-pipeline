@@ -113,6 +113,32 @@ def build_lesson_cues_summary(
                 renderer_config=renderer_cfg,
             )
         issues = validate_scene_timeline(scene_tl)
+        cue_dicts = [
+            {
+                "id": c.cue_id,
+                "kind": c.kind,
+                "start_ms": c.start_ms,
+                "end_ms": c.end_ms,
+                "label": c.label,
+            }
+            for c in scene_tl.cues
+        ]
+        if is_practice and timers and isinstance(timers[0], (list, tuple)) and len(timers[0]) == 2:
+            p_start = max(0, min(duration_ms, round((float(timers[0][0]) - t0) * 1000)))
+            p_end = max(p_start, min(duration_ms, round((float(timers[0][1]) - t0) * 1000)))
+            for cd in cue_dicts:
+                if cd["kind"] == "practice_prompt":
+                    cd["start_ms"] = 0
+                    cd["end_ms"] = max(1, p_start)
+                elif cd["kind"] == "practice_pause":
+                    cd["start_ms"] = p_start
+                    cd["end_ms"] = p_end
+                elif cd["kind"] == "answer_reveal":
+                    cd["start_ms"] = p_end
+                    cd["end_ms"] = min(duration_ms, max(p_end + 1, p_end + 1200))
+                elif cd["kind"] == "rationale":
+                    cd["start_ms"] = min(duration_ms, max(p_end + 1, p_end + 1200))
+                    cd["end_ms"] = duration_ms
         scenes.append({
             "slide_id": slide_id,
             "audio_duration_ms": duration_ms,
@@ -123,16 +149,7 @@ def build_lesson_cues_summary(
             "fingerprint": scene_tl.fingerprint.combined_digest,
             "warnings": list(scene_tl.warnings),
             "issues": issues,
-            "cues": [
-                {
-                    "id": c.cue_id,
-                    "kind": c.kind,
-                    "start_ms": c.start_ms,
-                    "end_ms": c.end_ms,
-                    "label": c.label,
-                }
-                for c in scene_tl.cues
-            ],
+            "cues": cue_dicts,
         })
 
     return {
@@ -155,9 +172,19 @@ def _collect_displayed_text(lesson: Lesson) -> str:
         for key in ("bullets", "points", "options", "lines", "steps"):
             seq = slide.get(key)
             if isinstance(seq, list):
-                for item in seq:
+                for idx, item in enumerate(seq, 1):
                     if isinstance(item, str) and item.strip():
-                        parts.append(item.strip())
+                        if key == "options":
+                            parts.append(f"({idx}) {item.strip()}")
+                        else:
+                            parts.append(item.strip())
+        why_steps = slide.get("why_steps")
+        if isinstance(why_steps, list):
+            for step in why_steps:
+                if isinstance(step, dict):
+                    txt = str(step.get("text") or "").strip()
+                    if txt:
+                        parts.append(txt)
     return " ".join(parts)
 
 
@@ -205,6 +232,23 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
     spoken_text, transcript_source = _collect_spoken_text(ep_dir, lesson)
     displayed_text = _collect_displayed_text(lesson)
     caption_cues = parse_srt_cues(ep_dir / "captions.srt")
+    tl_path = ep_dir / "work" / "timeline.json"
+    if caption_cues and tl_path.is_file():
+        try:
+            tl = read_json(tl_path)
+            seg_spans: list[tuple[int, int]] = []
+            for sl in tl.get("slides") or []:
+                for seg in sl.get("segs") or []:
+                    if str(seg.get("text", "")).strip():
+                        s_raw = float(seg.get("t0", seg.get("start", 0.0)))
+                        e_raw = float(seg.get("t1", seg.get("end", 0.0)))
+                        seg_spans.append((round(s_raw * 1000), round(e_raw * 1000)))
+            if len(seg_spans) == len(caption_cues):
+                for cue, (s_ms, e_ms) in zip(caption_cues, seg_spans, strict=True):
+                    cue["spoken_start_ms"] = s_ms
+                    cue["spoken_end_ms"] = e_ms
+        except (OSError, ValueError):
+            pass
 
     semantic_cues: list[dict[str, Any]] | None = None
     cues_path = ep_dir / "work" / "timeline_cues.json"
@@ -227,6 +271,11 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
         except (OSError, ValueError):
             semantic_cues = None
 
+    raw_meta = lesson.data.get("meta")
+    meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
+    subject = str(lesson.data.get("subject") or meta.get("subject") or meta.get("strategy_id") or "")
+    if not subject and str(lesson.language or "").lower() == "mr":
+        subject = "marathi"
     case_id = str(lesson.data.get("episode") or lesson.path.stem)
     g1b = evaluate_voiced_g1b(
         wav_path if wav_path.is_file() else None,
@@ -236,6 +285,7 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
         semantic_cues=semantic_cues,
         transcript_source=transcript_source,
         case_id=case_id,
+        subject=subject,
     )
     g1b_payload = {
         "status": g1b.status,

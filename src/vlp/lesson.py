@@ -272,7 +272,13 @@ def _layout_cues(slide: dict[str, Any]) -> set[str]:
     if kind == "hook":
         return {"title", "badge"}
     if kind in QUESTION_KINDS:
-        return {"q", "ans", "why", *(f"o{k}" for k in range(1, len(slide.get("options", [])) + 1))}
+        cues = {"q", "ans", "why", *(f"o{k}" for k in range(1, len(slide.get("options", [])) + 1))}
+        why_steps = slide.get("why_steps")
+        if isinstance(why_steps, list):
+            for step in why_steps:
+                if isinstance(step, dict) and isinstance(step.get("cue"), str) and step["cue"].strip():
+                    cues.add(step["cue"].strip())
+        return cues
     prefix = {"steps": "r", "flow": "r", "recap": "p", "text": "b"}[kind]
     extra = {"steps": {"tip"}, "recap": {"next"}}.get(kind, set())
     return extra | {f"{prefix}{k}" for k in range(1, n[kind] + 1)}

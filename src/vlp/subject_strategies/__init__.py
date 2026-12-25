@@ -73,8 +73,14 @@ _SUBJECT_ALIASES: dict[str, str] = {
 
 _POETRY_KINDS = frozenset({"stanza", "line", "poem", "verse", "refrain"})
 _PROSE_KINDS = frozenset({"passage", "paragraph", "sentence", "story", "prose"})
-_POETRY_WORDS = ("poetry", "poem", "कविता", "पद्य", "गीत")
-_PROSE_WORDS = ("prose", "passage", "story", "गद्य", "उतारा", "गोष्ट", "कथा")
+_POETRY_WORDS = ("poetry", "poem", "कविता", "पद्य", "गीत", "अभंग", "श्लोक")
+_PROSE_WORDS = (
+    "prose", "passage", "story", "vocabulary", "grammar", "antonym", "synonym",
+    "comprehension", "idiom", "proverb", "word", "sentence", "punctuation",
+    "गद्य", "उतारा", "गोष्ट", "कथा", "आकलन", "संवाद", "जाहिरात", "बातमी",
+    "शब्द", "विरुद्धार्थी", "समानार्थी", "व्याकरण", "म्हणी", "वाक्प्रचार",
+    "अलंकार", "काळ", "लिंग", "वचन", "विरामचिन्ह", "शुद्धलेखन", "वाक्य", "अक्षर",
+)
 
 
 def _norm(value: str) -> str:

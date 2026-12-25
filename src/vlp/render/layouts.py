@@ -291,6 +291,20 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     rows = (len(options) + cols - 1) // cols
     ow = (ctx.width - 40 * (cols - 1)) / cols
     oh = min(65 if with_figure else 130, 380 / max(1, rows) - 20)
+    raw_why_steps = slide.get("why_steps")
+    why_steps: list[dict[str, Any]] = [
+        dict(s) for s in raw_why_steps
+        if isinstance(s, dict) and str(s.get("cue") or "").strip() and str(s.get("text") or "").strip()
+    ] if isinstance(raw_why_steps, list) else []
+
+    def _active_why_index(t: float, cues: dict[str, float]) -> int:
+        best_idx, best_t = -1, -1.0
+        for idx, step in enumerate(why_steps):
+            ct = cues.get(str(step["cue"]))
+            if ct is not None and best_t <= ct <= t:
+                best_idx, best_t = idx, ct
+        return best_idx
+
     for i, opt in enumerate(options, 1):
         r, c = divmod(i - 1, cols)
         x = th.X0 + c * (ow + 40)
@@ -298,7 +312,13 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
 
         def variant(t: float, cues: dict[str, float], i: int = i) -> int:
             if cues.get("ans", 1e9) <= t:
-                return 2 if i in answer_set else 3
+                if i in answer_set:
+                    return 2
+                if why_steps:
+                    wi = _active_why_index(t, cues)
+                    if wi >= 0 and why_steps[wi].get("kind") == "wrong" and why_steps[wi].get("option") == i:
+                        return 4
+                return 3
             if any(a <= t for a in cues.get("_timers", [])):
                 return 0
             return 1 if latest(cues, t, "o") == f"o{i}" else 0
@@ -306,6 +326,27 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
         def dr(v: int, i: int = i, opt: str = str(opt), ow: float = ow, oh: float = oh) -> Image.Image:
             im = rgba(ow + 10, oh + 10)
             d = ImageDraw.Draw(im)
+            if v == 4:
+                # Active wrong-option focus during per-option elimination walkthrough
+                err_col = th.colour("red")
+                st = th.option_style(1)
+                fill_col = (*err_col[:3], 38)
+                gp = fx_pad(th)
+                if not gp:
+                    th.box(d, (6, 6, ow, oh), err_col, max(4, st.width), 40 + i, fill=fill_col)
+                text = f"({i})  {opt}"
+                font, lines, _ = fit(ctx.book, text, ow - 120, oh - 20, 56, max_lines=1, where=f"option {i}")
+                draw_markup(im, font, 30, oh / 2 + 4, lines[0], th.ink, **th.mark())
+                # Crisp vector X badge on the right (zero glyph dependency)
+                cx_x, cy_x, rad = ow - 44, oh / 2 + 3, 14
+                shapes.line(im, [(cx_x - rad, cy_x - rad), (cx_x + rad, cy_x + rad)], err_col, 5)
+                shapes.line(im, [(cx_x + rad, cy_x - rad), (cx_x - rad, cy_x + rad)], err_col, 5)
+                if gp:
+                    def _err_frame(dd: ImageDraw.ImageDraw, o: int) -> None:
+                        th.box(dd, (6 + o, 6 + o, ow + o, oh + o), err_col, max(4, st.width), 40 + i, fill=fill_col)
+
+                    return framed(th, ow + 10, oh + 10, _err_frame, im)
+                return im
             st = th.option_style(v)
             gp = fx_pad(th)
             if not gp:
@@ -336,8 +377,41 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             )
             ans_text = f"✓ {labels['answer']}: {chosen}"
         why = slide.get("why", "")
-        els.append(_block(ctx, "ans", "ans", ans_text, 790, 100, size=54, colour="green", centre=True))
-        if why:
+        els.append(_block(ctx, "ans", "ans", ans_text, 768, 84, size=50, colour="green", centre=True))
+        if why_steps:
+            first_cue = str(why_steps[0]["cue"])
+            box_h = 148.0
+
+            def why_variant(t: float, cues: dict[str, float]) -> int:
+                idx = _active_why_index(t, cues)
+                return idx if idx >= 0 else 0
+
+            def dr_why(v: int) -> Image.Image:
+                step = why_steps[max(0, min(v, len(why_steps) - 1))]
+                kind = str(step.get("kind") or "right")
+                acc_name = "blue" if kind == "method" else ("green" if kind == "right" else "red")
+                acc = th.colour(acc_name)
+                im = rgba(ctx.width, box_h)
+                dark_bg = (th.ink[0] + th.ink[1] + th.ink[2]) > 420
+                card_bg = (30, 35, 48, 240) if dark_bg else (255, 255, 255, 242)
+                shapes.rrect(im, (4, 4, ctx.width - 4, box_h - 4), 18, fill=card_bg, outline=(*acc[:3], 220), width=3)
+                shapes.rrect(im, (4, 16, 14, box_h - 16), 5, fill=(*acc[:3], 245))
+                lbl = str(step.get("label") or "").strip()
+                txt = str(step.get("text") or "").strip()
+                text_top = 14.0
+                if lbl:
+                    f_lbl = ctx.book.get(26, True)
+                    f_lbl.draw(im, (34, 28), lbl, acc, "lm")
+                    text_top = 48.0
+                avail_h = box_h - text_top - 14.0
+                f_txt, lines, lh = fit(ctx.book, txt, ctx.width - 68, avail_h, 36, max_lines=3, where=f"why_step {v}")
+                cy = text_top + (avail_h - lh * len(lines)) / 2 + lh / 2
+                for li, ln in enumerate(lines):
+                    draw_markup(im, f_txt, 34, cy + li * lh, ln, th.ink, **th.mark())
+                return im
+
+            els.append(Element("why", first_cue, th.X0, 858, dr_why, variant=why_variant))
+        elif why:
             els.append(_block(ctx, "why", "why", why, 895, 110, size=46, colour="black", centre=True))
     return els
 

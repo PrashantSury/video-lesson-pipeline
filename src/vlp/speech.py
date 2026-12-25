@@ -36,6 +36,34 @@ _DEVANAGARI_BEFORE = r"(?<![\u0900-\u097F])"
 _DEVANAGARI_AFTER = r"(?![\u0900-\u097F])"
 _ARROW_RE = re.compile(r"\s*(?:→|->)\s*")
 _EMDASH_RE = re.compile(r"\s*—\s*")
+_OPTION_ABBR_RE = re.compile(r"पर्याय\s*क्र\.?\s*")
+_QUESTION_ABBR_RE = re.compile(r"(?<![\u0900-\u097F])प्र\.?\s*(?=[0-9०-९])")
+_MATH_TIMES_RE = re.compile(r"(?<=[0-9०-९])\s*[×✕]\s*(?=[0-9०-९])")
+_WORD_PAIR_TIMES_RE = re.compile(r"(?<=[\u0900-\u097F])\s*[×✕⇄↔]\s*(?=[\u0900-\u097F])")
+_MATH_SUBJECTS = frozenset({"mathematics", "maths", "math", "arithmetic", "गणित"})
+
+
+def normalize_marathi_spoken_context(text: str, *, subject: str = "") -> str:
+    """Context-aware Marathi spoken normalization without altering displayed slide text.
+
+    - Ordinals: 'इयत्ता ४ थी' -> 'इयत्ता चौथी'
+    - Option / question labels: 'पर्याय क्र. ३' -> 'पर्याय क्रमांक तीन', 'प्र. ८' -> 'प्रश्न आठ'
+    - '×' separator: 'गुणिले' in Mathematics or between digits; 'विरुद्ध' between Devanagari words.
+    """
+    if not text:
+        return text
+    from vlp.marathi_numbers import spell_ordinals
+
+    out = spell_ordinals(text)
+    out = _OPTION_ABBR_RE.sub("पर्याय क्रमांक ", out)
+    out = _QUESTION_ABBR_RE.sub("प्रश्न ", out)
+    subj = subject.strip().lower().replace("-", "_").replace(" ", "_")
+    if subj in _MATH_SUBJECTS:
+        out = re.sub(r"\s*[×✕]\s*", " गुणिले ", out)
+    else:
+        out = _MATH_TIMES_RE.sub(" गुणिले ", out)
+        out = _WORD_PAIR_TIMES_RE.sub(" विरुद्ध ", out)
+    return out
 _MULTI_SPACE_RE = re.compile(r"\s+")
 _SPACE_BEFORE_COMMA_RE = re.compile(r"\s+,")
 _DUP_COMMA_RE = re.compile(r",\s*,+")
@@ -136,10 +164,11 @@ class MarathiSpokenNormalizer:
         else:
             self._pattern = None
 
-    def normalize(self, text: str) -> str:
+    def normalize(self, text: str, *, subject: str = "") -> str:
         if not self.enabled or not text:
             return text
-        out = _ARROW_RE.sub(" म्हणजे ", text)
+        out = normalize_marathi_spoken_context(text, subject=subject)
+        out = _ARROW_RE.sub(" म्हणजे ", out)
         out = _EMDASH_RE.sub(", ", out)
         if self._pattern is not None:
             out = self._pattern.sub(lambda m: self.replacements[m.group(0)], out)

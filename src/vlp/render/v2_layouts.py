@@ -381,30 +381,68 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
     dark = _is_dark(th)
     ink = (245, 247, 250) if dark else th.ink
 
+    from vlp.render.layouts import latest
+
+    is_trap = str(intent.get("layout_family") or intent.get("purpose") or "") == "exam_trap_callout"
+    header_h = 54.0 if is_trap else 0.0
+    default_trap = "सावधान! परीक्षेतील सामान्य चूक" if slide.get("language") == "mr" else "Exam Trap Alert"
+    trap_title = str(intent.get("panel_title") or default_trap)
+    hi_fill, hi_border = _surface(th, accent, tint=0.18 if not dark else 0.24)
+
     # Static left container panel
     def bg_panel(_: int) -> Image.Image:
         im = _rgba(left_w, avail_h)
-        shapes.rrect(im, (4, 4, left_w - 4, avail_h - 4), 22, fill=(*fill, 235), outline=(*border, 190), width=2)
-        shapes.rrect(im, (4, 24, 14, avail_h - 24), 5, fill=(*accent, 235))
+        shapes.rrect(
+            im, (4, 4, left_w - 4, avail_h - 4), 22,
+            fill=(*fill, 238), outline=(*border, 210), width=3 if is_trap else 2,
+        )
+        if is_trap:
+            shapes.rrect(im, (4, 4, left_w - 4, 52), 20, fill=(*accent, 235))
+            shapes.rrect(im, (22, 13, 52, 43), 15, fill=(255, 255, 255, 240))
+            f_bang = ctx.book.get(24, True)
+            f_bang.draw(im, (37, 29), "!", accent, "mm")
+            f_hdr = ctx.book.get(24, True)
+            f_hdr.draw(im, (66, 29), trap_title, _contrast_ink(accent), "lm")
+        else:
+            shapes.rrect(im, (4, 24, 14, avail_h - 24), 5, fill=(*accent, 235))
         return im
 
     els.append(Element("v2-split-panel", None, th.X0, top, bg_panel, anim=False))
 
-    bh = (avail_h - 40) / max(1, len(body))
+    inner_top = top + header_h + 18.0
+    bh = (avail_h - header_h - 36.0) / max(1, len(body))
+    cue_total = int(slide.get("cue_count") or 0)
+    n_items = max(1, len(body))
     for idx, line_txt in enumerate(body, 1):
-        by = top + 20 + (idx - 1) * bh
+        by = inner_top + (idx - 1) * bh
+        cue_idx = (1 + ((idx - 1) * cue_total) // n_items) if 0 < cue_total < n_items else idx
+        cue_name = f"b{cue_idx}"
 
-        def make_line(txt: str = str(line_txt), row_h: float = bh) -> Any:
-            def dr(_: int) -> Image.Image:
-                im = _rgba(left_w - 48, row_h)
-                f, ls, lh = fit(ctx.book, txt, left_w - 76, row_h - 14, 44, where=f"v2-body {txt[:20]}")
+        def make_variant(cn: str = cue_name) -> Any:
+            def var(t: float, cues: dict[str, float]) -> int:
+                return 1 if latest(cues, t, "b") == cn else 0
+            return var
+
+        def make_line(txt: str = str(line_txt), row_h: float = bh, i: int = idx) -> Any:
+            def dr(v: int) -> Image.Image:
+                w = left_w - 48
+                im = _rgba(w, row_h)
+                if v == 1:
+                    shapes.rrect(im, (2, 4, w - 4, row_h - 4), 14, fill=(*hi_fill, 235), outline=(*hi_border, 220), width=2)
+                    shapes.rrect(im, (2, 12, 10, row_h - 12), 4, fill=(*accent, 245))
+                badge_x = 28
+                shapes.rrect(im, (badge_x - 14, row_h / 2 - 14, badge_x + 14, row_h / 2 + 14), 14,
+                             fill=(*accent, 240 if v == 1 else 190))
+                ctx.book.get(18, True).draw(im, (badge_x, row_h / 2 + 1), "!" if is_trap else str(i),
+                                            _contrast_ink(accent), "mm")
+                f, ls, lh = fit(ctx.book, txt, w - 78, row_h - 16, 42, where=f"v2-body {txt[:20]}")
                 cy = (row_h - lh * len(ls)) / 2 + lh / 2
                 for li, ln in enumerate(ls):
-                    draw_markup(im, f, 14, cy + li * lh, ln, ink, **th.mark())
+                    draw_markup(im, f, 54, cy + li * lh, ln, ink, **th.mark())
                 return im
             return dr
 
-        els.append(Element(f"b{idx}", f"b{idx}", th.X0 + 30, by, make_line()))
+        els.append(Element(f"b{idx}", cue_name, th.X0 + 24, by, make_line(), variant=make_variant()))
 
     diag = intent.get("diagram_spec")
     callout = intent.get("callout")
@@ -530,6 +568,127 @@ def _takeaway_checklist_layout(slide: dict[str, Any], ctx: Any, intent: dict[str
     return els
 
 
+
+def _split_pair_item(text: str) -> tuple[str, str] | None:
+    """Split a comparison/antonym pair like 'दिवस × रात्र' or 'hot - cold' into (left, right)."""
+    for sep in (" × ", "×", " ⇄ ", "⇄", " ↔ ", "↔", " – ", " — ", " - ", " : "):
+        if sep in text:
+            left, right = text.split(sep, 1)
+            left, right = left.strip(), right.strip()
+            if left and right:
+                return left, right
+    return None
+
+
+def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> list[Any]:
+    """2-column visual comparison/antonym pair cards with vector bidirectional arrows and cue highlights."""
+    from vlp.render.layouts import Element, latest
+
+    th: Theme = ctx.theme
+    els: list[Any] = []
+    badge = stage_badge(ctx, str(intent.get("stage_label") or ""), str(intent.get("accent") or "green"))
+    if badge is not None:
+        els.append(badge)
+    if slide.get("heading"):
+        els.append(_v2_heading(ctx, slide["heading"]))
+
+    raw_body = slide.get("body") or slide.get("points") or []
+    items = [str(x).strip() for x in (raw_body if isinstance(raw_body, list) else [raw_body]) if str(x).strip()]
+    if not items:
+        return els
+
+    cols = 2 if len(items) > 2 else 1
+    rows_n = (len(items) + cols - 1) // cols
+    top = 278.0
+    bottom = float(th.H - 96)
+    gap_x = 30.0
+    gap_y = 22.0
+    cw = (ctx.width - gap_x * (cols - 1)) / cols
+    ch = min(195.0, (bottom - top - gap_y * max(0, rows_n - 1)) / max(1, rows_n))
+    dark = _is_dark(th)
+    ink = (245, 247, 250) if dark else th.ink
+    accent_names = ("blue", "green", "orange", "purple")
+
+    cue_total = int(slide.get("cue_count") or 0)
+    n_items = max(1, len(items))
+    for idx, raw_item in enumerate(items, 1):
+        r, c = divmod(idx - 1, cols)
+        cx = th.X0 + c * (cw + gap_x)
+        cy = top + r * (ch + gap_y)
+        acc = th.colour(accent_names[(idx - 1) % len(accent_names)])
+        fill, border = _surface(th, acc, tint=0.09 if not dark else 0.14)
+        hi_fill, hi_border = _surface(th, acc, tint=0.22 if not dark else 0.28)
+        pair = _split_pair_item(raw_item)
+        cue_idx = (1 + ((idx - 1) * cue_total) // n_items) if 0 < cue_total < n_items else idx
+        cue_name = f"b{cue_idx}"
+
+        def make_variant(cn: str = cue_name) -> Any:
+            def var(t: float, cues: dict[str, float]) -> int:
+                return 1 if latest(cues, t, "b") == cn else 0
+            return var
+
+        def make_card(
+            item_txt: str = raw_item,
+            item_pair: tuple[str, str] | None = pair,
+            accent: Colour = acc,
+            fl: Colour = fill,
+            br: Colour = border,
+            hfl: Colour = hi_fill,
+            hbr: Colour = hi_border,
+        ) -> Any:
+            def dr(v: int) -> Image.Image:
+                im = _rgba(cw, ch)
+                card_fill = hfl if v == 1 else fl
+                card_border = hbr if v == 1 else br
+                shapes.rrect(im, (4, 4, cw - 4, ch - 4), 22, fill=(*card_fill, 244),
+                             outline=(*card_border, 240 if v == 1 else 200), width=4 if v == 1 else 2)
+                shapes.rrect(im, (4, 18, 14, ch - 18), 5, fill=(*accent, 245))
+                if item_pair is not None:
+                    left_txt, right_txt = item_pair
+                    mid_x = cw / 2 + 6
+                    mid_y = ch / 2
+                    pill_w = (cw - 110) / 2
+                    pill_h = min(ch - 36, 108.0)
+                    py0 = (ch - pill_h) / 2
+                    py1 = py0 + pill_h
+                    pill_bg = (255, 255, 255, 225) if not dark else (30, 36, 48, 220)
+                    # Left word pill
+                    lx0, lx1 = 28.0, mid_x - 36.0
+                    shapes.rrect(im, (lx0, py0, lx1, py1), 16, fill=pill_bg, outline=(*accent, 140), width=2)
+                    f1, ls1, lh1 = fit(
+                        ctx.book, left_txt, max(80.0, pill_w - 20), pill_h - 14, 44, max_lines=2, where="pair-left",
+                    )
+                    y1 = py0 + (pill_h - lh1 * len(ls1)) / 2 + lh1 / 2
+                    for li, ln in enumerate(ls1):
+                        draw_markup(im, f1, (lx0 + lx1) / 2, y1 + li * lh1, ln, ink, centre=True, **th.mark())
+                    # Vector bidirectional arrow between left and right pills (zero glyph dependency)
+                    ax0, ax1 = mid_x - 24, mid_x + 24
+                    shapes.line(im, [(ax0, mid_y - 7), (ax1, mid_y - 7)], accent, 4)
+                    shapes.line(im, [(ax1 - 9, mid_y - 15), (ax1, mid_y - 7), (ax1 - 9, mid_y + 1)], accent, 4)
+                    shapes.line(im, [(ax1, mid_y + 7), (ax0, mid_y + 7)], accent, 4)
+                    shapes.line(im, [(ax0 + 9, mid_y - 1), (ax0, mid_y + 7), (ax0 + 9, mid_y + 15)], accent, 4)
+                    # Right word pill
+                    rx0, rx1 = mid_x + 36.0, cw - 20.0
+                    shapes.rrect(im, (rx0, py0, rx1, py1), 16, fill=pill_bg, outline=(*accent, 140), width=2)
+                    f2, ls2, lh2 = fit(
+                        ctx.book, right_txt, max(80.0, pill_w - 20), pill_h - 14, 44, max_lines=2, where="pair-right",
+                    )
+                    y2 = py0 + (pill_h - lh2 * len(ls2)) / 2 + lh2 / 2
+                    for li, ln in enumerate(ls2):
+                        draw_markup(im, f2, (rx0 + rx1) / 2, y2 + li * lh2, ln, ink, centre=True, **th.mark())
+                else:
+                    f, ls, lh = fit(ctx.book, item_txt, cw - 52, ch - 24, 44, max_lines=2, where="pair-fallback")
+                    y0 = (ch - lh * len(ls)) / 2 + lh / 2
+                    for li, ln in enumerate(ls):
+                        draw_markup(im, f, cw / 2, y0 + li * lh, ln, ink, centre=True, **th.mark())
+                return im
+            return dr
+
+        els.append(Element(f"b{idx}", cue_name, cx, cy, make_card(), variant=make_variant()))
+
+    return els
+
+
 def build_v2(slide: dict[str, Any], ctx: Any) -> list[Any] | None:
     """Dispatch VLP 2.0 contextual layouts when ``visual_intent`` is present; return None for legacy fallback."""
     intent = slide.get("visual_intent")
@@ -543,6 +702,8 @@ def build_v2(slide: dict[str, Any], ctx: Any) -> list[Any] | None:
 
     if family == "vocab_card_grid" and kind == "steps":
         return _vocab_card_grid(slide, ctx, intent)
+    if family == "pair_card_grid" and kind == "text" and slide.get("layout") != "question":
+        return _pair_card_grid(slide, ctx, intent)
     if family in ("split_callout", "exam_trap_callout") and kind == "text" and slide.get("layout") != "question":
         return _split_callout_layout(slide, ctx, intent)
     if family == "worked_steps" and kind == "steps":

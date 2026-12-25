@@ -24,6 +24,48 @@ _HUNDREDS = {1: "एकशे", 2: "दोनशे", 3: "तीनशे", 4: "
 _DEV = str.maketrans("०१२३४५६७८९", "0123456789")
 _NUMBER = re.compile(r"[0-9०-९]+")
 
+_ORDINAL_STEMS: dict[int, tuple[str, str, str]] = {
+    # (feminine, masculine, neuter)
+    1: ("पहिली", "पहिला", "पहिले"),
+    2: ("दुसरी", "दुसरा", "दुसरे"),
+    3: ("तिसरी", "तिसरा", "तिसरे"),
+    4: ("चौथी", "चौथा", "चौथे"),
+    5: ("पाचवी", "पाचवा", "पाचवे"),
+    6: ("सहावी", "सहावा", "सहावे"),
+    7: ("सातवी", "सातवा", "सातवे"),
+    8: ("आठवी", "आठवा", "आठवे"),
+    9: ("नववी", "नववा", "नववे"),
+    10: ("दहावी", "दहावा", "दहावे"),
+    11: ("अकरावी", "अकरावा", "अकरावे"),
+    12: ("बारावी", "बारावा", "बारावे"),
+}
+_ORDINAL_SUFFIX_INDEX: dict[str, int] = {
+    "ली": 0, "री": 0, "थी": 0, "वी": 0,
+    "ला": 1, "रा": 1, "था": 1, "वा": 1,
+    "ले": 2, "रे": 2, "थे": 2, "वे": 2,
+    "ल्या": 0, "ऱ्या": 0, "थ्या": 0, "व्या": 0,
+}
+_ORDINAL_RE = re.compile(
+    r"(?<![0-9०-९])([0-9०-९]{1,2})\s*(ल्या|ऱ्या|थ्या|व्या|ली|ला|ले|री|रा|रे|थी|था|थे|वी|वा|वे)(?![\u0900-\u097F])"
+)
+
+
+def spell_ordinals(text: str) -> str:
+    """Convert Marathi ordinal forms like 'इयत्ता ४ थी' -> 'इयत्ता चौथी', '१ ला' -> 'पहिला'."""
+    def rep(match: re.Match[str]) -> str:
+        num = int(match.group(1).translate(_DEV))
+        suffix = match.group(2)
+        forms = _ORDINAL_STEMS.get(num)
+        if forms is None:
+            return match.group(0)
+        if suffix in ("ल्या", "ऱ्या", "थ्या", "व्या"):
+            # Oblique form (e.g. '४ थ्या' -> 'चौथ्या')
+            base = forms[0][:-1]  # strip 'ी'
+            return base + "्या"
+        return forms[_ORDINAL_SUFFIX_INDEX[suffix]]
+
+    return _ORDINAL_RE.sub(rep, text)
+
 
 def number_words(n: int) -> str:
     """0 -> शून्य, 25 -> पंचवीस, 100 -> शंभर, 105 -> एकशे पाच, 2026 -> दोन हजार सव्वीस."""
@@ -45,7 +87,9 @@ def number_words(n: int) -> str:
 
 
 def spell_digits(text: str) -> str:
-    """Replace every run of digits (ASCII or Devanagari) with Marathi words. Long runs are read digit by digit."""
+    """Replace Marathi ordinals and runs of digits (ASCII or Devanagari) with Marathi words."""
+    text = spell_ordinals(text)
+
     def word(match: re.Match[str]) -> str:
         digits = match.group(0).translate(_DEV)
         if len(digits) > 9 or (len(digits) > 1 and digits.startswith("0")):

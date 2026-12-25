@@ -244,13 +244,53 @@ def canonical_chapter_title(series: Series, pdf_path: Path, chapter: textbook.Ch
     return chapter.title
 
 
-def _spoken(text: str, language: str) -> str:
+def _spoken(text: str, language: str, subject: str = "") -> str:
     cleaned = unicodedata.normalize("NFC", " ".join(str(text or "").split()))
     if not cleaned:
         return ""
     if language == "mr":
+        from vlp.speech import normalize_marathi_spoken_context
+
+        cleaned = normalize_marathi_spoken_context(cleaned, subject=subject)
         cleaned = spell_digits(cleaned)
     return cleaned
+
+
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[।.!?])\s+")
+
+
+def _is_pair_items(items: list[str]) -> bool:
+    if not items:
+        return False
+    seps = (" × ", "×", " ⇄ ", "⇄", " ↔ ", "↔", " – ", " — ", " - ", " : ")
+    hits = sum(1 for item in items if any(sep in item for sep in seps))
+    return hits >= max(1, (len(items) + 1) // 2)
+
+
+def _cued_explanation_say(
+    explanation: str,
+    points: list[str],
+    language: str,
+    subject: str = "",
+) -> tuple[list[str], int]:
+    """Split explanation into sentence-level @b1..@bK cued narration lines for progressive reveals."""
+    spoken_full = _spoken(explanation, language, subject=subject)
+    if not spoken_full:
+        return ["MISSING"], 0
+    sentences = [s.strip() for s in _SENTENCE_SPLIT_RE.split(spoken_full) if s.strip()]
+    if not sentences:
+        sentences = [spoken_full]
+    cue_cap = max(1, len(points))
+    say_lines: list[str] = []
+    cue_count = 0
+    for idx, sent in enumerate(sentences, 1):
+        pause = "0.5" if idx == len(sentences) else "0.3"
+        if idx <= cue_cap:
+            cue_count = idx
+            say_lines.append(f"@b{idx} ex:{sent}|{pause}")
+        else:
+            say_lines.append(f"ex:{sent}|{pause}")
+    return say_lines, cue_count
 
 
 def _spoken_number(n: int, language: str) -> str:
@@ -1788,18 +1828,33 @@ def build_syllabus_concept_lesson(
     c_expl, c_miss = _req_text(concept.get("explanation"))
     if c_miss:
         missing_fields.append("concept.explanation")
+    c_body = c_points or [subtopic_title]
+    c_say, c_cues = (["MISSING"], 0) if c_miss else _cued_explanation_say(c_expl, c_body, language, subject=subject)
     slides.append({
         "id": "s01-concept",
         "kind": "text",
+        "language": language,
         "stage": "concept",
         "pedagogy_stage": "concept",
         "section_id": "concept",
         "heading": c_title,
-        "points": c_points or [subtopic_title],
-        "body": c_points or [subtopic_title],
+        "points": c_body,
+        "body": c_body,
         "explanation": c_expl,
         "narration_is_explanation": not c_miss,
-        "say": [f"ex:{_spoken(c_expl, language)}|0.5" if not c_miss else "MISSING"],
+        "cue_count": c_cues,
+        "visual_intent": {
+            "purpose": "concept_overview",
+            "layout_family": "split_callout",
+            "stage_label": "संकल्पना" if language == "mr" else "Concept",
+            "accent": "blue",
+            "callout": {
+                "title": "मुख्य नियम" if language == "mr" else "Key Idea",
+                "body": c_body[0] if c_body else subtopic_title,
+                "accent": "blue",
+            },
+        },
+        "say": c_say,
     })
 
     # Stage 2: Examples
@@ -1812,18 +1867,36 @@ def build_syllabus_concept_lesson(
         missing_fields.append("examples.items")
     if ex_miss:
         missing_fields.append("examples.explanation")
+    ex_body = ex_items or ["MISSING"]
+    ex_say, ex_cues = (["MISSING"], 0) if ex_miss else _cued_explanation_say(ex_expl, ex_body, language, subject=subject)
+    ex_layout = "pair_card_grid" if _is_pair_items(ex_items) else "split_callout"
+    ex_intent: dict[str, Any] = {
+        "purpose": "guided_examples",
+        "layout_family": ex_layout,
+        "stage_label": "उदाहरणे" if language == "mr" else "Examples",
+        "accent": "green",
+    }
+    if ex_layout == "split_callout":
+        ex_intent["callout"] = {
+            "title": "लक्षात ठेवा" if language == "mr" else "Remember",
+            "body": ex_body[0] if ex_body else ex_heading,
+            "accent": "green",
+        }
     slides.append({
         "id": "s02-examples",
         "kind": "text",
+        "language": language,
         "stage": "examples",
         "pedagogy_stage": "guided_application",
         "section_id": "examples",
         "heading": ex_heading,
-        "points": ex_items or ["MISSING"],
-        "body": ex_items or ["MISSING"],
+        "points": ex_body,
+        "body": ex_body,
         "explanation": ex_expl,
         "narration_is_explanation": not ex_miss,
-        "say": [f"ex:{_spoken(ex_expl, language)}|0.5" if not ex_miss else "MISSING"],
+        "cue_count": ex_cues,
+        "visual_intent": ex_intent,
+        "say": ex_say,
     })
 
     # Stage 3: Common mistake
@@ -1834,19 +1907,35 @@ def build_syllabus_concept_lesson(
     cm_expl, cm_miss = _req_text(cm.get("explanation"))
     if cm_miss:
         missing_fields.append("common_mistake.explanation")
+    cm_body = cm_points or ["MISSING"]
+    cm_say, cm_cues = (["MISSING"], 0) if cm_miss else _cued_explanation_say(cm_expl, cm_body, language, subject=subject)
     slides.append({
         "id": "s03-common-mistake",
         "kind": "text",
+        "language": language,
         "stage": "common_mistake",
         "pedagogy_stage": "misconception",
         "section_id": "common_mistake",
         "heading": cm_heading,
-        "points": cm_points or ["MISSING"],
-        "body": cm_points or ["MISSING"],
+        "points": cm_body,
+        "body": cm_body,
         "explanation": cm_expl,
         "common_mistake": cm_expl,
         "narration_is_explanation": not cm_miss,
-        "say": [f"ex:{_spoken(cm_expl, language)}|0.5" if not cm_miss else "MISSING"],
+        "cue_count": cm_cues,
+        "visual_intent": {
+            "purpose": "misconception_warning",
+            "layout_family": "exam_trap_callout",
+            "stage_label": "सामान्य चूक" if language == "mr" else "Common Mistake",
+            "accent": "red",
+            "panel_title": "सावधान! परीक्षेतील सामान्य चूक" if language == "mr" else "Exam Trap Alert",
+            "callout": {
+                "title": "परीक्षेसाठी टिप" if language == "mr" else "Exam Tip",
+                "body": cm_body[-1] if cm_body else cm_heading,
+                "accent": "orange",
+            },
+        },
+        "say": cm_say,
     })
 
     # Stage 4: MCQs (exact printed option order, verified answer, method, why_right, why_wrong)
@@ -1913,17 +2002,42 @@ def build_syllabus_concept_lesson(
                     say.append(f"@ans ans:The accepted answers are options {nums}, {_spoken(joined, language)}.|0.5")
         else:
             say.append("MISSING")
+        why_steps: list[dict[str, Any]] = []
         if not m_miss:
-            say.append(f"@why ex:{_spoken(method, language)}|0.4")
+            say.append(f"@method ex:{_spoken(method, language, subject=subject)}|0.4")
+            why_steps.append({
+                "cue": "method",
+                "kind": "method",
+                "label": "सोडवण्याची पद्धत" if language == "mr" else "Solving Method",
+                "text": method,
+            })
         else:
             say.append("MISSING")
         if not wr_miss:
-            say.append(f"@why ex:{_spoken(why_right, language)}|0.4")
+            say.append(f"@why_right ex:{_spoken(why_right, language, subject=subject)}|0.4")
+            why_steps.append({
+                "cue": "why_right",
+                "kind": "right",
+                "option": ans if isinstance(ans, int) else None,
+                "label": "बरोबर उत्तर का?" if language == "mr" else "Why Correct",
+                "text": why_right,
+            })
         else:
             say.append("MISSING")
         for _opt_k, ww_txt in why_wrong.items():
             if ww_txt != "MISSING":
-                say.append(f"@why ex:{_spoken(ww_txt, language)}|0.35")
+                cue_name = f"why_wrong_{_opt_k}"
+                say.append(f"@{cue_name} ex:{_spoken(ww_txt, language, subject=subject)}|0.35")
+                why_steps.append({
+                    "cue": cue_name,
+                    "kind": "wrong",
+                    "option": int(_opt_k) if str(_opt_k).isdigit() else None,
+                    "label": (
+                        f"पर्याय ({_opt_k}) का चुकीचा?"
+                        if language == "mr" else f"Why Option ({_opt_k}) Is Wrong"
+                    ),
+                    "text": ww_txt,
+                })
             else:
                 say.append("MISSING")
 
@@ -1950,6 +2064,7 @@ def build_syllabus_concept_lesson(
             "why_right": why_right,
             "why_wrong": why_wrong,
             "why": why_right,
+            "why_steps": why_steps,
             "thinking_seconds": int(m.get("thinking_seconds") or 5),
             "say": say,
             "narration_is_explanation": not (
@@ -2000,6 +2115,7 @@ def build_syllabus_concept_lesson(
             "unit_weight": unit_weight,
             "subtopic_weight": subtopic_weight,
             "depth_profile": depth_profile,
+            "subject": subject.strip() or ("marathi" if language == "mr" else ""),
             "source_mode": resolved_source_mode,
             "strategy_id": strategy_id,
             "pedagogy_stages": [str(s.get("pedagogy_stage") or "") for s in slides],

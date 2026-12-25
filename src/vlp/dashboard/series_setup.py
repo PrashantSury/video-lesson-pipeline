@@ -6,6 +6,7 @@ no AI is used. A series file is created only when none exists, and never overwri
 
 from __future__ import annotations
 
+import contextlib
 import re
 from pathlib import Path
 from typing import Any
@@ -182,6 +183,13 @@ def create_series(project: Project, exam: str, klass: str, paper: str, subject: 
             handle.write(text)
     except FileExistsError:
         return key, False, f"The series {key} already exists. It is now selected."
+    syllabus_dir = project.root / "sources" / exam / klass / paper / subject / "syllabus"
+    has_local_syllabus = syllabus_dir.is_dir() and any(
+        p.is_file() and not p.name.startswith(".") for p in syllabus_dir.iterdir()
+    )
+    if has_local_syllabus:
+        with contextlib.suppress(SetupError, OSError, ValueError, yaml.YAMLError):
+            initialize_series_for_preparation(project, key)
     return key, True, f"Series {key} created."
 
 
@@ -379,13 +387,15 @@ def ensure_series_from_sources(
     resolved_lang = language or _infer_language(subject)
     key, created, msg = create_series(project, exam, klass, paper, subject, resolved_lang)
     if created and populate_syllabus:
-        episodes = syllabus_episodes_for_scope(
-            exam, klass, paper, subject, sources_root=project.root / "sources"
-        )
-        if episodes:
-            series_path = project.root / "content" / "series" / f"{key}.yaml"
-            raw = yaml.safe_load(series_path.read_text(encoding="utf-8")) or {}
-            if isinstance(raw, dict) and not raw.get("episodes"):
+        with contextlib.suppress(SetupError, OSError, ValueError, yaml.YAMLError):
+            initialize_series_for_preparation(project, key)
+        series_path = project.root / "content" / "series" / f"{key}.yaml"
+        raw = yaml.safe_load(series_path.read_text(encoding="utf-8")) or {}
+        if isinstance(raw, dict) and not raw.get("episodes"):
+            episodes = syllabus_episodes_for_scope(
+                exam, klass, paper, subject, sources_root=project.root / "sources"
+            )
+            if episodes:
                 raw["episodes"] = episodes
                 series_path.write_text(
                     "# Auto-created from sources/ with official syllabus sub-topics.\n"

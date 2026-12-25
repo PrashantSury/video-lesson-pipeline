@@ -433,6 +433,35 @@ class PronunciationCheck:
         )
 
 
+_LANGUAGE_SUBJECTS = frozenset({
+    "marathi", "marathi_prose", "marathi_poetry", "english", "hindi", "sanskrit", "मराठी",
+})
+
+
+def _extract_pronunciation_numbers(text: str, *, subject: str = "") -> list[str]:
+    """Extract numbers for pronunciation comparison.
+
+    For language subjects (e.g. Marathi/English), keep all digit-written numbers and multi-digit
+    spoken numbers (>= 10) while ignoring single-digit conversational word counts ('दोन शब्द',
+    'सहा उदाहरणे', 'पर्याय एक..चार') that naturally appear in teacher narration.
+    """
+    subj = subject.strip().lower().replace("-", "_").replace(" ", "_")
+    if subj not in _LANGUAGE_SUBJECTS:
+        return extract_numbers(text)
+    normalized = normalize_digits(text)
+    out: list[str] = []
+    for item in find_spoken_numbers(normalized):
+        if item.ambiguous_one:
+            continue
+        try:
+            numeric = abs(float(item.value))
+        except ValueError:
+            numeric = 0.0
+        if numeric >= 10:
+            out.append(normalize_number(item.value))
+    return out
+
+
 def check_pronunciation(
     spoken_text: str | None,
     displayed_text: str | None,
@@ -442,6 +471,7 @@ def check_pronunciation(
     speech_rate_wpm: float | None = None,
     min_wpm: float = DEFAULT_MIN_WPM,
     max_wpm: float = DEFAULT_MAX_WPM,
+    subject: str = "",
 ) -> PronunciationCheck:
     """Compare what is spoken with what is displayed and check script hygiene.
 
@@ -460,8 +490,8 @@ def check_pronunciation(
         return PronunciationCheck(BLOCKED, spoken, displayed, (), tuple(extract_numbers(displayed)), (), tuple(defects),
                                   "Spoken text missing; pronunciation cannot be verified.")
 
-    spoken_numbers = tuple(extract_numbers(spoken))
-    displayed_numbers = tuple(extract_numbers(displayed))
+    spoken_numbers = tuple(_extract_pronunciation_numbers(spoken, subject=subject))
+    displayed_numbers = tuple(_extract_pronunciation_numbers(displayed, subject=subject))
     spoken_only = sorted((Counter(spoken_numbers) - Counter(displayed_numbers)).elements(), key=_num_sort)
     displayed_only = sorted((Counter(displayed_numbers) - Counter(spoken_numbers)).elements(), key=_num_sort)
     if spoken_only or displayed_only:
@@ -574,6 +604,27 @@ class CaptionSyncCheck:
         )
 
 
+def _effective_gap_ms(
+    start_ms: int,
+    end_ms: int,
+    allowed_pause_windows: Sequence[tuple[int, int]],
+) -> int:
+    """Subtract intentional practice-pause / countdown windows from an inter-caption gap."""
+    raw = max(0, end_ms - start_ms)
+    if raw == 0 or not allowed_pause_windows:
+        return raw
+    covered = 0
+    for p_start, p_end in allowed_pause_windows:
+        ov_start = max(start_ms, p_start)
+        ov_end = min(end_ms, p_end)
+        if ov_end > ov_start:
+            covered += ov_end - ov_start
+    if covered > 0:
+        # Allow small natural breath/transition margin around a declared thinking timer.
+        return max(0, raw - covered - 600)
+    return raw
+
+
 def check_caption_sync(
     caption_cues: Sequence[Mapping[str, Any]] | None,
     *,
@@ -581,6 +632,7 @@ def check_caption_sync(
     audio_dead_air: Mapping[str, int] | None = None,
     max_drift_ms: int = DEFAULT_MAX_DRIFT_MS,
     max_dead_air_ms: int = DEFAULT_MAX_DEAD_AIR_MS,
+    allowed_pause_windows: Sequence[tuple[int, int]] = (),
 ) -> CaptionSyncCheck:
     """Check caption timing drift against spoken boundaries and flag dead air / arbitrary padding.
 
@@ -632,7 +684,7 @@ def check_caption_sync(
 
     dead_air: dict[str, int] = dict(audio_dead_air or {})
     ordered = sorted(spans)
-    gaps = [max(0, b[0] - a[1]) for a, b in itertools.pairwise(ordered)]
+    gaps = [_effective_gap_ms(a[1], b[0], allowed_pause_windows) for a, b in itertools.pairwise(ordered)]
     if gaps:
         dead_air["max_inter_caption_gap_ms"] = max(gaps)
     if "leading_silence_ms" not in dead_air and ordered:
@@ -660,7 +712,7 @@ def check_caption_sync(
                             reason)
 
 
-_QUESTION_KINDS = frozenset({"practice_question", "question", "practice"})
+_QUESTION_KINDS = frozenset({"practice_question", "practice_prompt", "question", "practice"})
 _PAUSE_KINDS = frozenset({"practice_pause", "pause", "think_pause", "countdown"})
 _REVEAL_KINDS = frozenset({"practice_reveal", "reveal", "answer", "answer_reveal"})
 
@@ -932,6 +984,7 @@ def evaluate_voiced_g1b(
         pronunciation = check_pronunciation(
             spoken_text, displayed_text, key_terms=key_terms, displayed_key_terms=displayed_key_terms,
             speech_rate_wpm=metrics.speech_rate_wpm if (metrics and word_count is not None) else None,
+            subject=subject,
         )
         checks.append(_check_entry("pronunciation", pronunciation.status, pronunciation.reason))
         defects.extend(pronunciation.defects)
@@ -949,8 +1002,10 @@ def evaluate_voiced_g1b(
                 "longest_internal_silence_ms": detail.longest_internal_silence_ms(_practice_pause_windows(semantic_cues)),
             }
         duration = metrics.duration_ms if metrics else None
+        pause_windows = _practice_pause_windows(semantic_cues)
         caption = check_caption_sync(caption_cues, audio_duration_ms=duration, audio_dead_air=dead_air,
-                                     max_drift_ms=max_drift_ms, max_dead_air_ms=max_dead_air_ms)
+                                     max_drift_ms=max_drift_ms, max_dead_air_ms=max_dead_air_ms,
+                                     allowed_pause_windows=pause_windows)
         checks.append(_check_entry("caption_sync", caption.status, caption.reason))
         defects.extend(caption.defects)
 
