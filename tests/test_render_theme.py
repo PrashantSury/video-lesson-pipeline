@@ -94,7 +94,8 @@ def test_scene_kind_routes_to_dark_or_light(kind, mode):
     assert kind in BUILDERS  # every layout kind is covered by exactly one mode
     assert (kind in chai.DARK_KINDS) != (kind in chai.LIGHT_KINDS)
     th = compositor("chai_hybrid").theme.for_kind(kind)
-    assert th.mode == mode and th.name == f"chai_{mode}"
+    # Default chai_hybrid now draws every stage with the ChaiCode Dark Slate look.
+    assert th.mode == "slate" and th.name == "chai_slate"
 
 
 def test_slide_mode_override_and_single_mode_themes():
@@ -114,10 +115,8 @@ def test_compositor_draws_each_slide_with_its_mode_background():
         built = comp.build_slide(i, timing())
         seen[slide["kind"]] = built.theme.mode
         lum = luminance(built.background, (900, 20, 1000, 40))  # empty canvas at the top centre
-        assert (lum < 60) == (built.theme.mode == "dark"), (slide["kind"], lum)
-        assert lum < 60 or lum > 200
-    assert seen == {"hook": "dark", "steps": "dark", "flow": "light", "mcq": "light", "practice": "light",
-                    "recap": "dark", "text": "light"}
+        assert lum < 60, (slide["kind"], lum)  # Dark Slate background on every stage
+    assert set(seen.values()) == {"slate"} and len(seen) == 7
 
 
 # ---------------------------------------------------------------- backdrop cache and speed
@@ -180,7 +179,7 @@ def test_option_states_and_tip_cards_differ_in_chai_light():
     ans = comp.frame(comp.build_slide(i, timing(ans=2.0)), 15.0)
     assert not np.array_equal(np.asarray(idle), np.asarray(ans))
     st = comp.theme.for_kind("mcq").option_style
-    assert st(2).check == chai.LIGHT.green and st(0).check is None and st(3).text == chai.LIGHT.muted
+    assert st(2).check == chai.SLATE.green and st(0).check is None and st(3).text == chai.SLATE.muted
 
 
 # ---------------------------------------------------------------- markup, shapes

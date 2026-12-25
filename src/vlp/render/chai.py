@@ -80,6 +80,18 @@ LIGHT = Palette(
     timer={"fill": (255, 255, 255), "outline": hex2rgb("#B98A45"), "pie": hex2rgb("#F4E6CE"), "text": hex2rgb("#5A3E1B")},
 )
 
+SLATE = replace(
+    DARK, name="slate", bg=hex2rgb("#11151D"), head=hex2rgb("#FFF7EB"), body=hex2rgb("#E5E7EB"),
+    muted=hex2rgb("#94A3B8"), chip_stroke=hex2rgb("#334155"), chip_text=hex2rgb("#CBD5E1"),
+    card_fill=(255, 255, 255, 10), card_stroke=hex2rgb("#334155"), cream=hex2rgb("#FDE68A"),
+    green=hex2rgb("#4ADE80"), track=hex2rgb("#1F2937"), prog=hex2rgb("#F5A623"),
+    tip_stroke=hex2rgb("#F5A623"), tip_fill=(245, 166, 35, 28), accent_line=hex2rgb("#F5A623"),
+    colours={"black": hex2rgb("#FFF7EB"), "blue": hex2rgb("#E5E7EB"), "red": hex2rgb("#FDA4AF"),
+             "green": hex2rgb("#4ADE80"), "orange": hex2rgb("#FDE68A"), "purple": hex2rgb("#C7D2FE"),
+             "yellow": hex2rgb("#FDE68A"), "pink": hex2rgb("#FDA4AF")},
+    timer={"fill": (17, 21, 29), "outline": hex2rgb("#FDE68A"), "pie": hex2rgb("#3B3320"), "text": hex2rgb("#FFF7EB")},
+)
+
 # ---- which slide kinds use which mode (the one place this is decided)
 DARK_KINDS = frozenset({"hook", "steps", "recap"})  # title/intro, concept/definition/rule rows + exam tip, summary
 LIGHT_KINDS = frozenset({"flow", "mcq", "practice", "text"})  # step-by-step solving, quiz/practice, passages
@@ -139,6 +151,15 @@ def backdrop(mode: str, w: int, h: int) -> Image.Image:
         arr[:] = LIGHT.bg
         a = _glow(w, h, w / 2, -60 * k, 1100 * k, 560 * k, 1.6)[..., None] * 0.7
         arr += (np.array(hex2rgb("#F1DDB8"), np.float32) - arr) * a
+    elif mode == "slate":
+        t = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None, None]
+        top_c = np.array(hex2rgb("#11151D"), np.float32)
+        bot_c = np.array(hex2rgb("#171D28"), np.float32)
+        arr[:] = top_c * (1 - t) + bot_c * t
+        amber = _glow(w, h, w * 0.92, -30 * k, 760 * k, 520 * k, 1.7)[..., None]
+        arr += amber * (np.array([245, 166, 35], np.float32) * 0.16)
+        indigo = _glow(w, h, w * 0.06, h + 30 * k, 720 * k, 500 * k, 1.7)[..., None]
+        arr += indigo * (np.array([79, 70, 229], np.float32) * 0.14)
     else:
         raise ValueError(f"unknown chai mode '{mode}'")
     arr += np.random.default_rng(7).random((h, w, 1), dtype=np.float32) - 0.5  # dither: no gradient banding
@@ -343,6 +364,17 @@ class ChaiLight(ChaiTheme):
     mode = "light"
 
 
+class ChaiSlate(ChaiTheme):
+    """ChaiCode Dark Slate: slate gradient, amber + indigo glows, light text."""
+
+    name = "chai_slate"
+    vibe = "ChaiCode Dark Slate: slate gradient with warm amber and indigo glow"
+    best_for = "Default look for every stage, class and subject"
+    palette = SLATE
+    mode = "slate"
+    font_theme = "chai_hybrid"
+
+
 @register_theme
 class ChaiHybrid(ChaiDark):
     """ChaiCode Dark + ChaiCode Warm Light, picked per slide by `mode_for`."""
@@ -354,10 +386,11 @@ class ChaiHybrid(ChaiDark):
 
     def __init__(self, book: Any, width: int, height: int):
         super().__init__(book, width, height)
-        self.modes: dict[str, ChaiTheme] = {"dark": ChaiDark(book, width, height), "light": ChaiLight(book, width, height)}
+        self.modes: dict[str, ChaiTheme] = {"dark": ChaiDark(book, width, height), "light": ChaiLight(book, width, height),
+                                            "slate": ChaiSlate(book, width, height)}
 
     def for_kind(self, kind: str | None, slide: dict[str, Any] | None = None) -> Theme:
-        return self.modes[mode_for(kind, slide)]
+        return self.modes["slate"]  # ChaiCode Dark Slate on every stage
 
     def background(self, header, kind_label, footer, logo, *, kind=None, progress=None):  # type: ignore[override]
         return self.for_kind(kind).background(header, kind_label, footer, logo, kind=kind, progress=progress)

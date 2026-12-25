@@ -65,6 +65,41 @@ STAGE_ACCENTS: dict[str, tuple[Colour, Colour]] = {
 }
 PAIR_LEFT = ((217, 119, 6), (254, 243, 199), (120, 53, 15))    # golden amber pill, dark amber ink
 PAIR_RIGHT = ((67, 56, 202), (224, 231, 255), (30, 27, 75))    # twilight indigo pill, deep indigo ink
+# Dark-glass stage styling for the ChaiCode Dark Slate look.
+DARK_STAGE_ACCENTS: dict[str, Colour] = {
+    "concept": (253, 230, 138),
+    "examples": (253, 230, 138),
+    "common_mistake": (253, 164, 175),
+    "misconception": (253, 164, 175),
+    "practice": (147, 197, 253),
+    "mcq": (147, 197, 253),
+    "recap": (253, 230, 138),
+    "revision": (253, 230, 138),
+}
+DARK_STAGE_TINTS: dict[str, tuple[Colour, float]] = {
+    "concept": ((245, 166, 35), 0.16),
+    "examples": ((245, 166, 35), 0.12),
+    "common_mistake": ((244, 63, 94), 0.14),
+    "misconception": ((244, 63, 94), 0.14),
+    "practice": ((37, 60, 110), 0.45),
+    "mcq": ((37, 60, 110), 0.45),
+    "recap": ((245, 166, 35), 0.14),
+    "revision": ((245, 166, 35), 0.14),
+}
+DARK_PAIR_LEFT = ((245, 166, 35), (58, 46, 24), (253, 230, 138))    # amber border, dark amber glass, #FDE68A text
+DARK_PAIR_RIGHT = ((99, 102, 241), (32, 36, 70), (199, 210, 254))   # indigo border, dark indigo glass, #C7D2FE text
+EMERALD = (74, 222, 128)
+
+
+def _dark_glass(th: Theme, stage: str, boost: float = 0.0) -> tuple[Colour, Colour, Colour] | None:
+    """(fill, border, accent) dark-glass card colours for a stage, or None when the stage has no styling."""
+    tint = DARK_STAGE_TINTS.get(stage)
+    if tint is None:
+        return None
+    colour, amount = tint
+    fill = _mix(th.board, colour, min(0.85, amount + boost))
+    accent = DARK_STAGE_ACCENTS[stage]
+    return fill, _mix(accent, th.board, 0.25), accent
 
 
 def _stage_key(slide: dict[str, Any]) -> str:
@@ -73,7 +108,7 @@ def _stage_key(slide: dict[str, Any]) -> str:
 
 def _stage_accent(slide: dict[str, Any], th: Theme, fallback: Colour) -> Colour:
     if _is_dark(th):
-        return fallback
+        return DARK_STAGE_ACCENTS.get(_stage_key(slide), fallback)
     found = STAGE_ACCENTS.get(_stage_key(slide))
     return found[0] if found else fallback
 
@@ -423,6 +458,9 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
     if not _is_dark(th) and _stage_key(slide) in STAGE_ACCENTS:
         fill = STAGE_ACCENTS[_stage_key(slide)][1]
         border = _mix(accent, (255, 255, 255), 0.45)
+    glass = _dark_glass(th, _stage_key(slide)) if _is_dark(th) else None
+    if glass is not None:
+        fill, border, _acc = glass
     dark = _is_dark(th)
     ink = (245, 247, 250) if dark else th.ink
 
@@ -463,6 +501,13 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
         hi_fill, hi_border = (219, 234, 254), (30, 58, 138)
         ok_col = (5, 150, 105)
         ok_fill, ok_border = (209, 250, 229), (5, 150, 105)
+    if dark and glass is not None:
+        hi_fill = _mix(fill, accent, 0.16)
+        hi_border = accent
+    if dark and _stage_key(slide) == "practice":
+        practice_theme = True
+        ok_col = EMERALD
+        ok_fill, ok_border = _mix(th.board, (22, 101, 52), 0.55), EMERALD
 
     inner_top = top + header_h + 18.0
     bh = (avail_h - header_h - 36.0) / max(1, len(body))
@@ -523,7 +568,11 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
                     py0 = (row_h - pill_h) / 2
                     py1 = py0 + pill_h
                     pill_bg = (255, 255, 255, 235) if not dark else (30, 36, 48, 225)
+                    if dark and practice_theme:
+                        pill_bg = (27, 38, 64, 240)  # deep slate-blue practice pills
                     p_outline = (*ok_col, 200) if v == 2 else (*accent, 175)
+                    if dark and practice_theme and v != 2:
+                        p_outline = (96, 125, 190, 230)
                     # Left pill
                     lx0, lx1 = px0, mid_x - 32.0
                     shapes.rrect(im, (lx0, py0, lx1, py1), 16, fill=pill_bg, outline=p_outline, width=2)
@@ -553,8 +602,10 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
                     shapes.line(im, [(ax0 + 8, mid_y - 1), (ax0, mid_y + 6), (ax0 + 8, mid_y + 13)], arr_col, 4)
                     # Right pill
                     rx0, rx1 = mid_x + 32.0, w - 18.0
-                    r_bg = (240, 253, 244, 240) if (v == 2 and not dark) else (
+                    r_bg = (20, 62, 45, 245) if (v == 2 and dark and practice_theme) else (
+                        (240, 253, 244, 240) if (v == 2 and not dark) else (
                         (255, 251, 235, 235) if ("_" in right_w_txt and not dark) else pill_bg
+                    )
                     )
                     shapes.rrect(im, (rx0, py0, rx1, py1), 16, fill=r_bg, outline=p_outline, width=2)
                     if ri_key:
@@ -688,8 +739,9 @@ def _takeaway_checklist_layout(slide: dict[str, Any], ctx: Any, intent: dict[str
         fill, border = (255, 251, 235), (217, 168, 92)
         hi_fill, hi_border = (254, 243, 199), (180, 83, 9)
     elif _stage_key(slide) in ("recap", "revision"):
-        acc = (243, 196, 120)
-        fill, border = _mix(th.board, acc, 0.10), _mix(acc, th.board, 0.45)
+        acc = (253, 230, 138)
+        fill, border = _mix(th.board, (245, 166, 35), 0.14), _mix(acc, th.board, 0.35)
+        hi_fill, hi_border = _mix(th.board, (245, 166, 35), 0.26), acc
         hi_fill, hi_border = _mix(th.board, acc, 0.22), acc
 
     for idx, pt in enumerate(pts, 1):
@@ -788,14 +840,18 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
         cx = th.X0 + c * (cw + gap_x)
         cy = top + r * (ch + gap_y)
         acc = th.colour(accent_names[(idx - 1) % len(accent_names)])
-        themed = not dark
-        if themed:
+        themed = True
+        if not dark:
             acc = STAGE_ACCENTS["examples"][0]
         fill, border = _surface(th, acc, tint=0.09 if not dark else 0.14)
         hi_fill, hi_border = _surface(th, acc, tint=0.22 if not dark else 0.28)
-        if themed:
+        if not dark:
             fill, border = (255, 251, 235), (217, 168, 92)
             hi_fill, hi_border = (254, 243, 199), (180, 83, 9)
+        else:
+            acc = (253, 230, 138)
+            fill, border = _mix(th.board, (255, 255, 255), 0.04), (51, 65, 85)
+            hi_fill, hi_border = _mix(th.board, (245, 166, 35), 0.12), (180, 140, 70)
         rev_item = reveal_list[idx - 1] if idx - 1 < len(reveal_list) else ""
         cue_idx = (1 + ((idx - 1) * cue_total) // n_items) if 0 < cue_total < n_items else idx
         cue_name = f"b{cue_idx}"
@@ -840,8 +896,10 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
                 card_accent = ok_col if v == 2 else accent
                 card_fill = ok_fill if v == 2 else (hfl if active else fl)
                 card_border = ok_border if v == 2 else (hbr if active else br)
-                if v == 2 and is_themed:
+                if v == 2 and is_themed and not dark:
                     card_accent, card_fill, card_border = (5, 150, 105), (209, 250, 229), (5, 150, 105)
+                elif v == 2 and is_themed:
+                    card_accent, card_fill, card_border = EMERALD, _mix(th.board, (22, 101, 52), 0.55), EMERALD
                 shapes.rrect(im, (4, 4, cw - 4, ch - 4), 22, fill=(*card_fill, 246),
                              outline=(*card_border, 245 if active else 205), width=4 if active else 2)
                 shapes.rrect(im, (4, 18, 14, ch - 18), 5, fill=(*card_accent, 250))
@@ -860,8 +918,12 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
                     def _draw_word_pill(x0: float, x1: float, word: str, where: str) -> None:
                         p_bg, p_outline, p_ink = pill_bg, pill_outline, ink
                         if is_themed and v != 2:
-                            side = PAIR_LEFT if where == "pair-left" else PAIR_RIGHT
-                            p_bg, p_outline, p_ink = (*side[1], 250), (*side[0], 235), side[2]
+                            if dark:
+                                side = DARK_PAIR_LEFT if where == "pair-left" else DARK_PAIR_RIGHT
+                                p_bg, p_outline, p_ink = (*side[1], 235), (*side[0], 235), side[2]
+                            else:
+                                side = PAIR_LEFT if where == "pair-left" else PAIR_RIGHT
+                                p_bg, p_outline, p_ink = (*side[1], 250), (*side[0], 235), side[2]
                         shapes.rrect(im, (x0, py0, x1, py1), 16, fill=p_bg, outline=p_outline, width=3 if is_themed else 2)
                         icon_key = resolve_word_icon(word)
                         if icon_key is not None:
@@ -893,10 +955,15 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
                     if show_right:
                         _draw_word_pill(mid_x + 36.0, cw - 20.0, right_txt, "pair-right")
                     else:
-                        shapes.rrect(im, (mid_x + 36.0, py0, cw - 20.0, py1), 16, fill=(248, 250, 252, 200),
-                                     outline=(148, 163, 184, 200), width=2)
+                        if dark:
+                            shapes.rrect(im, (mid_x + 36.0, py0, cw - 20.0, py1), 16, fill=(30, 36, 52, 220),
+                                         outline=(100, 116, 139, 220), width=2)
+                        else:
+                            shapes.rrect(im, (mid_x + 36.0, py0, cw - 20.0, py1), 16, fill=(248, 250, 252, 200),
+                                         outline=(148, 163, 184, 200), width=2)
                         f_q = ctx.book.get(44, True)
-                        f_q.draw(im, ((mid_x + 36.0 + cw - 20.0) / 2, (py0 + py1) / 2), "?", (100, 116, 139), "mm")
+                        f_q.draw(im, ((mid_x + 36.0 + cw - 20.0) / 2, (py0 + py1) / 2), "?",
+                                 (148, 163, 184) if dark else (100, 116, 139), "mm")
                 else:
                     f, ls, lh = fit(ctx.book, cur_txt, cw - 52, ch - 24, 44, max_lines=2, where="pair-fallback")
                     y0 = (ch - lh * len(ls)) / 2 + lh / 2

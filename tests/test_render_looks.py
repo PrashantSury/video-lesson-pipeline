@@ -264,9 +264,9 @@ def test_contact_sheet_tiles_are_real_renders(tmp_path):
         r, c = divmod(i, 4)
         x, y = left + c * (320 + gap), top + r * (tile_h + label + gap)
         means.append(im[y + 5:y + tile_h - 5, x + 5:x + 315].mean(axis=(0, 1)))
-    # Chai Hybrid draws a steps slide exactly like Chai Dark.
-    assert len({tuple(np.round(m)) for m in means}) == len(ALL) - 1
-    assert np.allclose(means[0], means[1]) and not np.allclose(means[0], means[2])
+    # Chai Hybrid now draws every slide with its own ChaiCode Dark Slate look, distinct from Chai Dark.
+    assert len({tuple(np.round(m)) for m in means}) == len(ALL)
+    assert not np.allclose(means[0], means[1]) and not np.allclose(means[0], means[2])
     assert not report.overflow and not report.missing_glyphs
     frame = render_scene("masterji", "mcq")
     assert frame.size == (1920, 1080)

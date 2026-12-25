@@ -357,8 +357,20 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
                 return im
             st = th.option_style(v)
             gp = fx_pad(th)
+            dark_mcq = slide.get("kind") == "mcq" and not gp and _is_dark_theme(th)
             themed = slide.get("kind") == "mcq" and not gp and not _is_dark_theme(th)
-            if themed:
+            if dark_mcq:
+                # Dark Slate MCQ: deep slate-blue cards, emerald reveal for the right answer
+                if v == 2:
+                    fill_c, stroke_c, width_c = (20, 62, 45, 255), (74, 222, 128), 4
+                elif v == 1:
+                    fill_c, stroke_c, width_c = (30, 48, 86, 255), (147, 197, 253), 4
+                elif v == 3:
+                    fill_c, stroke_c, width_c = (24, 30, 42, 255), (71, 85, 105), 2
+                else:
+                    fill_c, stroke_c, width_c = (27, 38, 64, 255), (71, 95, 150), 2
+                shapes.rrect(im, (6, 6, ow, oh), 18, fill=fill_c, outline=(*stroke_c, 240), width=width_c)
+            elif themed:
                 # Worked MCQ: crisp navy option cards, emerald reveal for the right answer
                 navy, emerald = (30, 58, 138), (5, 150, 105)
                 if v == 2:
@@ -376,6 +388,8 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             font, lines, _ = fit(ctx.book, text, ow - 60 - (60 if st.check else 0), oh - 20, 56,
                                  max_lines=1, where=f"option {i}")
             text_col = ((71, 85, 105) if v == 3 else (15, 23, 42)) if themed else st.text
+            if dark_mcq:
+                text_col = (148, 163, 184) if v == 3 else (255, 247, 235)
             draw_markup(im, font, 30, oh / 2 + 4, lines[0], text_col, **th.mark())
             if v == 2 and st.check is not None:
                 shapes.check(im, ow - 50, oh / 2 + 4, 34, st.check, 5)
