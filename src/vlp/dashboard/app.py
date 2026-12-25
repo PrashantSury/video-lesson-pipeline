@@ -539,6 +539,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             if post_path == "/api/v2/prep/build":
                 self.post_v2_prep_build()
                 return
+            if post_path == "/api/v2/prep/upgrade-plan":
+                self.post_v2_prep_upgrade_plan()
+                return
+            if post_path == "/api/v2/prep/backup-revision":
+                self.post_v2_prep_backup_revision()
+                return
             if post_path == "/api/v2/prep/produce":
                 self.post_v2_prep_produce()
                 return
@@ -1468,9 +1474,53 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             series_key = str(payload.get("series") or "").strip()
             episode_id = str(payload.get("episode") or "").strip()
             force = bool(payload.get("force", False))
+            raw_style = payload.get("teaching_style")
+            teaching_style = str(raw_style).strip() if isinstance(raw_style, str) and raw_style.strip() else None
             try:
                 result = build_objective_lesson_preview(
-                    project, series_key, episode_id, force=force
+                    project, series_key, episode_id, force=force, teaching_style=teaching_style
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_upgrade_plan(self) -> None:
+            from vlp.dashboard.prep_workspace import plan_episode_upgrade
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            raw_chunks = payload.get("chunk_ids")
+            chunk_ids = [str(c).strip() for c in raw_chunks if str(c).strip()] if isinstance(raw_chunks, list) else None
+            try:
+                result = plan_episode_upgrade(
+                    project,
+                    str(payload.get("series") or "").strip(),
+                    str(payload.get("episode") or "").strip(),
+                    str(payload.get("mode") or "").strip(),
+                    teaching_style=str(payload.get("teaching_style") or "").strip() or None,
+                    theme=str(payload.get("theme") or "").strip() or None,
+                    voice=str(payload.get("voice") or "").strip() or None,
+                    chunk_ids=chunk_ids,
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_backup_revision(self) -> None:
+            from vlp.dashboard.prep_workspace import backup_existing_revision
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            try:
+                result = backup_existing_revision(
+                    project,
+                    str(payload.get("series") or "").strip(),
+                    str(payload.get("episode") or "").strip(),
+                    reason=str(payload.get("reason") or "pre-upgrade"),
                 )
             except PrepWorkspaceError as exc:
                 self.json_reply(exc.status, {"error": exc.message})

@@ -143,6 +143,15 @@ export function renderObjectiveDetail(data, handlers = {}) {
     el("span", data.video_status?.video_exists ? "Video exists" : "No video yet", "pill pill-" + (data.video_status?.video_exists ? "success" : "muted")),
   );
 
+  const styleSelect = el("select", null, "select");
+  styleSelect.id = "prep-teaching-style";
+  styleSelect.setAttribute("aria-label", "Teaching style");
+  const recId = data.teaching_style_recommendation?.recommended_style || "contextual_hybrid";
+  styleSelect.add(new Option(`Auto (${recId})`, "auto"));
+  for (const st of (Array.isArray(data.teaching_styles) ? data.teaching_styles : [])) {
+    styleSelect.add(new Option(st.label || st.style_id, st.style_id));
+  }
+
   const actions = el("div", null, "prep-actions-row");
   const prepareBtn = el("button", "Prepare content", "btn");
   prepareBtn.type = "button";
@@ -152,7 +161,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
   const buildBtn = el("button", "Build & preview lesson", "btn");
   buildBtn.type = "button";
   buildBtn.id = "prep-run-build";
-  buildBtn.onclick = () => handlers.onBuild?.();
+  buildBtn.onclick = () => handlers.onBuild?.(styleSelect.value);
 
   const videoBtn = el("button", "Make video", "btn btn-primary");
   videoBtn.type = "button";
@@ -161,7 +170,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
   videoBtn.title = data.render_eligible ? "Start video production for this objective" : "Complete all missing fields before making the video";
   videoBtn.onclick = () => handlers.onMakeVideo?.();
 
-  actions.append(prepareBtn, buildBtn, videoBtn);
+  actions.append(styleSelect, prepareBtn, buildBtn, videoBtn);
   header.append(heading, metaLine, statusRow, actions);
   root.append(header);
 
@@ -346,9 +355,45 @@ export function renderObjectiveDetail(data, handlers = {}) {
     });
   });
 
+  const upgradeCard = el("section", null, "stat-card prep-upgrade-controls");
+  upgradeCard.id = "prep-upgrade-controls";
+  upgradeCard.append(el("h4", "Upgrade & regeneration controls"));
+  const revCount = Array.isArray(data.revisions) ? data.revisions.length : 0;
+  upgradeCard.append(el("p", `Preserved revisions: ${revCount}. Originals are backed up before re-rendering.`, "prep-note"));
+  const modeRow = el("div", null, "prep-actions-row");
+  const modeSelect = el("select", null, "select");
+  modeSelect.id = "prep-upgrade-mode";
+  modeSelect.setAttribute("aria-label", "Upgrade mode");
+  const modes = Array.isArray(data.upgrade_modes) && data.upgrade_modes.length
+    ? data.upgrade_modes
+    : [
+      {id: "rebuild_rerender", label: "Rebuild & Re-render"},
+      {id: "render_only", label: "Render only"},
+      {id: "selective_scene", label: "Selective scene/audio regeneration"},
+      {id: "qa_only", label: "QA-only revalidation"},
+    ];
+  for (const m of modes) modeSelect.add(new Option(m.label || m.id, m.id));
+  const themeInput = el("input", null, "select");
+  themeInput.id = "prep-upgrade-theme";
+  themeInput.placeholder = "Theme override (optional)";
+  const voiceInput = el("input", null, "select");
+  voiceInput.id = "prep-upgrade-voice";
+  voiceInput.placeholder = "Voice override (optional)";
+  const previewUpgradeBtn = el("button", "Preview upgrade impact", "btn");
+  previewUpgradeBtn.type = "button";
+  previewUpgradeBtn.id = "prep-upgrade-preview";
+  previewUpgradeBtn.onclick = () => handlers.onPreviewUpgrade?.({
+    mode: modeSelect.value,
+    teaching_style: styleSelect.value,
+    theme: themeInput.value.trim(),
+    voice: voiceInput.value.trim(),
+  });
+  modeRow.append(modeSelect, themeInput, voiceInput, previewUpgradeBtn);
+  upgradeCard.append(modeRow);
+
   const grid = el("div", null, "prep-grid");
   grid.append(srcCard, missingCard, qCard);
-  root.append(grid, advancedEditor, renderHumanGateCard());
+  root.append(grid, upgradeCard, advancedEditor, renderHumanGateCard());
   return root;
 }
 
@@ -517,12 +562,17 @@ export async function showPrep(container, isCurrent) {
         feedback.textContent = res.ok ? (save_to_bank ? "Edits saved and added to reusable teaching bank." : "Edits saved.") : (updated.error || "Save failed.");
         if (res.ok) renderDetail(updated);
       },
-      async onBuild() {
+      async onBuild(teachingStyle) {
         feedback.textContent = "Building lesson preview…";
         const res = await fetch("/api/v2/prep/build", {
           method: "POST",
           headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
-          body: JSON.stringify({series: data.series, episode: data.episode_id, force: true}),
+          body: JSON.stringify({
+            series: data.series,
+            episode: data.episode_id,
+            force: true,
+            teaching_style: teachingStyle && teachingStyle !== "auto" ? teachingStyle : undefined,
+          }),
         });
         const built = await res.json();
         feedback.textContent = built.message || (res.ok ? "Lesson preview built." : (built.error || "Build failed."));
@@ -536,6 +586,22 @@ export async function showPrep(container, isCurrent) {
           card.append(ol);
           previewHost.replaceChildren(card);
         }
+      },
+      async onPreviewUpgrade(opts) {
+        feedback.textContent = "Checking upgrade impact…";
+        const res = await fetch("/api/v2/prep/upgrade-plan", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+          body: JSON.stringify({series: data.series, episode: data.episode_id, ...opts}),
+        });
+        const plan = await res.json();
+        if (!res.ok) {
+          feedback.textContent = plan.error || "Could not compute upgrade plan.";
+          return;
+        }
+        const status = plan.eligible ? "Eligible" : `Blocked: ${(plan.block_reasons || []).join(" ")}`;
+        const rev = plan.preserves_original_revision ? " Original revision will be preserved." : "";
+        feedback.textContent = `${plan.label}: ${status}.${rev}`;
       },
       async onMakeVideo() {
         feedback.textContent = "Starting video production…";

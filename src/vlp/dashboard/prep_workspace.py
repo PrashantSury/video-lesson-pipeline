@@ -20,6 +20,7 @@ import importlib
 import json
 import os
 import re
+import shutil
 import tempfile
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -953,6 +954,8 @@ def _enrich_objective_payload(
         "approval_invalidated": bool(raw.get("approval_invalidated", False)),
         "teaching_style_recommendation": style_rec,
         "teaching_styles": list_teaching_styles(),
+        "revisions": list_episode_revisions(series, episode_id),
+        "upgrade_modes": [{"id": k, **v} for k, v in UPGRADE_MODES.items()],
         **human_gate_flags(),
     }
 
@@ -1245,5 +1248,179 @@ def check_video_production_eligibility(
         "block_reasons": block_reasons,
         "lesson_exists": bool(video_status.get("lesson_exists")),
         "state": str(video_status.get("state") or "planned"),
+        **human_gate_flags(),
+    }
+
+
+UPGRADE_MODES: dict[str, dict[str, Any]] = {
+    "rebuild_rerender": {
+        "label": "Rebuild & Re-render",
+        "description": "Rebuild lesson from current sources, style, and pedagogy; back up existing video; re-render and run QA.",
+        "requires_rebuild": True,
+        "requires_render": True,
+        "requires_qa": True,
+        "invalidates_approval": True,
+    },
+    "render_only": {
+        "label": "Render only",
+        "description": "Keep current lesson JSON and re-render video (e.g. after theme or voice change), then run QA.",
+        "requires_rebuild": False,
+        "requires_render": True,
+        "requires_qa": True,
+        "invalidates_approval": True,
+    },
+    "selective_scene": {
+        "label": "Selective scene/audio regeneration",
+        "description": "Regenerate only specified dirty chunk(s), restitch into final.mp4, and re-run QA.",
+        "requires_rebuild": False,
+        "requires_render": True,
+        "requires_qa": True,
+        "invalidates_approval": True,
+    },
+    "qa_only": {
+        "label": "QA-only revalidation",
+        "description": "Re-run technical and educational QA checks on existing final.mp4 without re-rendering.",
+        "requires_rebuild": False,
+        "requires_render": False,
+        "requires_qa": True,
+        "invalidates_approval": False,
+    },
+}
+
+
+def list_episode_revisions(series: Series, episode_id: str) -> list[dict[str, Any]]:
+    """List preserved non-destructive backups for an episode under revisions/."""
+    rev_root = series.episode_dir(episode_id) / "revisions"
+    if not rev_root.is_dir():
+        return []
+    out: list[dict[str, Any]] = []
+    for entry in sorted(rev_root.iterdir(), reverse=True):
+        if not entry.is_dir() or entry.is_symlink():
+            continue
+        files = sorted(p.name for p in entry.iterdir() if p.is_file() and not p.is_symlink())
+        mp4 = entry / "final.mp4"
+        out.append({
+            "revision_id": entry.name,
+            "path": str(entry),
+            "files": files,
+            "has_video": mp4.is_file(),
+            "video_bytes": mp4.stat().st_size if mp4.is_file() else 0,
+        })
+    return out
+
+
+def backup_existing_revision(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    *,
+    reason: str = "pre-upgrade",
+) -> dict[str, Any]:
+    """Non-destructively snapshot existing final.mp4, qa.json, and lesson JSON before upgrade."""
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    ep_dir = series.episode_dir(episode_id)
+    lesson_path = series.lesson_path(episode_id)
+    safe_reason = re.sub(r"[^a-zA-Z0-9_-]+", "-", reason.strip() or "pre-upgrade").strip("-")[:32]
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    rev_dir = ep_dir / "revisions" / f"{stamp}-{safe_reason}"
+    copied: list[str] = []
+    candidates = [
+        ("final.mp4", ep_dir / "final.mp4"),
+        ("qa.json", ep_dir / "qa.json"),
+        ("review.md", ep_dir / "review.md"),
+        ("lesson.json", lesson_path),
+    ]
+    existing = [(name, path) for name, path in candidates if path.is_file() and not path.is_symlink()]
+    if not existing:
+        return {
+            "backed_up": False,
+            "revision_id": "",
+            "files": [],
+            "message": "No existing artifacts found to back up.",
+            **human_gate_flags(),
+        }
+    rev_dir.mkdir(parents=True, exist_ok=True)
+    for name, src in existing:
+        shutil.copy2(src, rev_dir / name)
+        copied.append(name)
+    return {
+        "backed_up": True,
+        "revision_id": rev_dir.name,
+        "path": str(rev_dir),
+        "files": copied,
+        "message": f"Preserved {len(copied)} artifact(s) in revision {rev_dir.name}.",
+        **human_gate_flags(),
+    }
+
+
+def plan_episode_upgrade(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    mode: str,
+    *,
+    teaching_style: str | None = None,
+    theme: str | None = None,
+    voice: str | None = None,
+    chunk_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    """Validate and preview the impact of an upgrade/regeneration action without mutating files."""
+    clean_mode = mode.strip().lower()
+    if clean_mode not in UPGRADE_MODES:
+        valid = ", ".join(UPGRADE_MODES)
+        raise PrepWorkspaceError(f"Unknown upgrade mode '{mode}'. Supported modes: {valid}.", status=400)
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    workspace = inspect_objective(project, series_key, episode_id)
+    spec = UPGRADE_MODES[clean_mode]
+
+    resolved_style: str | None = None
+    if teaching_style is not None and teaching_style.strip():
+        from vlp.teaching_styles import TeachingStyleError, resolve_teaching_style
+
+        try:
+            style_obj, _ = resolve_teaching_style(
+                teaching_style.strip(),
+                subject=str(workspace.get("subject") or ""),
+                concept_family=str(workspace.get("concept_family") or ""),
+                objective_title=str(workspace.get("topic_title") or ""),
+                source_mode=str(workspace.get("source_mode") or ""),
+                language=series.language,
+            )
+            resolved_style = style_obj.style_id
+        except TeachingStyleError as exc:
+            raise PrepWorkspaceError(str(exc), status=400) from exc
+
+    video_status = workspace["video_status"]
+    block_reasons: list[str] = []
+    if clean_mode == "rebuild_rerender" and not workspace["render_eligible"]:
+        block_reasons.extend(workspace["render_block_reasons"])
+    if clean_mode == "qa_only" and not video_status.get("video_exists"):
+        block_reasons.append("No existing final.mp4 found to revalidate with QA.")
+    if clean_mode == "selective_scene" and not chunk_ids:
+        block_reasons.append("Specify at least one chunk ID for selective scene/audio regeneration.")
+    if spec["invalidates_approval"] and video_status.get("protected"):
+        block_reasons.append(
+            f"Episode is currently in protected state '{video_status['state']}'; "
+            "changing output revokes stale approval and requires a fresh human review."
+        )
+
+    return {
+        "mode": clean_mode,
+        "label": spec["label"],
+        "description": spec["description"],
+        "series": series_key,
+        "episode_id": episode_id,
+        "teaching_style": resolved_style,
+        "theme": (theme or "").strip() or None,
+        "voice": (voice or "").strip() or None,
+        "affected_chunks": list(chunk_ids or []),
+        "requires_rebuild": bool(spec["requires_rebuild"]),
+        "requires_render": bool(spec["requires_render"]),
+        "requires_qa": bool(spec["requires_qa"]),
+        "invalidates_approval": bool(spec["invalidates_approval"]),
+        "preserves_original_revision": bool(video_status.get("video_exists") and spec["requires_render"]),
+        "existing_revisions": list_episode_revisions(series, episode_id),
+        "eligible": len(block_reasons) == 0,
+        "block_reasons": block_reasons,
         **human_gate_flags(),
     }
