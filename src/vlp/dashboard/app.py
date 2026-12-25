@@ -117,6 +117,14 @@ from vlp.dashboard.sprint17_workflow import (
     resolve_workspace_lesson_path,
     save_slide_edit_workflow,
 )
+from vlp.dashboard.studio import (
+    StudioError,
+    create_studio_series,
+    get_studio_publish_preview,
+    get_studio_topic_status,
+    list_studio_series,
+    run_studio_topic_pipeline,
+)
 from vlp.dashboard.themes import (
     ThemeError,
     list_themes,
@@ -133,6 +141,7 @@ UI_FILES = {
     "/ui/index.html": "text/html",
     "/ui/css/base.css": "text/css",
     "/ui/css/themes.css": "text/css",
+    "/ui/css/studio.css": "text/css",
     "/ui/js/batch-history.js": "text/javascript",
     "/ui/js/board.js": "text/javascript",
     "/ui/js/navigation.js": "text/javascript",
@@ -141,6 +150,7 @@ UI_FILES = {
     "/ui/js/views.js": "text/javascript",
     "/ui/js/planner.js": "text/javascript",
     "/ui/js/prep.js": "text/javascript",
+    "/ui/js/studio.js": "text/javascript",
     "/ui/js/slide-editor.js": "text/javascript",
     "/ui/js/library.js": "text/javascript",
     "/ui/js/list-controls.js": "text/javascript",
@@ -448,6 +458,15 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if path == "/api/ollama/status":
                     self.get_ollama_status()
                     return
+                if path == "/api/studio/series":
+                    self.get_studio_series()
+                    return
+                if path == "/api/studio/topics/status":
+                    self.get_studio_topic_status(query)
+                    return
+                if path == "/api/studio/topics/publish-preview":
+                    self.get_studio_publish_preview(query)
+                    return
                 if path == "/api/health":
                     self.send(200, "application/json", json.dumps(health_snapshot(project, now)).encode())
                     return
@@ -556,6 +575,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/v2/prep/bulk":
                 self.post_v2_prep_bulk()
+                return
+            if post_path == "/api/studio/series/create":
+                self.post_studio_series_create()
+                return
+            if post_path == "/api/studio/topics/run":
+                self.post_studio_topic_run()
                 return
             # Drain bounded bodies before early denials so Windows can deliver the HTTP status.
             try:
@@ -965,7 +990,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     temp_path.unlink(missing_ok=True)
                 self.send(503, "application/json", b'{"error":"The textbook could not be saved. Try again."}')
 
-        def _read_source_json(self) -> dict[str, Any] | None:
+        def _read_source_json(self, *, max_bytes: int = 64 * 1024) -> dict[str, Any] | None:
             origin = f"http://127.0.0.1:{cast(HTTPServer, self.server).server_port}"
             if not self.valid_host() or self.headers.get_all("Origin") != [origin]:
                 self.reject_upload(403, b'{"error":"Local origin required."}')
@@ -979,7 +1004,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return None
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 64 * 1024:
+                if not 0 < length <= max_bytes:
                     raise ValueError
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
                 if not isinstance(payload, dict):
@@ -1633,6 +1658,82 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.json_reply(exc.status, {"error": exc.message})
                 return
             self.json_reply(200, result)
+
+        def get_studio_series(self) -> None:
+            self.json_reply(200, list_studio_series(project))
+
+        def get_studio_topic_status(self, query: dict[str, list[str]]) -> None:
+            series_key = query.get("series", [""])[0]
+            episode_id = query.get("episode", [""])[0]
+            try:
+                result = get_studio_topic_status(project, series_key, episode_id)
+            except StudioError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def get_studio_publish_preview(self, query: dict[str, list[str]]) -> None:
+            series_key = query.get("series", [""])[0]
+            episode_id = query.get("episode", [""])[0]
+            try:
+                result = get_studio_publish_preview(project, series_key, episode_id)
+            except StudioError as exc:
+                self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def post_studio_series_create(self) -> None:
+            payload = self._read_source_json(max_bytes=68 * 1024 * 1024)
+            if payload is None:
+                return
+            try:
+                result = create_studio_series(project, payload)
+            except StudioError as exc:
+                self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
+                return
+            self.json_reply(201 if result.get("created") else 200, result)
+
+        def post_studio_topic_run(self) -> None:
+            nonlocal child
+            payload = self._read_source_json()
+            if payload is None:
+                return
+
+            def queue_render(s_key: str, ep_id: str, tts_voice: str) -> tuple[str | None, str | None]:
+                nonlocal child
+                with controls:
+                    if child is not None and child.poll() is None:
+                        return None, "Another production worker is already running."
+                    project.output_dir.mkdir(parents=True, exist_ok=True)
+                    try:
+                        with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
+                            plan = Plan(project, s_key)
+                            change_fields: dict[str, Any] = {"action": "start", "series": s_key, "episodes": ep_id}
+                            if tts_voice:
+                                change_fields["tts"] = tts_voice
+                            new_run_id = plan.change(change_fields)
+                        if not new_run_id:
+                            return None, "Production batch could not be queued for this topic."
+                        child = subprocess.Popen(
+                            command(project.root, "resume", new_run_id, plan.redo),
+                            cwd=project.root,
+                            stdin=subprocess.DEVNULL,
+                        )
+                        return new_run_id, None
+                    except Timeout:
+                        return None, "Another batch holds the project lock."
+                    except (PlanError, PageError, ValueError, KeyError) as exc:
+                        return None, str(exc)
+                    except (OSError, sqlite3.Error, WorkflowError):
+                        return None, "Workflow unavailable."
+
+            try:
+                result = run_studio_topic_pipeline(project, payload, queue_render_fn=queue_render)
+            except StudioError as exc:
+                self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
+                return
+            status_code = 202 if result.get("status") == "queued" else 200
+            self.json_reply(status_code, result)
         def json_reply(self, status: int, payload: dict) -> None:
             self.send(status, "application/json", json.dumps(payload).encode())
 

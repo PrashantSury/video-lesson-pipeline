@@ -1,0 +1,858 @@
+/* VLP Lesson Studio — Unified 3-Stage Minimal UI */
+
+function esc(value) {
+  const span = document.createElement("span");
+  span.textContent = value == null ? "" : String(value);
+  return span.innerHTML;
+}
+
+function csrfToken() {
+  return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+}
+
+async function apiGet(url) {
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
+async function apiPost(url, payload) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-VLP-Token": csrfToken(),
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Action failed");
+  return data;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Could not read " + file.name));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function showStudio(container, options = {}) {
+  const openAdmin = typeof options.openAdmin === "function" ? options.openAdmin : () => {};
+  const isActive = typeof options.isActive === "function" ? options.isActive : () => true;
+
+  const state = {
+    stage: 1, // 1 | 2 | 3
+    seriesList: [],
+    teachingStyles: [],
+    languages: [
+      { key: "mr", label: "Marathi" },
+      { key: "en", label: "English" },
+      { key: "hi", label: "Hindi" },
+    ],
+    selectedSeriesKey: "",
+    selectedEpisode: "",
+    topicStatus: null,
+    publishPreview: null,
+    ollama: { available: false, models: [], recommended_model: "" },
+    settings: {
+      useOllama: true,
+      ollamaModel: "",
+      teachingStyle: "",
+    },
+    settingsOpen: false,
+    busy: false,
+    banner: null, // { type: "info"|"success"|"error", text: "" }
+    pollTimer: null,
+  };
+
+  function clearPoll() {
+    if (state.pollTimer) {
+      clearTimeout(state.pollTimer);
+      state.pollTimer = null;
+    }
+  }
+
+  function currentSeries() {
+    return state.seriesList.find(s => s.series === state.selectedSeriesKey) || state.seriesList[0] || null;
+  }
+
+  function currentTopic() {
+    const s = currentSeries();
+    if (!s) return null;
+    return (s.topics || []).find(t => t.episode === state.selectedEpisode) || (s.topics || [])[0] || null;
+  }
+
+  function setBanner(text, type = "info") {
+    state.banner = text ? { text, type } : null;
+  }
+
+  async function refreshSeries(preserveSelection = true) {
+    const data = await apiGet("/api/studio/series");
+    if (!isActive()) return;
+    state.seriesList = Array.isArray(data.series) ? data.series : [];
+    state.teachingStyles = Array.isArray(data.teaching_styles) ? data.teaching_styles : [];
+    if (Array.isArray(data.languages) && data.languages.length) {
+      state.languages = data.languages;
+    }
+    if (!preserveSelection || !state.seriesList.some(s => s.series === state.selectedSeriesKey)) {
+      state.selectedSeriesKey = state.seriesList[0]?.series || "";
+    }
+    const ser = currentSeries();
+    if (ser) {
+      if (!state.settings.teachingStyle) {
+        state.settings.teachingStyle = ser.recommended_teaching_style || "";
+      }
+      if (!preserveSelection || !(ser.topics || []).some(t => t.episode === state.selectedEpisode)) {
+        state.selectedEpisode = ser.topics?.[0]?.episode || "";
+      }
+    }
+  }
+
+  async function refreshOllama() {
+    try {
+      const data = await apiGet("/api/ollama/status");
+      if (!isActive()) return;
+      state.ollama = {
+        available: Boolean(data.available),
+        models: Array.isArray(data.models) ? data.models : [],
+        recommended_model: String(data.recommended_model || ""),
+      };
+      if (!state.settings.ollamaModel && state.ollama.recommended_model) {
+        state.settings.ollamaModel = state.ollama.recommended_model;
+      }
+    } catch {
+      state.ollama = { available: false, models: [], recommended_model: "" };
+    }
+  }
+
+  async function loadTopicStatus(seriesKey, episodeId) {
+    const url = `/api/studio/topics/status?series=${encodeURIComponent(seriesKey)}&episode=${encodeURIComponent(episodeId)}`;
+    const data = await apiGet(url);
+    if (!isActive()) return;
+    state.topicStatus = data;
+    const isRunning = (data.steps || []).some(step => step.status === "running");
+    clearPoll();
+    if (isRunning && state.stage === 2) {
+      state.pollTimer = setTimeout(async () => {
+        if (!isActive() || state.stage !== 2) return;
+        try {
+          await loadTopicStatus(seriesKey, episodeId);
+          render();
+        } catch {
+          // Stop polling silently on transient failure
+        }
+      }, 3000);
+    }
+  }
+
+  async function loadPublishPreview(seriesKey, episodeId) {
+    const url = `/api/studio/topics/publish-preview?series=${encodeURIComponent(seriesKey)}&episode=${encodeURIComponent(episodeId)}`;
+    const data = await apiGet(url);
+    if (!isActive()) return;
+    state.publishPreview = data;
+  }
+
+  async function openStage2(seriesKey, episodeId, { runMode = null } = {}) {
+    state.selectedSeriesKey = seriesKey;
+    state.selectedEpisode = episodeId;
+    state.stage = 2;
+    setBanner(null);
+    render();
+
+    if (runMode) {
+      state.busy = true;
+      setBanner(runMode === "regenerate" ? "Backing up previous version and regenerating video…" : "Running unified VLP pipeline…", "info");
+      render();
+      try {
+        const res = await apiPost("/api/studio/topics/run", {
+          series: seriesKey,
+          episode: episodeId,
+          mode: runMode,
+          teaching_style: state.settings.teachingStyle || undefined,
+          use_ollama: state.settings.useOllama,
+          ollama_model: state.settings.ollamaModel || undefined,
+        });
+        if (!isActive()) return;
+        state.topicStatus = res.topic || state.topicStatus;
+        if (Array.isArray(res.steps) && state.topicStatus) {
+          state.topicStatus.steps = res.steps;
+        }
+        if (res.status === "queued") {
+          setBanner("Video generation started. Preview will appear automatically when ready.", "success");
+          clearPoll();
+          state.pollTimer = setTimeout(() => loadTopicStatus(seriesKey, episodeId).then(render), 3000);
+        } else if (res.status === "needs_content") {
+          setBanner("Some explanation fields are still missing. Click Edit Text / Tweak Style or start Ollama to fill them.", "info");
+        } else if (res.status === "busy") {
+          setBanner("Another video render is already running. Wait a moment and try Regenerate Video.", "error");
+        } else {
+          setBanner("Lesson rebuilt and ready.", "success");
+        }
+      } catch (err) {
+        setBanner(err.message || "Could not run lesson pipeline.", "error");
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    try {
+      await loadTopicStatus(seriesKey, episodeId);
+    } catch (err) {
+      setBanner(err.message || "Could not load topic status.", "error");
+    }
+    render();
+  }
+
+  async function openStage3() {
+    const ser = currentSeries();
+    const top = currentTopic();
+    if (!ser || !top) return;
+    clearPoll();
+    state.stage = 3;
+    setBanner(null);
+    render();
+    try {
+      await loadPublishPreview(ser.series, top.episode);
+    } catch (err) {
+      setBanner(err.message || "Could not load publish preview.", "error");
+    }
+    render();
+  }
+
+  function renderHeader() {
+    const ollamaLabel = state.ollama.available
+      ? `Ollama Local Ready${state.settings.ollamaModel || state.ollama.recommended_model ? " (" + (state.settings.ollamaModel || state.ollama.recommended_model) + ")" : ""}`
+      : "Ollama Off";
+
+    const styleOptions = state.teachingStyles.map(st => {
+      const sel = st.id === state.settings.teachingStyle ? " selected" : "";
+      return `<option value="${esc(st.id)}"${sel}>${esc(st.name || st.id)}</option>`;
+    }).join("");
+
+    const modelOptions = (state.ollama.models.length ? state.ollama.models : [state.settings.ollamaModel || "qwen2.5:7b"])
+      .filter(Boolean)
+      .map(m => `<option value="${esc(m)}"${m === state.settings.ollamaModel ? " selected" : ""}>${esc(m)}</option>`)
+      .join("");
+
+    return `
+      <header class="studio-header">
+        <div class="studio-brand">
+          <span class="studio-logo" aria-hidden="true">V</span>
+          <span class="studio-brand-name">VLP Lesson Studio</span>
+          <span class="studio-mode-pill">3-Step Mode</span>
+        </div>
+        <div class="studio-header-right">
+          <span class="studio-ollama-pill ${state.ollama.available ? "is-ready" : ""}" id="studio-ollama-pill">
+            <span class="studio-ollama-dot" aria-hidden="true"></span>
+            ${esc(ollamaLabel)}
+          </span>
+          <button type="button" class="studio-btn studio-btn-subtle" id="studio-settings-btn" aria-expanded="${state.settingsOpen}">Settings</button>
+          <button type="button" class="studio-btn" id="studio-admin-btn">Admin ▾</button>
+
+          <div class="studio-settings-popover" id="studio-settings-popover" ${state.settingsOpen ? "" : "hidden"}>
+            <h3>Studio Defaults</h3>
+            <div class="studio-field">
+              <label for="studio-style-select">Teaching Style</label>
+              <select class="studio-select" id="studio-style-select">
+                <option value="">Auto (Recommended for subject)</option>
+                ${styleOptions}
+              </select>
+            </div>
+            <div class="studio-field">
+              <label>Local Ollama Auto-fill</label>
+              <div class="studio-toggle-row">
+                <span>Fill missing explanations locally</span>
+                <input type="checkbox" id="studio-ollama-toggle" ${state.settings.useOllama ? "checked" : ""}>
+              </div>
+            </div>
+            <div class="studio-field">
+              <label for="studio-model-select">Ollama Model</label>
+              <select class="studio-select" id="studio-model-select">${modelOptions}</select>
+            </div>
+          </div>
+        </div>
+      </header>
+    `;
+  }
+
+  function renderStepper() {
+    const s1 = state.stage === 1 ? "is-active" : "is-done";
+    const s2 = state.stage === 2 ? "is-active" : (state.stage > 2 ? "is-done" : "");
+    const s3 = state.stage === 3 ? "is-active" : "";
+    const n1 = state.stage > 1 ? "✓" : "1";
+    const n2 = state.stage > 2 ? "✓" : "2";
+    return `
+      <nav class="studio-stepper" aria-label="Lesson Studio Steps">
+        <button type="button" class="studio-step-btn ${s1}" data-step="1">
+          <span class="studio-step-num">${n1}</span> 1. Select Lesson
+        </button>
+        <span class="studio-step-line ${state.stage > 1 ? "is-done" : ""}" aria-hidden="true"></span>
+        <button type="button" class="studio-step-btn ${s2}" data-step="2">
+          <span class="studio-step-num">${n2}</span> 2. Generate &amp; Preview Video
+        </button>
+        <span class="studio-step-line ${state.stage > 2 ? "is-done" : ""}" aria-hidden="true"></span>
+        <button type="button" class="studio-step-btn ${s3}" data-step="3">
+          <span class="studio-step-num">3</span> 3. Review &amp; Publish
+        </button>
+      </nav>
+    `;
+  }
+
+  function renderStage1() {
+    const ser = currentSeries();
+    const seriesHtml = state.seriesList.length
+      ? state.seriesList.map(s => {
+          const active = ser && s.series === ser.series ? " is-selected" : "";
+          return `
+            <button type="button" class="studio-series-item${active}" data-series="${esc(s.series)}">
+              <div class="studio-series-name">${esc(s.title)}</div>
+              <div class="studio-series-meta">
+                <span>${s.topic_count} topics</span>
+                <span>·</span>
+                <span>${s.rendered_count} rendered</span>
+                <span>·</span>
+                <span>${esc(s.language_label)}</span>
+              </div>
+            </button>
+          `;
+        }).join("")
+      : `<div class="studio-empty">No syllabus series found yet. Click <strong>+ New Series</strong> to upload your syllabus &amp; textbook PDFs.</div>`;
+
+    const topics = ser?.topics || [];
+    const topicsHtml = !ser
+      ? `<div class="studio-empty">Select or create a series on the left to see its syllabus topics.</div>`
+      : topics.length
+        ? topics.map(t => {
+            const btnLabel = t.has_video ? "View / Regenerate →" : "Generate Video →";
+            const btnClass = t.has_video ? "studio-btn" : "studio-btn studio-btn-primary";
+            return `
+              <div class="studio-topic-row">
+                <div class="studio-topic-info">
+                  <div class="studio-topic-title">${esc(t.code && t.code !== t.title ? t.code + " — " + t.title : t.title)}</div>
+                  <div class="studio-topic-meta">
+                    <span class="studio-badge studio-badge-${esc(t.status)}">${esc(t.status_label)}</span>
+                    ${t.qa_passed ? '<span class="studio-badge studio-badge-rendered">QA Passed</span>' : ""}
+                    ${t.unit ? `<span>${esc(t.unit)}</span>` : ""}
+                  </div>
+                </div>
+                <button type="button" class="${btnClass}" data-run-topic="${esc(t.episode)}" data-has-video="${t.has_video ? "1" : "0"}">${btnLabel}</button>
+              </div>
+            `;
+          }).join("")
+        : `<div class="studio-empty">No topics parsed yet for <strong>${esc(ser.title)}</strong>. Upload a syllabus PDF in <strong>+ New Series</strong> to populate topics automatically.</div>`;
+
+    return `
+      <div class="studio-grid">
+        <section class="studio-card" aria-label="Syllabus Series">
+          <div class="studio-card-head">
+            <div>
+              <h2 class="studio-card-title">Syllabus Series</h2>
+              <div class="studio-card-sub">Auto-loaded from sources/</div>
+            </div>
+            <button type="button" class="studio-btn studio-btn-primary" id="studio-new-series-btn">+ New Series</button>
+          </div>
+          <div class="studio-series-list">${seriesHtml}</div>
+        </section>
+
+        <section class="studio-card" aria-label="Topics">
+          <div class="studio-card-head">
+            <div>
+              <h2 class="studio-card-title">${ser ? esc(ser.title) : "Syllabus Topics"}</h2>
+              <div class="studio-card-sub">${ser ? `${ser.topic_count} topics · Pick one to generate its video` : "Choose a series"}</div>
+            </div>
+          </div>
+          <div class="studio-topic-list">${topicsHtml}</div>
+        </section>
+      </div>
+    `;
+  }
+
+  function renderStage2() {
+    const ser = currentSeries();
+    const top = currentTopic();
+    const st = state.topicStatus;
+    const title = st?.title || top?.title || "Selected Topic";
+    const code = st?.code || top?.code || "";
+    const hasVideo = Boolean(st?.has_video || top?.has_video);
+    const videoUrl = st?.video_url || top?.video_url;
+    const steps = st?.steps || [
+      { id: "prepare", label: "1. Preparing lesson content", status: "pending", note: "Ready" },
+      { id: "ollama", label: "2. Auto-filling explanations", status: "pending", note: "Uses local Ollama if missing" },
+      { id: "rebuild", label: "3. Selecting visuals & building slides", status: "pending", note: "Visuals, icons & animations" },
+      { id: "render", label: "4. Generating voiceover & video", status: "pending", note: "1080p MP4 render" },
+      { id: "qa", label: "5. Automated quality check", status: "pending", note: "Audio, sync & practice timer" },
+    ];
+
+    const statusText = s => (
+      s === "done" ? "✓ Done" :
+      s === "running" ? "Running…" :
+      s === "attention" ? "Needs attention" : "Pending"
+    );
+
+    const qaPassed = Boolean(st?.qa?.passed);
+    const qaSummary = st?.qa?.summary || (qaPassed ? "Audio loudness, voice-to-slide sync, and Practice timer verified." : "Run video generation to complete automated quality checks.");
+
+    return `
+      <div class="studio-grid studio-grid-even">
+        <section class="studio-card" aria-label="Video Preview">
+          <div class="studio-card-head">
+            <div>
+              <h2 class="studio-card-title">Video Preview — ${esc(title)}${code ? ` (${esc(code)})` : ""}</h2>
+              <div class="studio-card-sub">${ser ? esc(ser.title) : ""}</div>
+            </div>
+          </div>
+
+          <div class="studio-video-frame">
+            ${hasVideo && videoUrl
+              ? `<video controls playsinline preload="metadata" src="${esc(videoUrl)}"></video>`
+              : `<div class="studio-video-empty">
+                  <strong>${state.busy ? "Generating preview video…" : "No rendered preview yet"}</strong>
+                  <span>Click <strong>Regenerate Video</strong> to run the unified VLP pipeline, or <strong>Edit Text / Tweak Style</strong> to adjust explanations first.</span>
+                </div>`}
+          </div>
+
+          <div class="studio-action-row">
+            <button type="button" class="studio-btn" id="studio-edit-drawer-btn" ${state.busy ? "disabled" : ""}>Edit Text / Tweak Style</button>
+            <button type="button" class="studio-btn" id="studio-regenerate-btn" ${state.busy ? "disabled" : ""}>Regenerate Video</button>
+          </div>
+        </section>
+
+        <section class="studio-card" aria-label="Generation Pipeline">
+          <div class="studio-card-head">
+            <h2 class="studio-card-title">Generation Pipeline</h2>
+            <span class="studio-card-sub">${hasVideo ? "Completed" : (state.busy ? "Running…" : "Ready")}</span>
+          </div>
+
+          <div class="studio-pipeline-list">
+            ${steps.map(step => `
+              <div class="studio-pipe-step">
+                <div>
+                  <div class="studio-pipe-label">${esc(step.label)}</div>
+                  <div class="studio-pipe-note">${esc(step.note)}</div>
+                </div>
+                <span class="studio-pipe-status is-${esc(step.status)}">${statusText(step.status)}</span>
+              </div>
+            `).join("")}
+          </div>
+
+          <div class="studio-qa-banner ${qaPassed ? "" : "is-warn"}">
+            <strong>${qaPassed ? "✓ All Quality Checks Passed" : "Quality Check Status"}</strong>
+            <p>${esc(qaSummary)}</p>
+          </div>
+
+          <button type="button" class="studio-btn studio-btn-primary" id="studio-to-stage3-btn" style="width:100%">
+            Continue to Review &amp; Publish →
+          </button>
+        </section>
+      </div>
+    `;
+  }
+
+  function renderStage3() {
+    const pv = state.publishPreview;
+    const ser = currentSeries();
+    const top = currentTopic();
+    const title = pv?.title || top?.title || "";
+    const description = pv?.description || "";
+    const visibility = pv?.visibility || "unlisted";
+    const playlist = pv?.playlist || ser?.title || "";
+    const thumbUrl = pv?.thumbnail_url || top?.thumbnail_url;
+    const checklist = pv?.checklist || [
+      { label: "Preview video rendered", passed: Boolean(top?.has_video) },
+      { label: "Video QA passed (audio, sync, visuals)", passed: Boolean(top?.qa_passed) },
+      { label: "Syllabus objective & MCQ order verified", passed: true },
+    ];
+    const lockNotice = pv?.lock_notice || "Approve & Publish stay locked until you explicitly enable publishing. Nothing uploads automatically.";
+
+    return `
+      <div class="studio-grid studio-grid-even">
+        <section class="studio-card" aria-label="YouTube Publish Details">
+          <div class="studio-card-head">
+            <h2 class="studio-card-title">YouTube Publish Details</h2>
+            <span class="studio-card-sub">Auto-generated · Editable</span>
+          </div>
+
+          <div class="studio-field">
+            <label for="studio-yt-title">Video Title</label>
+            <input type="text" class="studio-input" id="studio-yt-title" value="${esc(title)}">
+          </div>
+
+          <div class="studio-field">
+            <label for="studio-yt-desc">Description</label>
+            <textarea class="studio-textarea" id="studio-yt-desc" rows="7">${esc(description)}</textarea>
+          </div>
+
+          <div class="studio-field">
+            <label for="studio-yt-visibility">Visibility &amp; Playlist</label>
+            <select class="studio-select" id="studio-yt-visibility">
+              <option value="unlisted"${visibility === "unlisted" ? " selected" : ""}>Unlisted (Review First) · ${esc(playlist)}</option>
+              <option value="private"${visibility === "private" ? " selected" : ""}>Private · ${esc(playlist)}</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="studio-card" aria-label="Thumbnail &amp; Signoff">
+          <div class="studio-card-head">
+            <h2 class="studio-card-title">Thumbnail &amp; Signoff</h2>
+            <span class="studio-card-sub">Ready for your review</span>
+          </div>
+
+          <div class="studio-thumb-box ${thumbUrl ? "has-img" : ""}">
+            ${thumbUrl
+              ? `<img src="${esc(thumbUrl)}" alt="Video thumbnail preview">`
+              : `<span class="studio-thumb-chip">${esc((ser?.class_label || "Scholarship") + " · " + (ser?.subject || "Lesson"))}</span>
+                 <div class="studio-thumb-title">${esc(pv?.topic_title || top?.title || "Lesson Preview")}</div>
+                 <div class="studio-thumb-foot">Topic ${esc(pv?.code || top?.code || "")} · Concept + Exam MCQs</div>`}
+          </div>
+
+          <ul class="studio-checklist">
+            ${checklist.map(item => `
+              <li>
+                <span class="studio-check-icon ${item.passed ? "is-pass" : "is-wait"}">${item.passed ? "✓" : "○"}</span>
+                <span>${esc(item.label)}</span>
+              </li>
+            `).join("")}
+          </ul>
+
+          <div class="studio-lock-box" id="studio-lock-notice">
+            🔒 ${esc(lockNotice)}
+          </div>
+
+          <div class="studio-locked-actions">
+            <button type="button" class="studio-btn" id="studio-approve-btn" disabled title="Locked until publishing is enabled">Approve &amp; Signoff (Locked)</button>
+            <button type="button" class="studio-btn" id="studio-publish-btn" disabled title="Locked until publishing is enabled">Publish to YouTube</button>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function renderDialogs() {
+    const langOpts = state.languages.map(l => `<option value="${esc(l.key)}">${esc(l.label)}</option>`).join("");
+    return `
+      <dialog class="studio-dialog" id="studio-new-series-dialog" aria-labelledby="studio-new-series-title">
+        <div class="studio-dialog-head">
+          <h2 id="studio-new-series-title">+ New Syllabus Series</h2>
+          <button type="button" class="studio-btn studio-btn-subtle" id="studio-close-series-dialog">Close</button>
+        </div>
+        <form id="studio-new-series-form">
+          <div class="studio-form-grid">
+            <div class="studio-field">
+              <label for="ns-exam">Exam Name</label>
+              <input class="studio-input" id="ns-exam" name="exam" placeholder="MSCE Scholarship" required>
+            </div>
+            <div class="studio-field">
+              <label for="ns-class">Class</label>
+              <input class="studio-input" id="ns-class" name="class" placeholder="Class 4" required>
+            </div>
+            <div class="studio-field">
+              <label for="ns-paper">Paper</label>
+              <input class="studio-input" id="ns-paper" name="paper" value="Paper 1" required>
+            </div>
+            <div class="studio-field">
+              <label for="ns-subject">Subject</label>
+              <input class="studio-input" id="ns-subject" name="subject" placeholder="Marathi" required>
+            </div>
+          </div>
+          <div class="studio-field" style="margin-top:12px">
+            <label for="ns-language">Language</label>
+            <select class="studio-select" id="ns-language" name="language">${langOpts}</select>
+          </div>
+          <div class="studio-field">
+            <label for="ns-syllabus">Official Syllabus PDF (optional)</label>
+            <input class="studio-input" id="ns-syllabus" type="file" accept=".pdf,.txt">
+          </div>
+          <div class="studio-field">
+            <label for="ns-textbook">Textbook PDF (optional)</label>
+            <input class="studio-input" id="ns-textbook" type="file" accept=".pdf">
+          </div>
+          <div class="studio-field">
+            <label for="ns-practice">Practice / Previous Papers PDF (optional)</label>
+            <input class="studio-input" id="ns-practice" type="file" accept=".pdf" multiple>
+          </div>
+          <div id="ns-error" class="studio-banner is-error" hidden></div>
+          <div class="studio-action-row" style="margin-top:14px;justify-content:flex-end">
+            <button type="button" class="studio-btn studio-btn-subtle" id="studio-cancel-series-dialog">Cancel</button>
+            <button type="submit" class="studio-btn studio-btn-primary" id="ns-submit-btn">Create Series &amp; Load Topics</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog class="studio-dialog" id="studio-edit-dialog" aria-labelledby="studio-edit-title">
+        <div class="studio-dialog-head">
+          <h2 id="studio-edit-title">Edit Text / Tweak Style</h2>
+          <button type="button" class="studio-btn studio-btn-subtle" id="studio-close-edit-dialog">Close</button>
+        </div>
+        <div id="studio-edit-body">Loading lesson fields…</div>
+      </dialog>
+    `;
+  }
+
+  async function openEditDialog() {
+    const ser = currentSeries();
+    const top = currentTopic();
+    if (!ser || !top) return;
+    const dlg = container.querySelector("#studio-edit-dialog");
+    const body = container.querySelector("#studio-edit-body");
+    if (!dlg || !body) return;
+    body.innerHTML = "<p>Loading lesson explanations…</p>";
+    dlg.showModal();
+
+    try {
+      const obj = await apiGet(`/api/v2/prep/objective?series=${encodeURIComponent(ser.series)}&episode=${encodeURIComponent(top.episode)}`);
+      const tpl = obj.template || {};
+      const concept = typeof tpl.concept_explanation === "string" ? tpl.concept_explanation : "";
+      const mistake = typeof tpl.common_mistake === "string" ? tpl.common_mistake : "";
+      const styleOpts = state.teachingStyles.map(st =>
+        `<option value="${esc(st.id)}"${st.id === state.settings.teachingStyle ? " selected" : ""}>${esc(st.name || st.id)}</option>`
+      ).join("");
+
+      body.innerHTML = `
+        <div class="studio-field">
+          <label for="ed-style">Teaching Style</label>
+          <select class="studio-select" id="ed-style">
+            <option value="">Auto (Recommended)</option>
+            ${styleOpts}
+          </select>
+        </div>
+        <div class="studio-field">
+          <label for="ed-concept">Concept Explanation</label>
+          <textarea class="studio-textarea" id="ed-concept" rows="4">${esc(concept)}</textarea>
+        </div>
+        <div class="studio-field">
+          <label for="ed-mistake">Common Exam Mistake</label>
+          <textarea class="studio-textarea" id="ed-mistake" rows="3">${esc(mistake)}</textarea>
+        </div>
+        <div id="ed-msg" class="studio-banner" hidden></div>
+        <div class="studio-action-row" style="margin-top:12px;justify-content:space-between">
+          <button type="button" class="studio-btn" id="ed-ollama-btn" ${state.ollama.available ? "" : "disabled"}>Auto-fill with Ollama</button>
+          <div class="studio-action-row">
+            <button type="button" class="studio-btn studio-btn-subtle" id="ed-open-admin-prep">Full Editor (Admin)</button>
+            <button type="button" class="studio-btn studio-btn-primary" id="ed-save-btn">Save &amp; Regenerate</button>
+          </div>
+        </div>
+      `;
+
+      body.querySelector("#ed-open-admin-prep")?.addEventListener("click", () => {
+        dlg.close();
+        openAdmin("prep");
+      });
+
+      body.querySelector("#ed-ollama-btn")?.addEventListener("click", async () => {
+        const msg = body.querySelector("#ed-msg");
+        msg.hidden = false;
+        msg.className = "studio-banner";
+        msg.textContent = "Drafting missing explanations with local Ollama…";
+        try {
+          const filled = await apiPost("/api/v2/prep/ollama-fill", {
+            series: ser.series,
+            episode: top.episode,
+            model: state.settings.ollamaModel || undefined,
+          });
+          const nt = filled.template || {};
+          if (typeof nt.concept_explanation === "string") body.querySelector("#ed-concept").value = nt.concept_explanation;
+          if (typeof nt.common_mistake === "string") body.querySelector("#ed-mistake").value = nt.common_mistake;
+          msg.className = "studio-banner is-success";
+          msg.textContent = "Drafted missing fields with local Ollama. Review and click Save & Regenerate.";
+        } catch (err) {
+          msg.className = "studio-banner is-error";
+          msg.textContent = err.message || "Ollama auto-fill failed.";
+        }
+      });
+
+      body.querySelector("#ed-save-btn")?.addEventListener("click", async () => {
+        const msg = body.querySelector("#ed-msg");
+        state.settings.teachingStyle = body.querySelector("#ed-style").value;
+        const edits = {};
+        const cVal = body.querySelector("#ed-concept").value.trim();
+        const mVal = body.querySelector("#ed-mistake").value.trim();
+        if (cVal) edits.concept_explanation = cVal;
+        if (mVal) edits.common_mistake = mVal;
+        try {
+          if (Object.keys(edits).length) {
+            await apiPost("/api/v2/prep/edits", { series: ser.series, episode: top.episode, edits });
+          }
+          dlg.close();
+          await openStage2(ser.series, top.episode, { runMode: "regenerate" });
+        } catch (err) {
+          msg.hidden = false;
+          msg.className = "studio-banner is-error";
+          msg.textContent = err.message || "Could not save edits.";
+        }
+      });
+    } catch (err) {
+      body.innerHTML = `<div class="studio-banner is-error">${esc(err.message || "Could not load topic.")}</div>`;
+    }
+  }
+
+  function bindEvents() {
+    container.querySelector("#studio-admin-btn")?.addEventListener("click", () => {
+      clearPoll();
+      openAdmin("board");
+    });
+
+    container.querySelector("#studio-settings-btn")?.addEventListener("click", () => {
+      state.settingsOpen = !state.settingsOpen;
+      const pop = container.querySelector("#studio-settings-popover");
+      const btn = container.querySelector("#studio-settings-btn");
+      if (pop) pop.hidden = !state.settingsOpen;
+      if (btn) btn.setAttribute("aria-expanded", String(state.settingsOpen));
+    });
+
+    container.querySelector("#studio-style-select")?.addEventListener("change", e => {
+      state.settings.teachingStyle = e.target.value;
+    });
+
+    container.querySelector("#studio-ollama-toggle")?.addEventListener("change", e => {
+      state.settings.useOllama = Boolean(e.target.checked);
+    });
+
+    container.querySelector("#studio-model-select")?.addEventListener("change", e => {
+      state.settings.ollamaModel = e.target.value;
+    });
+
+    container.querySelectorAll("[data-step]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const step = Number(btn.dataset.step);
+        if (step === 1) {
+          clearPoll();
+          state.stage = 1;
+          render();
+        } else if (step === 2) {
+          const ser = currentSeries();
+          const top = currentTopic();
+          if (ser && top) openStage2(ser.series, top.episode);
+        } else if (step === 3) {
+          openStage3();
+        }
+      });
+    });
+
+    container.querySelectorAll("[data-series]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.selectedSeriesKey = btn.dataset.series || "";
+        const ser = currentSeries();
+        if (ser) {
+          state.selectedEpisode = ser.topics?.[0]?.episode || "";
+          if (!state.settings.teachingStyle) {
+            state.settings.teachingStyle = ser.recommended_teaching_style || "";
+          }
+        }
+        render();
+      });
+    });
+
+    container.querySelectorAll("[data-run-topic]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const ser = currentSeries();
+        if (!ser) return;
+        const ep = btn.dataset.runTopic || "";
+        const hasVid = btn.dataset.hasVideo === "1";
+        openStage2(ser.series, ep, { runMode: hasVid ? null : "generate" });
+      });
+    });
+
+    container.querySelector("#studio-new-series-btn")?.addEventListener("click", () => {
+      container.querySelector("#studio-new-series-dialog")?.showModal();
+    });
+
+    const closeSeriesDlg = () => container.querySelector("#studio-new-series-dialog")?.close();
+    container.querySelector("#studio-close-series-dialog")?.addEventListener("click", closeSeriesDlg);
+    container.querySelector("#studio-cancel-series-dialog")?.addEventListener("click", closeSeriesDlg);
+    container.querySelector("#studio-close-edit-dialog")?.addEventListener("click", () => {
+      container.querySelector("#studio-edit-dialog")?.close();
+    });
+
+    container.querySelector("#studio-new-series-form")?.addEventListener("submit", async e => {
+      e.preventDefault();
+      const errBox = container.querySelector("#ns-error");
+      const submitBtn = container.querySelector("#ns-submit-btn");
+      errBox.hidden = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Creating series…";
+      try {
+        const files = [];
+        const addFiles = async (inputId, kind) => {
+          const input = container.querySelector(inputId);
+          for (const file of (input?.files || [])) {
+            files.push({
+              kind,
+              filename: file.name,
+              content_base64: await fileToBase64(file),
+            });
+          }
+        };
+        await addFiles("#ns-syllabus", "syllabus");
+        await addFiles("#ns-textbook", "textbook");
+        await addFiles("#ns-practice", "practice-papers");
+
+        const examName = container.querySelector("#ns-exam").value.trim();
+        const res = await apiPost("/api/studio/series/create", {
+          exam: examName,
+          exam_name: examName,
+          class: container.querySelector("#ns-class").value.trim(),
+          paper: container.querySelector("#ns-paper").value.trim(),
+          subject: container.querySelector("#ns-subject").value.trim(),
+          language: container.querySelector("#ns-language").value,
+          files,
+        });
+        closeSeriesDlg();
+        await refreshSeries(false);
+        if (res.series) state.selectedSeriesKey = res.series;
+        setBanner(res.message || "Series created.", "success");
+        render();
+      } catch (err) {
+        errBox.hidden = false;
+        errBox.textContent = err.message || "Could not create series.";
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Create Series & Load Topics";
+      }
+    });
+
+    container.querySelector("#studio-edit-drawer-btn")?.addEventListener("click", openEditDialog);
+
+    container.querySelector("#studio-regenerate-btn")?.addEventListener("click", () => {
+      const ser = currentSeries();
+      const top = currentTopic();
+      if (ser && top) openStage2(ser.series, top.episode, { runMode: "regenerate" });
+    });
+
+    container.querySelector("#studio-to-stage3-btn")?.addEventListener("click", openStage3);
+  }
+
+  function render() {
+    if (!isActive()) return;
+    const bannerHtml = state.banner
+      ? `<div class="studio-banner is-${esc(state.banner.type)}" role="status">${esc(state.banner.text)}</div>`
+      : "";
+    const stageHtml = state.stage === 1 ? renderStage1() : state.stage === 2 ? renderStage2() : renderStage3();
+    container.innerHTML = `
+      <div class="studio-shell" data-studio-stage="${state.stage}">
+        ${renderHeader()}
+        ${renderStepper()}
+        <div class="studio-body">
+          ${bannerHtml}
+          ${stageHtml}
+        </div>
+        ${renderDialogs()}
+      </div>
+    `;
+    bindEvents();
+  }
+
+  // Initial load
+  container.innerHTML = '<div class="studio-shell"><div class="studio-body"><div class="studio-banner">Loading VLP Lesson Studio…</div></div></div>';
+  await Promise.all([refreshSeries(false), refreshOllama()]);
+  if (!isActive()) return;
+  render();
+}

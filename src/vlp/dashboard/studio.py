@@ -1,0 +1,819 @@
+"""Backend orchestration for the unified 3-stage VLP Lesson Studio.
+
+Reuses the existing series setup, lesson preparation, Ollama auto-drafting,
+unified lesson rebuild, render queue, and QA/review modules without duplicating
+pipeline logic or exposing approval/publish mutations.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import logging
+import re
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
+
+import yaml  # type: ignore[import-untyped]
+
+from vlp import exam_lesson
+from vlp.boards import normalize_class, slug
+from vlp.config import ConfigError, Project, Series
+from vlp.dashboard.artifacts import episode_details, human_review_summary, qa_details
+from vlp.dashboard.media import IDENT, PLAYABLE, asset_path, media_info
+from vlp.dashboard.prep_workspace import (
+    PrepWorkspaceError,
+    backup_existing_revision,
+    build_objective_lesson_preview,
+    check_video_production_eligibility,
+    fill_missing_explanations_with_ollama,
+    human_gate_flags,
+    inspect_objective,
+    list_episode_revisions,
+    list_prep_catalog,
+    prepare_objective_workspace,
+)
+from vlp.dashboard.series_setup import (
+    LANGUAGES,
+    SLUG,
+    SetupError,
+    discover_series_from_sources,
+    ensure_series_from_sources,
+    nice,
+)
+from vlp.ollama_explainer import check_ollama_status
+from vlp.teaching_styles import list_teaching_styles, recommend_teaching_style
+
+log = logging.getLogger(__name__)
+
+MAX_STUDIO_FILE_BYTES = 25 * 1024 * 1024
+MAX_STUDIO_TOTAL_BYTES = 48 * 1024 * 1024
+ALLOWED_UPLOAD_KINDS: dict[str, str] = {
+    "syllabus": "syllabus",
+    "textbook": "books",
+    "books": "books",
+    "practice-papers": "practice-papers",
+    "previous-papers": "previous-papers",
+    "answer-keys": "answer-keys",
+    "notes": "notes",
+}
+LANGUAGE_MEDIUM: dict[str, str] = {"mr": "marathi", "en": "english", "hi": "hindi"}
+SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,120}$")
+
+
+class StudioError(ValueError):
+    """Plain-language error returned to the Studio UI."""
+
+    def __init__(self, message: str, *, status: int = 400) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+
+def _safe_qa_details(project: Project, series_key: str, episode_id: str) -> dict[str, Any] | None:
+    try:
+        return qa_details(project, series_key, episode_id)
+    except (OSError, RuntimeError, ConfigError, ValueError):
+        return None
+
+
+def _safe_episode_details(project: Project, series_key: str, episode_id: str) -> dict[str, Any] | None:
+    try:
+        return episode_details(project, series_key, episode_id)
+    except (OSError, RuntimeError, ConfigError, ValueError):
+        return None
+
+
+def _safe_human_review_summary(project: Project, series_key: str, episode_id: str) -> dict[str, Any] | None:
+    try:
+        return human_review_summary(project, series_key, episode_id)
+    except (OSError, RuntimeError, ConfigError, ValueError):
+        return None
+
+
+def _validate_scope_token(raw: Any, field: str, *, is_class: bool = False) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        raise StudioError(f"Enter a {field}.")
+    if ".." in text or "/" in text or "\\" in text or "\x00" in text:
+        raise StudioError(f"Invalid characters in {field}.")
+    if is_class:
+        try:
+            token = normalize_class(text)
+        except ValueError:
+            token = slug(text)
+    else:
+        token = slug(text)
+    if not token or not SLUG.fullmatch(token):
+        raise StudioError(f"Invalid {field}: use letters, numbers, or hyphens.")
+    return token
+
+
+def _sanitize_upload_filename(raw: Any, kind: str) -> str:
+    name = str(raw or "").strip()
+    if not name or "/" in name or "\\" in name or ".." in name or "\x00" in name:
+        raise StudioError("Invalid file name.")
+    if Path(name).name != name or not SAFE_FILENAME_RE.fullmatch(name):
+        raise StudioError(f"Unsafe file name: {name}")
+    suffix = Path(name).suffix.lower()
+    allowed_ext = {".pdf", ".txt"} if kind == "syllabus" else {".pdf"}
+    if suffix not in allowed_ext:
+        raise StudioError(f"Unsupported file type for {kind}: {name}. Upload PDF files.")
+    return name
+
+
+def _series_sources_meta(series: Series) -> dict[str, str]:
+    src = series.data.get("sources")
+    if isinstance(src, Mapping):
+        exam = str(src.get("exam") or "").strip()
+        klass = str(src.get("class") or "").strip()
+        paper = str(src.get("paper") or "").strip()
+        subject = str(src.get("subject") or "").strip()
+        return {
+            "exam_key": exam,
+            "class_key": klass,
+            "paper_key": paper,
+            "subject_key": subject,
+            "exam": nice(exam) if exam else "",
+            "class_label": nice(klass) if klass else "",
+            "paper": nice(paper) if paper else "",
+            "subject": nice(subject) if subject else "",
+        }
+    return {
+        "exam_key": "",
+        "class_key": "",
+        "paper_key": "",
+        "subject_key": "",
+        "exam": "",
+        "class_label": "",
+        "paper": "",
+        "subject": "",
+    }
+
+
+def _topic_missing_count(series: Series, episode_id: str) -> int:
+    """Fast local count of missing explanation fields without running full source scans."""
+    tpl_path = exam_lesson.teacher_template_path(series, episode_id)
+    if tpl_path is None:
+        return 0
+    try:
+        raw = yaml.safe_load(tpl_path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return 0
+    if not isinstance(raw, Mapping):
+        return 0
+    missing = 0
+    for key in ("concept_explanation", "common_mistake"):
+        val = raw.get(key)
+        if not isinstance(val, str) or not val.strip() or val.strip().upper().startswith("MISSING"):
+            missing += 1
+    mcqs = raw.get("mcqs")
+    if isinstance(mcqs, list):
+        for q in mcqs:
+            if not isinstance(q, Mapping):
+                continue
+            for sub in ("method", "why_right"):
+                val = q.get(sub)
+                if not isinstance(val, str) or not val.strip() or val.strip().upper().startswith("MISSING"):
+                    missing += 1
+    return missing
+
+
+def _summarize_series_entry(project: Project, raw_entry: Mapping[str, Any]) -> dict[str, Any] | None:
+    series_key = str(raw_entry.get("series") or "").strip()
+    if not series_key or not IDENT.fullmatch(series_key):
+        return None
+    try:
+        series = project.series(series_key)
+    except (ConfigError, OSError, ValueError):
+        return None
+
+    meta = _series_sources_meta(series)
+    exam_label = str(raw_entry.get("exam") or meta["exam"] or "General").strip()
+    subject_label = str(raw_entry.get("subject") or meta["subject"] or raw_entry.get("title") or series_key).strip()
+    class_label = meta["class_label"]
+    paper_label = str(raw_entry.get("paper") or meta["paper"] or "").strip()
+    lang = series.language
+    lang_label = LANGUAGES.get(lang, lang.upper())
+
+    rec = recommend_teaching_style(subject=subject_label, language=lang)
+    topics: list[dict[str, Any]] = []
+    ready_count = 0
+    rendered_count = 0
+
+    for obj in raw_entry.get("objectives") or []:
+        if not isinstance(obj, Mapping):
+            continue
+        ep_id = str(obj.get("episode_id") or "").strip()
+        if not ep_id:
+            continue
+        code = str(obj.get("objective_id") or ep_id).strip()
+        title = str(obj.get("title") or ep_id).strip()
+        unit = str(obj.get("unit") or "").strip()
+        state = str(obj.get("state") or "not_started").strip()
+        has_video = bool(obj.get("video_exists"))
+        lesson_exists = bool(obj.get("lesson_exists"))
+        has_template = bool(obj.get("has_template"))
+        missing_count = _topic_missing_count(series, ep_id) if has_template else 0
+
+        playable, thumb = media_info(series, ep_id, state if state in PLAYABLE else ("rendered" if has_video else state))
+        if not playable and asset_path(series, ep_id, "final.mp4") is not None:
+            playable = True
+        if not thumb:
+            thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, ep_id, n)), None)
+
+        qa = _safe_qa_details(project, series_key, ep_id)
+        qa_passed = bool(
+            (qa is not None and qa.get("status") == "recorded")
+            or state in ("qa_passed", "approved", "uploaded")
+        )
+
+        if has_video or playable:
+            status = "rendered"
+            status_label = "Rendered"
+            rendered_count += 1
+        elif lesson_exists or (has_template and missing_count == 0):
+            status = "ready"
+            status_label = "Ready"
+            ready_count += 1
+        else:
+            status = "not_started"
+            status_label = "Not started"
+
+        topics.append(
+            {
+                "episode": ep_id,
+                "code": code,
+                "title": title,
+                "unit": unit,
+                "status": status,
+                "status_label": status_label,
+                "has_video": bool(has_video or playable),
+                "video_url": f"/api/preview/{series_key}/{ep_id}/final.mp4" if (has_video or playable) else None,
+                "thumbnail_url": f"/api/preview/{series_key}/{ep_id}/{thumb}" if thumb else None,
+                "qa_passed": qa_passed,
+                "missing_count": missing_count,
+                "state": state,
+            }
+        )
+
+    display_title = " · ".join(p for p in (exam_label, class_label, subject_label) if p) or series_key
+    return {
+        "series": series_key,
+        "title": display_title,
+        "exam": exam_label,
+        "class_label": class_label,
+        "paper": paper_label,
+        "subject": subject_label,
+        "language": lang,
+        "language_label": lang_label,
+        "topic_count": len(topics),
+        "ready_count": ready_count,
+        "rendered_count": rendered_count,
+        "recommended_teaching_style": rec["recommended_style"],
+        "recommended_teaching_style_reason": rec["reason"],
+        "topics": topics,
+    }
+
+
+def list_studio_series(project: Project, *, discover: bool = True) -> dict[str, Any]:
+    """List all syllabus-wise series and clean topic summaries for Stage 1."""
+    if discover:
+        try:
+            discover_series_from_sources(project)
+        except Exception as exc:  # pragma: no cover - defensive against partial source trees
+            log.warning("Series auto-discovery skipped: %s", exc)
+
+    catalog = list_prep_catalog(project)
+    series_list: list[dict[str, Any]] = []
+    for raw_entry in catalog.get("series") or []:
+        if isinstance(raw_entry, Mapping):
+            summary = _summarize_series_entry(project, raw_entry)
+            if summary is not None:
+                series_list.append(summary)
+
+    return {
+        "series": series_list,
+        "teaching_styles": list_teaching_styles(),
+        "languages": [{"key": k, "label": v} for k, v in LANGUAGES.items()],
+        "publish_enabled": False,
+        **human_gate_flags(),
+    }
+
+
+def create_studio_series(project: Project, payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Create standard sources/ folders, save uploaded PDFs, and initialize the series."""
+    exam = _validate_scope_token(payload.get("exam"), "exam")
+    klass = _validate_scope_token(payload.get("class") or payload.get("class_name"), "class", is_class=True)
+    paper = _validate_scope_token(payload.get("paper") or "paper-1", "paper")
+    subject = _validate_scope_token(payload.get("subject"), "subject")
+    language = str(payload.get("language") or "mr").strip().lower()
+    if language not in LANGUAGES:
+        raise StudioError("Choose Marathi (mr), English (en), or Hindi (hi).")
+
+    exam_display = " ".join(str(payload.get("exam_name") or nice(exam)).split())[:120] or nice(exam)
+    raw_files = payload.get("files") or []
+    if not isinstance(raw_files, list):
+        raise StudioError("Files must be a list.")
+
+    # Pre-validate all uploads before writing anything to disk.
+    decoded_files: list[tuple[str, str, bytes]] = []
+    total_bytes = 0
+    for item in raw_files:
+        if not isinstance(item, Mapping):
+            raise StudioError("Each uploaded file must be an object.")
+        raw_kind = str(item.get("kind") or "syllabus").strip().lower()
+        target_kind = ALLOWED_UPLOAD_KINDS.get(raw_kind)
+        if target_kind is None:
+            raise StudioError(f"Unsupported file category: {raw_kind}")
+        filename = _sanitize_upload_filename(item.get("filename"), raw_kind)
+        b64 = item.get("content_base64")
+        if not isinstance(b64, str) or not b64.strip():
+            raise StudioError(f"Uploaded file {filename} is empty.")
+        try:
+            content = base64.b64decode(b64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise StudioError(f"Uploaded file {filename} has invalid base64 content.") from exc
+        if not content:
+            raise StudioError(f"Uploaded file {filename} is empty.")
+        if len(content) > MAX_STUDIO_FILE_BYTES:
+            raise StudioError(f"{filename} exceeds the 25 MB per-file limit.")
+        total_bytes += len(content)
+        if total_bytes > MAX_STUDIO_TOTAL_BYTES:
+            raise StudioError("Total uploaded files exceed the 48 MB limit.")
+        if Path(filename).suffix.lower() == ".pdf" and not content.startswith(b"%PDF-"):
+            raise StudioError(f"{filename} is not a valid PDF file.")
+        decoded_files.append((target_kind, filename, content))
+
+    sources_root = project.root / "sources"
+    if sources_root.is_symlink():
+        raise StudioError("The sources folder is not safe to write to.", status=400)
+    sources_root.mkdir(parents=True, exist_ok=True)
+    resolved_sources = sources_root.resolve()
+
+    exam_dir = sources_root / exam
+    subject_dir = exam_dir / klass / paper / subject
+    for part in (exam_dir, exam_dir / klass, exam_dir / klass / paper, subject_dir):
+        if part.is_symlink():
+            raise StudioError("Unsafe symlink inside sources directory.", status=400)
+    subject_dir.mkdir(parents=True, exist_ok=True)
+    if not subject_dir.resolve().is_relative_to(resolved_sources):
+        raise StudioError("Series destination escapes sources directory.", status=400)
+
+    # Ensure standard subfolders exist.
+    for sub in ("syllabus", "books", "practice-papers"):
+        sub_dir = subject_dir / sub
+        if sub_dir.is_symlink():
+            raise StudioError(f"Unsafe symlink at sources/{sub}.", status=400)
+        sub_dir.mkdir(parents=True, exist_ok=True)
+
+    # Create minimal exam.yaml if none exists yet.
+    exam_yaml = exam_dir / "exam.yaml"
+    if not exam_yaml.exists():
+        exam_meta = {
+            "name": exam_display,
+            "medium": LANGUAGE_MEDIUM.get(language, "english"),
+        }
+        exam_yaml.write_text(
+            yaml.safe_dump(exam_meta, sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+            newline="\n",
+        )
+
+    saved_files: list[dict[str, str]] = []
+    for target_kind, filename, content in decoded_files:
+        dest_dir = subject_dir / target_kind
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_path = dest_dir / filename
+        if dest_path.is_symlink() or not dest_path.resolve().is_relative_to(resolved_sources):
+            raise StudioError(f"Unsafe destination for {filename}.", status=400)
+        dest_path.write_bytes(content)
+        saved_files.append(
+            {
+                "kind": target_kind,
+                "filename": filename,
+                "relative_path": dest_path.relative_to(sources_root).as_posix(),
+            }
+        )
+
+    try:
+        series_key, created, message = ensure_series_from_sources(
+            project,
+            exam,
+            klass,
+            paper,
+            subject,
+            language=language,
+            populate_syllabus=True,
+        )
+    except SetupError as exc:
+        raise StudioError(str(exc), status=400) from exc
+
+    all_series = list_studio_series(project, discover=False)["series"]
+    created_summary = next((s for s in all_series if s["series"] == series_key), None)
+    return {
+        "created": created,
+        "series": series_key,
+        "message": message,
+        "saved_files": saved_files,
+        "series_summary": created_summary,
+        **human_gate_flags(),
+    }
+
+
+def _build_pipeline_steps(
+    *,
+    prepared: bool,
+    ollama_state: str,
+    ollama_note: str,
+    rebuilt: bool,
+    render_state: str,
+    render_note: str,
+    qa_state: str,
+    qa_note: str,
+) -> list[dict[str, str]]:
+    return [
+        {
+            "id": "prepare",
+            "label": "1. Preparing lesson content",
+            "status": "done" if prepared else "pending",
+            "note": "Syllabus objective & textbook examples loaded" if prepared else "Not started",
+        },
+        {
+            "id": "ollama",
+            "label": "2. Auto-filling explanations",
+            "status": ollama_state,
+            "note": ollama_note,
+        },
+        {
+            "id": "rebuild",
+            "label": "3. Selecting visuals & building slides",
+            "status": "done" if rebuilt else "pending",
+            "note": "Visuals, vector icons & animations ready" if rebuilt else "Waiting for lesson text",
+        },
+        {
+            "id": "render",
+            "label": "4. Generating voiceover & video",
+            "status": render_state,
+            "note": render_note,
+        },
+        {
+            "id": "qa",
+            "label": "5. Automated quality check",
+            "status": qa_state,
+            "note": qa_note,
+        },
+    ]
+
+
+def get_studio_topic_status(project: Project, series_key: str, episode_id: str) -> dict[str, Any]:
+    """Return Stage 2 preview & 5-step status for one topic."""
+    if not IDENT.fullmatch(series_key) or not IDENT.fullmatch(episode_id):
+        raise StudioError("Invalid series or topic identifier.", status=400)
+    try:
+        series = project.series(series_key)
+    except (ConfigError, OSError, ValueError) as exc:
+        raise StudioError("Series not found.", status=404) from exc
+
+    try:
+        obj = inspect_objective(project, series_key, episode_id)
+    except PrepWorkspaceError as exc:
+        raise StudioError(exc.message, status=exc.status) from exc
+
+    vid = obj.get("video") or {}
+    state = str(vid.get("state") or "not_started")
+    has_video = bool(vid.get("video_exists")) or (asset_path(series, episode_id, "final.mp4") is not None)
+    thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, episode_id, n)), None)
+    qa = _safe_qa_details(project, series_key, episode_id)
+    qa_status = str((qa or {}).get("status") or "missing")
+    qa_passed = qa_status == "recorded" or state in ("qa_passed", "approved", "uploaded")
+    checks = list((qa or {}).get("checks") or [])
+    checks_passed = sum(1 for c in checks if isinstance(c, Mapping) and c.get("passed"))
+
+    summary = obj.get("status_summary") or {}
+    missing_count = int(summary.get("missing") or 0)
+    needs_review_count = int(summary.get("needs_review") or 0)
+    lesson_exists = bool(vid.get("lesson_exists"))
+
+    if has_video:
+        render_state = "done"
+        render_note = "Preview video ready to watch"
+    elif state in ("running", "queued", "rendering"):
+        render_state = "running"
+        render_note = "Rendering voiceover and slides…"
+    else:
+        render_state = "pending"
+        render_note = "Ready to render" if missing_count == 0 else f"{missing_count} explanation field(s) still missing"
+
+    if qa_passed:
+        qa_step_state = "done"
+        qa_note = f"Passed ({checks_passed}/{len(checks)} checks)" if checks else "All quality checks passed"
+    elif qa_status == "failed":
+        qa_step_state = "attention"
+        qa_note = "Quality check reported issues — review or regenerate"
+    elif has_video:
+        qa_step_state = "attention"
+        qa_note = "Quality report pending or stale"
+    else:
+        qa_step_state = "pending"
+        qa_note = "Runs automatically after video render"
+
+    ollama_state = "done" if missing_count == 0 else "attention"
+    ollama_note = (
+        "All explanation fields filled"
+        if missing_count == 0
+        else f"{missing_count} field(s) missing — auto-fill with Ollama or edit"
+    )
+
+    steps = _build_pipeline_steps(
+        prepared=bool(obj.get("template") or lesson_exists or has_video),
+        ollama_state=ollama_state,
+        ollama_note=ollama_note,
+        rebuilt=lesson_exists or has_video,
+        render_state=render_state,
+        render_note=render_note,
+        qa_state=qa_step_state,
+        qa_note=qa_note,
+    )
+
+    rec = recommend_teaching_style(subject=series_key, language=series.language)
+    return {
+        "series": series_key,
+        "episode": episode_id,
+        "title": str(obj.get("title") or episode_id),
+        "code": str(obj.get("objective_id") or episode_id),
+        "state": state,
+        "has_video": has_video,
+        "video_url": f"/api/preview/{series_key}/{episode_id}/final.mp4" if has_video else None,
+        "thumbnail_url": f"/api/preview/{series_key}/{episode_id}/{thumb}" if thumb else None,
+        "missing_count": missing_count,
+        "needs_review_count": needs_review_count,
+        "recommended_teaching_style": rec["recommended_style"],
+        "steps": steps,
+        "qa": {
+            "passed": qa_passed,
+            "status": qa_status,
+            "checks_passed": checks_passed,
+            "checks_total": len(checks),
+            "warnings": list((qa or {}).get("warnings") or []),
+            "summary": qa_note,
+        },
+        "revisions": list_episode_revisions(series, episode_id),
+        **human_gate_flags(),
+    }
+
+
+def run_studio_topic_pipeline(
+    project: Project,
+    payload: Mapping[str, Any],
+    *,
+    queue_render_fn: Callable[[str, str, str], tuple[str | None, str | None]] | None = None,
+) -> dict[str, Any]:
+    """Run the unified VLP pipeline for a topic (Prepare -> Ollama -> Rebuild -> Render)."""
+    series_key = str(payload.get("series") or "").strip()
+    episode_id = str(payload.get("episode") or "").strip()
+    if not IDENT.fullmatch(series_key) or not IDENT.fullmatch(episode_id):
+        raise StudioError("Choose a valid series and topic.", status=400)
+
+    mode = str(payload.get("mode") or "generate").strip().lower()
+    if mode not in {"generate", "regenerate"}:
+        raise StudioError("Mode must be 'generate' or 'regenerate'.", status=400)
+
+    raw_style = payload.get("teaching_style")
+    teaching_style = str(raw_style).strip() if isinstance(raw_style, str) and raw_style.strip() else None
+    use_ollama = bool(payload.get("use_ollama", True))
+    raw_model = payload.get("ollama_model")
+    ollama_model = str(raw_model).strip() if isinstance(raw_model, str) and raw_model.strip() else None
+    tts = str(payload.get("tts") or "").strip()
+
+    # Step 1: Prepare lesson content from sources/
+    try:
+        prepared = prepare_objective_workspace(project, series_key, episode_id, force=False)
+    except PrepWorkspaceError as exc:
+        raise StudioError(exc.message, status=exc.status) from exc
+
+    summary = prepared.get("status_summary") or {}
+    missing_count = int(summary.get("missing") or 0)
+
+    # Step 2: Optional Ollama auto-fill for MISSING fields only
+    ollama_state = "done"
+    ollama_note = "All explanations already filled"
+    if missing_count > 0:
+        if use_ollama:
+            status = check_ollama_status()
+            if status.get("available"):
+                try:
+                    filled = fill_missing_explanations_with_ollama(
+                        project,
+                        series_key,
+                        episode_id,
+                        model=ollama_model or status.get("recommended_model"),
+                    )
+                    prepared = filled
+                    missing_count = int((filled.get("status_summary") or {}).get("missing") or 0)
+                    drafted_n = len(filled.get("drafted_fields") or [])
+                    ollama_state = "done" if missing_count == 0 else "attention"
+                    ollama_note = (
+                        f"Drafted {drafted_n} explanation field(s) with local Ollama"
+                        if drafted_n
+                        else "Checked with local Ollama"
+                    )
+                except PrepWorkspaceError as exc:
+                    ollama_state = "attention"
+                    ollama_note = f"Ollama skipped: {exc.message}"
+            else:
+                ollama_state = "attention"
+                ollama_note = "Local Ollama is offline — edit text or start Ollama to auto-fill"
+        else:
+            ollama_state = "attention"
+            ollama_note = f"{missing_count} field(s) missing (Ollama auto-fill turned off)"
+
+    # Step 3: Backup if regenerating, then unified rebuild
+    backup_info: dict[str, Any] | None = None
+    vid = prepared.get("video") or {}
+    if mode == "regenerate" and (vid.get("video_exists") or vid.get("lesson_exists")):
+        try:
+            backup_info = backup_existing_revision(project, series_key, episode_id, reason="studio-regenerate")
+        except PrepWorkspaceError:
+            backup_info = None
+
+    rebuilt = False
+    rebuild_note = "Waiting for missing explanations"
+    try:
+        build_objective_lesson_preview(
+            project,
+            series_key,
+            episode_id,
+            force=True,
+            teaching_style=teaching_style,
+        )
+        rebuilt = True
+        rebuild_note = "Slides, visuals, vector icons & animations built"
+    except PrepWorkspaceError as exc:
+        rebuild_note = exc.message
+
+    # Step 4: Eligibility & Render queue
+    try:
+        elig = check_video_production_eligibility(project, series_key, episode_id)
+    except PrepWorkspaceError as exc:
+        elig = {"eligible": False, "reasons": [exc.message]}
+
+    run_id: str | None = None
+    render_state = "pending"
+    render_note = "Waiting for required lesson text"
+    overall_status = "needs_content"
+
+    if elig.get("eligible") and queue_render_fn is not None:
+        queued_run_id, queue_err = queue_render_fn(series_key, episode_id, tts)
+        if queued_run_id:
+            run_id = queued_run_id
+            render_state = "running"
+            render_note = "Rendering voiceover & 1080p MP4 video…"
+            overall_status = "queued"
+        else:
+            render_state = "attention"
+            render_note = queue_err or "Could not start render worker right now"
+            overall_status = "busy"
+    elif elig.get("eligible"):
+        render_state = "done" if vid.get("video_exists") else "pending"
+        render_note = "Lesson ready for video rendering"
+        overall_status = "ready"
+    else:
+        reasons = elig.get("reasons") or []
+        render_state = "attention"
+        render_note = str(reasons[0]) if reasons else "Complete missing explanation fields first"
+        overall_status = "needs_content"
+
+    steps = _build_pipeline_steps(
+        prepared=True,
+        ollama_state=ollama_state,
+        ollama_note=ollama_note,
+        rebuilt=rebuilt,
+        render_state=render_state,
+        render_note=render_note,
+        qa_state="pending",
+        qa_note="Runs automatically after video render",
+    )
+    steps[2]["note"] = rebuild_note
+
+    topic_status = get_studio_topic_status(project, series_key, episode_id)
+    return {
+        "series": series_key,
+        "episode": episode_id,
+        "mode": mode,
+        "status": overall_status,
+        "run_id": run_id,
+        "backup": backup_info,
+        "steps": steps,
+        "topic": topic_status,
+        **human_gate_flags(),
+    }
+
+
+def get_studio_publish_preview(project: Project, series_key: str, episode_id: str) -> dict[str, Any]:
+    """Build Stage 3 editable YouTube metadata, thumbnail preview, and locked signoff info."""
+    if not IDENT.fullmatch(series_key) or not IDENT.fullmatch(episode_id):
+        raise StudioError("Invalid series or topic identifier.", status=400)
+    try:
+        series = project.series(series_key)
+    except (ConfigError, OSError, ValueError) as exc:
+        raise StudioError("Series not found.", status=404) from exc
+
+    meta = _series_sources_meta(series)
+    subtopic = exam_lesson.syllabus_subtopic_episode(series, episode_id) or {}
+    ep_cfg = next(
+        (e for e in (series.data.get("episodes") or []) if isinstance(e, Mapping) and str(e.get("id") or "") == episode_id),
+        {},
+    )
+    code = str(subtopic.get("subtopic_id") or ep_cfg.get("syllabus_subtopic_id") or episode_id)
+    topic_title = str(subtopic.get("title") or ep_cfg.get("topic") or ep_cfg.get("title") or episode_id)
+
+    details = _safe_episode_details(project, series_key, episode_id)
+    review = _safe_human_review_summary(project, series_key, episode_id)
+    qa = _safe_qa_details(project, series_key, episode_id)
+
+    recorded_meta = (details or {}).get("metadata") or {}
+    exam_label = meta["exam"] or "Scholarship Exam"
+    class_label = meta["class_label"]
+    subject_label = meta["subject"] or series_key
+
+    default_title_parts = [topic_title]
+    scope_part = " ".join(p for p in (class_label, exam_label, subject_label) if p)
+    if scope_part:
+        default_title_parts.append(scope_part)
+    if code and code != topic_title:
+        default_title_parts.append(f"Topic {code}")
+    default_title = " | ".join(default_title_parts)
+
+    title = str(recorded_meta.get("title") or "").strip() or default_title
+
+    default_desc = (
+        f"{scope_part or series_key} — Topic {code}: {topic_title}.\n\n"
+        "In this lesson:\n"
+        "- Clear concept explanation with textbook examples\n"
+        "- Common exam mistake to avoid\n"
+        "- Practice MCQs with step-by-step reasoning"
+    )
+    description = str(recorded_meta.get("description") or "").strip() or default_desc
+
+    # Channel privacy default
+    visibility = "unlisted"
+    channel_path = project.config_dir / "channel.yaml"
+    if channel_path.is_file():
+        try:
+            ch = yaml.safe_load(channel_path.read_text(encoding="utf-8")) or {}
+            if isinstance(ch, Mapping):
+                yt = ch.get("youtube")
+                if isinstance(yt, Mapping) and str(yt.get("privacy") or "").lower() in {"private", "unlisted"}:
+                    visibility = str(yt["privacy"]).lower()
+        except (OSError, yaml.YAMLError):
+            pass
+
+    playlist = " ".join(p for p in (class_label, exam_label, subject_label) if p) or series_key
+
+    has_video = asset_path(series, episode_id, "final.mp4") is not None
+    thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, episode_id, n)), None)
+    qa_passed = bool(qa is not None and qa.get("status") == "recorded")
+    syllabus_verified = bool(subtopic) or bool(ep_cfg.get("syllabus_objective_id") or ep_cfg.get("syllabus_subtopic_id"))
+
+    checklist = [
+        {
+            "id": "video",
+            "label": "Preview video rendered",
+            "passed": has_video,
+        },
+        {
+            "id": "qa",
+            "label": "Video QA passed (audio, sync, visuals)",
+            "passed": qa_passed,
+        },
+        {
+            "id": "syllabus",
+            "label": f"Syllabus objective {code} & MCQ order verified",
+            "passed": syllabus_verified,
+        },
+    ]
+
+    return {
+        "series": series_key,
+        "episode": episode_id,
+        "code": code,
+        "topic_title": topic_title,
+        "title": title,
+        "description": description,
+        "visibility": visibility,
+        "playlist": playlist,
+        "has_video": has_video,
+        "video_url": f"/api/preview/{series_key}/{episode_id}/final.mp4" if has_video else None,
+        "thumbnail_url": f"/api/preview/{series_key}/{episode_id}/{thumb}" if thumb else None,
+        "checklist": checklist,
+        "review_ready": bool((review or {}).get("ready", False)),
+        "blocked": list((review or {}).get("blocked") or []),
+        "lock_notice": "Approve & Publish stay locked until you explicitly enable publishing. Nothing uploads automatically.",
+        "approve_enabled": False,
+        "signoff_enabled": False,
+        "publish_enabled": False,
+        **human_gate_flags(),
+    }

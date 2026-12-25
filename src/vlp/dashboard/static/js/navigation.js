@@ -1,4 +1,4 @@
-const views = ["board", "chunks", "approval", "quota", "health", "prep", "planner", "sources", "batch"];
+const views = ["board", "chunks", "approval", "quota", "health", "prep", "planner", "sources", "batch", "studio"];
 export const ident = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 export const mediaKey = ep => [ep.series, ep.id].map(encodeURIComponent).join("/");
 
@@ -55,7 +55,7 @@ export function setupNavigation(open, current) {
     });
   });
   function restore() {
-    const {view, key} = parseRoute(location.hash || saved("route", "#board"));
+    const {view, key} = parseRoute(location.hash || saved("route", "#studio"));
     open(view, key, true);
   }
   window.addEventListener("popstate", restore);

@@ -3,6 +3,7 @@ import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.j
 import { setupReview, timeline } from "./review.js";
 import { istTime, showPlanner, stopBatch, batchRun } from "./planner.js";
 import { showPrep } from "./prep.js";
+import { showStudio } from "./studio.js";
 import { batchWorkspace } from "./batch-history.js";
 import { showChunks, showQuota } from "./views.js";
 import { showLibrary } from "./library.js";
@@ -10,6 +11,7 @@ import { initTheme } from "./theme.js";
 import { applyPlaybackSpeed, bindPlaybackSpeed } from "./playback-speed.js";
 
 const titles = {
+  studio: "VLP Lesson Studio",
   board: "Pipeline Board",
   chunks: "Chunks QA",
   approval: "Approval Gate",
@@ -295,6 +297,7 @@ function navigate(view, key, replace = false) {
 }
 
 async function switchView(view) {
+  document.body.classList.toggle("studio-mode", view === "studio");
   stopBatch();
   currentView = view;
   const request = ++revision;
@@ -370,6 +373,12 @@ async function switchView(view) {
   } else if (view === "batch") {
     status.textContent = "Local batch";
     container.replaceChildren(batchWorkspace(selectedRun, () => request === revision));
+  } else if (view === "studio") {
+    status.textContent = "Lesson Studio";
+    await showStudio(container, {
+      openAdmin: target => navigate(target || "board"),
+      isActive: () => request === revision && currentView === "studio",
+    });
   } else if (view === "prep") {
     status.textContent = "Lesson prep";
     await showPrep(container, () => request === revision && currentView === "prep");
