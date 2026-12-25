@@ -445,6 +445,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if path == "/api/v2/prep/bulk":
                     self.get_v2_prep_bulk(query)
                     return
+                if path == "/api/ollama/status":
+                    self.get_ollama_status()
+                    return
                 if path == "/api/health":
                     self.send(200, "application/json", json.dumps(health_snapshot(project, now)).encode())
                     return
@@ -535,6 +538,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/v2/prep/edits":
                 self.post_v2_prep_edits()
+                return
+            if post_path == "/api/v2/prep/ollama-fill":
+                self.post_v2_prep_ollama_fill()
                 return
             if post_path == "/api/v2/prep/build":
                 self.post_v2_prep_build()
@@ -1438,6 +1444,31 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 result = prepare_objective_workspace(project, series_key, episode_id, force=force)
             except PrepWorkspaceError as exc:
                 self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def get_ollama_status(self) -> None:
+            from vlp.ollama_explainer import check_ollama_status
+
+            self.json_reply(200, check_ollama_status())
+
+        def post_v2_prep_ollama_fill(self) -> None:
+            from vlp.dashboard.prep_workspace import fill_missing_explanations_with_ollama
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            raw_model = payload.get("model")
+            model = raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else None
+            try:
+                result = fill_missing_explanations_with_ollama(
+                    project,
+                    str(payload.get("series") or "").strip(),
+                    str(payload.get("episode") or "").strip(),
+                    model=model,
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
                 return
             self.json_reply(200, result)
 

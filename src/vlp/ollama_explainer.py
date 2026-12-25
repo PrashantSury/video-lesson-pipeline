@@ -1,0 +1,457 @@
+"""Draft missing teacher explanations with a local Ollama model.
+
+Only fields that are empty or hold the MISSING marker are ever filled. Existing
+teacher-written text is left byte-for-byte unchanged. Nothing here raises when Ollama is
+not installed or not running: callers get a plain-English status instead.
+
+Only a loopback Ollama address is used, so lesson text never leaves this computer.
+Uses the Python standard library only.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+STATUS_TIMEOUT_S = 2.5
+GENERATE_TIMEOUT_S = 180.0
+MAX_TEXT_CHARS = 1500
+_READ_LIMIT = 4 * 1024 * 1024
+
+_PREFERRED_MODELS = ("qwen2.5", "gemma3", "aya", "llama3.1", "gemma2", "mistral")
+_LANGUAGE_NAMES = {"mr": "Marathi", "hi": "Hindi", "en": "English"}
+
+NOT_RUNNING_MESSAGE = (
+    "Local Ollama is not running or cannot be reached. Start Ollama on this computer "
+    "(for example run 'ollama serve'), then try again. Nothing was changed."
+)
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def resolve_base_url(base_url: str | None = None) -> str:
+    """Explicit value, else OLLAMA_BASE_URL / OLLAMA_HOST, else the local default."""
+    raw = (base_url or os.environ.get("OLLAMA_BASE_URL") or os.environ.get("OLLAMA_HOST") or "").strip()
+    if not raw:
+        return DEFAULT_BASE_URL
+    if "://" not in raw:
+        raw = "http://" + raw
+    return raw.rstrip("/")
+
+
+def _local_origin_ok(base_url: str) -> bool:
+    try:
+        url = urlsplit(base_url)
+        port = url.port
+    except ValueError:
+        return False
+    return (
+        url.scheme == "http"
+        and url.hostname in {"127.0.0.1", "localhost", "::1"}
+        and url.username is None
+        and not url.query
+        and not url.fragment
+        and url.path in ("", "/")
+        and port != 0
+    )
+
+
+def _http_json(url: str, body: dict[str, Any] | None, timeout: float) -> Any:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if body is not None else {}
+    req = Request(url, data=data, headers=headers, method="POST" if body is not None else "GET")
+    opener = build_opener(_NoRedirect)
+    with opener.open(req, timeout=timeout) as resp:
+        raw = resp.read(_READ_LIMIT + 1)
+    if len(raw) > _READ_LIMIT:
+        raise ValueError("response too large")
+    return json.loads(raw.decode("utf-8"))
+
+
+def recommend_model(models: list[str]) -> str | None:
+    for pref in _PREFERRED_MODELS:
+        for name in models:
+            if name.lower().startswith(pref) and not name.lower().endswith((":cloud", "-cloud")):
+                return name
+    for name in models:
+        if not name.lower().endswith((":cloud", "-cloud")):
+            return name
+    return None
+
+
+def check_ollama_status(base_url: str | None = None) -> dict[str, Any]:
+    """Return {available, base_url, models, recommended_model, error}. Never raises."""
+    url = resolve_base_url(base_url)
+    result: dict[str, Any] = {
+        "available": False,
+        "base_url": url,
+        "models": [],
+        "recommended_model": None,
+        "error": None,
+    }
+    if not _local_origin_ok(url):
+        result["error"] = "Only a local Ollama address on this computer (127.0.0.1 or localhost) is allowed."
+        return result
+    try:
+        data = _http_json(url + "/api/tags", None, STATUS_TIMEOUT_S)
+    except Exception:
+        result["error"] = NOT_RUNNING_MESSAGE
+        return result
+    raw_models = data.get("models") if isinstance(data, dict) else None
+    if not isinstance(raw_models, list):
+        result["error"] = "Local Ollama answered, but its model list could not be read."
+        return result
+    models = sorted(
+        {
+            str(m.get("name"))
+            for m in raw_models
+            if isinstance(m, dict) and isinstance(m.get("name"), str) and m.get("name")
+        }
+    )
+    result["models"] = models
+    result["recommended_model"] = recommend_model(models)
+    result["available"] = True
+    if not models:
+        result["error"] = (
+            "Local Ollama is running, but no model is installed. Install one, for example 'ollama pull qwen2.5:7b'."
+        )
+    return result
+
+
+def is_missing(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip() or value.strip().upper() == "MISSING"
+    return False
+
+
+def _template_of(lesson_data: dict[str, Any]) -> dict[str, Any]:
+    inner = lesson_data.get("template")
+    if isinstance(inner, dict) and ("concept" in inner or "mcqs" in inner or "common_mistake" in inner):
+        return inner
+    return lesson_data
+
+
+def _answer_set(mcq: dict[str, Any], option_count: int) -> set[int]:
+    ans = mcq.get("answer")
+    values = ans if isinstance(ans, list) else [ans]
+    out: set[int] = set()
+    for v in values:
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, int):
+            n = v
+        elif isinstance(v, str) and v.strip().isdigit():
+            n = int(v.strip())
+        else:
+            continue
+        if 1 <= n <= option_count:
+            out.add(n)
+    return out
+
+
+def find_missing_explanations(lesson_data: dict[str, Any]) -> list[dict[str, Any]]:
+    """List explanation slots that are empty or MISSING. Answers and questions are never slots."""
+    tpl = _template_of(lesson_data)
+    slots: list[dict[str, Any]] = []
+    for sec in ("concept", "examples", "common_mistake"):
+        data = tpl.get(sec)
+        if isinstance(data, dict):
+            if is_missing(data.get("explanation")):
+                slots.append({"field": f"{sec}.explanation", "section": sec})
+        elif data is None and sec in ("concept", "common_mistake"):
+            slots.append({"field": f"{sec}.explanation", "section": sec})
+    mcqs = tpl.get("mcqs")
+    if isinstance(mcqs, list):
+        for idx, mcq in enumerate(mcqs):
+            if not isinstance(mcq, dict) or is_missing(mcq.get("q")):
+                continue
+            raw_opts = mcq.get("options")
+            opts: list[Any] = raw_opts if isinstance(raw_opts, list) else []
+            if is_missing(mcq.get("method")):
+                slots.append({"field": f"mcqs.{idx}.method", "mcq": idx, "key": "method"})
+            answers = _answer_set(mcq, len(opts))
+            if not answers:
+                continue  # never explain an answer that is not recorded
+            if is_missing(mcq.get("why_right")):
+                slots.append({"field": f"mcqs.{idx}.why_right", "mcq": idx, "key": "why_right"})
+            ww = mcq.get("why_wrong")
+            if ww is not None and not isinstance(ww, dict) and not is_missing(ww):
+                continue  # teacher wrote why_wrong as plain text; keep it
+            ww_map = ww if isinstance(ww, dict) else {}
+            for opt_no in range(1, len(opts) + 1):
+                if opt_no in answers:
+                    continue
+                val = ww_map.get(str(opt_no), ww_map.get(opt_no))
+                if is_missing(val):
+                    slots.append(
+                        {"field": f"mcqs.{idx}.why_wrong.{opt_no}", "mcq": idx, "key": "why_wrong", "option": opt_no}
+                    )
+    return slots
+
+
+def _language_name(language: str | None) -> str:
+    code = (language or "en").strip().lower()[:2]
+    return _LANGUAGE_NAMES.get(code, "English")
+
+
+def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], language: str | None) -> str:
+    tpl = _template_of(lesson_data)
+    lang = _language_name(language or str(lesson_data.get("language") or tpl.get("language") or "en"))
+    context: dict[str, Any] = {"topic": tpl.get("title") or lesson_data.get("objective_title") or tpl.get("id") or ""}
+    for sec in ("concept", "examples", "common_mistake"):
+        data = tpl.get(sec)
+        if isinstance(data, dict):
+            context[sec] = {
+                k: v
+                for k, v in data.items()
+                if k in ("heading", "points", "items", "explanation") and not is_missing(v)
+            }
+    needed: list[str] = []
+    mcq_ids: set[int] = set()
+    for slot in slots:
+        needed.append(str(slot["field"]))
+        if "mcq" in slot:
+            mcq_ids.add(int(slot["mcq"]))
+    mcqs = tpl.get("mcqs") if isinstance(tpl.get("mcqs"), list) else []
+    questions = []
+    for idx in sorted(mcq_ids):
+        mcq = mcqs[idx] if isinstance(mcqs, list) and idx < len(mcqs) and isinstance(mcqs[idx], dict) else {}
+        raw_opts = mcq.get("options")
+        opts = raw_opts if isinstance(raw_opts, list) else []
+        questions.append(
+            {
+                "index": idx,
+                "question": mcq.get("q"),
+                "options": {str(i): o for i, o in enumerate(opts, start=1)},
+                "correct_option": sorted(_answer_set(mcq, len(opts))),
+            }
+        )
+    if questions:
+        context["questions"] = questions
+    return (
+        "You help a school teacher write short explanations for a lesson video.\n"
+        f"Write every explanation in {lang}. Use simple words suitable for school students.\n"
+        "Stay aligned with the syllabus topic and the given content. Do not copy textbook sentences word for word; "
+        "explain in your own words. Do not invent facts. Each explanation is 1 to 3 short sentences.\n"
+        "Write an explanation ONLY for the fields listed in fields_needed. "
+        "For why_wrong fields, explain why that specific wrong option is wrong.\n"
+        "Return ONE JSON object whose keys are exactly the field names from fields_needed and whose values are "
+        "the explanation strings. No markdown, no extra keys.\n\n"
+        f"fields_needed: {json.dumps(needed, ensure_ascii=False)}\n"
+        f"lesson_content: {json.dumps(context, ensure_ascii=False)}\n"
+    )
+
+
+def parse_model_json(text: Any) -> dict[str, Any] | None:
+    """Parse a JSON object from model output, tolerating code fences and surrounding text."""
+    if isinstance(text, dict):
+        return text
+    if not isinstance(text, str):
+        return None
+    cleaned = text.strip()
+    fence = re.search(r"\x60\x60\x60(?:json)?\s*(.*?)\s*\x60\x60\x60", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    if fence:
+        cleaned = fence.group(1).strip()
+    candidates = [cleaned]
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(cleaned[start : end + 1])
+    for cand in candidates:
+        try:
+            data = json.loads(cand)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return None
+
+
+def _lookup_reply(reply: dict[str, Any], slot: dict[str, Any]) -> Any:
+    field = str(slot["field"])
+    if field in reply:
+        return reply[field]
+    if "mcq" in slot:
+        idx = int(slot["mcq"])
+        tail = field.split(".", 2)[2]
+        alt = f"mcqs[{idx + 1}].{tail}"
+        if alt in reply:
+            return reply[alt]
+        nested: Any = reply.get("mcqs")
+        if isinstance(nested, dict):
+            nested = nested.get(str(idx), nested.get(str(idx + 1)))
+        elif isinstance(nested, list):
+            nested = next(
+                (m for m in nested if isinstance(m, dict) and m.get("index") in (idx, str(idx))),
+                None,
+            )
+        if isinstance(nested, dict):
+            if slot["key"] == "why_wrong":
+                ww = nested.get("why_wrong")
+                if isinstance(ww, dict):
+                    return ww.get(str(slot["option"]), ww.get(slot["option"]))
+                return None
+            return nested.get(slot["key"])
+        return None
+    sec, key = field.split(".", 1)
+    nested_sec = reply.get(sec)
+    if isinstance(nested_sec, dict):
+        return nested_sec.get(key)
+    return None
+
+
+def _clean_text(value: Any) -> str | None:
+    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+        value = " ".join(v.strip() for v in value if v.strip())
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or text.upper() == "MISSING" or len(text) > MAX_TEXT_CHARS:
+        return None
+    if text.startswith(("{", "[")):
+        return None
+    return text
+
+
+def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], text: str) -> bool:
+    """Fill one slot only if it is still missing. Returns True when filled."""
+    if "section" in slot:
+        sec = tpl.get(slot["section"])
+        if not isinstance(sec, dict):
+            if sec is not None:
+                return False
+            sec = {}
+            tpl[slot["section"]] = sec
+        if "explanation" in sec and not is_missing(sec.get("explanation")):
+            return False
+        sec["explanation"] = text
+        return True
+    mcqs = tpl.get("mcqs")
+    idx = int(slot["mcq"])
+    if not isinstance(mcqs, list) or idx >= len(mcqs) or not isinstance(mcqs[idx], dict):
+        return False
+    mcq = mcqs[idx]
+    if slot["key"] != "why_wrong":
+        if not is_missing(mcq.get(slot["key"])):
+            return False
+        mcq[slot["key"]] = text
+        return True
+    ww = mcq.get("why_wrong")
+    if ww is None or is_missing(ww):
+        ww = {}
+        mcq["why_wrong"] = ww
+    if not isinstance(ww, dict):
+        return False
+    opt = str(slot["option"])
+    current = ww.get(opt, ww.get(slot["option"]))
+    if not is_missing(current):
+        return False
+    ww.pop(slot["option"], None)
+    ww[opt] = text
+    return True
+
+
+def _generate(base_url: str, model: str, prompt: str, timeout: float) -> tuple[Any, str | None]:
+    body = {"model": model, "prompt": prompt, "stream": False, "format": "json", "options": {"temperature": 0.2}}
+    try:
+        reply = _http_json(base_url + "/api/generate", body, timeout)
+    except TimeoutError:
+        return None, "Local Ollama took too long to answer. Try again, or choose a smaller model. Nothing was changed."
+    except Exception:
+        return None, "Local Ollama could not draft explanations (request failed). Nothing was changed."
+    if not isinstance(reply, dict) or not isinstance(reply.get("response"), str):
+        return None, "Local Ollama returned an unexpected answer. Nothing was changed."
+    return reply["response"], None
+
+
+def draft_missing_explanations(
+    lesson_data: dict[str, Any],
+    *,
+    model: str,
+    base_url: str | None = None,
+    language: str | None = None,
+    timeout: float = GENERATE_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Draft explanations for empty/MISSING slots only.
+
+    Returns {lesson, filled_count, filled_fields, remaining_missing, model, warnings, ok}.
+    'lesson' is a deep copy; lesson_data is never modified.
+    """
+    updated = copy.deepcopy(lesson_data)
+    warnings: list[str] = []
+    slots = find_missing_explanations(updated)
+    summary: dict[str, Any] = {
+        "lesson": updated,
+        "filled_count": 0,
+        "filled_fields": [],
+        "remaining_missing": len(slots),
+        "model": model,
+        "warnings": warnings,
+        "ok": True,
+    }
+    if not slots:
+        warnings.append("There are no missing explanations to draft.")
+        return summary
+    url = resolve_base_url(base_url)
+    if not _local_origin_ok(url):
+        summary["ok"] = False
+        warnings.append("Only a local Ollama address on this computer (127.0.0.1 or localhost) is allowed.")
+        return summary
+    if not model:
+        summary["ok"] = False
+        warnings.append("Choose an installed Ollama model first.")
+        return summary
+
+    raw, error = _generate(url, model, build_prompt(updated, slots, language), timeout)
+    if error:
+        summary["ok"] = False
+        warnings.append(error)
+        return summary
+    reply = parse_model_json(raw)
+    if reply is None:
+        warnings.append("Ollama's answer was not readable JSON, so no explanations were filled.")
+        return summary
+
+    tpl = _template_of(updated)
+    filled: list[str] = []
+    for slot in slots:
+        text = _clean_text(_lookup_reply(reply, slot))
+        if text is None:
+            continue
+        if _set_slot(tpl, slot, text):
+            filled.append(str(slot["field"]))
+    skipped = len(slots) - len(filled)
+    if skipped:
+        warnings.append(f"{skipped} missing explanation(s) were not drafted by Ollama and stay MISSING.")
+    if filled:
+        meta = updated.get("meta")
+        if not isinstance(meta, dict):
+            meta = {}
+            updated["meta"] = meta
+        previous = meta.get("ollama_drafted")
+        history_fields: list[str] = []
+        if isinstance(previous, dict) and isinstance(previous.get("fields"), list):
+            history_fields = [str(f) for f in previous["fields"]]
+        all_fields = history_fields + [f for f in filled if f not in history_fields]
+        meta["ollama_drafted"] = {
+            "model": model,
+            "drafted_at_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+            "filled_count": len(filled),
+            "fields": all_fields,
+            "note": "Auto-drafted by local Ollama. Please review and edit in the editor.",
+        }
+    summary["filled_count"] = len(filled)
+    summary["filled_fields"] = filled
+    summary["remaining_missing"] = len(find_missing_explanations(updated))
+    return summary

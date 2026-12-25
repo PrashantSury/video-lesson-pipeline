@@ -127,6 +127,55 @@ export function renderBulkSummary(summary) {
   return wrap;
 }
 
+export function renderOllamaControls(data, handlers = {}) {
+  const box = el("div", null, "prep-ollama-controls");
+  box.id = "prep-ollama-controls";
+  const row = el("div", null, "prep-actions-row");
+  const badge = el("span", "Checking local Ollama…", "pill pill-muted");
+  badge.id = "prep-ollama-status";
+  const modelSelect = el("select", null, "select");
+  modelSelect.id = "prep-ollama-model";
+  modelSelect.setAttribute("aria-label", "Ollama model");
+  modelSelect.disabled = true;
+  const fillBtn = el("button", "Auto-fill missing explanations with Ollama", "btn");
+  fillBtn.type = "button";
+  fillBtn.id = "prep-ollama-fill";
+  fillBtn.disabled = true;
+  const note = el("p", "Uses Ollama on this computer only. It fills only empty or MISSING explanations. Your own written text is never changed. Drafts are marked 'Needs teacher review' for you to check in the Advanced Content Editor.", "prep-note");
+  row.append(badge, modelSelect, fillBtn);
+  box.append(row, note);
+  const drafted = data.ollama_drafted;
+  if (drafted && Array.isArray(drafted.fields) && drafted.fields.length) {
+    const draftedNote = el("p", `Drafted earlier by local Ollama (${drafted.model || "model"}): ${drafted.fields.length} field(s). Please review them.`, "prep-note");
+    draftedNote.id = "prep-ollama-drafted";
+    box.append(draftedNote);
+  }
+  fillBtn.onclick = () => handlers.onOllamaFill?.(modelSelect.value);
+  fetch("/api/ollama/status").then(res => res.json()).then(status => {
+    const models = Array.isArray(status.models) ? status.models : [];
+    if (status.available && models.length) {
+      badge.textContent = "Local Ollama: connected";
+      badge.className = "pill pill-success";
+      modelSelect.replaceChildren();
+      for (const m of models) modelSelect.add(new Option(m === status.recommended_model ? `${m} (recommended)` : m, m));
+      if (status.recommended_model) modelSelect.value = status.recommended_model;
+      modelSelect.disabled = false;
+      fillBtn.disabled = false;
+    } else if (status.available) {
+      badge.textContent = "Local Ollama: connected, no model installed";
+      badge.className = "pill pill-warning";
+      note.textContent = status.error || note.textContent;
+    } else {
+      badge.textContent = "Local Ollama: not running";
+      badge.className = "pill pill-muted";
+      note.textContent = (status.error || "Local Ollama is not running.") + " You can still write explanations yourself in the Advanced Content Editor.";
+    }
+  }).catch(() => {
+    badge.textContent = "Local Ollama: not running";
+  });
+  return box;
+}
+
 export function renderObjectiveDetail(data, handlers = {}) {
   const root = el("div", null, "prep-detail");
   root.id = "prep-objective-detail";
@@ -172,6 +221,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
 
   actions.append(styleSelect, prepareBtn, buildBtn, videoBtn);
   header.append(heading, metaLine, statusRow, actions);
+  header.append(renderOllamaControls(data, handlers));
   root.append(header);
 
   // Sources availability & verification
@@ -549,6 +599,21 @@ export async function showPrep(container, isCurrent) {
         const updated = await res.json();
         feedback.textContent = res.ok ? "Content prepared." : (updated.error || "Prepare failed.");
         if (res.ok) renderDetail(updated);
+      },
+      async onOllamaFill(model) {
+        feedback.textContent = "Asking local Ollama to draft missing explanations…";
+        try {
+          const res = await fetch("/api/v2/prep/ollama-fill", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+            body: JSON.stringify({series: data.series, episode: data.episode_id, model: model || undefined}),
+          });
+          const updated = await res.json();
+          feedback.textContent = res.ok ? (updated.message || "Ollama drafting finished.") : (updated.error || "Ollama drafting failed. Nothing was changed.");
+          if (res.ok) renderDetail(updated);
+        } catch (err) {
+          feedback.textContent = "Ollama drafting failed. Nothing was changed.";
+        }
       },
       async onSaveEdits({edits, reviewer, save_to_bank}) {
         if (!Object.keys(edits).length) { feedback.textContent = "Enter at least one field before saving."; return; }

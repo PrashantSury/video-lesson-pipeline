@@ -956,6 +956,11 @@ def _enrich_objective_payload(
         "teaching_styles": list_teaching_styles(),
         "revisions": list_episode_revisions(series, episode_id),
         "upgrade_modes": [{"id": k, **v} for k, v in UPGRADE_MODES.items()],
+        "ollama_drafted": (
+            dict(raw["meta"]["ollama_drafted"])
+            if isinstance(raw.get("meta"), Mapping) and isinstance(raw["meta"].get("ollama_drafted"), Mapping)
+            else None
+        ),
         **human_gate_flags(),
     }
 
@@ -1424,3 +1429,215 @@ def plan_episode_upgrade(
         "block_reasons": block_reasons,
         **human_gate_flags(),
     }
+
+
+def _ollama_status_key(field: str) -> str:
+    return field
+
+
+def _backup_before_ollama(series: Series, episode_id: str, paths: list[tuple[str, Path]]) -> dict[str, Any]:
+    """Copy the files Ollama drafting may change into revisions/<stamp>-pre-ollama-draft/."""
+    existing = [(name, p) for name, p in paths if p.is_file() and not p.is_symlink()]
+    if not existing:
+        return {"backed_up": False, "revision_id": "", "files": []}
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    rev_root = series.episode_dir(episode_id) / "revisions"
+    rev_dir = rev_root / f"{stamp}-pre-ollama-draft"
+    counter = 1
+    while rev_dir.exists():
+        rev_dir = rev_root / f"{stamp}-pre-ollama-draft-{counter}"
+        counter += 1
+    rev_dir.mkdir(parents=True, exist_ok=True)
+    copied: list[str] = []
+    for name, src in existing:
+        shutil.copy2(src, rev_dir / name)
+        copied.append(name)
+    return {"backed_up": True, "revision_id": rev_dir.name, "files": copied}
+
+
+def _copy_drafted_fields(
+    source_tpl: Mapping[str, Any], target: dict[str, Any], fields: list[str]
+) -> list[str]:
+    """Copy drafted explanation values into another template, only where the target is still missing."""
+    from vlp.ollama_explainer import is_missing
+
+    copied: list[str] = []
+    inner = target.get("template")
+    tgt: dict[str, Any] = inner if isinstance(inner, dict) else target
+    for field in fields:
+        parts = field.split(".")
+        if len(parts) == 2 and parts[0] in {"concept", "examples", "common_mistake"}:
+            src_sec = source_tpl.get(parts[0])
+            if not isinstance(src_sec, Mapping):
+                continue
+            value = src_sec.get("explanation")
+            raw_dst = tgt.get(parts[0])
+            if raw_dst is None:
+                raw_dst = {}
+                tgt[parts[0]] = raw_dst
+            if not isinstance(raw_dst, dict):
+                continue
+            dst_sec: dict[str, Any] = raw_dst
+            if is_missing(value) or not is_missing(dst_sec.get("explanation")):
+                continue
+            dst_sec["explanation"] = value
+            copied.append(field)
+            continue
+        if parts[0] != "mcqs" or len(parts) < 3:
+            continue
+        idx = int(parts[1])
+        src_mcqs = source_tpl.get("mcqs")
+        dst_mcqs = tgt.get("mcqs")
+        if not isinstance(src_mcqs, list) or not isinstance(dst_mcqs, list):
+            continue
+        if idx >= len(src_mcqs) or idx >= len(dst_mcqs):
+            continue
+        s_mcq, d_mcq = src_mcqs[idx], dst_mcqs[idx]
+        if not isinstance(s_mcq, Mapping) or not isinstance(d_mcq, dict):
+            continue
+        if str(s_mcq.get("q") or "").strip() != str(d_mcq.get("q") or "").strip():
+            continue  # different question in the teacher template; never copy across
+        if parts[2] == "why_wrong" and len(parts) == 4:
+            s_ww = s_mcq.get("why_wrong")
+            value = s_ww.get(parts[3]) if isinstance(s_ww, Mapping) else None
+            d_ww = d_mcq.get("why_wrong")
+            if d_ww is None or is_missing(d_ww):
+                d_ww = {}
+                d_mcq["why_wrong"] = d_ww
+            if not isinstance(d_ww, dict) or is_missing(value) or not is_missing(d_ww.get(parts[3])):
+                continue
+            d_ww[parts[3]] = value
+            copied.append(field)
+        elif len(parts) == 3 and parts[2] in {"method", "why_right"}:
+            value = s_mcq.get(parts[2])
+            if is_missing(value) or not is_missing(d_mcq.get(parts[2])):
+                continue
+            d_mcq[parts[2]] = value
+            copied.append(field)
+    return copied
+
+
+def fill_missing_explanations_with_ollama(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    *,
+    model: str | None = None,
+) -> dict[str, Any]:
+    """Draft empty/MISSING teacher explanations for one objective with local Ollama.
+
+    Teacher-written text is never overwritten. Drafted fields are marked 'Needs teacher review',
+    so they still block video rendering until the teacher checks them. Approve/signoff stay disabled.
+    """
+    from vlp import lesson_prep, ollama_explainer
+
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    video_status = _video_revision_status(series, episode_id)
+    if video_status.get("protected"):
+        raise PrepWorkspaceError(
+            "This lesson is already approved or published. Changes require a new revision.",
+            status=409,
+        )
+
+    status = ollama_explainer.check_ollama_status()
+    if not status["available"]:
+        raise PrepWorkspaceError(str(status["error"] or ollama_explainer.NOT_RUNNING_MESSAGE), status=503)
+    chosen = (model or "").strip() or str(status.get("recommended_model") or "")
+    if not chosen:
+        raise PrepWorkspaceError(
+            str(status.get("error") or "No Ollama model is installed. Install one, for example 'ollama pull qwen2.5:7b'."),
+            status=409,
+        )
+    if chosen not in status["models"] and chosen + ":latest" not in status["models"]:
+        raise PrepWorkspaceError(f"The Ollama model '{chosen}' is not installed on this computer.", status=400)
+
+    backend = resolve_lesson_prep_backend()
+    if backend is not None:
+        record = backend.load_prepared_objective(series, episode_id)
+        record_path = lesson_prep.prepared_objective_path(series, episode_id)
+    else:
+        record = _fallback_load_or_prepare(series, episode_id, mark_prepared=False)
+        record_path = _fallback_template_path(series, episode_id)
+        record = {"template": record["template"], "field_statuses": record["field_statuses"]}
+
+    drafted = ollama_explainer.draft_missing_explanations(
+        record, model=chosen, language=series.language
+    )
+    if not drafted["ok"]:
+        raise PrepWorkspaceError(" ".join(drafted["warnings"]) or "Ollama could not draft explanations.", status=503)
+
+    filled_fields: list[str] = list(drafted["filled_fields"])
+    backup: dict[str, Any] = {"backed_up": False, "revision_id": "", "files": []}
+    teacher_path = exam_lesson.teacher_template_path(series, episode_id)
+    teacher_copied: list[str] = []
+
+    if filled_fields:
+        lesson_path = series.lesson_path(episode_id)
+        backup_paths = [("prepared.json" if backend is not None else "syllabus-lesson.json", record_path)]
+        if teacher_path is not None:
+            backup_paths.append(("teacher-template.json", teacher_path))
+        backup_paths.append(("lesson.json", lesson_path))
+        backup = _backup_before_ollama(series, episode_id, backup_paths)
+
+        new_record = drafted["lesson"]
+        statuses = dict(new_record.get("field_statuses") or {})
+        for field in filled_fields:
+            statuses[_ollama_status_key(field)] = "NEEDS_REVIEW"
+        new_record["field_statuses"] = statuses
+        if backend is not None:
+            lesson_prep._recompute_record_statuses(new_record)
+            lesson_prep.atomic_write_json(record_path, new_record)
+        else:
+            _atomic_write_json(record_path, new_record["template"])
+            state_path = _fallback_state_path(series, episode_id)
+            state = _load_json_dict(state_path)
+            raw_saved = state.get("field_statuses")
+            saved: dict[str, Any] = dict(raw_saved) if isinstance(raw_saved, dict) else {}
+            for field in filled_fields:
+                # fallback statuses use mcqs[1] bracket keys
+                m = re.match(r"^mcqs\.(\d+)\.(.+)$", field)
+                key = f"mcqs[{int(m.group(1)) + 1}].{m.group(2)}" if m else field
+                saved[key] = "NEEDS_REVIEW"
+            state["field_statuses"] = saved
+            _atomic_write_json(state_path, state)
+
+        if teacher_path is not None:
+            teacher_tpl = _load_json_dict(teacher_path)
+            if teacher_tpl:
+                teacher_copied = _copy_drafted_fields(new_record["template"], teacher_tpl, filled_fields)
+                if teacher_copied:
+                    meta = teacher_tpl.get("meta")
+                    if not isinstance(meta, dict):
+                        meta = {}
+                        teacher_tpl["meta"] = meta
+                    meta["ollama_drafted"] = copy_meta = dict(
+                        (new_record.get("meta") or {}).get("ollama_drafted") or {}
+                    )
+                    copy_meta["fields"] = teacher_copied
+                    _atomic_write_json(teacher_path, teacher_tpl)
+
+    workspace = inspect_objective(project, series_key, episode_id)
+    count = len(filled_fields)
+    if count:
+        message = (
+            f"Ollama drafted {count} missing explanation(s). They are marked 'Needs teacher review'. "
+            "Please check them in the Advanced Content Editor."
+        )
+    else:
+        message = " ".join(drafted["warnings"]) or "No missing explanations were drafted."
+    workspace.update(
+        {
+            "ollama": {
+                "model": chosen,
+                "filled_count": count,
+                "filled_fields": filled_fields,
+                "remaining_missing": drafted["remaining_missing"],
+                "warnings": drafted["warnings"],
+                "teacher_template_fields": teacher_copied,
+                "backup": backup,
+            },
+            "filled_count": count,
+            "message": message,
+        }
+    )
+    return workspace
