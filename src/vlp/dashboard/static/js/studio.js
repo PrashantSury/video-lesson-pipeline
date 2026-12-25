@@ -234,8 +234,10 @@ export async function showStudio(container, options = {}) {
       : "Ollama Off";
 
     const styleOptions = state.teachingStyles.map(st => {
-      const sel = st.id === state.settings.teachingStyle ? " selected" : "";
-      return `<option value="${esc(st.id)}"${sel}>${esc(st.name || st.id)}</option>`;
+      const sid = st.style_id || st.id || "";
+      const sname = st.label || st.name || sid;
+      const sel = sid === state.settings.teachingStyle ? " selected" : "";
+      return `<option value="${esc(sid)}"${sel}>${esc(sname)}</option>`;
     }).join("");
 
     const modelOptions = (state.ollama.models.length ? state.ollama.models : [state.settings.ollamaModel || "qwen2.5:7b"])
@@ -610,11 +612,17 @@ export async function showStudio(container, options = {}) {
     try {
       const obj = await apiGet(`/api/v2/prep/objective?series=${encodeURIComponent(ser.series)}&episode=${encodeURIComponent(top.episode)}`);
       const tpl = obj.template || {};
-      const concept = typeof tpl.concept_explanation === "string" ? tpl.concept_explanation : "";
-      const mistake = typeof tpl.common_mistake === "string" ? tpl.common_mistake : "";
-      const styleOpts = state.teachingStyles.map(st =>
-        `<option value="${esc(st.id)}"${st.id === state.settings.teachingStyle ? " selected" : ""}>${esc(st.name || st.id)}</option>`
-      ).join("");
+      const concept = typeof tpl.concept?.explanation === "string"
+        ? tpl.concept.explanation
+        : (typeof tpl.concept_explanation === "string" ? tpl.concept_explanation : "");
+      const mistake = typeof tpl.common_mistake?.explanation === "string"
+        ? tpl.common_mistake.explanation
+        : (typeof tpl.common_mistake === "string" ? tpl.common_mistake : "");
+      const styleOpts = state.teachingStyles.map(st => {
+        const sid = st.style_id || st.id || "";
+        const sname = st.label || st.name || sid;
+        return `<option value="${esc(sid)}"${sid === state.settings.teachingStyle ? " selected" : ""}>${esc(sname)}</option>`;
+      }).join("");
 
       body.innerHTML = `
         <div class="studio-field">
@@ -659,8 +667,14 @@ export async function showStudio(container, options = {}) {
             model: state.settings.ollamaModel || undefined,
           });
           const nt = filled.template || {};
-          if (typeof nt.concept_explanation === "string") body.querySelector("#ed-concept").value = nt.concept_explanation;
-          if (typeof nt.common_mistake === "string") body.querySelector("#ed-mistake").value = nt.common_mistake;
+          const nc = typeof nt.concept?.explanation === "string"
+            ? nt.concept.explanation
+            : (typeof nt.concept_explanation === "string" ? nt.concept_explanation : "");
+          const nm = typeof nt.common_mistake?.explanation === "string"
+            ? nt.common_mistake.explanation
+            : (typeof nt.common_mistake === "string" ? nt.common_mistake : "");
+          if (nc) body.querySelector("#ed-concept").value = nc;
+          if (nm) body.querySelector("#ed-mistake").value = nm;
           msg.className = "studio-banner is-success";
           msg.textContent = "Drafted missing fields with local Ollama. Review and click Save & Regenerate.";
         } catch (err) {
@@ -675,8 +689,8 @@ export async function showStudio(container, options = {}) {
         const edits = {};
         const cVal = body.querySelector("#ed-concept").value.trim();
         const mVal = body.querySelector("#ed-mistake").value.trim();
-        if (cVal) edits.concept_explanation = cVal;
-        if (mVal) edits.common_mistake = mVal;
+        if (cVal) edits["concept.explanation"] = cVal;
+        if (mVal) edits["common_mistake.explanation"] = mVal;
         try {
           if (Object.keys(edits).length) {
             await apiPost("/api/v2/prep/edits", { series: ser.series, episode: top.episode, edits });

@@ -223,6 +223,12 @@ body.studio-mode .view-container {
   color: #f4efe9;
   font-size: 13.5px;
   font-family: inherit;
+  color-scheme: dark;
+}
+
+.studio-select option {
+  background: #1a1612;
+  color: #f4efe9;
 }
 
 .studio-input:focus,
