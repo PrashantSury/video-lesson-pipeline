@@ -34,6 +34,26 @@ function el(tag, text, cls) {
   return node;
 }
 
+export function lookupFieldStatus(statuses, fieldKey) {
+  if (!statuses || !fieldKey) return "";
+  if (Object.prototype.hasOwnProperty.call(statuses, fieldKey)) return statuses[fieldKey];
+  const bracket = /^mcqs\[(\d+)\](?:\.(.+))?$/.exec(fieldKey);
+  if (bracket) {
+    const idx = Number(bracket[1]) - 1;
+    const rest = bracket[2] ? "." + bracket[2] : "";
+    const dotKey = `mcqs.${idx}${rest}`;
+    if (Object.prototype.hasOwnProperty.call(statuses, dotKey)) return statuses[dotKey];
+  }
+  const dot = /^mcqs\.(\d+)(?:\.(.+))?$/.exec(fieldKey);
+  if (dot) {
+    const n = Number(dot[1]) + 1;
+    const rest = dot[2] ? "." + dot[2] : "";
+    const bracketKey = `mcqs[${n}]${rest}`;
+    if (Object.prototype.hasOwnProperty.call(statuses, bracketKey)) return statuses[bracketKey];
+  }
+  return "";
+}
+
 export function statusBadge(status) {
   const meta = STATUS_LABELS[status] || {label: String(status || "Unknown"), tone: "info"};
   const badge = el("span", meta.label, "pill pill-" + meta.tone);
@@ -153,7 +173,9 @@ export function renderObjectiveDetail(data, handlers = {}) {
     for (const s of data.sources) {
       const li = el("li");
       const avail = s.status === "AVAILABLE" || s.available;
-      li.append(el("strong", (s.label || s.kind || "Source") + ": "), el("span", avail ? (s.verified ? "Available & verified" : "Available") : "Missing", "pill pill-" + (avail ? "success" : "danger")));
+      const tone = !avail ? "danger" : (s.verified ? "success" : "warning");
+      const label = s.status_label || (avail ? (s.verified ? "Available & verified" : "Available") : "Missing");
+      li.append(el("strong", (s.label || s.kind || "Source") + ": "), el("span", label, "pill pill-" + tone));
       if (Array.isArray(s.files) && s.files.length) {
         li.append(" — " + s.files.join(", "));
       }
@@ -219,11 +241,12 @@ export function renderObjectiveDetail(data, handlers = {}) {
     qCard.append(el("p", "No past-exam or practice questions mapped yet."));
   }
 
-  // Teacher review & edit form (plain fields, zero JSON editing)
-  const form = el("form", null, "stat-card prep-edit-form");
+  // Optional Advanced Content Editor (collapsed by default so automatic prep stays primary)
+  const advancedEditor = el("details", null, "stat-card prep-advanced-editor");
+  advancedEditor.id = "prep-advanced-editor";
+  const form = el("form", null, "prep-edit-form");
   form.id = "prep-edit-form";
-  form.append(el("h4", "Review & edit teaching fields"));
-  form.append(el("p", "Fill in any missing explanations below in plain text. Your edits are saved directly for this objective.", "prep-note"));
+  form.append(el("p", "Optional override: edit any teaching field in plain text. Your edits are saved directly and preserved across re-preparation.", "prep-note"));
 
   const tpl = data.template || {};
   const statuses = data.field_statuses || {};
@@ -249,7 +272,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
       opts.forEach((_, oi) => {
         const optNo = oi + 1;
         if (ansSet.has(optNo)) return;
-        if (statuses[`mcqs.${idx}.why_wrong.${optNo}`] === "NOT_APPLICABLE") return;
+        if (lookupFieldStatus(statuses, `mcqs.${idx}.why_wrong.${optNo}`) === "NOT_APPLICABLE") return;
         editableFields.push({
           key: `mcqs[${n}].why_wrong.${optNo}`,
           label: `Question ${n} — Why option ${optNo} is wrong`,
@@ -259,15 +282,22 @@ export function renderObjectiveDetail(data, handlers = {}) {
     });
   }
 
+  let needsAttentionCount = 0;
   const inputs = new Map();
   const listKeys = new Set(editableFields.filter(f => f.list).map(f => f.key));
   for (const field of editableFields) {
+    const resolvedStatus = lookupFieldStatus(statuses, field.key) || (
+      field.value && field.value !== "MISSING" ? "DETERMINISTICALLY_PREPARED" : "MISSING"
+    );
+    if (resolvedStatus === "MISSING" || resolvedStatus === "NEEDS_REVIEW" || resolvedStatus === "CONFLICTING") {
+      needsAttentionCount += 1;
+    }
     const group = el("div", null, "prep-field-card");
     const head = el("div", null, "prep-field-head");
     const lbl = el("label", field.label);
     const inputId = "prep-field-" + field.key.replace(/[^a-zA-Z0-9_-]/g, "_");
     lbl.htmlFor = inputId;
-    head.append(lbl, statusBadge(statuses[field.key] || "MISSING"));
+    head.append(lbl, statusBadge(resolvedStatus));
     const ta = el("textarea", null, "prep-textarea");
     ta.id = inputId;
     ta.name = field.key;
@@ -278,6 +308,10 @@ export function renderObjectiveDetail(data, handlers = {}) {
     group.append(head, ta);
     form.append(group);
   }
+  const summaryText = needsAttentionCount > 0
+    ? `Advanced Content Editor (optional — ${needsAttentionCount} field(s) need review)`
+    : "Advanced Content Editor (optional — all fields populated)";
+  advancedEditor.append(el("summary", summaryText, "prep-advanced-summary"), form);
 
   const saveOpts = el("div", null, "prep-actions-row");
   const bankLabel = el("label", null, "prep-checkbox");
@@ -314,7 +348,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
 
   const grid = el("div", null, "prep-grid");
   grid.append(srcCard, missingCard, qCard);
-  root.append(grid, form, renderHumanGateCard());
+  root.append(grid, advancedEditor, renderHumanGateCard());
   return root;
 }
 

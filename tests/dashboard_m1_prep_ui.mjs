@@ -9,6 +9,7 @@ globalThis.document = window.document;
 const {
   renderStepBar,
   statusBadge,
+  lookupFieldStatus,
   renderHumanGateCard,
   renderObjectiveDetail,
   renderBulkSummary,
@@ -64,7 +65,11 @@ assert.equal(detail.querySelector("#prep-approve-btn").disabled, true);
 assert(detail.querySelector("#prep-missing-report").textContent.includes("Concept explanation is missing."));
 assert(detail.querySelector("#prep-mapped-questions").textContent.includes("Option 3"));
 
-// Inline edit form submits plain text fields + save_to_bank without JSON editing
+// Inline edit form lives inside collapsible Advanced Content Editor and submits plain text fields
+assert(detail.querySelector("#prep-advanced-editor") !== null);
+assert.equal(detail.querySelector("#prep-advanced-editor").tagName, "DETAILS");
+assert.equal(lookupFieldStatus({"mcqs.0.method": "TEACHER_REVIEWED"}, "mcqs[1].method"), "TEACHER_REVIEWED");
+assert.equal(lookupFieldStatus({"mcqs[1].why_right": "VERIFIED"}, "mcqs.0.why_right"), "VERIFIED");
 detail.querySelector("#prep-field-concept_explanation").value = "उलट अर्थाचे शब्द.";
 detail.querySelector("#prep-save-to-bank").checked = true;
 detail.querySelector("#prep-edit-form").dispatchEvent(new window.Event("submit", {cancelable: true}));

@@ -6,7 +6,7 @@ no AI is used. A series file is created only when none exists, and never overwri
 
 from __future__ import annotations
 
-import contextlib
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -17,6 +17,8 @@ from vlp.boards import BoardError, boards_root, canonical_subject, read_exam_boo
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.media import IDENT
 from vlp.textbook import Contents, TextbookError, cached_contents, match_syllabus, syllabus_text
+
+log = logging.getLogger(__name__)
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 SKIP_TOP = {"boards", "inbox"}
@@ -188,8 +190,11 @@ def create_series(project: Project, exam: str, klass: str, paper: str, subject: 
         p.is_file() and not p.name.startswith(".") for p in syllabus_dir.iterdir()
     )
     if has_local_syllabus:
-        with contextlib.suppress(SetupError, OSError, ValueError, yaml.YAMLError):
+        try:
             initialize_series_for_preparation(project, key)
+        except (SetupError, OSError, ValueError, yaml.YAMLError) as exc:
+            log.warning("Series initialization failed for %s: %s", key, exc)
+            return key, True, f"Series {key} created, but initialization failed: {exc}"
     return key, True, f"Series {key} created."
 
 
@@ -387,8 +392,12 @@ def ensure_series_from_sources(
     resolved_lang = language or _infer_language(subject)
     key, created, msg = create_series(project, exam, klass, paper, subject, resolved_lang)
     if created and populate_syllabus:
-        with contextlib.suppress(SetupError, OSError, ValueError, yaml.YAMLError):
+        init_error: str | None = None
+        try:
             initialize_series_for_preparation(project, key)
+        except (SetupError, OSError, ValueError, yaml.YAMLError) as exc:
+            init_error = str(exc)
+            log.warning("Series initialization failed for %s: %s", key, exc)
         series_path = project.root / "content" / "series" / f"{key}.yaml"
         raw = yaml.safe_load(series_path.read_text(encoding="utf-8")) or {}
         if isinstance(raw, dict) and not raw.get("episodes"):
@@ -402,6 +411,8 @@ def ensure_series_from_sources(
                     + yaml.safe_dump(raw, sort_keys=False, allow_unicode=True),
                     encoding="utf-8",
                 )
+        if init_error:
+            return key, created, f"{msg} Initialization warning: {init_error}"
     return key, created, msg
 
 
@@ -496,11 +507,26 @@ def discover_series_from_sources(project: Project) -> list[dict[str, Any]]:
                         )
                         init = initialize_series_for_preparation(project, key)
                         notes = list(init["notes"])
-                    except (SetupError, OSError, ValueError, yaml.YAMLError):
+                    except (SetupError, OSError, ValueError, yaml.YAMLError) as exc:
+                        log.warning("Series discovery/initialization failed for %s: %s", scope, exc)
+                        results.append({
+                            "series": "",
+                            "scope": {
+                                "exam": scope[0],
+                                "class": scope[1],
+                                "paper": scope[2],
+                                "subject": scope[3],
+                            },
+                            "created": False,
+                            "initialized": False,
+                            "error": str(exc),
+                            "notes": [f"Initialization failed: {exc}"],
+                        })
                         continue
                     results.append({
                         "series": key,
                         "created": created,
+                        "initialized": True,
                         "notes": notes,
                         "initialization": init,
                     })

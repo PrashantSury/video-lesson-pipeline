@@ -388,3 +388,74 @@ def test_all_nine_field_statuses_supported(tmp_path: Path) -> None:
     preview = build_objective_lesson_preview(project, "class4-marathi", "st-2-2")
     assert preview["approve_enabled"] is False
     assert preview["signoff_enabled"] is False
+
+
+def test_sources_not_marked_verified_without_mapped_questions() -> None:
+    from vlp.dashboard.prep_workspace import _sources_from_inventory
+
+    unmapped = _sources_from_inventory({
+        "source_inventory": [
+            {"kind": "previous-papers", "status": "FOUND", "file": "2026.pdf", "evidence_level": "available_file"},
+            {"kind": "answer-keys", "status": "FOUND", "file": "2026-A.json", "evidence_level": "available_file"},
+            {
+                "kind": "textbook",
+                "status": "FOUND",
+                "file": "balbharati.pdf",
+                "evidence_level": "available_file",
+                "candidate_pages": [],
+            },
+        ],
+        "mapped_questions": [],
+    })
+    by_kind = {row["kind"]: row for row in unmapped}
+    assert by_kind["previous-papers"]["verified"] is False
+    assert "no mapped questions" in by_kind["previous-papers"]["status_label"].lower()
+    assert by_kind["answer-keys"]["verified"] is False
+    assert "no mapped questions" in by_kind["answer-keys"]["status_label"].lower()
+    assert by_kind["textbook"]["verified"] is False
+    assert "no matching pages" in by_kind["textbook"]["status_label"].lower()
+
+    mapped = _sources_from_inventory({
+        "source_inventory": [
+            {"kind": "previous-papers", "status": "FOUND", "file": "2026.pdf", "evidence_level": "available_file"},
+            {"kind": "answer-keys", "status": "FOUND", "file": "2026-A.json", "evidence_level": "available_file"},
+            {
+                "kind": "textbook",
+                "status": "FOUND",
+                "file": "balbharati.pdf",
+                "evidence_level": "available_file",
+                "candidate_pages": [16, 21],
+            },
+        ],
+        "mapped_questions": [
+            {"provenance": {"source_document": "2026.pdf", "verification_status": "verified"}},
+        ],
+    })
+    by_kind_m = {row["kind"]: row for row in mapped}
+    assert by_kind_m["previous-papers"]["verified"] is True
+    assert by_kind_m["previous-papers"]["verified_count"] == 1
+    assert by_kind_m["answer-keys"]["verified"] is True
+    assert by_kind_m["textbook"]["verified"] is True
+    assert "2 candidate page" in by_kind_m["textbook"]["status_label"]
+
+
+def test_series_initialization_failure_is_surfaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vlp.dashboard import series_setup
+
+    project = _make_project(tmp_path)
+    exam_yaml = tmp_path / "sources" / "msce-scholarship" / "exam.yaml"
+    exam_yaml.write_text(yaml.safe_dump({"name": "MSCE Scholarship", "medium": "marathi"}), encoding="utf-8")
+    # Remove existing series YAML so create_series creates a fresh one
+    (tmp_path / "content" / "series" / "class4-marathi.yaml").unlink()
+
+    def _boom(_project: Project, _key: str) -> dict[str, Any]:
+        raise ValueError("broken syllabus file")
+
+    monkeypatch.setattr(series_setup, "initialize_series_for_preparation", _boom)
+    key, created, msg = series_setup.create_series(
+        project, "msce-scholarship", "class-4", "paper-1", "marathi", "mr"
+    )
+    assert created is True
+    assert key == "msce-scholarship-class-4-paper-1-marathi"
+    assert "initialization failed" in msg.lower()
+    assert "broken syllabus file" in msg

@@ -249,7 +249,8 @@ def _scan_series_sources(series: Series) -> list[dict[str, Any]]:
                 "kind": kind,
                 "label": label,
                 "status": "AVAILABLE" if files else "MISSING",
-                "verified": bool(files) and kind in {"syllabus", "answer_key", "textbook"},
+                "verified": False,
+                "status_label": "Available" if files else "Missing",
                 "files": files,
                 "count": len(files),
             }
@@ -614,7 +615,11 @@ _MCQ_FIELDS: frozenset[str] = frozenset({"q", "options", "answer", "method", "wh
 
 
 def _sources_from_inventory(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Translate vlp.lesson_prep source_inventory rows into the Dashboard sources shape."""
+    """Translate vlp.lesson_prep source_inventory rows into the Dashboard sources shape.
+
+    Never marks a file "verified" solely because it exists on disk: paper and answer-key
+    sources are only verified when at least one mapped question is verified against them.
+    """
     inventory = raw.get("source_inventory")
     if not isinstance(inventory, list):
         return []
@@ -623,6 +628,27 @@ def _sources_from_inventory(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
         for s in (raw.get("sources_searched") or [])
         if isinstance(s, Mapping)
     }
+    raw_questions = raw.get("mapped_questions")
+    mapped_questions = raw_questions if isinstance(raw_questions, list) else []
+    total_mapped = 0
+    total_verified = 0
+    mapped_by_doc: dict[str, int] = {}
+    verified_by_doc: dict[str, int] = {}
+    for q in mapped_questions:
+        if not isinstance(q, Mapping):
+            continue
+        total_mapped += 1
+        raw_prov = q.get("provenance")
+        prov: Mapping[str, Any] = raw_prov if isinstance(raw_prov, Mapping) else {}
+        doc_name = str(prov.get("source_document") or q.get("paper_ref") or "").strip()
+        if doc_name:
+            mapped_by_doc[doc_name] = mapped_by_doc.get(doc_name, 0) + 1
+        is_verified = str(prov.get("verification_status") or "").lower() == "verified"
+        if is_verified:
+            total_verified += 1
+            if doc_name:
+                verified_by_doc[doc_name] = verified_by_doc.get(doc_name, 0) + 1
+
     out: list[dict[str, Any]] = []
     for row in inventory:
         if not isinstance(row, Mapping):
@@ -634,12 +660,53 @@ def _sources_from_inventory(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
         pages = row.get("candidate_pages")
         candidate_pages = [int(x) for x in pages if isinstance(x, int)] if isinstance(pages, list) else []
         src = searched.get(kind) or {}
+        mapped_count = 0
+        verified_count = 0
+        verified = False
+        if found:
+            if kind in {"previous-papers", "practice-papers"}:
+                mapped_count = sum(mapped_by_doc.get(f, 0) for f in files)
+                verified_count = sum(verified_by_doc.get(f, 0) for f in files)
+                verified = verified_count > 0
+                if verified:
+                    status_label = f"Verified ({verified_count} mapped question(s))"
+                elif mapped_count > 0:
+                    status_label = f"Available ({mapped_count} mapped, needs review)"
+                else:
+                    status_label = "Available (no mapped questions)"
+            elif kind == "answer-keys":
+                mapped_count = total_mapped
+                verified_count = total_verified
+                verified = total_verified > 0
+                status_label = (
+                    f"Verified ({total_verified} answer(s) matched)"
+                    if verified
+                    else "Available (no mapped questions verified)"
+                )
+            elif kind == "textbook":
+                verified = bool(candidate_pages)
+                status_label = (
+                    f"Available ({len(candidate_pages)} candidate page(s))"
+                    if candidate_pages
+                    else "Available (no matching pages)"
+                )
+            elif kind == "syllabus":
+                verified = str(row.get("evidence_level") or "") == "available_file"
+                status_label = "Available & verified" if verified else "Available"
+            else:
+                verified = False
+                status_label = "Available"
+        else:
+            status_label = "Missing"
         out.append(
             {
                 "kind": kind,
                 "label": _SOURCE_LABELS.get(kind, kind.replace("-", " ").title()),
                 "status": "AVAILABLE" if found else "MISSING",
-                "verified": found and str(row.get("evidence_level") or "") == "available_file",
+                "verified": verified,
+                "status_label": status_label,
+                "mapped_count": mapped_count,
+                "verified_count": verified_count,
                 "files": files,
                 "count": len(files),
                 "page": str(row.get("page") or ""),
