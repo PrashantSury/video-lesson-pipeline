@@ -1667,9 +1667,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 try:
                     with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
                         plan = Plan(project, series_key)
-                        change_fields = {"action": "start", "series": series_key, "episodes": episode_id}
-                        if tts:
-                            change_fields["tts"] = tts
+                        change_fields = {
+                            "action": "run_selected",
+                            "rev": plan.rev,
+                            "episodes": json.dumps([episode_id]),
+                            "voice": tts or "edge",
+                        }
                         new_run_id = plan.change(change_fields)
                     if not new_run_id:
                         self.json_reply(
@@ -1769,9 +1772,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     try:
                         with FileLock(str(project.output_dir / "autopilot.db") + ".lock", timeout=0):
                             plan = Plan(project, s_key)
-                            change_fields: dict[str, Any] = {"action": "start", "series": s_key, "episodes": ep_id}
-                            if tts_voice:
-                                change_fields["tts"] = tts_voice
+                            change_fields: dict[str, str] = {
+                                "action": "run_selected",
+                                "rev": plan.rev,
+                                "episodes": json.dumps([ep_id]),
+                                "voice": tts_voice or "edge",
+                            }
                             new_run_id = plan.change(change_fields)
                         if not new_run_id:
                             return None, "Production batch could not be queued for this topic."
