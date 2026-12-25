@@ -1,5 +1,6 @@
 // Teacher-Review & Guided Lesson Preparation Workspace (Milestone 1 Step G).
 // Plain English, non-technical UX. No raw JSON editing. Signoff/Approve stay disabled.
+import {rememberRun} from "./planner.js";
 
 const GUIDED_STEPS = [
   {id: "select_exam", label: "1. Select exam"},
@@ -771,7 +772,17 @@ export async function showPrep(container, isCurrent) {
           body: JSON.stringify({series: data.series, episode: data.episode_id}),
         });
         const prod = await res.json();
-        feedback.textContent = res.ok ? `Video queued in batch ${prod.run_id}. Signoff and approval remain terminal-only.` : (prod.error || (prod.block_reasons || []).join(" ") || "Video production blocked.");
+        if (res.ok) {
+          if (prod.run_id) rememberRun(prod.run_id, data.series);
+          const link = el("a", "Open Active Batch →");
+          link.href = prod.run_id ? "#batch/" + encodeURIComponent(prod.run_id) : "#batch";
+          feedback.replaceChildren(
+            document.createTextNode(`Video queued in batch ${prod.run_id}. Signoff and approval remain terminal-only. `),
+            link,
+          );
+        } else {
+          feedback.textContent = prod.error || (prod.block_reasons || []).join(" ") || "Video production blocked.";
+        }
       },
     }));
   }

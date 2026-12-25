@@ -162,14 +162,44 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
       form.append(lbl);
     }
 
+    let questionInput = null;
+    if (editable.has("question")) {
+      const lbl = node("label", "Question");
+      questionInput = document.createElement("textarea");
+      questionInput.name = "question";
+      questionInput.rows = 2;
+      questionInput.value = String(fields.question || "");
+      questionInput.disabled = Boolean(slide.read_only);
+      lbl.append(questionInput);
+      form.append(lbl);
+    }
+
+    let optionsInput = null;
+    const initialOptionsText = Array.isArray(fields.options)
+      ? fields.options.map(item => String(item ?? "")).join("\n")
+      : "";
+    if (editable.has("options")) {
+      const lbl = node("label", "Options (one per line, in printed order)");
+      optionsInput = document.createElement("textarea");
+      optionsInput.name = "options";
+      optionsInput.rows = 4;
+      optionsInput.value = initialOptionsText;
+      optionsInput.disabled = Boolean(slide.read_only);
+      lbl.append(optionsInput);
+      form.append(lbl);
+    }
+
     let narrationInput = null;
+    const formatNarrationItem = item => (item && typeof item === "object") ? JSON.stringify(item) : String(item ?? "");
+    const initialNarrationText = Array.isArray(fields.narration)
+      ? fields.narration.map(formatNarrationItem).join("\n")
+      : String(fields.narration || "");
     if (editable.has("narration") || fields.narration != null) {
       const lbl = node("label", "Spoken narration (one line per cue)");
       narrationInput = document.createElement("textarea");
       narrationInput.name = "narration";
       narrationInput.rows = 4;
-      const cur = fields.narration;
-      narrationInput.value = Array.isArray(cur) ? cur.join("\n") : String(cur || "");
+      narrationInput.value = initialNarrationText;
       narrationInput.disabled = Boolean(slide.read_only);
       lbl.append(narrationInput);
       form.append(lbl);
@@ -185,9 +215,23 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
           patch[bodyKey] = bulletsInput.value.trim();
         }
       }
-      if (narrationInput && editable.has("narration")) {
+      if (questionInput && editable.has("question")) {
+        const nextQ = questionInput.value.trim();
+        if (nextQ !== String(fields.question || "").trim()) patch.question = nextQ;
+      }
+      if (optionsInput && editable.has("options") && optionsInput.value !== initialOptionsText) {
+        patch.options = optionsInput.value.split("\n").map(l => l.trim()).filter(Boolean);
+      }
+      if (narrationInput && editable.has("narration") && narrationInput.value !== initialNarrationText) {
         const lines = narrationInput.value.split("\n").map(l => l.trim()).filter(Boolean);
-        patch.narration = Array.isArray(fields.narration) ? lines : lines.join(" ");
+        patch.narration = Array.isArray(fields.narration)
+          ? lines.map(line => {
+              if (line.startsWith("{") && line.endsWith("}")) {
+                try { return JSON.parse(line); } catch { return line; }
+              }
+              return line;
+            })
+          : lines.join(" ");
       }
       return patch;
     };

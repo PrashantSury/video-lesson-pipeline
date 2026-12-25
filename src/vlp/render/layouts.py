@@ -343,8 +343,13 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
                 if not gp:
                     th.box(d, (6, 6, ow, oh), err_col, max(4, st.width), 40 + i, fill=fill_col)
                 text = f"({i})  {opt}"
-                font, lines, _ = fit(ctx.book, text, ow - 120, oh - 20, 56, max_lines=1, where=f"option {i}")
-                draw_markup(im, font, 30, oh / 2 + 4, lines[0], th.ink, **th.mark())
+                font, lines, lh = fit(ctx.book, text, ow - 120, oh - 20, 56, max_lines=2, where=f"option {i}")
+                if len(lines) == 1:
+                    draw_markup(im, font, 30, oh / 2 + 4, lines[0], th.ink, **th.mark())
+                else:
+                    y0 = oh / 2 + 4 - (len(lines) - 1) * lh / 2
+                    for li, ln in enumerate(lines):
+                        draw_markup(im, font, 30, y0 + li * lh, ln, th.ink, **th.mark())
                 # Crisp vector X badge on the right (zero glyph dependency)
                 cx_x, cy_x, rad = ow - 44, oh / 2 + 3, 14
                 shapes.line(im, [(cx_x - rad, cy_x - rad), (cx_x + rad, cy_x + rad)], err_col, 5)
@@ -385,12 +390,17 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             elif not gp:
                 th.box(d, (6, 6, ow, oh), st.stroke, st.width, 40 + i, fill=st.fill)
             text = f"({i})  {opt}" + ("  ✓" if v == 2 and st.check is None else "")
-            font, lines, _ = fit(ctx.book, text, ow - 60 - (60 if st.check else 0), oh - 20, 56,
-                                 max_lines=1, where=f"option {i}")
+            font, lines, lh = fit(ctx.book, text, ow - 60 - (60 if st.check else 0), oh - 20, 56,
+                                  max_lines=2, where=f"option {i}")
             text_col = ((71, 85, 105) if v == 3 else (15, 23, 42)) if themed else st.text
             if dark_mcq:
                 text_col = (148, 163, 184) if v == 3 else (255, 247, 235)
-            draw_markup(im, font, 30, oh / 2 + 4, lines[0], text_col, **th.mark())
+            if len(lines) == 1:
+                draw_markup(im, font, 30, oh / 2 + 4, lines[0], text_col, **th.mark())
+            else:
+                y0 = oh / 2 + 4 - (len(lines) - 1) * lh / 2
+                for li, ln in enumerate(lines):
+                    draw_markup(im, font, 30, y0 + li * lh, ln, text_col, **th.mark())
             if v == 2 and st.check is not None:
                 shapes.check(im, ow - 50, oh / 2 + 4, 34, st.check, 5)
             if st.strike is not None:  # eliminated option: a hand-drawn diagonal slash

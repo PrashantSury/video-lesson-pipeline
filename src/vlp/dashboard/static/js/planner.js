@@ -2409,7 +2409,7 @@ let batchPoll = null;
 let startNotice = null;
 const pendingRuns = new Set();
 
-function rememberRun(run, series) {
+export function rememberRun(run, series) {
   save("batch-run", run);
   if (series) {
     selectedSeries = series;
