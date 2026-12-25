@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import hashlib
 import json
 import logging
@@ -2376,14 +2377,44 @@ def build_syllabus_episode_lesson(
             "weight": ep.get("weight"),
             "episode_id": episode,
         }
+    from vlp.lesson_prep import prepared_objective_path
+
+    prep_path = prepared_objective_path(series, episode)
+    prepared_record: dict[str, Any] = {}
+    if prep_path.is_file():
+        try:
+            p_loaded = json.loads(prep_path.read_text(encoding="utf-8"))
+            if isinstance(p_loaded, dict):
+                prepared_record = p_loaded
+        except (OSError, ValueError):
+            prepared_record = {}
+
     template_path = teacher_template_path(series, episode)
-    template: dict[str, Any] = {}
+    teacher_tpl: dict[str, Any] = {}
     if template_path is not None:
         try:
             loaded = json.loads(template_path.read_text(encoding="utf-8"))
-            template = loaded if isinstance(loaded, dict) else {}
+            teacher_tpl = loaded if isinstance(loaded, dict) else {}
         except (OSError, ValueError):
-            template = {}
+            teacher_tpl = {}
+
+    # Prepared source-driven template forms the base; explicit teacher template always wins.
+    template: dict[str, Any] = {}
+    if isinstance(prepared_record.get("template"), dict):
+        template = copy.deepcopy(prepared_record["template"])
+    if teacher_tpl:
+        for sec in _LESSON_SECTIONS:
+            t_sec = teacher_tpl.get(sec)
+            if isinstance(t_sec, dict):
+                dst_sec = template.setdefault(sec, {})
+                for k, v in t_sec.items():
+                    if not _is_missing_value(v):
+                        dst_sec[k] = copy.deepcopy(v)
+        if isinstance(teacher_tpl.get("mcqs"), list) and teacher_tpl["mcqs"]:
+            template["mcqs"] = copy.deepcopy(teacher_tpl["mcqs"])
+        for extra_k, extra_v in teacher_tpl.items():
+            if extra_k not in _LESSON_SECTIONS and extra_k != "mcqs":
+                template[extra_k] = copy.deepcopy(extra_v)
     template.setdefault("id", episode)
     # One shared default template for anything still missing. The sub-topic teacher template wins;
     # the default only marks still-missing fields and sources as MISSING and never unblocks rendering.
@@ -2406,12 +2437,32 @@ def build_syllabus_episode_lesson(
     lesson["meta"]["default_template"] = _default_template_label(series) if default_template else None
     lesson["meta"]["fields_from_default_template"] = fields_from_default
     lesson["meta"]["sources_from_default_template"] = sources_from_default
-    lesson["meta"]["authoring_mode"] = "teacher_template" if template_path is not None else "default_template"
+    if template_path is not None:
+        lesson["meta"]["authoring_mode"] = "teacher_template"
+    elif prepared_record:
+        lesson["meta"]["authoring_mode"] = "prepared_record"
+    else:
+        lesson["meta"]["authoring_mode"] = "default_template"
     lesson["meta"]["teacher_template"] = (
         template_path.relative_to(series.project.root).as_posix()
         if template_path is not None and template_path.is_relative_to(series.project.root)
         else None
     )
+    if prepared_record:
+        lesson["meta"]["prepared_record"] = (
+            prep_path.relative_to(series.project.root).as_posix()
+            if prep_path.is_relative_to(series.project.root)
+            else prep_path.as_posix()
+        )
+        lesson["meta"]["field_statuses"] = dict(prepared_record.get("field_statuses") or {})
+        lesson["meta"]["missing_report"] = list(prepared_record.get("missing_report") or [])
+        lesson["meta"]["concept_family"] = prepared_record.get("concept_family")
+        lesson["meta"]["unsupported_concept"] = bool(prepared_record.get("unsupported_concept"))
+        lesson["meta"]["unsupported_concept_reason"] = str(prepared_record.get("unsupported_concept_reason") or "")
+        lesson["meta"]["optional_missing_sources"] = list(prepared_record.get("optional_missing_sources") or [])
+        if prepared_record.get("stale_bank_items"):
+            lesson["meta"]["stale_bank_items"] = list(prepared_record["stale_bank_items"])
+            lesson["meta"]["render_blocked"] = True
     lesson["meta"]["generated_by"] = "syllabus_concept"
     if lesson_path.is_file():
         backup = series.episode_dir(episode) / "previous-lesson.json"
@@ -2516,13 +2567,35 @@ def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | 
         missing = [str(m) for m in (meta.get("missing_explanations") or [])]
         blocked = bool(meta.get("render_blocked")) or bool(missing)
     else:
+        from vlp.lesson_prep import prepared_objective_path
+
         template: dict[str, Any] = {}
+        prep_path = prepared_objective_path(series, episode)
+        if prep_path.is_file():
+            try:
+                p_loaded = json.loads(prep_path.read_text(encoding="utf-8"))
+                if isinstance(p_loaded, dict) and isinstance(p_loaded.get("template"), dict):
+                    template = copy.deepcopy(p_loaded["template"])
+            except (OSError, ValueError):
+                template = {}
         if template_path is not None:
             try:
                 loaded = json.loads(template_path.read_text(encoding="utf-8"))
-                template = loaded if isinstance(loaded, dict) else {}
+                if isinstance(loaded, dict):
+                    for sec in _LESSON_SECTIONS:
+                        t_sec = loaded.get(sec)
+                        if isinstance(t_sec, dict):
+                            dst_sec = template.setdefault(sec, {})
+                            for k, v in t_sec.items():
+                                if not _is_missing_value(v):
+                                    dst_sec[k] = copy.deepcopy(v)
+                    if isinstance(loaded.get("mcqs"), list) and loaded["mcqs"]:
+                        template["mcqs"] = copy.deepcopy(loaded["mcqs"])
+                    for extra_k, extra_v in loaded.items():
+                        if extra_k not in _LESSON_SECTIONS and extra_k != "mcqs":
+                            template[extra_k] = copy.deepcopy(extra_v)
             except (OSError, ValueError):
-                template = {}
+                pass
         template.setdefault("id", episode)
         default_template = load_default_template(series)
         template, _ = apply_default_template(template, default_template)
