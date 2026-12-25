@@ -695,9 +695,16 @@ export async function showPrep(container, isCurrent) {
           });
           const updated = await res.json();
           const filledCount = Array.isArray(updated.filled_fields) ? updated.filled_fields.length : 0;
-          feedback.textContent = res.ok
-            ? (updated.message || `${label} drafted ${filledCount} missing explanation(s). Please review them in the Advanced Content Editor.`)
-            : (updated.error || `${label} drafting failed. Nothing was changed.`);
+          const remainingBlocking = Array.isArray(updated.blocking_fields) ? updated.blocking_fields : [];
+          if (res.ok) {
+            feedback.textContent = filledCount > 0
+              ? (updated.message || `${label} drafted ${filledCount} missing explanation(s). Please review them in the Advanced Content Editor.`)
+              : (remainingBlocking.length
+                ? `All prose explanations are already filled. Still needed in Advanced Content Editor: ${remainingBlocking.join(", ")}.`
+                : `All prose explanations are already filled. No further drafting needed.`);
+          } else {
+            feedback.textContent = updated.error || `${label} drafting failed. Nothing was changed.`;
+          }
           if (res.ok) renderDetail(updated);
         } catch (err) {
           feedback.textContent = `${label} drafting failed. Nothing was changed.`;
