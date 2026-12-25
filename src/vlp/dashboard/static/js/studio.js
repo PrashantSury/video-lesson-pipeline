@@ -136,6 +136,10 @@ export async function showStudio(container, options = {}) {
         recommended_model: String(ol.recommended_model || ""),
       };
       state.cloud = data.cloud && typeof data.cloud === "object" ? data.cloud : { providers: {} };
+      if (state.settings.aiProvider === "ollama") {
+        if (state.cloud?.providers?.groq?.configured) state.settings.aiProvider = "groq";
+        else if (state.cloud?.providers?.gemini?.configured) state.settings.aiProvider = "gemini";
+      }
       if (!state.settings.ollamaModel && state.ollama.recommended_model) {
         state.settings.ollamaModel = state.ollama.recommended_model;
       }

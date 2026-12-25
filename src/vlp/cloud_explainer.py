@@ -27,15 +27,15 @@ CLOUD_PROVIDERS: dict[str, dict[str, Any]] = {
     "gemini": {
         "label": "Google Gemini (Free Tier)",
         "env_var": "GEMINI_API_KEY",
-        "default_model": "gemini-2.0-flash",
-        "models": ("gemini-2.0-flash", "gemini-1.5-flash"),
+        "default_model": "gemini-flash-lite-latest",
+        "models": ("gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-pro"),
         "signup_hint": "Get a free key at Google AI Studio (aistudio.google.com/apikey) and set GEMINI_API_KEY in .env.",
     },
     "groq": {
         "label": "Groq (Free Tier)",
         "env_var": "GROQ_API_KEY",
-        "default_model": "llama-3.3-70b-versatile",
-        "models": ("llama-3.3-70b-versatile", "gemma2-9b-it"),
+        "default_model": "openai/gpt-oss-20b",
+        "models": ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"),
         "signup_hint": "Get a free key at Groq Console (console.groq.com/keys) and set GROQ_API_KEY in .env.",
     },
 }
@@ -73,7 +73,7 @@ def _post_json(url: str, body: dict[str, Any], headers: dict[str, str], timeout:
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json", **headers},
+        headers={"Content-Type": "application/json", "User-Agent": "VLP-Studio/1.0", **headers},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
