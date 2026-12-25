@@ -18,6 +18,13 @@ Follow the [mandatory lifecycle integration and execution order](vlp-2.0/20-educ
 **Working tree note:** Preserve local unstaged edit in `content/series/class4-scholarship-marathi.yaml`. Release remains blocked. No runtime implementation or human gates are authorized until owner approves the scoped plan.
 
 
+## Visual Asset Selection wiring (25 Dec 2026 — local branch `feat/visual-asset-selection`, not pushed)
+
+- Added `src/vlp/visual_asset_router.py` and wired it into `build_syllabus_concept_lesson()`: per-slide priority **verified textbook crop** (via `visual_assets.classify_fallback` + rights/review status; unverified, missing-rights, restricted, stale or changed crops fall back, never auto-verified) > **code-generated diagram** (teacher-supplied or `pedagogy_plan` diagram spec validated by `visual_diagrams.generate_diagram`, drawn by the `render/v2_layouts.py` diagram panel) > **contextual layout** (`split_callout`, `pair_card_grid`, `exam_trap_callout`, `takeaway_checklist`).
+- Each slide records `visual_asset_plan` (selected source, reason, fallback action, candidates, deferred `reusable_asset_library` / `optional_image_ai`); lesson `meta.visual_asset_plan` summarises counts. `visual_asset_plan` is a non-rendered slide key in `lesson.py`.
+- `st-2-2` re-rendered outside git with Practice + Revision slides (`contextual_hybrid`, Edge TTS): `/workspace/st-2-2-review/refined-v2/final.mp4`, 6 slides, 183.0 s, `qa.json` `_pass: true`, 0 defects, 0 warnings.
+- Verification: `ruff` clean, `mypy` clean, focused `pytest` 237 passed (incl. 37 in `tests/test_visual_asset_selection.py`).
+
 ## Video Quality Benchmark pass (25 Dec 2026 — merged on `main` at `6c73cec`)
 
 - **Strategy & series setup:** Marathi vocabulary/grammar/comprehension topics resolve to `marathi_prose` instead of `scaffold:marathi_unknown_genre`; `create_series()` and `ensure_series_from_sources()` invoke `initialize_series_for_preparation()` when local syllabus sources are present.

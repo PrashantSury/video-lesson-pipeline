@@ -47,7 +47,7 @@ _NON_RENDERED_SLIDE_KEYS = frozenset({
     "outline_slide_id", "entry_ids", "parent_content_id", "mapped_crop",
     # VLP 2.0 optional scene metadata (never drawn as slide text)
     "depth_profile", "source_mode", "provenance_digest", "pedagogy_stage", "visual_intent",
-    "cue_bindings", "teaching_style", "asset_status",
+    "cue_bindings", "teaching_style", "asset_status", "visual_asset_plan",
 })
 _PREFIX = re.compile(r"^(?P<lang>[a-z]{2,3})?(?:\[(?P<opts>[^\]]*)\])?:\s*", re.IGNORECASE)
 STYLES = ("hook", "q", "ans", "ex", "n")

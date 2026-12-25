@@ -1,0 +1,455 @@
+"""Deterministic Visual Asset Selection router for syllabus-concept lessons (Priority 3).
+
+For every slide of a lesson built by ``exam_lesson.build_syllabus_concept_lesson``, this router
+decides which visual asset source teaches that slide, in a fixed priority order:
+
+1. **Verified textbook crop** - only when a human already verified the crop and its reuse
+   rights. The decision reuses ``visual_assets.classify_fallback`` (the same rule the asset
+   trace uses) plus the rights/review status from
+   ``visual_assets.asset_record_from_crop_metadata``. Unverified, stale, restricted or changed
+   crops always fall back to a non-crop visual. The router never marks a crop verified and
+   never attaches a crop file to a slide.
+2. **Code-generated diagram** - for Mathematics / IQ / Science subjects when the teacher
+   template supplies an explicit diagram spec (or a pedagogy_plan beat carries diagram
+   semantics). The spec is validated by ``visual_diagrams.generate_diagram``; nothing is
+   invented. Language / vocabulary subjects use the contextual card layouts from
+   ``render/v2_layouts.py``.
+3. **Contextual layout** - the existing strategy-driven card / callout layout.
+
+Every slide gets a structured ``visual_asset_plan`` record (selected source, reason, fallback
+action, candidates considered, deferred capabilities). Local-first, deterministic, zero new
+dependencies, zero AI image generation.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from vlp import image_mapping
+from vlp.teaching_styles import DEFERRED_CAPABILITIES
+from vlp.visual_assets import VisualAssetError, asset_record_from_crop_metadata, classify_fallback
+from vlp.visual_diagrams import DIAGRAM_KINDS, generate_diagram
+from vlp.visual_diagrams.base import DiagramError
+
+Record = dict[str, Any]
+
+PLAN_SCHEMA_VERSION = 1
+SOURCE_TEXTBOOK_CROP = "textbook_crop"
+SOURCE_CODE_DIAGRAM = "code_diagram"
+SOURCE_CONTEXTUAL_LAYOUT = "contextual_layout"
+ASSET_SOURCES: tuple[str, ...] = (SOURCE_TEXTBOOK_CROP, SOURCE_CODE_DIAGRAM, SOURCE_CONTEXTUAL_LAYOUT)
+
+LANGUAGE_SUBJECTS = frozenset({"marathi", "english", "hindi", "language"})
+
+# Layout families in render/v2_layouts.py that draw ``visual_intent.diagram_spec``.
+DIAGRAM_CAPABLE_FAMILIES = frozenset({"split_callout", "exam_trap_callout"})
+
+# Honest deferred sources, aligned with teaching_styles.DEFERRED_CAPABILITIES.
+DEFERRED_ASSET_SOURCES: dict[str, str] = {
+    "reusable_asset_library": DEFERRED_CAPABILITIES["custom_characters"],
+    "optional_image_ai": DEFERRED_CAPABILITIES["ai_illustrations"],
+}
+
+_PEDAGOGY_KIND_TO_DIAGRAM: dict[str, str] = {
+    "number_array": "number_line",
+    "pattern_grid": "iq_pattern_grid",
+    "process_diagram": "science_cycle",
+}
+
+
+def normalize_subject_key(subject: str, language: str = "") -> str:
+    subj = (subject or "").strip().lower()
+    if not subj and language == "mr":
+        return "marathi"
+    if subj in {"maths", "math"}:
+        return "mathematics"
+    return subj
+
+
+def is_language_subject(subject: str, language: str = "") -> bool:
+    return normalize_subject_key(subject, language) in LANGUAGE_SUBJECTS
+
+
+# --------------------------------------------------------------------------- crops
+
+
+def _crop_candidates_for_slide(slide: Record, crops: Sequence[Any]) -> list[Record]:
+    sid = str(slide.get("id") or "")
+    section = str(slide.get("section_id") or slide.get("stage") or "")
+    out: list[Record] = []
+    for crop in crops:
+        if not isinstance(crop, Mapping):
+            continue
+        wanted_slides: set[str] = set()
+        wanted_sections: set[str] = set()
+        for key in ("slide_ids", "slides"):
+            vals = crop.get(key)
+            if isinstance(vals, (list, tuple)):
+                wanted_slides.update(str(v) for v in vals)
+        for key in ("slide_id", "target"):
+            if crop.get(key):
+                wanted_slides.add(str(crop[key]))
+        vals = crop.get("section_ids")
+        if isinstance(vals, (list, tuple)):
+            wanted_sections.update(str(v) for v in vals)
+        if crop.get("section_id"):
+            wanted_sections.add(str(crop["section_id"]))
+        if not wanted_slides and not wanted_sections:
+            if crop.get("applies_to_all") is True:
+                out.append(dict(crop))
+            continue
+        if sid in wanted_slides or section in wanted_sections:
+            out.append(dict(crop))
+    return out
+
+
+def evaluate_crop(crop: Record, slide: Record) -> Record:
+    """Decide whether one crop may be used on ``slide``. Read-only: never verifies anything."""
+    assignment_raw = crop.get("assignment")
+    assignment: Record = dict(assignment_raw) if isinstance(assignment_raw, Mapping) else {}
+    if not assignment.get("target"):
+        assignment["target"] = str(slide.get("id") or "")
+    if crop.get("changed") is True and not assignment.get("warning"):
+        assignment["warning"] = image_mapping.CHANGED
+    action, reason = classify_fallback(crop, assignment)
+    rights = "unknown"
+    review = "pending_human_review"
+    try:
+        record = asset_record_from_crop_metadata(crop)
+        rights = record.rights_status
+        review = record.review_status
+    except (VisualAssetError, ValueError, TypeError):
+        action, reason = "text_only", "missing_or_stale_asset"
+    # Missing rights are not permission: only an explicit human "permitted" rights status qualifies.
+    if action == "render_crop" and (rights != "permitted" or review != "verified"):
+        action, reason = "text_only", "unverified_or_missing_rights"
+    return {
+        "asset_id": str(crop.get("asset_id") or crop.get("id") or crop.get("name") or ""),
+        "fallback_action": action,
+        "reason_code": reason,
+        "rights_status": rights,
+        "review_status": review,
+        "usable": action == "render_crop",
+    }
+
+
+# --------------------------------------------------------------------------- diagrams
+
+
+def _diagram_requests(template: Mapping[str, Any]) -> dict[str, Record]:
+    """Collect explicit teacher-supplied diagram specs keyed by stage/section or slide id."""
+    out: dict[str, Record] = {}
+    top = template.get("diagrams")
+    if isinstance(top, Mapping):
+        for key, spec in top.items():
+            if isinstance(spec, Mapping):
+                out[str(key)] = dict(spec)
+    for section in ("concept", "examples", "common_mistake", "practice", "revision"):
+        block = template.get(section)
+        if isinstance(block, Mapping) and isinstance(block.get("diagram"), Mapping):
+            out.setdefault(section, dict(block["diagram"]))
+    return out
+
+
+def _request_for_slide(slide: Record, requests: Mapping[str, Record]) -> Record | None:
+    sid = str(slide.get("id") or "")
+    if sid in requests:
+        return requests[sid]
+    return requests.get(str(slide.get("section_id") or slide.get("stage") or ""))
+
+
+def _pedagogy_signals(pedagogy_plan: Mapping[str, Any] | None) -> dict[str, Record]:
+    """Map pedagogy_plan beats' visual intents to per-stage signals (planning only)."""
+    signals: dict[str, Record] = {}
+    if not isinstance(pedagogy_plan, Mapping):
+        return signals
+    beats = pedagogy_plan.get("beats")
+    if not isinstance(beats, list):
+        return signals
+    for beat in beats:
+        if not isinstance(beat, Mapping):
+            continue
+        stage = str(beat.get("stage") or beat.get("pedagogy_stage") or "").strip()
+        vi = beat.get("visual_intent") or beat.get("visual")
+        if not stage or not isinstance(vi, Mapping):
+            continue
+        semantic = vi.get("semantic")
+        signals.setdefault(stage, {
+            "kind": str(vi.get("kind") or ""),
+            "crop_required": vi.get("crop_required") is True,
+            "purpose": str(vi.get("purpose") or ""),
+            "semantic": dict(semantic) if isinstance(semantic, Mapping) else {},
+        })
+    return signals
+
+
+def _num(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def pillow_render_spec(
+    kind: str, params: Mapping[str, Any], title: str, language: str, labels: Sequence[str]
+) -> Record | None:
+    """Translate a validated visual_diagrams spec into a render/v2_layouts diagram panel spec.
+
+    The pure-Pillow panel draws number_line, place_value, fraction_bar and concept_flow; other
+    validated kinds are shown as a labelled concept flow built from the diagram's own labels.
+    """
+    base: Record = {"diagram_kind": kind, "title": title, "language": language}
+    if kind == "number_line":
+        lo = _num(params.get("min_value", params.get("min")))
+        hi = _num(params.get("max_value", params.get("max")))
+        if lo is None or hi is None:
+            return None
+        highlight: list[int] = []
+        pts = params.get("points") or []
+        for p in pts if isinstance(pts, list) else []:
+            val = _num(p.get("value") if isinstance(p, Mapping) else p)
+            if val is not None:
+                highlight.append(int(val))
+        return {**base, "kind": "number_line", "min": int(lo), "max": int(hi), "highlight": highlight}
+    if kind == "place_value":
+        num = params.get("number")
+        cols = params.get("columns")
+        if num is None and isinstance(cols, list):
+            try:
+                num = int("".join(str(int(c["digit"])) for c in cols))
+            except (KeyError, TypeError, ValueError):
+                return None
+        if isinstance(num, bool) or not isinstance(num, int):
+            return None
+        return {**base, "kind": "place_value", "number": num}
+    if kind == "fraction_bar":
+        num, den = params.get("numerator"), params.get("denominator")
+        bars = params.get("bars")
+        if (num is None or den is None) and isinstance(bars, list) and bars and isinstance(bars[0], Mapping):
+            num, den = bars[0].get("numerator"), bars[0].get("denominator")
+        if isinstance(num, bool) or isinstance(den, bool) or not isinstance(num, int) or not isinstance(den, int):
+            return None
+        if num < 1:
+            return None
+        return {**base, "kind": "fraction_bar", "numerator": num, "denominator": den}
+    nodes = [str(lbl).strip() for lbl in labels if str(lbl).strip() and str(lbl).strip() != title][:4]
+    if not nodes:
+        return None
+    return {**base, "kind": "concept_flow", "nodes": nodes}
+
+
+def build_code_diagram(
+    request: Mapping[str, Any],
+    *,
+    subject: str,
+    language: str,
+    fallback_title: str,
+) -> tuple[Record | None, Record | None, str]:
+    """Validate a teacher diagram request via visual_diagrams. Returns (spec, render_spec, error)."""
+    kind = str(request.get("kind") or "").strip().lower()
+    if kind not in DIAGRAM_KINDS:
+        return None, None, f"unknown_diagram_kind:{kind or 'missing'}"
+    medium = language if language in {"mr", "en", "hi"} else "en"
+    params = request.get("params")
+    spec_in: Record = {
+        "kind": kind,
+        "subject": subject or "general",
+        "medium": medium,
+        "title": str(request.get("title") or fallback_title or kind).strip() or kind,
+        "params": dict(params) if isinstance(params, Mapping) else {},
+    }
+    try:
+        artifact = generate_diagram(spec_in)
+    except (DiagramError, ValueError, TypeError) as exc:
+        return None, None, f"invalid_diagram_spec:{exc}"
+    labels = [str(x) for x in (artifact.labels or [])]
+    render_spec = pillow_render_spec(kind, spec_in["params"], spec_in["title"], language, labels)
+    normalized = {
+        "kind": kind,
+        "generator": "vlp.visual_diagrams",
+        "diagram_id": artifact.diagram_id,
+        "provenance_digest": artifact.provenance_digest,
+        "params": spec_in["params"],
+        "title": spec_in["title"],
+        "labels": labels,
+    }
+    if render_spec is None:
+        return normalized, None, "diagram_not_renderable_by_pillow_panel"
+    return normalized, render_spec, ""
+
+
+# --------------------------------------------------------------------------- router
+
+
+def _contextual_reason(slide: Record, subject_key: str, language: str) -> str:
+    intent = slide.get("visual_intent")
+    family = str(intent.get("layout_family") or "") if isinstance(intent, Mapping) else ""
+    if is_language_subject(subject_key, language):
+        return f"Language/vocabulary slide uses contextual card layout '{family or 'default'}'."
+    if str(slide.get("kind")) in {"mcq", "practice"}:
+        return "Question slide uses the synced option walkthrough layout."
+    return f"No verified crop or valid diagram spec; using contextual layout '{family or 'default'}'."
+
+
+def plan_slide_visual_asset(
+    slide: Record,
+    *,
+    subject: str,
+    language: str,
+    concept_family: str = "",
+    crops: Sequence[Any] = (),
+    diagram_requests: Mapping[str, Record] | None = None,
+    pedagogy_signals: Mapping[str, Record] | None = None,
+) -> Record:
+    subject_key = normalize_subject_key(subject, language)
+    intent_raw = slide.get("visual_intent")
+    intent: Record = intent_raw if isinstance(intent_raw, dict) else {}
+    family = str(intent.get("layout_family") or "")
+    signals = pedagogy_signals or {}
+    signal = signals.get(str(slide.get("stage") or "")) or signals.get(str(slide.get("pedagogy_stage") or ""))
+    candidates: list[Record] = []
+    fallback_notes: list[str] = []
+
+    # 1. Verified textbook crop
+    crop_evals = [evaluate_crop(c, slide) for c in _crop_candidates_for_slide(slide, crops)]
+    for ev in crop_evals:
+        candidates.append({"source": SOURCE_TEXTBOOK_CROP, **ev})
+    usable = [ev for ev in crop_evals if ev["usable"]]
+    rejected = [ev for ev in crop_evals if not ev["usable"]]
+    fallback_notes.extend(f"crop {ev['asset_id'] or '?'}: {ev['reason_code']}" for ev in rejected)
+
+    plan: Record = {
+        "schema_version": PLAN_SCHEMA_VERSION,
+        "slide_id": str(slide.get("id") or ""),
+        "stage": str(slide.get("stage") or ""),
+        "subject": subject_key,
+        "concept_family": concept_family,
+        "priority_order": list(ASSET_SOURCES),
+        "deferred": dict(DEFERRED_ASSET_SOURCES),
+        "auto_verified": False,
+    }
+    if signal:
+        plan["pedagogy_visual_intent"] = dict(signal)
+
+    if usable:
+        chosen = usable[0]
+        plan.update({
+            "selected_source": SOURCE_TEXTBOOK_CROP,
+            "reason": f"Human-verified textbook crop '{chosen['asset_id']}' assigned to this slide.",
+            "fallback_action": "render_crop",
+            "crop": chosen,
+            "layout_family": family,
+            "candidates": candidates,
+            "fallback_notes": fallback_notes,
+        })
+        return plan
+
+    wants_crop = bool(signal and signal.get("crop_required"))
+    if wants_crop and not crop_evals:
+        fallback_notes.append("pedagogy plan asks for a source crop, but no verified crop is assigned")
+    crop_fallback = rejected[0]["fallback_action"] if rejected else ("text_only" if wants_crop else "none")
+
+    # 2. Code-generated diagram (explicit teacher spec or pedagogy semantics; never invented)
+    request = _request_for_slide(slide, diagram_requests or {})
+    if request is None and signal and not is_language_subject(subject_key, language):
+        mapped = _PEDAGOGY_KIND_TO_DIAGRAM.get(str(signal.get("kind") or ""))
+        semantic = signal.get("semantic") or {}
+        if mapped and isinstance(semantic, Mapping) and semantic:
+            request = {"kind": mapped, "params": dict(semantic), "title": signal.get("purpose") or ""}
+    if request is not None and str(slide.get("kind")) == "text":
+        req_kind = str(request.get("kind") or "").strip().lower()
+        if is_language_subject(subject_key, language) and req_kind != "language_structure":
+            candidates.append({"source": SOURCE_CODE_DIAGRAM, "usable": False,
+                               "reason_code": "language_subject_uses_contextual_layout"})
+            fallback_notes.append("language subject: diagram request ignored in favour of contextual cards")
+        else:
+            spec, render_spec, err = build_code_diagram(
+                request, subject=subject_key, language=language,
+                fallback_title=str(slide.get("heading") or ""),
+            )
+            if spec is not None and render_spec is not None:
+                candidates.append({"source": SOURCE_CODE_DIAGRAM, "usable": True, "kind": spec["kind"]})
+                plan.update({
+                    "selected_source": SOURCE_CODE_DIAGRAM,
+                    "reason": f"Validated code-generated '{spec['kind']}' diagram from explicit lesson data.",
+                    "fallback_action": crop_fallback if crop_fallback != "none" else "render_diagram",
+                    "diagram": spec,
+                    "render_spec": render_spec,
+                    "layout_family": family if family in DIAGRAM_CAPABLE_FAMILIES else "split_callout",
+                    "candidates": candidates,
+                    "fallback_notes": fallback_notes,
+                })
+                return plan
+            code = err or "diagram_unavailable"
+            candidates.append({"source": SOURCE_CODE_DIAGRAM, "usable": False, "reason_code": code})
+            fallback_notes.append(f"diagram: {code}")
+
+    # 3. Contextual layout
+    candidates.append({"source": SOURCE_CONTEXTUAL_LAYOUT, "usable": True, "layout_family": family})
+    plan.update({
+        "selected_source": SOURCE_CONTEXTUAL_LAYOUT,
+        "reason": _contextual_reason(slide, subject_key, language),
+        "fallback_action": crop_fallback,
+        "layout_family": family,
+        "candidates": candidates,
+        "fallback_notes": fallback_notes,
+    })
+    return plan
+
+
+def apply_visual_asset_selection(
+    slides: list[Record],
+    *,
+    template: Mapping[str, Any],
+    subject: str,
+    language: str,
+    concept_family: str = "",
+    pedagogy_plan: Mapping[str, Any] | None = None,
+) -> Record:
+    """Attach ``visual_asset_plan`` to each slide and return the lesson-level summary."""
+    crops_raw = template.get("textbook_crops")
+    crops: list[Any] = list(crops_raw) if isinstance(crops_raw, list) else []
+    requests = _diagram_requests(template)
+    plan_src = pedagogy_plan if pedagogy_plan is not None else template.get("pedagogy_plan")
+    signals = _pedagogy_signals(plan_src if isinstance(plan_src, Mapping) else None)
+
+    counts = dict.fromkeys(ASSET_SOURCES, 0)
+    per_slide: list[Record] = []
+    for slide in slides:
+        plan = plan_slide_visual_asset(
+            slide,
+            subject=subject,
+            language=language,
+            concept_family=concept_family,
+            crops=crops,
+            diagram_requests=requests,
+            pedagogy_signals=signals,
+        )
+        slide["visual_asset_plan"] = plan
+        counts[plan["selected_source"]] += 1
+        if plan["selected_source"] == SOURCE_CODE_DIAGRAM:
+            intent = slide.get("visual_intent")
+            if not isinstance(intent, dict):
+                intent = {}
+                slide["visual_intent"] = intent
+            intent["layout_family"] = plan["layout_family"]
+            intent["diagram_spec"] = dict(plan["render_spec"])
+        per_slide.append({
+            "slide_id": plan["slide_id"],
+            "selected_source": plan["selected_source"],
+            "reason": plan["reason"],
+            "fallback_action": plan["fallback_action"],
+        })
+
+    return {
+        "schema_version": PLAN_SCHEMA_VERSION,
+        "priority_order": list(ASSET_SOURCES),
+        "subject": normalize_subject_key(subject, language),
+        "concept_family": concept_family,
+        "counts": counts,
+        "slides": per_slide,
+        "textbook_crop_candidates": len(crops),
+        "pedagogy_plan_signals": len(signals),
+        "deferred": dict(DEFERRED_ASSET_SOURCES),
+        "policy": "Verified textbook crops only; the router never verifies crops or generates AI images.",
+    }

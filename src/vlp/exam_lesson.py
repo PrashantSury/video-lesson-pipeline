@@ -2265,6 +2265,17 @@ def build_syllabus_concept_lesson(
     for stage_key in style_obj.stage_order:
         slides.extend(slides_by_stage.get(stage_key, []))
 
+    # Visual Asset Selection: verified textbook crop > code-generated diagram > contextual layout.
+    from vlp.visual_asset_router import apply_visual_asset_selection
+
+    visual_asset_summary = apply_visual_asset_selection(
+        slides,
+        template=template,
+        subject=subject.strip() or ("marathi" if language == "mr" else ""),
+        language=language,
+        concept_family=str(syllabus_row.get("concept_family") or template.get("concept_family") or ""),
+    )
+
     from vlp.educational_qa import check_lesson_structure_and_explanations
     from vlp.subject_strategies import resolve_strategy
 
@@ -2311,12 +2322,14 @@ def build_syllabus_concept_lesson(
             "teaching_style_auto": style_meta["auto_selected"],
             "teaching_style_reason": style_meta["reason"],
             "teaching_style_stage_order": list(style_obj.stage_order),
+            "visual_asset_plan": visual_asset_summary,
             "capability_report": {
                 "active": sorted({
                     *style_obj.capabilities_required,
                     "cue_bindings",
                     "practice_slide" if "practice" in slides_by_stage else "no_practice",
                     "revision_slide" if "revision" in slides_by_stage else "no_revision",
+                    "visual_asset_selection",
                 }),
                 "deferred": dict(DEFERRED_CAPABILITIES),
             },
