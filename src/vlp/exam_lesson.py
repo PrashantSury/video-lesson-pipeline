@@ -253,6 +253,8 @@ def _spoken(text: str, language: str, subject: str = "") -> str:
 
         cleaned = normalize_marathi_spoken_context(cleaned, subject=subject)
         cleaned = spell_digits(cleaned)
+        if "%" in cleaned:
+            cleaned = " ".join(cleaned.replace("%", " ").split())
     return cleaned
 
 
