@@ -136,7 +136,14 @@ export async function showStudio(container, options = {}) {
         recommended_model: String(ol.recommended_model || ""),
       };
       state.cloud = data.cloud && typeof data.cloud === "object" ? data.cloud : { providers: {} };
-      if (state.settings.aiProvider === "ollama") {
+      let savedProvider = "";
+      try {
+        const v = localStorage.getItem("vlp-ai-provider");
+        if (v === "groq" || v === "gemini" || v === "ollama") savedProvider = v;
+      } catch { /* Session only. */ }
+      if (savedProvider) {
+        state.settings.aiProvider = savedProvider;
+      } else if (state.settings.aiProvider === "ollama") {
         if (state.cloud?.providers?.groq?.configured) state.settings.aiProvider = "groq";
         else if (state.cloud?.providers?.gemini?.configured) state.settings.aiProvider = "gemini";
       }
@@ -976,6 +983,7 @@ export async function showStudio(container, options = {}) {
 
     container.querySelector("#studio-ai-provider")?.addEventListener("change", e => {
       state.settings.aiProvider = e.target.value;
+      try { localStorage.setItem("vlp-ai-provider", e.target.value); } catch { /* Session only. */ }
       render();
     });
 

@@ -127,51 +127,123 @@ export function renderBulkSummary(summary) {
   return wrap;
 }
 
+const AI_PROVIDER_KEY = "vlp-ai-provider";
+const AI_PROVIDER_LABELS = {groq: "Groq", gemini: "Gemini", ollama: "Ollama"};
+
+function savedAiProvider() {
+  try {
+    const v = localStorage.getItem(AI_PROVIDER_KEY);
+    return v === "groq" || v === "gemini" || v === "ollama" ? v : "";
+  } catch { return ""; }
+}
+
+function saveAiProvider(provider) {
+  try { localStorage.setItem(AI_PROVIDER_KEY, provider); } catch { /* Session only. */ }
+}
+
 export function renderOllamaControls(data, handlers = {}) {
   const box = el("div", null, "prep-ollama-controls");
   box.id = "prep-ollama-controls";
   const row = el("div", null, "prep-actions-row");
-  const badge = el("span", "Checking local Ollama…", "pill pill-muted");
+  const badge = el("span", "Checking AI providers…", "pill pill-muted");
   badge.id = "prep-ollama-status";
+  const providerSelect = el("select", null, "select");
+  providerSelect.id = "prep-ai-provider";
+  providerSelect.setAttribute("aria-label", "AI explanation provider");
+  providerSelect.add(new Option("Groq Free Tier (Cloud)", "groq"));
+  providerSelect.add(new Option("Google Gemini Free Tier (Cloud)", "gemini"));
+  providerSelect.add(new Option("Local Ollama (Offline)", "ollama"));
   const modelSelect = el("select", null, "select");
   modelSelect.id = "prep-ollama-model";
   modelSelect.setAttribute("aria-label", "Ollama model");
   modelSelect.disabled = true;
-  const fillBtn = el("button", "Auto-fill missing explanations with Ollama", "btn");
+  const fillBtn = el("button", "Auto-fill missing explanations", "btn");
   fillBtn.type = "button";
   fillBtn.id = "prep-ollama-fill";
   fillBtn.disabled = true;
-  const note = el("p", "Uses Ollama on this computer only. It fills only empty or MISSING explanations. Your own written text is never changed. Drafts are marked 'Needs teacher review' for you to check in the Advanced Content Editor.", "prep-note");
-  row.append(badge, modelSelect, fillBtn);
+  const note = el("p", "Fills only empty or MISSING explanations. Your own written text is never changed. Drafts are marked 'Needs teacher review' for you to check in the Advanced Content Editor.", "prep-note");
+  row.append(badge, providerSelect, modelSelect, fillBtn);
   box.append(row, note);
   const drafted = data.ollama_drafted;
   if (drafted && Array.isArray(drafted.fields) && drafted.fields.length) {
-    const draftedNote = el("p", `Drafted earlier by local Ollama (${drafted.model || "model"}): ${drafted.fields.length} field(s). Please review them.`, "prep-note");
+    const draftedNote = el("p", `Drafted earlier (${drafted.model || "model"}): ${drafted.fields.length} field(s). Please review them.`, "prep-note");
     draftedNote.id = "prep-ollama-drafted";
     box.append(draftedNote);
   }
-  fillBtn.onclick = () => handlers.onOllamaFill?.(modelSelect.value);
-  fetch("/api/ollama/status").then(res => res.json()).then(status => {
-    const models = Array.isArray(status.models) ? status.models : [];
-    if (status.available && models.length) {
-      badge.textContent = "Local Ollama: connected";
-      badge.className = "pill pill-success";
-      modelSelect.replaceChildren();
-      for (const m of models) modelSelect.add(new Option(m === status.recommended_model ? `${m} (recommended)` : m, m));
-      if (status.recommended_model) modelSelect.value = status.recommended_model;
-      modelSelect.disabled = false;
-      fillBtn.disabled = false;
-    } else if (status.available) {
-      badge.textContent = "Local Ollama: connected, no model installed";
-      badge.className = "pill pill-warning";
-      note.textContent = status.error || note.textContent;
+
+  let ollamaStatus = {available: false, models: [], recommended_model: "", error: ""};
+  let cloudProviders = {};
+
+  function syncUi() {
+    const pid = providerSelect.value || "ollama";
+    const label = AI_PROVIDER_LABELS[pid] || "AI";
+    fillBtn.textContent = `Auto-fill missing explanations with ${label}`;
+    if (pid === "ollama") {
+      modelSelect.hidden = false;
+      const models = Array.isArray(ollamaStatus.models) ? ollamaStatus.models : [];
+      if (ollamaStatus.available && models.length) {
+        badge.textContent = "Local Ollama: connected";
+        badge.className = "pill pill-success";
+        modelSelect.disabled = false;
+        fillBtn.disabled = false;
+        note.textContent = "Uses Ollama on this computer only. Fills only empty or MISSING explanations. Drafts are marked 'Needs teacher review'.";
+      } else if (ollamaStatus.available) {
+        badge.textContent = "Local Ollama: connected, no model installed";
+        badge.className = "pill pill-warning";
+        modelSelect.disabled = true;
+        fillBtn.disabled = true;
+        note.textContent = ollamaStatus.error || note.textContent;
+      } else {
+        badge.textContent = "Local Ollama: not running";
+        badge.className = "pill pill-muted";
+        modelSelect.disabled = true;
+        fillBtn.disabled = true;
+        note.textContent = (ollamaStatus.error || "Local Ollama is not running.") + " Switch to Groq or Gemini above, or write explanations in the Advanced Content Editor.";
+      }
     } else {
-      badge.textContent = "Local Ollama: not running";
-      badge.className = "pill pill-muted";
-      note.textContent = (status.error || "Local Ollama is not running.") + " You can still write explanations yourself in the Advanced Content Editor.";
+      modelSelect.hidden = true;
+      const meta = cloudProviders[pid] || {};
+      if (meta.configured) {
+        badge.textContent = `${label} Free: connected`;
+        badge.className = "pill pill-success";
+        fillBtn.disabled = false;
+        note.textContent = `Uses ${label} Free Tier (cloud, with your consent). Fills only empty or MISSING explanations. Drafts are marked 'Needs teacher review'.`;
+      } else {
+        badge.textContent = `${label}: key missing`;
+        badge.className = "pill pill-warning";
+        fillBtn.disabled = true;
+        note.textContent = meta.signup_hint || `Configure ${pid.toUpperCase()}_API_KEY in .env to enable ${label}.`;
+      }
     }
+  }
+
+  providerSelect.addEventListener("change", () => {
+    saveAiProvider(providerSelect.value);
+    syncUi();
+  });
+  fillBtn.onclick = () => handlers.onOllamaFill?.({provider: providerSelect.value, model: modelSelect.value});
+
+  fetch("/api/ai/status").then(res => res.ok ? res.json() : fetch("/api/ollama/status").then(r => r.json()).then(ol => ({ollama: ol, cloud: {providers: {}}}))).then(status => {
+    ollamaStatus = status.ollama || status || {};
+    cloudProviders = (status.cloud && status.cloud.providers) || {};
+    const models = Array.isArray(ollamaStatus.models) ? ollamaStatus.models : [];
+    modelSelect.replaceChildren();
+    for (const m of models) modelSelect.add(new Option(m === ollamaStatus.recommended_model ? `${m} (recommended)` : m, m));
+    if (ollamaStatus.recommended_model) modelSelect.value = ollamaStatus.recommended_model;
+    const saved = savedAiProvider();
+    if (saved) {
+      providerSelect.value = saved;
+    } else if (cloudProviders.groq?.configured) {
+      providerSelect.value = "groq";
+    } else if (cloudProviders.gemini?.configured) {
+      providerSelect.value = "gemini";
+    } else {
+      providerSelect.value = "ollama";
+    }
+    syncUi();
   }).catch(() => {
-    badge.textContent = "Local Ollama: not running";
+    badge.textContent = "AI status unavailable";
+    badge.className = "pill pill-muted";
   });
   return box;
 }
@@ -600,19 +672,35 @@ export async function showPrep(container, isCurrent) {
         feedback.textContent = res.ok ? "Content prepared." : (updated.error || "Prepare failed.");
         if (res.ok) renderDetail(updated);
       },
-      async onOllamaFill(model) {
-        feedback.textContent = "Asking local Ollama to draft missing explanations…";
+      async onOllamaFill(choice) {
+        const provider = typeof choice === "string" ? "ollama" : (choice?.provider || "ollama");
+        const model = typeof choice === "string" ? choice : (choice?.model || "");
+        const label = AI_PROVIDER_LABELS[provider] || "AI";
+        if (provider !== "ollama") {
+          const ok = window.confirm(
+            `Send this topic's prompt to ${label} Free Tier to draft missing explanations?\nDrafted text will stay marked 'Needs teacher review'.`
+          );
+          if (!ok) return;
+        }
+        feedback.textContent = `Asking ${label} to draft missing explanations…`;
         try {
-          const res = await fetch("/api/v2/prep/ollama-fill", {
+          const endpoint = provider === "ollama" ? "/api/v2/prep/ollama-fill" : "/api/v2/prep/cloud-fill";
+          const payload = provider === "ollama"
+            ? {series: data.series, episode: data.episode_id, model: model || undefined}
+            : {series: data.series, episode: data.episode_id, provider, consent: true};
+          const res = await fetch(endpoint, {
             method: "POST",
             headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
-            body: JSON.stringify({series: data.series, episode: data.episode_id, model: model || undefined}),
+            body: JSON.stringify(payload),
           });
           const updated = await res.json();
-          feedback.textContent = res.ok ? (updated.message || "Ollama drafting finished.") : (updated.error || "Ollama drafting failed. Nothing was changed.");
+          const filledCount = Array.isArray(updated.filled_fields) ? updated.filled_fields.length : 0;
+          feedback.textContent = res.ok
+            ? (updated.message || `${label} drafted ${filledCount} missing explanation(s). Please review them in the Advanced Content Editor.`)
+            : (updated.error || `${label} drafting failed. Nothing was changed.`);
           if (res.ok) renderDetail(updated);
         } catch (err) {
-          feedback.textContent = "Ollama drafting failed. Nothing was changed.";
+          feedback.textContent = `${label} drafting failed. Nothing was changed.`;
         }
       },
       async onSaveEdits({edits, reviewer, save_to_bank}) {
