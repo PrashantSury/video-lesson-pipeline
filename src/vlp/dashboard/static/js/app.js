@@ -2,6 +2,7 @@ import { renderBoard } from "./board.js";
 import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.js";
 import { setupReview, timeline } from "./review.js";
 import { istTime, showPlanner, stopBatch, batchRun } from "./planner.js";
+import { showPrep } from "./prep.js";
 import { batchWorkspace } from "./batch-history.js";
 import { showChunks, showQuota } from "./views.js";
 import { showLibrary } from "./library.js";
@@ -14,6 +15,7 @@ const titles = {
   approval: "Approval Gate",
   quota: "YouTube Quota",
   health: "Health & Doctor",
+  prep: "Lesson Prep",
   planner: "Lesson Planner",
   batch: "Batch",
   sources: "Examination Resource Library",
@@ -367,6 +369,9 @@ async function switchView(view) {
   } else if (view === "batch") {
     status.textContent = "Local batch";
     container.replaceChildren(batchWorkspace(selectedRun, () => request === revision));
+  } else if (view === "prep") {
+    status.textContent = "Lesson prep";
+    await showPrep(container, () => request === revision && currentView === "prep");
   } else if (view === "planner") {
     status.textContent = "Loading...";
     await showPlanner(container, "", () => request === revision && currentView === "planner");

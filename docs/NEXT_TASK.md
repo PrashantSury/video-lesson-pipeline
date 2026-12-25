@@ -1,5 +1,15 @@
 # Active task - VLP 2.0 six-task integration stabilization
 
+## Milestone 1 — Automated Source-Driven Lesson Preparation (Step G: Zumi's half, local, not pushed)
+
+- **Branch / worktree:** `feat/m1-dashboard-review-bulk` at `/workspace/vlp-m1-zumi` (branched from `origin/main` `de80e19`).
+- **Implemented (Step G — Dashboard Teacher-Review Workspace + Batch Bulk Prep):**
+  - `src/vlp/dashboard/prep_workspace.py`: Guided 7-step flow (`Select exam -> Select subject -> Select syllabus objective -> Prepare content -> Review missing content -> Build lesson -> Make video`), dynamic delegation to `vlp.lesson_prep` (`prepare_objective`, `load_prepared_objective`, `save_teacher_field_edits`, `prepare_series_bulk`) with an honest, zero-fabrication local fallback when `vlp.lesson_prep` is not yet merged, 9-status field vocabulary, missing-content checklist, lesson preview/rebuild wrapper, and render-eligibility + protected-state checks.
+  - `src/vlp/dashboard/batches.py`: Added `prepare_series_batch` and `load_bulk_prep_status` with safe resume/retry, per-objective error isolation, summary counts (`total_objectives`, `prepared`, `needs_review`, `missing_sources`, `missing_explanations`, `conflicting_keys`, `render_ready`, `failed`, `items`), and explicit guarantee that blocked objectives are never auto-rendered.
+  - `src/vlp/dashboard/app.py`: Added `/api/v2/prep/catalog`, `/api/v2/prep/objective`, `/api/v2/prep/prepare`, `/api/v2/prep/edits`, `/api/v2/prep/build`, `/api/v2/prep/produce` (returns HTTP 409 when blocked, never bypasses terminal-only signoff/approve/upload gates), and `/api/v2/prep/bulk` (GET/POST), plus `/ui/js/prep.js` in `UI_FILES`.
+  - `src/vlp/dashboard/static/`: Added `js/prep.js` and wired `#prep` and `#batch/prep` in `index.html`, `js/navigation.js`, `js/app.js`, `js/batch-history.js`, and `css/base.css` using existing ChaiCode theme tokens, plain-English labels, inline field editing (no raw JSON editing), reusable teaching-bank checkbox, and disabled Signoff/Approve buttons.
+  - Tests: `tests/test_m1_prep_workspace.py` and `tests/dashboard_m1_prep_ui.mjs` (covering both mocked `vlp.lesson_prep` contract and standalone fallback).
+- **Pending:** Merge with Lumi's parallel `feat/m1-source-prep-core` branch (`src/vlp/lesson_prep.py`, `src/vlp/teaching_bank.py`), integrated verification, and owner review.
 ## Current status — 25 Dec 2026 (baseline `origin/main` `55abde5`)
 
 Owner review is **pending** across all six owner tasks. Release remains **blocked** and no human approval, signoff, or upload has been run.

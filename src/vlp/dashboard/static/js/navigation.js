@@ -1,4 +1,4 @@
-const views = ["board", "chunks", "approval", "quota", "health", "planner", "sources", "batch"];
+const views = ["board", "chunks", "approval", "quota", "health", "prep", "planner", "sources", "batch"];
 export const ident = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 export const mediaKey = ep => [ep.series, ep.id].map(encodeURIComponent).join("/");
 
@@ -15,6 +15,7 @@ export function save(key, value) {
 export function parseRoute(hash) {
   const [view, series, episode, ...extra] = hash.replace(/^#/, "").split("/");
   if (views.includes(view) && series === undefined) return { view, key: "" };
+  if (view === "batch" && series === "prep" && episode === undefined) return {view, key: "prep"};
   if (view === "batch" && series === "history" && !extra.length && ident.test(episode || "")) {
     return {view, key: "history/" + episode};
   }
@@ -74,7 +75,7 @@ export function setupNavigation(open, current) {
       document.querySelector(key === "[" ? "#prev-episode" : "#next-episode")?.click();
     } else if (key.toLowerCase() === "w" && current() === "approval") {
       document.querySelector("#wide")?.click();
-    } else if (/^[1-8]$/.test(key)) {
+    } else if (/^[1-9]$/.test(key) && Number(key) <= views.length) {
       open(views[Number(key) - 1]);
     } else return;
     event.preventDefault();

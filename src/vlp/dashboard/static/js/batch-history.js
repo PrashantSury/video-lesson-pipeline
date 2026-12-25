@@ -1,6 +1,7 @@
 import {listControls} from "./list-controls.js";
 import {saved} from "./navigation.js";
 import {batchPanel, istTime} from "./planner.js";
+import {bulkPrepPanel} from "./prep.js";
 
 const storageKey = "batch-history";
 const pageSizes = [10, 25, 50];
@@ -17,8 +18,11 @@ export function batchWorkspace(key, isCurrent) {
   const tabs = node("nav", null, "batch-tabs");
   tabs.setAttribute("aria-label", "Batch workspace");
   const history = key === "history" || key.startsWith("history/");
+  const bulkPrep = key === "prep";
   for (const [label, href, active] of [
-    ["Active Batch", "#batch", !history], ["Batch History", "#batch/history", history],
+    ["Active Batch", "#batch", !history && !bulkPrep],
+    ["Bulk Prep", "#batch/prep", bulkPrep],
+    ["Batch History", "#batch/history", history],
   ]) {
     const link = node("a", label);
     link.href = href;
@@ -27,6 +31,7 @@ export function batchWorkspace(key, isCurrent) {
   }
   workspace.append(tabs);
   if (key === "history") workspace.append(historyList(isCurrent));
+  else if (bulkPrep) workspace.append(bulkPrepTab(isCurrent));
   else workspace.append(batchPanel(history ? key.slice(8) : key, {historical: history}));
   return workspace;
 }
@@ -95,4 +100,19 @@ function runCard(row) {
     node("p", ["Waiting " + counts.waiting, "Working " + counts.working, "Needs you " + counts.needs_you,
       "Ready " + counts.ready, "Failed " + counts.failed, "Done " + counts.done].join(" · ")));
   return card;
+}
+
+function bulkPrepTab(isCurrent) {
+  const host = node("div", null, "batch-bulk-prep");
+  const msg = node("p", "Loading series for bulk preparation…");
+  msg.setAttribute("role", "status");
+  host.append(msg);
+  fetch("/api/v2/prep/catalog").then(r => r.json()).then(data => {
+    if (!isCurrent()) return;
+    const series = Array.isArray(data?.series) ? data.series : [];
+    host.replaceChildren(bulkPrepPanel(series, series[0]?.series || ""));
+  }).catch(() => {
+    if (isCurrent()) msg.textContent = "Could not load series catalog.";
+  });
+  return host;
 }
