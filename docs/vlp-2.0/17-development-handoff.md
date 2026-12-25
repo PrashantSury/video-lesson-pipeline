@@ -1,5 +1,10 @@
 # 17 — Development handoff
 
+## Current controlling checkpoint — 25 Dec 2026
+
+Follow the [mandatory lifecycle integration and execution order](20-educational-quality-wiring.md#mandatory-lifecycle-integration-and-execution-order--25-dec-2026). Order: (1) documentation standard, (2) focused retrospective wiring audit and scoped approval, (3) combined quality refinement, (4) Dashboard upgrade of existing 2.2 video, (5) before/after and actual listening/QA evidence, (6) owner acceptance, (7) Steps I–J qualification and eligible bulk production/upgrades. Baseline main `11c8fbc` includes new-series and bulk preparation implementation; do not repeat it. Owner reports first sample generated; local evidence and quality acceptance remain pending. Source Master drives series discovery; existing videos must be upgradeable through shared services. Historical status below is not the active start instruction. Release remains blocked. This documentation-only change does not authorize runtime implementation or human gates.
+
+
 **Mandatory integration gate (24 Dec 2026):** Follow the [architecture integration and traceability gate](20-educational-quality-wiring.md#mandatory-architecture-integration-and-traceability-gate-all-eq-packages). EQ-00 must inventory all earlier components and requirements, trace actual callers/consumers and establish end-to-end evidence; each package must prove upstream/downstream wiring. No isolated feature completion or duplicate engines.
 
 

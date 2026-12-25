@@ -1,4 +1,35 @@
 # 20 — Syllabus-driven whiteboard teaching: integration and qualification
+
+## Mandatory lifecycle integration and execution order — 25 Dec 2026
+
+This owner-requested documentation overlay controls the remaining Step H and Steps I–J work. It extends, not replaces, the six owner tasks, EQ traceability gate and existing approval requirements. Historical start/branch instructions below are retained as history, not competing next actions. Baseline main: `11c8fbc`. Automated preparation, bulk preparation and generalized new-series implementation are present; runtime and educational qualification remain open. Owner reports an existing 2.2 sample MP4; its local artifacts and pronunciation have not been independently verified in this documentation update.
+
+### Permanent five-dimensional integration gate
+
+Every applicable feature must demonstrate forward (new production), backward (existing lessons/videos), horizontal (supported exams/subjects/languages), workflow (shared CLI and appropriate Dashboard actions), and lifecycle (dependencies, cache, revisions, QA, recovery and approval) integration. Record justified N/A cases. Code existence or isolated tests are not completion.
+
+Extend the existing traceability matrix for each requirement: component/function, upstream caller, downstream consumer, data contract, persisted artifact, existing-video impact, upgrade mechanism, Dashboard/CLI entry points, tests, runtime evidence and owner status. Distinguish implemented, integrated, tested, runtime verified, educationally qualified, owner accepted and blocked. Audit Sprint 8–18, transferred 11/12, six tasks and milestones for confirmed gaps; reuse working components, do not restart completed work.
+
+Source Master and exam registry drive automatic discovery/reconciliation of supported exam/class/paper (where applicable)/subject/medium series. Official syllabus drives episodes. Manual series creation is optional for custom topics. Discovery never triggers rendering. Resolve strategy per objective; report missing sources and unsupported concepts. Existing and new series share preparation and quality services.
+
+### Existing-video upgrade contract
+
+Reuse Library, slide editor, Pipeline, chunks, Batch, manifests and revision mechanisms. Expose appropriate audio-only regeneration, selected-scene rendering, full rendering of existing lesson content, Rebuild & Re-render using current pedagogy/speech/visual/assessment pipeline, and QA-only revalidation. Distinguish modes and show impact/eligibility before execution. Revalidate source and answer fingerprints; preserve applicable reviewed content and manual edits, request review for conflicts or missing reasoning. Track applicable schema, strategy, pedagogy, speech/dictionary/voice, visual/timeline and renderer fingerprints. Invalidate only affected dependencies, recalculate measured audio/timing, reuse valid chunks, restitch and rerun QA. Preserve original MP4 and historical artifacts/QA/approval evidence as revisions; changed outputs must not inherit stale approval. Failed upgrades must leave the prior playable revision intact. Never automatically regenerate existing outputs on software upgrade. Bulk upgrades are explicit user-selected jobs using existing Batch restart/resume and failure handling, only after benchmark acceptance.
+
+### Recommended execution order (controlling remaining work)
+
+| Order | Work | Exit evidence |
+|---|---|---|
+| 1 | Establish this permanent standard in repository docs | AGENTS, live checkpoint, execution plan, wiring and handoff aligned |
+| 2 | Focused retrospective wiring audit | Actual callers/consumers and five dimensions inventoried; confirmed gaps prioritized; scoped runtime approval before fixes |
+| 3 | Continue combined educational quality refinement | Source Master discovery and objective strategy verified; Marathi normalization, pronunciation/voice review, natural narration, contextual visuals, meaningful synchronized animation, complete verified MCQ explanations, Dashboard and selective regeneration wired through existing services; tests and traceability |
+| 4 | Upgrade existing 2.2 विरुद्धार्थी शब्द via Dashboard Rebuild & Re-render | Existing series/episode reused; reviewed content preserved; original retained; refined voiced MP4, QA, Library revision; selective audio/scene regeneration and restitch demonstrated |
+| 5 | Compare original and refined revisions | Actual listening by Marathi reviewer, visual/educational/technical QA, verified April 2026 Q8 source/answer evidence, timestamps, before/after artifacts, duration/sync and stale approval evidence; no invented scores |
+| 6 | Owner acceptance gate | Owner accepts refined benchmark before bulk video production or bulk upgrades |
+| 7 | Existing Steps I–J qualification | Reconcile existing 28-objective prep records and missing evidence; qualify real supported Marathi, maths, IQ, English and other configured exam series; single/bulk, recovery, regression, traceability and release gates |
+
+Steps 1–5 do not authorize human signoff, approval, crop verification or upload. Synthetic regression and preparation review may continue while owner acceptance is pending; no bulk video production/upgrades. Preserve teacher-written/reviewed educational explanations, printed MCQ order, local-first sources, existing optional AI interfaces, no new dependencies or unauthorized AI explanations, no workflow changes. HyperFrames/Whisper/advanced styles remain deferred. No new sprint or replacement engine. Follow existing scoped implementation and commit/push approval requirements. Record actual test results and skipped checks; if local artifacts or listening unavailable, report blocker and continue independent authorized work.
+
 Date: 24 Dec 2026. Owner-requested documentation and execution overlay for existing Sprints 13.3–18; no Sprint 19 or VLP 3.0. Code packages landed, production qualification remains open. This documentation does not authorize runtime changes, new dependencies, human gates or release.
 
 ## Owner execution sequence (controlling order) — 24 Dec 2026

@@ -1,5 +1,10 @@
 # AGENTS.md: how an AI agent runs this pipeline
 
+## Mandatory lifecycle integration (all development)
+
+Follow the [permanent five-dimensional integration gate and controlling execution order](docs/vlp-2.0/20-educational-quality-wiring.md#mandatory-lifecycle-integration-and-execution-order--25-dec-2026). Every applicable change must work for new production and existing video upgrades, supported series, shared workflows and lifecycle correctness. Preserve original revisions, reviewed content and human gates. Verify actual callers/consumers and upgrade paths; document justified N/A and runtime evidence before completion. The live NEXT_TASK controls remaining work; historical sprint starts do not override it.
+
+
 Which job are you doing?
 
 - **Producing an episode:** read "Hard rules" and "The loop for one episode".

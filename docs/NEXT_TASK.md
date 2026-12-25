@@ -1,5 +1,10 @@
 # Active task - VLP 2.0 six-task integration stabilization
 
+## Current controlling checkpoint — 25 Dec 2026
+
+Follow the [mandatory lifecycle integration and execution order](vlp-2.0/20-educational-quality-wiring.md#mandatory-lifecycle-integration-and-execution-order--25-dec-2026). Order: (1) documentation standard, (2) focused retrospective wiring audit and scoped approval, (3) combined quality refinement, (4) Dashboard upgrade of existing 2.2 video, (5) before/after and actual listening/QA evidence, (6) owner acceptance, (7) Steps I–J qualification and eligible bulk production/upgrades. Baseline main `11c8fbc` includes new-series and bulk preparation implementation; do not repeat it. Owner reports first sample generated; local evidence and quality acceptance remain pending. Source Master drives series discovery; existing videos must be upgradeable through shared services. Historical status below is not the active start instruction. Release remains blocked. This documentation-only change does not authorize runtime implementation or human gates.
+
+
 ## Milestone 1 — Automated Source-Driven Lesson Preparation (Steps A–H complete; pushed to `origin/main` as `fd4e327`)
 
 - **Combined branch / worktree:** `feat/vlp-m1-source-driven-prep` at `/workspace/vlp-m1-merge` (branched from `origin/main` `de80e19`, merging `feat/m1-source-prep-core` `977cd40` and `feat/m1-dashboard-review-bulk` `9882111` plus live contract alignment and integration tests).
