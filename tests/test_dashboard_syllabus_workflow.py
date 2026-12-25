@@ -23,7 +23,11 @@ def project(tmp_path: Path) -> Project:
     lessons = tmp_path / "content" / "lessons" / SERIES
     if lessons.exists():
         shutil.rmtree(lessons)
-    return Project(tmp_path)
+    proj = Project(tmp_path)
+    templates = proj.series(SERIES).subject_dir / "templates"
+    if templates.exists():
+        shutil.rmtree(templates)
+    return proj
 
 
 def _snapshot(project: Project) -> dict:
