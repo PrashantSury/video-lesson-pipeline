@@ -240,10 +240,17 @@ def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], langu
         )
     if questions:
         context["questions"] = questions
+    opposite_rule = ""
+    if lang == "Marathi":
+        opposite_rule = (
+            "For opposite-word (विरुद्धार्थी) examples, explain BOTH words of every explained pair, not only the first: "
+            "use the clear, paused phrasing '<word> म्हणजे <meaning>, आणि त्याच्या विरुद्ध <opposite word>, म्हणजे <meaning>.'\n"
+        )
     return (
         "You help a school teacher write short explanations for a lesson video.\n"
         f"Write every explanation in {lang}. Use simple words suitable for school students.\n"
-        "Stay aligned with the syllabus topic and the given content. Do not copy textbook sentences word for word; "
+        + opposite_rule
+        + "Stay aligned with the syllabus topic and the given content. Do not copy textbook sentences word for word; "
         "explain in your own words. Do not invent facts. Each explanation is 1 to 3 short sentences.\n"
         "Write an explanation ONLY for the fields listed in fields_needed. "
         "For why_wrong fields, explain why that specific wrong option is wrong.\n"

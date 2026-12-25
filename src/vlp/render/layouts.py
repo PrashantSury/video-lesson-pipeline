@@ -31,6 +31,11 @@ def rgba(w: float, h: float) -> Image.Image:
     return Image.new("RGBA", (max(1, int(w)), max(1, int(h))), (0, 0, 0, 0))
 
 
+def _is_dark_theme(th: Theme) -> bool:
+    r, g, b = th.board[:3]
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 128
+
+
 @dataclass
 class Element:
     name: str
@@ -41,6 +46,9 @@ class Element:
     anim: bool = True
     variant: Callable[[float, dict[str, float]], int] | None = None
     _cache: dict[int, Image.Image] | None = None
+    # Optional spoken words this element syncs to: (start_word, later_word). The compositor resolves
+    # them against the slide's narration segments into cue times "_sync:<name>" / "_sync:<name>:r".
+    sync_words: tuple[str, str] | None = None
 
     def image(self, v: int) -> Image.Image:
         if self._cache is None:
@@ -349,12 +357,26 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
                 return im
             st = th.option_style(v)
             gp = fx_pad(th)
-            if not gp:
+            themed = slide.get("kind") == "mcq" and not gp and not _is_dark_theme(th)
+            if themed:
+                # Worked MCQ: crisp navy option cards, emerald reveal for the right answer
+                navy, emerald = (30, 58, 138), (5, 150, 105)
+                if v == 2:
+                    fill_c, stroke_c, width_c = (209, 250, 229, 255), emerald, 4
+                elif v == 1:
+                    fill_c, stroke_c, width_c = (219, 234, 254, 255), navy, 4
+                elif v == 3:
+                    fill_c, stroke_c, width_c = (248, 250, 252, 255), (148, 163, 184), 2
+                else:
+                    fill_c, stroke_c, width_c = (239, 246, 255, 255), (96, 125, 190), 2
+                shapes.rrect(im, (6, 6, ow, oh), 18, fill=fill_c, outline=(*stroke_c, 240), width=width_c)
+            elif not gp:
                 th.box(d, (6, 6, ow, oh), st.stroke, st.width, 40 + i, fill=st.fill)
             text = f"({i})  {opt}" + ("  ✓" if v == 2 and st.check is None else "")
             font, lines, _ = fit(ctx.book, text, ow - 60 - (60 if st.check else 0), oh - 20, 56,
                                  max_lines=1, where=f"option {i}")
-            draw_markup(im, font, 30, oh / 2 + 4, lines[0], st.text, **th.mark())
+            text_col = ((71, 85, 105) if v == 3 else (15, 23, 42)) if themed else st.text
+            draw_markup(im, font, 30, oh / 2 + 4, lines[0], text_col, **th.mark())
             if v == 2 and st.check is not None:
                 shapes.check(im, ow - 50, oh / 2 + 4, 34, st.check, 5)
             if st.strike is not None:  # eliminated option: a hand-drawn diagonal slash

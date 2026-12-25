@@ -11,6 +11,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import urllib.request
@@ -26,6 +27,22 @@ from vlp.util import log, retry, sha256_bytes
 SR = 48000
 TRIM = ("silenceremove=start_periods=1:start_threshold=-50dB,areverse,"
         "silenceremove=start_periods=1:start_threshold=-50dB,areverse")
+
+
+_ULAT_PAUSE_RE = re.compile(r"(?<![\u0900-\u097F])उलट\s+(अर्थ|अर्थाचा|अर्थाची|अर्थाचे|असतात|असतो|असते)(?![\u0900-\u097F])")
+
+
+def marathi_tts_readable(text: str, voice_name: str = "") -> str:
+    """Add a short pause after 'उलट' so Edge TTS does not blur it into the next word.
+
+    Only the audio text changes; captions and slide text keep the original wording.
+    Skipped for non-Marathi voices.
+    """
+    if not text or "उलट" not in text:
+        return text
+    if voice_name and not voice_name.lower().startswith("mr"):
+        return text
+    return _ULAT_PAUSE_RE.sub(r"उलट, \1", text)
 
 
 class TTSError(RuntimeError):
@@ -86,6 +103,7 @@ class EdgeProvider(Provider):
     def synth(self, text: str, voice: Voice, out_wav: Path) -> None:
         import edge_tts
 
+        text = marathi_tts_readable(text, voice.voice)
         mp3 = out_wav.with_suffix(".part.mp3")
 
         async def run() -> None:
@@ -188,6 +206,9 @@ class TTS:
 
     def path_for(self, text: str, voice: Voice) -> Path:
         provider = self.force_provider or voice.provider
+        if provider == "edge":
+            # key on the spoken form so a readability change re-synthesises cached phrases
+            text = marathi_tts_readable(text, voice.voice)
         v = replace(voice, provider=provider)
         return self.cache_dir / f"{v.key(text)}.wav"
 

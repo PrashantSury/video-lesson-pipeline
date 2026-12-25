@@ -41,6 +41,46 @@ def ease_out_cubic(p: float) -> float:
     return 1.0 - q * q * q
 
 
+def _word_time(segs: list[dict[str, Any]], word: str, not_before: float = -1.0) -> float | None:
+    """Approximate when a word is spoken: segment start + its character offset share of the segment."""
+    for seg in segs:
+        text = str(seg.get("text") or "")
+        pos = text.find(word)
+        if pos < 0:
+            continue
+        t0, t1 = float(seg.get("t0", 0.0)), float(seg.get("t1", 0.0))
+        t = t0 + (t1 - t0) * pos / max(1, len(text))
+        if t >= not_before - 1e-6:
+            return t
+    return None
+
+
+def resolve_sync_words(elements: list[Element], cues: dict[str, Any], timing: dict[str, Any]) -> None:
+    """Turn each element's sync_words into cue times so cards/words pop in as they are spoken.
+
+    Elements whose start word is never spoken appear together on the slide's last cue."""
+    synced = [el for el in elements if el.sync_words]
+    if not synced:
+        return
+    segs = [g for g in (timing.get("segs") or []) if isinstance(g, dict)]
+    if not segs:
+        return  # no narration timing available: keep the original cue-based entrance
+    spoken_cues = [float(v) for k, v in cues.items() if k != "_timers" and isinstance(v, int | float)]
+    last_cue = max(spoken_cues) if spoken_cues else float(timing.get("start", 0.0))
+    for el in synced:
+        first, later = el.sync_words or ("", "")
+        t_first = _word_time(segs, first) if first else None
+        if t_first is None:
+            cues["_sync:" + el.name] = last_cue
+            cues["_sync:" + el.name + ":r"] = last_cue
+            el.cue = "_sync:" + el.name
+            continue
+        cues["_sync:" + el.name] = t_first
+        t_later = _word_time(segs, later, t_first) if later else None
+        cues["_sync:" + el.name + ":r"] = t_later if t_later is not None else t_first
+        el.cue = "_sync:" + el.name
+
+
 @dataclass
 class BuiltSlide:
     background: Image.Image
@@ -194,11 +234,14 @@ class Compositor:
             marks = resolve_marks(self.lesson, slide)
             elements.extend(figure_elements(marks, placement.image, theme, slide.get("figure_mark_mode", "active")))
         elements.extend(build(slide, ctx))
+        from vlp.render.asset_plan import apply_visual_asset_plan
+        elements = apply_visual_asset_plan(slide, elements, ctx, getattr(self.lesson, "path", None))
         for el in elements:
             self.report.context = f"slide {index + 1} ({slide['kind']}) {el.name}"
             self._check_bounds(index + 1, el, el.image(0))
         cues = dict(timing["cues"])
         cues["_timers"] = [a for a, _ in timing["timers"]]
+        resolve_sync_words(elements, cues, timing)
         background = theme.background(head, label, header.get("footer", ""), self.logo, kind=slide["kind"],
                                        progress=(index + 1, len(self.lesson.slides)))
         return BuiltSlide(background, elements, cues, timing, theme)

@@ -720,7 +720,9 @@ class Pipeline:
                 a, b = int(t0 * SR), int(ts["end"] * SR)
                 local = {"start": round(ts["start"] - t0, 4), "end": round(ts["end"] - t0, 4),
                          "cues": {c: round(v - t0, 4) for c, v in ts["cues"].items()},
-                         "timers": [(round(x - t0, 4), round(y - t0, 4)) for x, y in ts["timers"]]}
+                         "timers": [(round(x - t0, 4), round(y - t0, 4)) for x, y in ts["timers"]],
+                         "segs": [{**g, "t0": round(float(g["t0"]) - t0, 4), "t1": round(float(g["t1"]) - t0, 4)}
+                                  for g in ts.get("segs", [])]}
                 wav = work / "chunk-audio.wav"
                 work.mkdir(parents=True, exist_ok=True)
                 write_wav(wav, np.pad((voice[a:b] + ticks[a:b]), (0, max(0, frames * SR // fps - (b - a))))[:frames * SR // fps])

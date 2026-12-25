@@ -39,3 +39,11 @@ Last updated: 2026-12-25 (branch `feat/lesson-studio-3stage`, branched off `orig
 2. **Sync Windows PC Dashboard:** Once Prashant's Windows PC is back online, `git pull` latest `main`, restart local Dashboard, and copy `refined-v3/final.mp4` for playback check.
 3. **Ollama Model Setup on Windows PC:** Ensure local Ollama is running (`ollama serve`) with a Marathi-capable model (`ollama pull qwen2.5:7b` or `ollama pull gemma3:4b`).
 4. **Final `st-2-2` Signoff:** Prashant reviews `st-2-2` (Antonyms) end-to-end before unlocking bulk series production.
+
+## Wiring status (25 Dec 2026, refined-v4 pass)
+- Wired: Marathi narration clarity (TTS pause after उलट before अर्थ/अर्थाचा/असतात) and both-words opposite-pair rule in the Ollama prompt; st-2-2 Slide 2 explains रात्र, दुःख and घाई.
+- Wired: ChaiCode stage colours (concept amber/cream, examples amber vs indigo pair pills, common mistake rose, MCQ/practice navy + emerald reveal, recap amber) in the shared renderer.
+- Wired: word-synced pair reveal on Examples slides (left word + icon pops when spoken, right word + icon when spoken; unspoken pairs appear on the last cue). Word times are estimated from segment timing (character offset), not true word timestamps.
+- Wired: slide renderer reads slide.visual_asset_plan (render/asset_plan.py via compositor): verified textbook crop pasted into the right visual panel when the image exists; code diagrams (number_line, place_value, fraction_bar, geometry, bar_chart, cycle/process, comparison, vector_icons) drawn with Pillow; missing/unreadable crop or no free panel falls back to the contextual layout.
+- Wired: qa.gate() runs voice_sync_qa.check_pronunciation() per slide and writes a "pronunciation" entry in qa.json. Unexpanded symbols/markup/URLs and missing speech are defects; spoken vs displayed number-word differences are advisory (narration explains rather than reads).
+- Open: true word-level timestamps (Edge TTS word boundaries) for tighter sync; Role-Based Login (Admin vs User); Admin Prompt Library.

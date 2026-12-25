@@ -88,6 +88,56 @@ def _exam_prep_completeness(
     return not issues, issues
 
 
+
+def _slide_display_text(slide: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ("heading", "q", "q2", "body", "points", "rows", "options", "reveal_body"):
+        val = slide.get(key)
+        if isinstance(val, str):
+            parts.append(val)
+        elif isinstance(val, list):
+            for item in val:
+                if isinstance(item, str):
+                    parts.append(item)
+                elif isinstance(item, dict):
+                    parts.extend(str(v) for v in item.values() if isinstance(v, str))
+    return " ".join(parts)
+
+
+def pronunciation_report(ep_dir: Path, lesson: Lesson) -> dict[str, Any]:
+    """Run voice_sync_qa.check_pronunciation per slide: spoken narration vs displayed slide text."""
+    from vlp.voice_sync_qa import check_pronunciation
+
+    tl_path = Path(ep_dir) / "work" / "timeline.json"
+    try:
+        timeline = json.loads(tl_path.read_text(encoding="utf-8"))
+        slides_tl = timeline.get("slides") or []
+    except (OSError, ValueError):
+        return {"pass": True, "status": "SKIPPED", "value": "timeline.json not available", "defects": [],
+                "advisories": []}
+    subject = str(lesson.data.get("subject") or "")
+    defects: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = []
+    checked = 0
+    for idx, slide in enumerate(lesson.slides):
+        if idx >= len(slides_tl) or not isinstance(slides_tl[idx], dict):
+            continue
+        segs = slides_tl[idx].get("segs") or []
+        spoken = " ".join(str(g.get("text") or "") for g in segs if isinstance(g, dict)).strip()
+        if not spoken:
+            continue  # silent / custom slides have nothing to pronounce
+        checked += 1
+        result = check_pronunciation(spoken, _slide_display_text(slide), subject=subject)
+        for d in result.defects:
+            item = {"slide": idx + 1, "code": d.code, "message": d.message}
+            # Narration explains rather than reads the slide, so spoken/displayed number-word
+            # differences are advisory only; unexpanded symbols, markup, URLs and missing speech count.
+            (notes if d.code == "SPOKEN_DISPLAYED_NUMBER_MISMATCH" else defects).append(item)
+    return {"pass": not defects, "status": "PASS" if not defects else "FAIL",
+            "value": {"slides_checked": checked, "defect_count": len(defects), "advisory_count": len(notes)},
+            "defects": defects, "advisories": notes}
+
+
 def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, Any], mix_stats: dict[str, Any],
          style: dict[str, Any], thumbnail: Path, *, theme: str | None = None, sources_root: Path | None = None) -> dict[str, Any]:
     q = style["qa"]
@@ -236,6 +286,13 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
         if msg and msg not in existing_details:
             warnings.append({"check": "lesson_structure", "detail": msg})
             existing_details.add(msg)
+    try:
+        pron = pronunciation_report(ep_dir, lesson)
+    except Exception as exc:  # never let the advisory pronunciation check crash the gate
+        pron = {"pass": True, "status": "ERROR", "value": str(exc), "defects": []}
+    res["pronunciation"] = pron
+    for d in pron.get("defects") or []:
+        warnings.append({"check": "pronunciation", "detail": f"slide {d['slide']}: {d['message']}"})
     res["_warnings"] = warnings
     res["_pass"] = ok
     return res

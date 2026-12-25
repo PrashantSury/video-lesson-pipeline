@@ -111,6 +111,19 @@ def _crop_candidates_for_slide(slide: Record, crops: Sequence[Any]) -> list[Reco
     return out
 
 
+def _crop_location(chosen: Record, crops: Sequence[Any]) -> Record:
+    """Copy the image location (path / file keys) of the chosen crop into the plan, when present."""
+    for crop in crops:
+        if not isinstance(crop, Mapping):
+            continue
+        cid = str(crop.get("asset_id") or crop.get("id") or crop.get("name") or "")
+        if cid != chosen.get("asset_id"):
+            continue
+        return {k: crop[k] for k in ("image_path", "crop_path", "asset_path", "file", "path")
+                if isinstance(crop.get(k), str) and crop.get(k)}
+    return {}
+
+
 def evaluate_crop(crop: Record, slide: Record) -> Record:
     """Decide whether one crop may be used on ``slide``. Read-only: never verifies anything."""
     assignment_raw = crop.get("assignment")
@@ -347,7 +360,7 @@ def plan_slide_visual_asset(
             "selected_source": SOURCE_TEXTBOOK_CROP,
             "reason": f"Human-verified textbook crop '{chosen['asset_id']}' assigned to this slide.",
             "fallback_action": "render_crop",
-            "crop": chosen,
+            "crop": {**chosen, **_crop_location(chosen, crops)},
             "layout_family": family,
             "candidates": candidates,
             "fallback_notes": fallback_notes,

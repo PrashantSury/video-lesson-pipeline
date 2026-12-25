@@ -52,6 +52,32 @@ def _rgba(w: float, h: float) -> Image.Image:
     return Image.new("RGBA", (max(1, int(w)), max(1, int(h))), (0, 0, 0, 0))
 
 
+# Themed stage accents: (accent_rgb, card_tint_rgb) for light themes.
+STAGE_ACCENTS: dict[str, tuple[Colour, Colour]] = {
+    "concept": ((180, 83, 9), (255, 251, 235)),        # warm amber / cream
+    "examples": ((180, 83, 9), (255, 251, 235)),       # golden amber
+    "common_mistake": ((225, 29, 72), (255, 241, 242)),  # soft coral / rose
+    "misconception": ((225, 29, 72), (255, 241, 242)),
+    "practice": ((30, 58, 138), (239, 246, 255)),      # crisp navy
+    "mcq": ((30, 58, 138), (239, 246, 255)),
+    "recap": ((180, 83, 9), (255, 251, 235)),          # warm amber summary
+    "revision": ((180, 83, 9), (255, 251, 235)),
+}
+PAIR_LEFT = ((217, 119, 6), (254, 243, 199), (120, 53, 15))    # golden amber pill, dark amber ink
+PAIR_RIGHT = ((67, 56, 202), (224, 231, 255), (30, 27, 75))    # twilight indigo pill, deep indigo ink
+
+
+def _stage_key(slide: dict[str, Any]) -> str:
+    return str(slide.get("pedagogy_stage") or slide.get("stage") or "")
+
+
+def _stage_accent(slide: dict[str, Any], th: Theme, fallback: Colour) -> Colour:
+    if _is_dark(th):
+        return fallback
+    found = STAGE_ACCENTS.get(_stage_key(slide))
+    return found[0] if found else fallback
+
+
 def stage_badge(ctx: Any, label: str, accent_name: str = "orange") -> Any:
     """Render a compact rounded pedagogy-stage pill at the top-left of the slide canvas."""
     from vlp.render.layouts import Element
@@ -392,8 +418,11 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
     right_w = ctx.width - left_w - gap
     right_x = th.X0 + left_w + gap
 
-    accent = th.colour(str(intent.get("accent") or "orange"))
+    accent = _stage_accent(slide, th, th.colour(str(intent.get("accent") or "orange")))
     fill, border = _surface(th, accent, tint=0.06)
+    if not _is_dark(th) and _stage_key(slide) in STAGE_ACCENTS:
+        fill = STAGE_ACCENTS[_stage_key(slide)][1]
+        border = _mix(accent, (255, 255, 255), 0.45)
     dark = _is_dark(th)
     ink = (245, 247, 250) if dark else th.ink
 
@@ -429,6 +458,11 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
     reveal_cue = str(slide.get("reveal_cue") or "").strip()
     ok_col = th.colour("green")
     ok_fill, ok_border = _surface(th, ok_col, tint=0.18 if not dark else 0.24)
+    practice_theme = not dark and _stage_key(slide) == "practice"
+    if practice_theme:
+        hi_fill, hi_border = (219, 234, 254), (30, 58, 138)
+        ok_col = (5, 150, 105)
+        ok_fill, ok_border = (209, 250, 229), (5, 150, 105)
 
     inner_top = top + header_h + 18.0
     bh = (avail_h - header_h - 36.0) / max(1, len(body))
@@ -463,6 +497,10 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
                 elif v == 1:
                     shapes.rrect(im, (2, 6, w - 4, row_h - 6), 16, fill=(*hi_fill, 240), outline=(*hi_border, 235), width=3)
                     shapes.rrect(im, (2, 16, 11, row_h - 16), 4, fill=(*accent, 250))
+                elif not dark:
+                    idle_fill = _mix((255, 255, 255), accent, 0.07)
+                    shapes.rrect(im, (2, 6, w - 4, row_h - 6), 16, fill=(*idle_fill, 225),
+                                 outline=(*_mix(accent, (255, 255, 255), 0.55), 210), width=2)
                 badge_x = 30
                 if v == 2:
                     im.alpha_composite(draw_icon("check_badge", 34), (badge_x - 17, int(row_h / 2 - 17)))
@@ -645,6 +683,14 @@ def _takeaway_checklist_layout(slide: dict[str, Any], ctx: Any, intent: dict[str
     hi_fill, hi_border = _surface(th, acc, tint=0.22 if not _is_dark(th) else 0.28)
     dark = _is_dark(th)
     ink = (245, 247, 250) if dark else th.ink
+    if not dark:
+        acc = STAGE_ACCENTS["recap"][0]
+        fill, border = (255, 251, 235), (217, 168, 92)
+        hi_fill, hi_border = (254, 243, 199), (180, 83, 9)
+    elif _stage_key(slide) in ("recap", "revision"):
+        acc = (243, 196, 120)
+        fill, border = _mix(th.board, acc, 0.10), _mix(acc, th.board, 0.45)
+        hi_fill, hi_border = _mix(th.board, acc, 0.22), acc
 
     for idx, pt in enumerate(pts, 1):
         py = top + (idx - 1) * (row_h + row_gap)
@@ -742,16 +788,35 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
         cx = th.X0 + c * (cw + gap_x)
         cy = top + r * (ch + gap_y)
         acc = th.colour(accent_names[(idx - 1) % len(accent_names)])
+        themed = not dark
+        if themed:
+            acc = STAGE_ACCENTS["examples"][0]
         fill, border = _surface(th, acc, tint=0.09 if not dark else 0.14)
         hi_fill, hi_border = _surface(th, acc, tint=0.22 if not dark else 0.28)
+        if themed:
+            fill, border = (255, 251, 235), (217, 168, 92)
+            hi_fill, hi_border = (254, 243, 199), (180, 83, 9)
         rev_item = reveal_list[idx - 1] if idx - 1 < len(reveal_list) else ""
         cue_idx = (1 + ((idx - 1) * cue_total) // n_items) if 0 < cue_total < n_items else idx
         cue_name = f"b{cue_idx}"
 
-        def make_variant(cn: str = cue_name, rc: str = reveal_cue, has_rev: bool = bool(rev_item)) -> Any:
+        pair_words = _split_pair_item(raw_item)
+        sync = pair_words if (pair_words is not None and not rev_item) else None
+        sync_name = f"b{idx}"
+
+        def make_variant(cn: str = cue_name, rc: str = reveal_cue, has_rev: bool = bool(rev_item),
+                         nm: str = sync_name, synced: bool = sync is not None) -> Any:
             def var(t: float, cues: dict[str, float]) -> int:
                 if has_rev and rc and rc in cues and t >= float(cues[rc]):
                     return 2
+                if synced:
+                    right_t = cues.get("_sync:" + nm + ":r")
+                    # 0 = left word only, 1 = both words (right word spoken), 3 = both, no longer active
+                    if right_t is None or t < float(right_t):
+                        return 0
+                    later = [float(v) for k, v in cues.items()
+                             if k.startswith("_sync:") and not k.endswith(":r") and float(right_t) < float(v) <= t]
+                    return 3 if later else 1
                 return 1 if latest(cues, t, "b") == cn else 0
             return var
 
@@ -763,16 +828,22 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
             br: Colour = border,
             hfl: Colour = hi_fill,
             hbr: Colour = hi_border,
+            synced: bool = sync is not None,
+            is_themed: bool = themed,
         ) -> Any:
             def dr(v: int) -> Image.Image:
                 im = _rgba(cw, ch)
                 cur_txt = rev_txt if (v == 2 and rev_txt) else item_txt
                 cur_pair = _split_pair_item(cur_txt)
+                show_right = not (synced and v == 0)
+                active = v in (1, 2) or (synced and v == 0)
                 card_accent = ok_col if v == 2 else accent
-                card_fill = ok_fill if v == 2 else (hfl if v == 1 else fl)
-                card_border = ok_border if v == 2 else (hbr if v == 1 else br)
+                card_fill = ok_fill if v == 2 else (hfl if active else fl)
+                card_border = ok_border if v == 2 else (hbr if active else br)
+                if v == 2 and is_themed:
+                    card_accent, card_fill, card_border = (5, 150, 105), (209, 250, 229), (5, 150, 105)
                 shapes.rrect(im, (4, 4, cw - 4, ch - 4), 22, fill=(*card_fill, 246),
-                             outline=(*card_border, 245 if v in (1, 2) else 205), width=4 if v in (1, 2) else 2)
+                             outline=(*card_border, 245 if active else 205), width=4 if active else 2)
                 shapes.rrect(im, (4, 18, 14, ch - 18), 5, fill=(*card_accent, 250))
                 if cur_pair is not None:
                     left_txt, right_txt = cur_pair
@@ -787,7 +858,11 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
                     ico_sz = min(58, max(42, int(pill_h * 0.36)))
 
                     def _draw_word_pill(x0: float, x1: float, word: str, where: str) -> None:
-                        shapes.rrect(im, (x0, py0, x1, py1), 16, fill=pill_bg, outline=pill_outline, width=2)
+                        p_bg, p_outline, p_ink = pill_bg, pill_outline, ink
+                        if is_themed and v != 2:
+                            side = PAIR_LEFT if where == "pair-left" else PAIR_RIGHT
+                            p_bg, p_outline, p_ink = (*side[1], 250), (*side[0], 235), side[2]
+                        shapes.rrect(im, (x0, py0, x1, py1), 16, fill=p_bg, outline=p_outline, width=3 if is_themed else 2)
                         icon_key = resolve_word_icon(word)
                         if icon_key is not None:
                             ico = draw_icon(icon_key, ico_sz)
@@ -806,7 +881,7 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
                             )
                             yw = py0 + (pill_h - lh_w * len(ls_w)) / 2 + lh_w / 2
                         for li, ln in enumerate(ls_w):
-                            draw_markup(im, f_w, (x0 + x1) / 2, yw + li * lh_w, ln, ink, centre=True, **th.mark())
+                            draw_markup(im, f_w, (x0 + x1) / 2, yw + li * lh_w, ln, p_ink, centre=True, **th.mark())
 
                     _draw_word_pill(28.0, mid_x - 36.0, left_txt, "pair-left")
                     # Vector bidirectional arrow between left and right pills (zero glyph dependency)
@@ -815,7 +890,13 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
                     shapes.line(im, [(ax1 - 9, mid_y - 15), (ax1, mid_y - 7), (ax1 - 9, mid_y + 1)], card_accent, 4)
                     shapes.line(im, [(ax1, mid_y + 7), (ax0, mid_y + 7)], card_accent, 4)
                     shapes.line(im, [(ax0 + 9, mid_y - 1), (ax0, mid_y + 7), (ax0 + 9, mid_y + 15)], card_accent, 4)
-                    _draw_word_pill(mid_x + 36.0, cw - 20.0, right_txt, "pair-right")
+                    if show_right:
+                        _draw_word_pill(mid_x + 36.0, cw - 20.0, right_txt, "pair-right")
+                    else:
+                        shapes.rrect(im, (mid_x + 36.0, py0, cw - 20.0, py1), 16, fill=(248, 250, 252, 200),
+                                     outline=(148, 163, 184, 200), width=2)
+                        f_q = ctx.book.get(44, True)
+                        f_q.draw(im, ((mid_x + 36.0 + cw - 20.0) / 2, (py0 + py1) / 2), "?", (100, 116, 139), "mm")
                 else:
                     f, ls, lh = fit(ctx.book, cur_txt, cw - 52, ch - 24, 44, max_lines=2, where="pair-fallback")
                     y0 = (ch - lh * len(ls)) / 2 + lh / 2
@@ -824,7 +905,10 @@ def _pair_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> 
                 return im
             return dr
 
-        els.append(Element(f"b{idx}", cue_name, cx, cy, make_card(), variant=make_variant()))
+        el = Element(f"b{idx}", cue_name, cx, cy, make_card(), variant=make_variant())
+        if sync is not None:
+            el.sync_words = sync
+        els.append(el)
 
     return els
 
