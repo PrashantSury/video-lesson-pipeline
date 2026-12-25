@@ -295,6 +295,17 @@ Read-only audit of actual callers, consumers, and five integration dimensions on
 | **Existing-video upgrade controls (Dashboard)** | `src/vlp/dashboard/generation_worker.py`, `src/vlp/dashboard/sprint17_workflow.py`, `src/vlp/dashboard/app.py`, `src/vlp/dashboard/library.py` | `generation_worker` supports `script`, `plan-only`, `use-plan`, `rebuild` (textbook-only gate). `sprint17_workflow` supports slide edits and dirty-chunk rerender. Missing unified Dashboard exposure for: teaching-style/theme/voice changes, render-only, selective scene/audio regeneration, QA-only revalidation, and revision comparison/preservation UI. | Gap |
 | **Five-dimensional lifecycle & runtime evidence** | `output/class4-scholarship-marathi/st-2-2/` | Technical QA (`v2_g1b_voice_sync`) passed on refined preview, but Dashboard-driven upgrade of `st-2-2`, unique-scene contact sheets, animation-stage evidence, static-scene analysis, capability utilization report, and actual Marathi listening review remain pending. | Pending runtime qualification |
 
+### Batches A–D completion ledger — 25 Dec 2026
+
+| Batch | Commit | Summary | Verification |
+|---|---|---|---|
+| **Batch A** | `e76d272` | `lookupFieldStatus` (0-based/1-based MCQ keys), honest source verification labels, collapsible `#prep-advanced-editor`, surfaced `initialize_series_for_preparation()` failures | `ruff` pass, `mypy` (153 files) pass, `node --check prep.js` pass, `test_m1_prep_workspace.py` + `test_new_series_auto_prep.py` + `test_video_quality_benchmark.py` pass |
+| **Batch B** | `485cdc6` | `src/vlp/teaching_styles.py` (6 styles + `auto` recommendation + deferred capability report), `cue_bindings`, style-aware stage order & framing, `s05-practice` (`timer`) & `s06-revision` (`takeaway_checklist`, `@p1..@pN`) | `ruff` pass, `mypy` (154 files) pass, 13/13 focused pytest pass |
+| **Batch C** | `503767b` | `UPGRADE_MODES`, `backup_existing_revision()`, `list_episode_revisions()`, `plan_episode_upgrade()`, `/api/v2/prep/upgrade-plan`, `/api/v2/prep/backup-revision`, Dashboard style & upgrade controls in `prep.js` | `ruff` pass, `mypy` (154 files) pass, `node --check prep.js` pass, 10/10 pytest pass |
+| **Batch D** | `main` (Batch D) | Fixed `s05-practice` / `s06-revision` cues caught by `Lesson.load()` + `validate()`, added `tests/test_batch_d_platform_styles_e2e.py` (Marathi, English, Maths, IQ) | `ruff` pass, `mypy` (154 files) pass, 19/19 pytest pass |
+
+**Open owner gates:** Actual Marathi listening review, Dashboard-driven visual review of upgraded `st-2-2` MP4 (baseline `final.mp4` and `final-refined-preview.mp4` present locally under `output/class4-scholarship-marathi/st-2-2/`), unique-scene contact sheet inspection, and human-only `signoff` / `approve` / `upload`.
+
 ### Scoped runtime approval required before changes
 
 Approve the ordered implementation scope (no new sprint, no new dependencies, no duplicate engines, no unauthorized AI generation, human-only gates untouched):

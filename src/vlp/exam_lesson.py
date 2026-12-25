@@ -2185,7 +2185,7 @@ def build_syllabus_concept_lesson(
                 f"{p_lead} उदाहरणांचा आधार घ्या आणि योग्य उत्तर मनात ठरवा."
                 if language == "mr" else f"{p_lead} Recall the rule and pick your answer before checking."
             )
-            p_say: list[Any] = [f"@practice_prompt q:{_spoken(p_prompt, language, subject=subject)}|0.5"]
+            p_say: list[Any] = [f"q:{_spoken(p_prompt, language, subject=subject)}|0.5"]
             for pi, ptxt in enumerate(practice_items, 1):
                 p_say.append(f"@b{pi} n:{_spoken(ptxt, language, subject=subject)}|0.3")
             p_say.append({"timer": 5})
@@ -2193,7 +2193,7 @@ def build_syllabus_concept_lesson(
                 "छान! तुमचे उत्तर वरच्या नियमांशी जुळवून पहा."
                 if language == "mr" else "Great! Check your answer against the key rule."
             )
-            p_say.append(f"@recap_check ans:{_spoken(p_done, language, subject=subject)}|0.4")
+            p_say.append(f"ans:{_spoken(p_done, language, subject=subject)}|0.4")
             slides_by_stage["practice"] = [{
                 "id": "s05-practice",
                 "kind": "text",
@@ -2235,7 +2235,7 @@ def build_syllabus_concept_lesson(
             "आजचे मुख्य मुद्दे एका दृष्टीक्षेपात पाहूया."
             if language == "mr" else "Here is your quick revision checklist."
         )
-        r_say: list[Any] = [f"@p0 n:{_spoken(r_lead, language, subject=subject)}|0.4"]
+        r_say: list[Any] = [f"n:{_spoken(r_lead, language, subject=subject)}|0.4"]
         for ri, rtxt in enumerate(recap_items, 1):
             r_say.append(f"@p{ri} ex:{_spoken(rtxt, language, subject=subject)}|0.35")
         slides_by_stage["revision"] = [{
