@@ -629,10 +629,10 @@ def run_studio_topic_pipeline(
                     )
                     prepared = filled
                     missing_count = int((filled.get("status_summary") or {}).get("missing") or 0)
-                    drafted_n = len(filled.get("drafted_fields") or [])
+                    drafted_n = len(filled.get("filled_fields") or filled.get("drafted_fields") or [])
                     ollama_state = "done" if missing_count == 0 else "attention"
                     ollama_note = (
-                        f"Drafted {drafted_n} explanation field(s) with local Ollama"
+                        f"Drafted {drafted_n} teaching field(s) with local Ollama"
                         if drafted_n
                         else "Checked with local Ollama"
                     )
@@ -715,11 +715,17 @@ def run_studio_topic_pipeline(
     steps[2]["note"] = rebuild_note
 
     topic_status = get_studio_topic_status(project, series_key, episode_id)
+    blocking_fields: list[str] = []
+    try:
+        blocking_fields = list(inspect_objective(project, series_key, episode_id).get("blocking_fields") or [])
+    except PrepWorkspaceError:
+        blocking_fields = []
     return {
         "series": series_key,
         "episode": episode_id,
         "mode": mode,
         "status": overall_status,
+        "blocking_fields": blocking_fields,
         "run_id": run_id,
         "backup": backup_info,
         "steps": steps,

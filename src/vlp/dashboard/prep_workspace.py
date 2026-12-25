@@ -1476,7 +1476,7 @@ def _copy_drafted_fields(
     source_tpl: Mapping[str, Any], target: dict[str, Any], fields: list[str]
 ) -> list[str]:
     """Copy drafted explanation values into another template, only where the target is still missing."""
-    from vlp.ollama_explainer import is_missing
+    from vlp.ollama_explainer import _is_missing_list, is_missing
 
     copied: list[str] = []
     inner = target.get("template")
@@ -1487,7 +1487,8 @@ def _copy_drafted_fields(
             src_sec = source_tpl.get(parts[0])
             if not isinstance(src_sec, Mapping):
                 continue
-            value = src_sec.get("explanation")
+            key = parts[1]
+            value = src_sec.get(key)
             raw_dst = tgt.get(parts[0])
             if raw_dst is None:
                 raw_dst = {}
@@ -1495,9 +1496,12 @@ def _copy_drafted_fields(
             if not isinstance(raw_dst, dict):
                 continue
             dst_sec: dict[str, Any] = raw_dst
-            if is_missing(value) or not is_missing(dst_sec.get("explanation")):
+            is_list = key in {"points", "items"}
+            src_empty = _is_missing_list(value) if is_list else is_missing(value)
+            dst_empty = _is_missing_list(dst_sec.get(key)) if is_list else is_missing(dst_sec.get(key))
+            if src_empty or not dst_empty:
                 continue
-            dst_sec["explanation"] = value
+            dst_sec[key] = value
             copied.append(field)
             continue
         if parts[0] != "mcqs" or len(parts) < 3:
@@ -1599,6 +1603,13 @@ def fill_missing_explanations_with_cloud(
             lesson_prep.atomic_write_json(record_path, new_record)
         else:
             _atomic_write_json(record_path, new_record["template"])
+        teacher_path = exam_lesson.teacher_template_path(series, episode_id)
+        if teacher_path is not None:
+            teacher_tpl = _load_json_dict(teacher_path)
+            if teacher_tpl:
+                copied_teacher = _copy_drafted_fields(new_record["template"], teacher_tpl, filled_fields)
+                if copied_teacher:
+                    _atomic_write_json(teacher_path, teacher_tpl)
 
     workspace = inspect_objective(project, series_key, episode_id)
     return {
