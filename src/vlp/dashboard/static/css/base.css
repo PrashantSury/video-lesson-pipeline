@@ -13,6 +13,8 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--bg-elevated); }
 .topbar-left { display: flex; align-items: center; gap: 10px; }
+.topbar-center { display: flex; align-items: center; justify-content: center; flex: 1 1 auto; min-width: 0; }
+.topbar-center:empty { display: none; }
 .topbar-left h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .demo-label { color: var(--text-muted); font-size: 13px; }
 .sidebar-footer a { color: var(--text); }
@@ -620,6 +622,22 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
   background: var(--accent); color: var(--on-accent); font-weight: 600;
 }
 .planner-steps [aria-current=step] b { color: var(--accent); background: var(--on-accent); }
+.topbar-center .planner-steps {
+  position: static; box-shadow: none; padding: 3px; gap: 2px;
+  grid-template-columns: repeat(5, auto); align-items: center; max-width: 100%; overflow-x: auto;
+}
+.topbar-center .planner-steps button {
+  min-height: 36px; padding: 4px 10px; font-size: 13px; gap: 6px; white-space: nowrap;
+}
+.topbar-center .planner-steps b { width: 22px; line-height: 22px; font-size: 12px; }
+@media (max-width: 1320px) {
+  .topbar-center .planner-steps button:not([aria-current]) span { display: none; }
+  .topbar-center .planner-steps button { padding: 4px 6px; }
+}
+@media (max-width: 800px) {
+  .topbar-center { order: 3; flex: 1 1 100%; justify-content: flex-start; }
+  .topbar-center .planner-steps { width: 100%; grid-template-columns: repeat(5, auto); }
+}
 .planner-context, .planner-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
 .planner-context strong, .planner-actions span { margin-right: auto; }
 .planner-guide { border-inline-start: 4px solid var(--accent); display: grid; gap: 4px; font-size: 14px; }

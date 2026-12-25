@@ -299,6 +299,7 @@ async function switchView(view) {
   currentView = view;
   const request = ++revision;
   const status = document.querySelector(".demo-label");
+  document.getElementById("topbar-center")?.replaceChildren();
   const filter = document.getElementById("series-filter");
   filter.onchange = null;
   filter.hidden = view !== "board";

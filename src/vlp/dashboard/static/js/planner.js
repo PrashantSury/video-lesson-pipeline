@@ -1181,7 +1181,13 @@ function guidedWorkspace(view, data, panels, initial, review) {
   for (const panel of panels) if (panel) content.append(panel);
   const layout = el("div", null, "planner-layout");
   layout.append(content, side);
-  view.append(nav, context, guide, layout, bar);
+  const topbarSlot = document.getElementById("topbar-center");
+  if (topbarSlot) {
+    topbarSlot.replaceChildren(nav);
+    view.append(context, guide, layout, bar);
+  } else {
+    view.append(nav, context, guide, layout, bar);
+  }
 
   function draw() {
     const count = selected.length;
