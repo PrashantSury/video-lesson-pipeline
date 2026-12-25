@@ -274,17 +274,35 @@ def _answer_set(mcq: dict[str, Any], option_count: int) -> set[int]:
     return out
 
 
+def _is_missing_list(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, list):
+        return len(value) == 0 or all(is_missing(item) for item in value)
+    if isinstance(value, str):
+        return is_missing(value)
+    return False
+
+
 def find_missing_explanations(lesson_data: dict[str, Any]) -> list[dict[str, Any]]:
-    """List explanation slots that are empty or MISSING. Answers and questions are never slots."""
+    """List empty/MISSING teaching draft slots (explanations, bullet points, example items).
+
+    Official exam questions, printed options, and answer keys are never slots.
+    """
     tpl = _template_of(lesson_data)
     slots: list[dict[str, Any]] = []
+    list_keys = {"concept": "points", "examples": "items", "common_mistake": "points"}
     for sec in ("concept", "examples", "common_mistake"):
         data = tpl.get(sec)
+        lkey = list_keys[sec]
         if isinstance(data, dict):
+            if _is_missing_list(data.get(lkey)):
+                slots.append({"field": f"{sec}.{lkey}", "section": sec, "key": lkey, "is_list": True})
             if is_missing(data.get("explanation")):
-                slots.append({"field": f"{sec}.explanation", "section": sec})
+                slots.append({"field": f"{sec}.explanation", "section": sec, "key": "explanation"})
         elif data is None and sec in ("concept", "common_mistake"):
-            slots.append({"field": f"{sec}.explanation", "section": sec})
+            slots.append({"field": f"{sec}.{lkey}", "section": sec, "key": lkey, "is_list": True})
+            slots.append({"field": f"{sec}.explanation", "section": sec, "key": "explanation"})
     mcqs = tpl.get("mcqs")
     if isinstance(mcqs, list):
         for idx, mcq in enumerate(mcqs):
@@ -353,22 +371,29 @@ def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], langu
         )
     if questions:
         context["questions"] = questions
+    topic_txt = f"{context.get('topic', '')} {(context.get('concept') or {}).get('heading', '')}".lower()
     opposite_rule = ""
-    if lang == "Marathi":
+    if lang == "Marathi" and ("विरुद्ध" in topic_txt or "antonym" in topic_txt):
         opposite_rule = (
             "For opposite-word (विरुद्धार्थी) examples, explain BOTH words of every explained pair, not only the first: "
             "use the clear, paused phrasing '<word> म्हणजे <meaning>, आणि त्याच्या विरुद्ध <opposite word>, म्हणजे <meaning>.'\n"
         )
+    list_fields = [str(s["field"]) for s in slots if s.get("is_list")]
+    list_rule = (
+        f"For list fields {json.dumps(list_fields)}, return a JSON array of 2 to 4 short, clear items (strings).\n"
+        if list_fields else ""
+    )
     return (
-        "You help a school teacher write short explanations for a lesson video.\n"
-        f"Write every explanation in {lang}. Use simple words suitable for school students.\n"
+        "You help a school teacher draft missing teaching content for a lesson video.\n"
+        f"Write every value in {lang}. Use simple words suitable for school students.\n"
         + opposite_rule
+        + list_rule
         + "Stay aligned with the syllabus topic and the given content. Do not copy textbook sentences word for word; "
-        "explain in your own words. Do not invent facts. Each explanation is 1 to 3 short sentences.\n"
-        "Write an explanation ONLY for the fields listed in fields_needed. "
+        "explain in your own words. Do not invent official exam answers. Each explanation is 1 to 3 short sentences.\n"
+        "Write content ONLY for the fields listed in fields_needed. "
         "For why_wrong fields, explain why that specific wrong option is wrong.\n"
-        "Return ONE JSON object whose keys are exactly the field names from fields_needed and whose values are "
-        "the explanation strings. No markdown, no extra keys.\n\n"
+        "Return ONE JSON object whose keys are exactly the field names from fields_needed. "
+        "No markdown, no extra keys.\n\n"
         f"fields_needed: {json.dumps(needed, ensure_ascii=False)}\n"
         f"lesson_content: {json.dumps(context, ensure_ascii=False)}\n"
     )
@@ -444,7 +469,18 @@ def _clean_text(value: Any) -> str | None:
     return text
 
 
-def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], text: str) -> bool:
+def _clean_list(value: Any) -> list[str] | None:
+    if isinstance(value, str):
+        items = [line.strip(" -•*\t") for line in value.splitlines() if line.strip(" -•*\t")]
+    elif isinstance(value, list):
+        items = [str(v).strip() for v in value if isinstance(v, str) and v.strip()]
+    else:
+        return None
+    cleaned = [it for it in items if it and it.upper() != "MISSING" and len(it) <= 300]
+    return cleaned[:5] if cleaned else None
+
+
+def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], value: Any) -> bool:
     """Fill one slot only if it is still missing. Returns True when filled."""
     if "section" in slot:
         sec = tpl.get(slot["section"])
@@ -453,9 +489,15 @@ def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], text: str) -> bool:
                 return False
             sec = {}
             tpl[slot["section"]] = sec
-        if "explanation" in sec and not is_missing(sec.get("explanation")):
+        key = str(slot.get("key") or "explanation")
+        if slot.get("is_list"):
+            if key in sec and not _is_missing_list(sec.get(key)):
+                return False
+            sec[key] = value
+            return True
+        if key in sec and not is_missing(sec.get(key)):
             return False
-        sec["explanation"] = text
+        sec[key] = value
         return True
     mcqs = tpl.get("mcqs")
     idx = int(slot["mcq"])
@@ -465,7 +507,7 @@ def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], text: str) -> bool:
     if slot["key"] != "why_wrong":
         if not is_missing(mcq.get(slot["key"])):
             return False
-        mcq[slot["key"]] = text
+        mcq[slot["key"]] = value
         return True
     ww = mcq.get("why_wrong")
     if ww is None or is_missing(ww):
@@ -478,7 +520,7 @@ def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], text: str) -> bool:
     if not is_missing(current):
         return False
     ww.pop(slot["option"], None)
-    ww[opt] = text
+    ww[opt] = value
     return True
 
 
@@ -553,10 +595,11 @@ def draft_missing_explanations(
     tpl = _template_of(updated)
     filled: list[str] = []
     for slot in slots:
-        text = _clean_text(_lookup_reply(reply, slot))
-        if text is None:
+        raw_val = _lookup_reply(reply, slot)
+        cleaned_val: Any = _clean_list(raw_val) if slot.get("is_list") else _clean_text(raw_val)
+        if cleaned_val is None:
             continue
-        if _set_slot(tpl, slot, text):
+        if _set_slot(tpl, slot, cleaned_val):
             filled.append(str(slot["field"]))
     skipped = len(slots) - len(filled)
     if skipped:

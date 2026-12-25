@@ -136,7 +136,7 @@ def test_only_missing_fields_filled_and_human_text_preserved(monkeypatch: pytest
     assert tpl["examples"]["explanation"] == orig["examples"]["explanation"]
     assert mcq["why_wrong"]["3"] == orig["mcqs"][0]["why_wrong"]["3"]
     assert mcq["answer"] == 2 and mcq["options"] == orig["mcqs"][0]["options"]
-    assert out["remaining_missing"] == 0
+    assert out["remaining_missing"] == 1  # common_mistake.points not in mock FULL_REPLY
     meta = out["lesson"]["meta"]["ollama_drafted"]
     assert meta["model"] == "qwen2.5:7b" and meta["filled_count"] == 6
     prompt = calls[0]["body"]["prompt"]
@@ -155,7 +155,7 @@ def test_fenced_and_nested_reply(monkeypatch: pytest.MonkeyPatch) -> None:
     assert tpl["mcqs"][0]["method"] == "पद्धत"
     assert tpl["mcqs"][0]["why_wrong"]["1"] == "चूक कारण"
     assert out["filled_count"] == 3
-    assert out["remaining_missing"] == 3
+    assert out["remaining_missing"] == 4  # includes common_mistake.points
 
 
 @pytest.mark.parametrize("bad", ["not json at all", "[1, 2", "", "{\"concept.explanation\": 5}"])

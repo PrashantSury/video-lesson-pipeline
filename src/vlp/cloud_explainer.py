@@ -214,7 +214,8 @@ def draft_missing_explanations_cloud(
     skipped: list[str] = []
     for slot in slots:
         field = str(slot["field"])
-        val = ollama_explainer._clean_text(ollama_explainer._lookup_reply(reply, slot))
+        raw_val = ollama_explainer._lookup_reply(reply, slot)
+        val: Any = ollama_explainer._clean_list(raw_val) if slot.get("is_list") else ollama_explainer._clean_text(raw_val)
         if val is not None and ollama_explainer._set_slot(tpl, slot, val):
             filled.append(field)
         else:
