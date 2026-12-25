@@ -850,9 +850,32 @@ export async function showStudio(container, options = {}) {
     bindEvents();
   }
 
-  // Initial load
-  container.innerHTML = '<div class="studio-shell"><div class="studio-body"><div class="studio-banner">Loading VLP Lesson Studio…</div></div></div>';
-  await Promise.all([refreshSeries(false), refreshOllama()]);
-  if (!isActive()) return;
-  render();
+  // Initial load: never leave the UI stuck on "Loading…" if an endpoint fails or times out.
+  async function loadInitial() {
+    container.innerHTML = '<div class="studio-shell"><div class="studio-body"><div class="studio-banner">Loading VLP Lesson Studio…</div></div></div>';
+    try {
+      await refreshSeries(false);
+    } catch (err) {
+      if (!isActive()) return;
+      const msg = esc(err?.message || "Could not load series from the local server.");
+      container.innerHTML = `
+        <div class="studio-shell">
+          <div class="studio-body">
+            <div class="studio-banner is-error" role="alert">
+              <strong>Could not load VLP Lesson Studio:</strong> ${msg}
+              <div style="margin-top:8px;font-size:13px;opacity:0.9">If you pulled new updates while VLP was running, stop and restart <code>vlp dashboard</code>.</div>
+            </div>
+            <button type="button" class="btn btn-primary" id="studio-retry-load">Retry</button>
+          </div>
+        </div>
+      `;
+      container.querySelector("#studio-retry-load")?.addEventListener("click", () => { void loadInitial(); });
+      return;
+    }
+    if (!isActive()) return;
+    render();
+    void refreshOllama().then(() => { if (isActive()) render(); });
+  }
+
+  await loadInitial();
 }
