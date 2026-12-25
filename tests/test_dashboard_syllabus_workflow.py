@@ -27,6 +27,9 @@ def project(tmp_path: Path) -> Project:
     templates = proj.series(SERIES).subject_dir / "templates"
     if templates.exists():
         shutil.rmtree(templates)
+    prepared = proj.series(SERIES).subject_dir / "prepared"
+    if prepared.exists():
+        shutil.rmtree(prepared)
     return proj
 
 
