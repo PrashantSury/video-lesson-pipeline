@@ -561,6 +561,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             if post_path == "/api/v2/prep/ollama-fill":
                 self.post_v2_prep_ollama_fill()
                 return
+            if post_path == "/api/ollama/pull":
+                self.post_ollama_pull()
+                return
             if post_path == "/api/v2/prep/build":
                 self.post_v2_prep_build()
                 return
@@ -1476,6 +1479,20 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             from vlp.ollama_explainer import check_ollama_status
 
             self.json_reply(200, check_ollama_status())
+
+        def post_ollama_pull(self) -> None:
+            from vlp.ollama_explainer import pull_ollama_model
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            if payload.get("consent") is not True:
+                self.json_reply(400, {"error": "User consent is required before downloading a model."})
+                return
+            model_name = str(payload.get("model") or "").strip()
+            res = pull_ollama_model(model_name)
+            status_code = 200 if res.get("ok") else (400 if res.get("status") == "rejected" else 503)
+            self.json_reply(status_code, res)
 
         def post_v2_prep_ollama_fill(self) -> None:
             from vlp.dashboard.prep_workspace import fill_missing_explanations_with_ollama

@@ -62,7 +62,9 @@ export async function showStudio(container, options = {}) {
     selectedEpisode: "",
     topicStatus: null,
     publishPreview: null,
-    ollama: { available: false, models: [], recommended_model: "" },
+    ollama: { available: false, models: [], catalog: [], recommended_model: "" },
+    pullingModel: "",
+    pullMessage: "",
     settings: {
       useOllama: true,
       ollamaModel: "",
@@ -124,13 +126,14 @@ export async function showStudio(container, options = {}) {
       state.ollama = {
         available: Boolean(data.available),
         models: Array.isArray(data.models) ? data.models : [],
+        catalog: Array.isArray(data.catalog) ? data.catalog : [],
         recommended_model: String(data.recommended_model || ""),
       };
       if (!state.settings.ollamaModel && state.ollama.recommended_model) {
         state.settings.ollamaModel = state.ollama.recommended_model;
       }
     } catch {
-      state.ollama = { available: false, models: [], recommended_model: "" };
+      state.ollama = { available: false, models: [], catalog: [], recommended_model: "" };
     }
   }
 
@@ -240,10 +243,33 @@ export async function showStudio(container, options = {}) {
       return `<option value="${esc(sid)}"${sel}>${esc(sname)}</option>`;
     }).join("");
 
-    const modelOptions = (state.ollama.models.length ? state.ollama.models : [state.settings.ollamaModel || "qwen2.5:7b"])
-      .filter(Boolean)
-      .map(m => `<option value="${esc(m)}"${m === state.settings.ollamaModel ? " selected" : ""}>${esc(m)}</option>`)
-      .join("");
+    const catalog = state.ollama.catalog.length
+      ? state.ollama.catalog
+      : (state.ollama.models.length ? state.ollama.models : [state.settings.ollamaModel || "gemma3:12b"])
+        .filter(Boolean)
+        .map(m => ({ name: m, label: m, size_hint: "", best_for: "", installed: state.ollama.models.includes(m) }));
+    const activeModel = state.settings.ollamaModel || state.ollama.recommended_model || catalog[0]?.name || "";
+    const activeMeta = catalog.find(item => item.name === activeModel) || null;
+    const modelOptions = catalog.map(item => {
+      const suffix = item.installed
+        ? " (Installed)"
+        : ` (Not installed${item.size_hint ? " · " + item.size_hint : ""})`;
+      const sel = item.name === activeModel ? " selected" : "";
+      return `<option value="${esc(item.name)}"${sel}>${esc((item.label || item.name) + suffix)}</option>`;
+    }).join("");
+    const installHintHtml = activeMeta && !activeMeta.installed && state.ollama.available
+      ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+           <span style="font-size:12px;color:var(--text-muted)">${esc(activeMeta.best_for || "Not yet installed on this PC.")}</span>
+           <button type="button" class="studio-btn studio-btn-primary" id="studio-install-model-btn"${state.pullingModel ? " disabled" : ""}>
+             ${state.pullingModel ? "Downloading " + esc(state.pullingModel) + "…" : "Download & Install " + esc(activeMeta.name) + (activeMeta.size_hint ? " (" + esc(activeMeta.size_hint) + ")" : "")}
+           </button>
+         </div>`
+      : (activeMeta && activeMeta.best_for
+        ? `<span style="margin-top:4px;font-size:11.5px;color:var(--text-subtle)">${esc(activeMeta.best_for)}</span>`
+        : "");
+    const pullStatusHtml = state.pullMessage
+      ? `<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">${esc(state.pullMessage)}</div>`
+      : "";
 
     const currentTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
     const nextThemeLabel = currentTheme === "dark" ? "Light" : "Dark";
@@ -283,6 +309,8 @@ export async function showStudio(container, options = {}) {
             <div class="studio-field">
               <label for="studio-model-select">Ollama Model</label>
               <select class="studio-select" id="studio-model-select">${modelOptions}</select>
+              ${installHintHtml}
+              ${pullStatusHtml}
             </div>
           </div>
         </div>
@@ -748,6 +776,42 @@ export async function showStudio(container, options = {}) {
 
     container.querySelector("#studio-model-select")?.addEventListener("change", e => {
       state.settings.ollamaModel = e.target.value;
+      state.pullMessage = "";
+      render();
+    });
+
+    container.querySelector("#studio-install-model-btn")?.addEventListener("click", async () => {
+      const model = state.settings.ollamaModel || state.ollama.recommended_model || "";
+      const meta = state.ollama.catalog.find(item => item.name === model);
+      if (!model || state.pullingModel) return;
+      const sizeText = meta?.size_hint ? ` (${meta.size_hint})` : "";
+      const ok = window.confirm(
+        `Download and install local Ollama model '${model}'${sizeText} on this computer?`
+      );
+      if (!ok) return;
+      state.pullingModel = model;
+      state.pullMessage = `Downloading '${model}' via local Ollama… this may take a few minutes.`;
+      render();
+      try {
+        const res = await apiPost("/api/ollama/pull", { model, consent: true });
+        state.pullMessage = res.message || `Model '${model}' installed.`;
+        if (res.ollama) {
+          state.ollama = {
+            available: Boolean(res.ollama.available),
+            models: Array.isArray(res.ollama.models) ? res.ollama.models : [],
+            catalog: Array.isArray(res.ollama.catalog) ? res.ollama.catalog : [],
+            recommended_model: String(res.ollama.recommended_model || ""),
+          };
+        } else {
+          await refreshOllama();
+        }
+        state.settings.ollamaModel = model;
+      } catch (err) {
+        state.pullMessage = err?.message || `Could not install '${model}'.`;
+      } finally {
+        state.pullingModel = "";
+        render();
+      }
     });
 
     container.querySelectorAll("[data-step]").forEach(btn => {

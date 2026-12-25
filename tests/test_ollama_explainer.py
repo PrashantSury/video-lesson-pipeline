@@ -293,6 +293,42 @@ def test_dashboard_fill_when_ollama_down(tmp_path: Path, monkeypatch: pytest.Mon
         assert code == 200
     finally:
         server.shutdown()
+
+
+def test_recommend_model_skips_coder_and_catalog_marks_installed() -> None:
+    from vlp.ollama_explainer import list_model_catalog, recommend_model
+
+    assert recommend_model(["qwen2.5-coder:14b", "gemma3:12b"]) == "gemma3:12b"
+    assert recommend_model(["qwen2.5-coder:14b", "llama3.2:1b"]) == "llama3.2:1b"
+    assert recommend_model(["qwen2.5-coder:14b"]) == "qwen2.5-coder:14b"
+
+    catalog = list_model_catalog(["gemma3:4b", "qwen2.5-coder:14b"])
+    by_name = {item["name"]: item for item in catalog}
+    assert by_name["gemma3:4b"]["installed"] is True
+    assert by_name["gemma3:12b"]["installed"] is False
+    assert by_name["qwen2.5-coder:14b"]["recommended"] is False
+
+
+def test_pull_endpoint_requires_consent_and_allowlist(tmp_path: Path) -> None:
+    from vlp.ollama_explainer import pull_ollama_model
+
+    rejected = pull_ollama_model("random-unvetted:latest")
+    assert rejected["ok"] is False
+    assert rejected["status"] == "rejected"
+
+    project = _make_project(tmp_path)
+    server, base, csrf = _serve(project)
+    try:
+        code, res = _req(base, csrf, "POST", "/api/ollama/pull", {"model": "gemma3:12b", "consent": False})
+        assert code == 400
+        assert "consent" in res["error"].lower()
+
+        code2, res2 = _req(base, csrf, "POST", "/api/ollama/pull", {"model": "evil:latest", "consent": True})
+        assert code2 == 400
+        assert res2["status"] == "rejected"
+    finally:
+        server.shutdown()
+        server.server_close()
         server.server_close()
 
 

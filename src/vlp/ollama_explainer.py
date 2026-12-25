@@ -25,8 +25,37 @@ GENERATE_TIMEOUT_S = 180.0
 MAX_TEXT_CHARS = 1500
 _READ_LIMIT = 4 * 1024 * 1024
 
-_PREFERRED_MODELS = ("qwen2.5", "gemma3", "aya", "llama3.1", "gemma2", "mistral")
+_PREFERRED_MODELS = ("gemma3", "qwen2.5", "aya", "llama3.1", "gemma2", "mistral")
 _LANGUAGE_NAMES = {"mr": "Marathi", "hi": "Hindi", "en": "English"}
+
+VLP_RECOMMENDED_MODELS: tuple[dict[str, str], ...] = (
+    {
+        "name": "gemma3:12b",
+        "label": "Gemma 3 12B — Best quality",
+        "size_hint": "~8.1 GB",
+        "best_for": "Marathi, Hindi, English, Maths & IQ (16 GB+ RAM/GPU recommended)",
+    },
+    {
+        "name": "gemma3:4b",
+        "label": "Gemma 3 4B — Fast & balanced",
+        "size_hint": "~3.3 GB",
+        "best_for": "Everyday multilingual drafting on standard laptops",
+    },
+    {
+        "name": "qwen2.5:7b",
+        "label": "Qwen 2.5 7B — Strong reasoning",
+        "size_hint": "~4.7 GB",
+        "best_for": "Structured Maths, IQ & multilingual explanations",
+    },
+    {
+        "name": "aya:8b",
+        "label": "Aya 8B — Regional language specialist",
+        "size_hint": "~4.8 GB",
+        "best_for": "Marathi and Hindi prose clarity",
+    },
+)
+ALLOWED_PULL_MODELS: frozenset[str] = frozenset(item["name"] for item in VLP_RECOMMENDED_MODELS)
+PULL_TIMEOUT_S = 900.0
 
 NOT_RUNNING_MESSAGE = (
     "Local Ollama is not running or cannot be reached. Start Ollama on this computer "
@@ -78,15 +107,98 @@ def _http_json(url: str, body: dict[str, Any] | None, timeout: float) -> Any:
     return json.loads(raw.decode("utf-8"))
 
 
+def _is_cloud_model(name: str) -> bool:
+    return name.lower().endswith((":cloud", "-cloud"))
+
+
+def _is_coder_model(name: str) -> bool:
+    return "coder" in name.lower()
+
+
 def recommend_model(models: list[str]) -> str | None:
+    """Prefer general multilingual teaching models over code-only or cloud-tagged models."""
     for pref in _PREFERRED_MODELS:
         for name in models:
-            if name.lower().startswith(pref) and not name.lower().endswith((":cloud", "-cloud")):
+            if name.lower().startswith(pref) and not _is_cloud_model(name) and not _is_coder_model(name):
                 return name
     for name in models:
-        if not name.lower().endswith((":cloud", "-cloud")):
+        if not _is_cloud_model(name) and not _is_coder_model(name):
+            return name
+    for name in models:
+        if not _is_cloud_model(name):
             return name
     return None
+
+
+def list_model_catalog(installed_models: list[str]) -> list[dict[str, Any]]:
+    """Combine VLP's curated model catalog with any additional locally installed models."""
+    installed_set = set(installed_models)
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in VLP_RECOMMENDED_MODELS:
+        name = item["name"]
+        seen.add(name)
+        out.append({
+            **item,
+            "recommended": True,
+            "installed": name in installed_set,
+        })
+    for name in sorted(installed_set):
+        if name in seen or _is_cloud_model(name):
+            continue
+        note = "Code-focused model (general teaching model recommended)" if _is_coder_model(name) else "Installed locally"
+        out.append({
+            "name": name,
+            "label": name,
+            "size_hint": "",
+            "best_for": note,
+            "recommended": False,
+            "installed": True,
+        })
+    return out
+
+
+def pull_ollama_model(
+    model_name: str,
+    *,
+    base_url: str | None = None,
+    timeout: float = PULL_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Download an allowlisted model via local Ollama /api/pull (caller must verify user consent)."""
+    clean = str(model_name or "").strip()
+    if clean not in ALLOWED_PULL_MODELS:
+        allowed = ", ".join(sorted(ALLOWED_PULL_MODELS))
+        return {
+            "ok": False,
+            "model": clean,
+            "status": "rejected",
+            "error": f"Model '{clean}' is not in VLP's curated download list ({allowed}).",
+        }
+    url = resolve_base_url(base_url)
+    if not _local_origin_ok(url):
+        return {
+            "ok": False,
+            "model": clean,
+            "status": "rejected",
+            "error": "Only a local Ollama address on this computer (127.0.0.1 or localhost) is allowed.",
+        }
+    try:
+        data = _http_json(url + "/api/pull", {"name": clean, "stream": False}, timeout)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "model": clean,
+            "status": "failed",
+            "error": f"Could not download '{clean}' from local Ollama: {exc}",
+        }
+    pull_status = str(data.get("status") if isinstance(data, dict) else "success")
+    return {
+        "ok": pull_status.lower() in {"success", "ok", "downloaded"},
+        "model": clean,
+        "status": pull_status,
+        "message": f"Model '{clean}' is ready to use locally.",
+        "ollama": check_ollama_status(base_url),
+    }
 
 
 def check_ollama_status(base_url: str | None = None) -> dict[str, Any]:
@@ -119,11 +231,12 @@ def check_ollama_status(base_url: str | None = None) -> dict[str, Any]:
         }
     )
     result["models"] = models
+    result["catalog"] = list_model_catalog(models)
     result["recommended_model"] = recommend_model(models)
     result["available"] = True
     if not models:
         result["error"] = (
-            "Local Ollama is running, but no model is installed. Install one, for example 'ollama pull qwen2.5:7b'."
+            "Local Ollama is running, but no model is installed. Select a recommended model in Settings to install it."
         )
     return result
 
