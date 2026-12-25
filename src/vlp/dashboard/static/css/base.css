@@ -741,6 +741,9 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
 .planner-syllabus-sources th, .planner-syllabus-sources td { text-align: left; padding: .15rem .4rem; border-bottom: 1px solid var(--border, #e6dccb); vertical-align: top; overflow-wrap: anywhere; }
 .planner-syllabus-sources tr[data-status="MISSING"] td { font-weight: 600; }
 .planner-syllabus-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .3rem 0; }
+.planner-syllabus-action-status { margin: .2rem 0; }
+.planner-syllabus-action-status:empty { display: none; }
+.planner-syllabus-action-status[role="alert"] { color: var(--danger); }
 .planner-default-template { margin-top: .6rem; }
 .planner-default-template-json { max-height: 22rem; overflow: auto; white-space: pre; font-size: .85em; }
 

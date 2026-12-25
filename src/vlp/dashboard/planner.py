@@ -1104,6 +1104,32 @@ class Plan:
         return bool(not (info["lesson_exists"] or info["generation_active"] or info["workflow_run"])
                     and (ep is None or (ep.state == "planned" and not ep.imported and not ep.data.get("upload"))))
 
+    def _limit_syllabus_video_button(self, e: str, row: dict[str, Any]) -> None:
+        """A syllabus card offers Make video only when a run can really start this lesson.
+
+        The syllabus status alone knows about the lesson file, missing explanations and approval.
+        It does not know that the video is already built and waiting for approval, running in a
+        batch, or otherwise refused by readiness, so the card used to offer a button that the
+        run then rejected.
+        """
+        info = row.get("syllabus_lesson")
+        if not isinstance(info, dict) or row.get("can_run") or not info.get("can_make_video"):
+            return
+        reason = self.readiness(e, validate=False) or ""
+        for prefix in (f"{e}: ", f"{e} "):
+            if reason.startswith(prefix):
+                reason = reason[len(prefix):]
+                break
+        reason = reason.strip()
+        if reason:
+            reason = reason[0].upper() + reason[1:]
+        else:
+            status = str(row.get("display_status") or row.get("status") or "").strip()
+            reason = (f"A new video cannot start now. Current status: {status}." if status
+                      else "A new video cannot start for this lesson right now.")
+        # Copy so the stored syllabus status that readiness() reads stays unchanged.
+        row["syllabus_lesson"] = {**info, "can_make_video": False, "video_reason": reason}
+
     def snapshot(self, page: PlannerPage | None = None) -> dict:
         rows = []
         for i, e in enumerate(self.ids):
@@ -1131,6 +1157,7 @@ class Plan:
                 "textbook": self.textbooks[e],
                 **self.exam_info.get(e, {}),
             })
+            self._limit_syllabus_video_button(e, rows[-1])
         series_catalog: list[dict[str, Any]] = []
         folder = self.project_root / "content/series"
         for key in self.keys:

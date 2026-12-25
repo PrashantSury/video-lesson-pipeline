@@ -884,6 +884,17 @@ const SYLLABUS_SOURCE_LABEL = {
   "previous-papers": "Previous papers", "answer-keys": "Answer key", "notes": "Notes", "teacher-template": "Teacher explanations",
 };
 
+// Show a message on the syllabus card of one episode, right beside its Build / Make video buttons.
+function syllabusActionStatus(episode, text, role = "status") {
+  for (const box of document.querySelectorAll(".planner-syllabus-lesson")) {
+    if (box.dataset.episode !== episode) continue;
+    const node = box.querySelector(".planner-syllabus-action-status");
+    if (!node) continue;
+    node.textContent = text || "";
+    node.setAttribute("role", role);
+  }
+}
+
 // One syllabus sub-topic: build its lesson, see sources and pages, see what is MISSING, make the video when allowed.
 function syllabusLessonBox(video, actions) {
   const info = video.syllabus_lesson;
@@ -924,16 +935,32 @@ function syllabusLessonBox(video, actions) {
   buttons.append(build);
   const make = el("button", "Make video", "btn planner-syllabus-video");
   make.type = "button";
-  make.disabled = !info.can_make_video;
+  // can_run is false when the video is already built (Needs approval), approved, running, and so on.
+  const canMake = Boolean(info.can_make_video) && video.can_run !== false;
+  make.disabled = !canMake;
   make.setAttribute("aria-label", "Make video " + video.episode);
   make.addEventListener("click", () => actions.makeVideo && actions.makeVideo(video.episode));
   buttons.append(make);
   box.append(buttons);
-  box.append(el("small", info.can_make_video
-    ? "The lesson is ready. Press Make video, or select it and press Make videos for selected lessons."
-    : (info.video_reason || "") + (info.lesson_built
-      ? " Add the missing teacher explanations to the teacher template, then press Rebuild syllabus lesson."
-      : ""), "planner-syllabus-video-note"));
+  let note;
+  if (canMake) {
+    note = "The lesson is ready. Press Make video, or select it and press Make videos for selected lessons.";
+  } else {
+    note = info.video_reason || "";
+    if (!note && video.can_run === false && video.display_status) {
+      note = "A new video cannot start now. Current status: " + video.display_status + ".";
+    }
+    if (info.render_blocked && info.lesson_built) {
+      note += (note ? " " : "")
+        + "Add the missing teacher explanations to the teacher template, then press Rebuild syllabus lesson.";
+    }
+  }
+  box.append(el("small", note, "planner-syllabus-video-note"));
+  // Errors and progress for this card's buttons are shown here, next to the buttons.
+  const actionStatus = el("p", null, "planner-syllabus-action-status");
+  actionStatus.setAttribute("role", "status");
+  actionStatus.setAttribute("aria-live", "polite");
+  box.append(actionStatus);
   return box;
 }
 
@@ -1913,10 +1940,16 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   checkResult.hidden = true;
   const syllabus = syllabusPanel(data);
   const groupedVideos = groupedVideosPanel(data, {
-    build: (episode, action) => startGeneration([episode], "textbook", action),
+    build: async (episode, action) => {
+      syllabusActionStatus(episode, action === "rebuild"
+        ? "Rebuilding the syllabus lesson…" : "Building the syllabus lesson…");
+      await startGeneration([episode], "textbook", action);
+      syllabusActionStatus(episode, generationStatus.textContent,
+        generationStatus.getAttribute("role") === "alert" ? "alert" : "status");
+    },
     makeVideo: episode => change({
       action: "run_selected", episodes: JSON.stringify([episode]), voice: voice.value,
-    }),
+    }, episode),
   });
   lessons.append(queue, add);
   settings.append(start, generationForm);
@@ -2114,8 +2147,11 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     reportJobsError,
   );
 
-  async function change(fields) {
-    if (saving) return;
+  async function change(fields, syllabusEpisode = null) {
+    if (saving) {
+      if (syllabusEpisode) syllabusActionStatus(syllabusEpisode, "Please wait. Another planner change is still being saved.");
+      return;
+    }
     saving = true;
     ++pageRequest;
     controls.inert = true;
@@ -2123,6 +2159,10 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     if (drawer) drawer.inert = true;
     message.textContent = "Saving planner changes…";
     message.setAttribute("role", "status");
+    if (syllabusEpisode) {
+      syllabusActionStatus(syllabusEpisode, fields.action === "run_selected"
+        ? "Starting the video…" : "Saving planner changes…");
+    }
     try {
       const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
       if (!csrf || csrf === "__VLP_CSRF_TOKEN__") throw new Error("Reload the dashboard to refresh its security token.");
@@ -2147,6 +2187,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
         save(voiceKey, fields.voice);
         rememberRun(result.run_id, data.series);
         startNotice = {run: result.run_id, text: startedMessage(result)};
+        if (syllabusEpisode) syllabusActionStatus(syllabusEpisode, startedMessage(result));
         location.hash = batchHref(result.run_id);
         return;
       }
@@ -2164,6 +2205,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     } catch (error) {
       if (viewId !== requestId || !container.isConnected || !isCurrent()) return;
       message.textContent = error.message || "Planner change failed.";
+      if (syllabusEpisode) syllabusActionStatus(syllabusEpisode, message.textContent, "alert");
       const drawerError = drawer?.querySelector(":scope > [role=alert]");
       if (drawerError) drawerError.textContent = message.textContent;
       message.setAttribute("role", "alert");
