@@ -136,8 +136,13 @@ def test_syllabus_lesson_connects_earlier_v2_architecture() -> None:
     assert lesson["source_mode"] == "combined"
     assert meta["source_mode"] == "combined"
     assert meta["depth_profile"] == meta["duration_budget"]["depth_profile"]
-    assert meta["strategy_id"] == "scaffold:marathi_unknown_genre"  # Marathi vocabulary has no dedicated strategy yet
-    assert meta["pedagogy_stages"] == ["concept", "guided_application", "misconception", "practice"]
+    # Marathi vocabulary/grammar topics resolve to the Marathi prose strategy (video-quality update).
+    assert meta["strategy_id"] == "marathi_prose"
+    # Teaching styles append an independent-practice slide and a revision recap after the MCQ.
+    assert meta["pedagogy_stages"] == [
+        "concept", "guided_application", "misconception", "practice", "practice", "recap"]
+    assert [slide["id"] for slide in lesson["slides"]] == [
+        "s01-concept", "s02-examples", "s03-common-mistake", "s04-mcq-1", "s05-practice", "s06-revision"]
     for slide in lesson["slides"]:
         assert slide["pedagogy_stage"] in PEDAGOGY_STAGES
     assert meta["render_blocked"] is False
@@ -262,14 +267,15 @@ def test_end_to_end_render_qa_slide_edit_selective_rerender_and_stale_approval(t
     assert edit_res["no_op"] is False
     assert "heading" in edit_res["changed_fields"]
     assert edit_res["dirty_chunk_ids"] == ["s01-concept"]
-    assert len(edit_res["unchanged_chunk_ids"]) == 3
+    assert edit_res["unchanged_chunk_ids"] == [
+        "s02-examples", "s03-common-mistake", "s04-mcq-1", "s05-practice", "s06-revision"]
     assert edit_res["approval_invalidated"] is True
     assert edit_res["signoff_invalidated"] is True
     assert edit_res["approve_enabled"] is False
     assert edit_res["signoff_enabled"] is False
     assert edit_res["upload_enabled"] is False
 
-    # Re-review and selective chunk re-render + restitch (reusing 3 unchanged chunks)
+    # Re-review and selective chunk re-render + restitch (reusing the 5 unchanged chunks)
     rev2 = pipe.review("st-2-2")
     assert rev2["errors"] == [], rev2
     rr_res = rerender_dirty_chunks_workflow(
@@ -283,7 +289,8 @@ def test_end_to_end_render_qa_slide_edit_selective_rerender_and_stale_approval(t
     assert rr_res["rerendered"] is True
     assert rr_res["status"] == "updated"
     assert rr_res["rendered_chunks"] == ["s01-concept"]
-    assert len(rr_res["reused_chunks"]) == 3
+    assert rr_res["reused_chunks"] == [
+        "s02-examples", "s03-common-mistake", "s04-mcq-1", "s05-practice", "s06-revision"]
     assert rr_res["stitched"] is True
     assert rr_res["approve_enabled"] is False
 

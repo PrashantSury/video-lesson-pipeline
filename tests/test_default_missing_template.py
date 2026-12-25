@@ -135,7 +135,12 @@ def test_subtopic_template_wins_and_default_fills_only_missing_fields(tmp_path: 
     lesson = _lesson(project, "st-2-2")
     meta = lesson["meta"]
     assert meta["authoring_mode"] == "teacher_template"
-    concept, _examples, _cm, mcq = lesson["slides"]
+    # Teaching styles add optional practice/revision slides after the four core stages,
+    # so pick the core slides by id instead of assuming the lesson has exactly four slides.
+    by_id = {slide["id"]: slide for slide in lesson["slides"]}
+    assert [slide["id"] for slide in lesson["slides"][:4]] == [
+        "s01-concept", "s02-examples", "s03-common-mistake", "s04-mcq-1"]
+    concept, mcq = by_id["s01-concept"], by_id["s04-mcq-1"]
     assert concept["explanation"] == "चाचणी स्पष्टीकरण"
     assert concept["points"] == ["अ"]
     assert "concept.explanation" not in meta["fields_from_default_template"]
