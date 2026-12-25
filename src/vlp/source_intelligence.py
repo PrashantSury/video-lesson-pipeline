@@ -20,7 +20,7 @@ from vlp.config import Series
 from vlp.source_pages import SUBTOPIC_PAGE_TERMS, pdf_page_texts
 from vlp.util import atomic_write_json
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 ITEM_KINDS: tuple[str, ...] = (
     "definition",
@@ -96,7 +96,7 @@ _CLASSIFICATION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 _OCR_TRAILING_NOISE = re.compile(
-    r"(?:\s+(?:ट्ट|ट्र|डं|र|व|क|शड|श्र|डर|की|वि|शं|व्य|टर|>>+|>>>+|व:|र\.|व,))+$"
+    r"(?:\s+(?:ट्ट|ट्र|डं|शड|श्र|डर|की|वि|शं|व्य|टर|>>+|>>>+|व:|र\.|व,))+$"
 )
 _FOOTER_NOISE = re.compile(
     r"(?:कच्च्या कामासाठी फक्त|0101-[0-9A-Za-z-]+|P\.?T\.?O\.?|\b7\.1\.0\b|€गाठि)",
@@ -105,7 +105,15 @@ _FOOTER_NOISE = re.compile(
 _QUESTION_START = re.compile(
     r"^(?:[^\d\u0966-\u096F(\n]{0,18}?)(?:(?:Q|प्र)\.?\s*)?([0-9\u0966-\u096F]{1,3})\.\s+(.+)$"
 )
-_OPTION_MARKER = re.compile(r"(?:^|\s)\(([1-4\u0967-\u096A])\)\s*")
+_OPTION_MARKER = re.compile(
+    r"(?:^|\s)(?:"
+    r"\(([1-4\u0967-\u096A])\)"  # printed marker: (1)
+    r"|([1-4\u0967-\u096A])\)"  # OCR dropped the opening bracket: 2)
+    r"|\(\s*[)\u2018\u2019\u201c\u201d\u0027\u0022\]]"  # OCR dropped the digit: ()
+    r"|[\u2018\u2019\u201c\u201d]\)"  # OCR mangled the whole marker: \u201c)
+    r")\s*"
+)
+_DEVANAGARI_OPTION_DIGITS = {"१": 1, "२": 2, "३": 3, "४": 4}
 _PASSAGE_HEADER = re.compile(
     r"प्रश्[\u200d]?न\s*क्र\.?\s*([0-9\u0966-\u096F]{1,3})\s*(?:ते|to|-)\s*([0-9\u0966-\u096F]{1,3})",
     re.I,
@@ -224,20 +232,80 @@ def _extract_printed_page(text: str) -> int | None:
     return None
 
 
+def _marker_number(match: re.Match[str]) -> int | None:
+    raw = match.group(1) or match.group(2)
+    if raw is None:
+        return None
+    return _DEVANAGARI_OPTION_DIGITS.get(raw, int(raw) if raw.isdigit() else None)
+
+
+def _recover_truncated_question_number(
+    cand_q: int,
+    last_q: int | None,
+    seen_q_nums: set[int],
+    max_q: int | None,
+) -> int | None:
+    """Recover a question number whose leading digit OCR dropped (e.g. ``1.`` for ``11.``).
+
+    Only applies when the read number does not advance past the previous question, the immediately following question
+    number has not been seen, and that next number ends with the digits actually read.
+    Returns the recovered number, or None when no safe recovery exists.
+    """
+    # A dropped leading digit makes the number go backwards ("11." read as "1."), whether or
+    # not that smaller number appeared earlier in the paper.
+    if last_q is None or cand_q > last_q:
+        return None
+    expected = last_q + 1
+    if expected in seen_q_nums or expected <= cand_q:
+        return None
+    if max_q is not None and expected > max_q:
+        return None
+    if str(expected).endswith(str(cand_q)) and len(str(expected)) > len(str(cand_q)):
+        return expected
+    return None
+
+
 def _parse_options_from_block(lines: list[str]) -> tuple[str, list[str]]:
     """Split a question block into (question_stem, printed_options_in_order).
 
     Preserves exact printed option order (1, 2, 3, 4); never rotates or reorders options.
+    Tolerates OCR damage to the printed markers themselves (``2)`` without the opening
+    bracket, or ``()`` without the digit) by inferring the missing marker number from the
+    neighbouring printed markers; option text is never invented.
     """
+    cleaned = [ln for ln in (_clean_line(raw) for raw in lines) if ln]
+    markers: list[tuple[int, int, int | None]] = []  # (line_idx, match_idx, number)
+    per_line: list[list[re.Match[str]]] = []
+    for li, line in enumerate(cleaned):
+        found = list(_OPTION_MARKER.finditer(line))
+        per_line.append(found)
+        for mi, m in enumerate(found):
+            markers.append((li, mi, _marker_number(m)))
+
+    resolved: list[int | None] = [num for _, _, num in markers]
+    for i, num in enumerate(resolved):
+        if num is not None:
+            continue
+        prev_num = next((resolved[j] for j in range(i - 1, -1, -1) if resolved[j] is not None), None)
+        nxt: tuple[int, int] | None = next(
+            ((j, n) for j in range(i + 1, len(resolved)) if (n := resolved[j]) is not None), None
+        )
+        guess: int | None = None
+        if prev_num is not None:
+            guess = prev_num + 1
+        elif nxt is not None:
+            guess = nxt[1] - (nxt[0] - i)
+        if guess is not None and 1 <= guess <= 4:
+            resolved[i] = guess
+    number_at = {(li, mi): resolved[k] for k, (li, mi, _) in enumerate(markers)}
+
     stem_lines: list[str] = []
     option_map: dict[int, str] = {}
     current_opt: int | None = None
 
-    for raw in lines:
-        line = _clean_line(raw)
-        if not line:
-            continue
-        matches = list(_OPTION_MARKER.finditer(line))
+    for li, line in enumerate(cleaned):
+        matches = [m for mi, m in enumerate(per_line[li]) if number_at.get((li, mi)) is not None]
+        numbers = [number_at[(li, mi)] for mi, m in enumerate(per_line[li]) if number_at.get((li, mi)) is not None]
         if not matches:
             if current_opt is None:
                 stem_lines.append(line)
@@ -251,7 +319,7 @@ def _parse_options_from_block(lines: list[str]) -> tuple[str, list[str]]:
             else:
                 option_map[current_opt] = (option_map[current_opt] + " " + prefix).strip()
         for idx, match in enumerate(matches):
-            opt_num = int(_to_ascii_digits(match.group(1)))
+            opt_num = int(numbers[idx] or 0)
             start = match.end()
             end = matches[idx + 1].start() if idx + 1 < len(matches) else len(line)
             opt_text = _clean_line(line[start:end])
@@ -437,6 +505,7 @@ def _extract_paper_items(
     active_passage: dict[str, Any] | None = None
     current_q: dict[str, Any] | None = None
     seen_q_nums: set[int] = set()
+    last_q: int | None = None
     stop_section = False
 
     def flush_question() -> None:
@@ -521,6 +590,9 @@ def _extract_paper_items(
             qm = _QUESTION_START.match(line)
             if qm:
                 cand_q = int(_to_ascii_digits(qm.group(1)))
+                recovered = _recover_truncated_question_number(cand_q, last_q, seen_q_nums, max_q)
+                if recovered is not None:
+                    cand_q = recovered
                 in_range = cand_q >= min_q and (max_q is None or cand_q <= max_q)
                 if in_range and (cand_q not in seen_q_nums):
                     if active_passage is not None:
@@ -547,6 +619,7 @@ def _extract_paper_items(
                         })
                         active_passage = None
                     flush_question()
+                    last_q = cand_q
                     current_q = {
                         "question_number": cand_q,
                         "lines": [qm.group(2).strip()],
@@ -578,6 +651,26 @@ def _classify_paragraph(text: str) -> str:
     return "supporting_passage"
 
 
+def _split_long_block(block: str, limit: int = 600) -> list[str]:
+    """Split a source block into line-aligned pieces of about ``limit`` characters.
+
+    Short blocks are returned unchanged (one piece). No text is dropped.
+    """
+    lines = [ln for ln in (_clean_line(raw) for raw in block.splitlines()) if ln]
+    pieces: list[str] = []
+    current: list[str] = []
+    size = 0
+    for ln in lines:
+        if current and size + 1 + len(ln) > limit:
+            pieces.append(" ".join(current))
+            current, size = [], 0
+        current.append(ln)
+        size += len(ln) + (1 if size else 0)
+    if current:
+        pieces.append(" ".join(current))
+    return pieces or [" ".join(lines)]
+
+
 def _extract_general_source_items(
     path: Path,
     pages: list[str],
@@ -599,22 +692,25 @@ def _extract_general_source_items(
             flat = " ".join(_clean_line(ln) for ln in block.splitlines() if _clean_line(ln))
             if len(flat) < 12:
                 continue
-            kind = _classify_paragraph(flat)
-            items.append({
-                "kind": kind,
-                "source_kind": source_kind,
-                "text": flat[:600],
-                "provenance": {
-                    "source_document": path.name,
-                    "file_path": path.as_posix(),
-                    "checksum": checksum,
-                    "pdf_page": page_idx,
-                    "printed_page": printed_page,
-                    "question_number": None,
-                    "extraction_method": extraction_method,
-                    "verification_status": "candidate",
-                },
-            })
+            # Keep every line of a long block: split (never truncate) so later lines on the
+            # same page, e.g. the lower syllabus rows, stay searchable for objective mapping.
+            for piece in _split_long_block(block):
+                kind = _classify_paragraph(piece)
+                items.append({
+                    "kind": kind,
+                    "source_kind": source_kind,
+                    "text": piece,
+                    "provenance": {
+                        "source_document": path.name,
+                        "file_path": path.as_posix(),
+                        "checksum": checksum,
+                        "pdf_page": page_idx,
+                        "printed_page": printed_page,
+                        "question_number": None,
+                        "extraction_method": extraction_method,
+                        "verification_status": "candidate",
+                    },
+                })
     return items
 
 
@@ -707,15 +803,62 @@ def extract_source_file(
     return record
 
 
+# Ordinary words that appear inside official sub-topic titles but are common across unrelated
+# textbook pages and questions (e.g. "अर्थ", "तयार", "क्रम"). Matching on them alone attaches
+# unrelated candidate pages, so title tokens are only added when they are distinctive.
+_GENERIC_TITLE_TOKENS: frozenset[str] = frozenset({
+    "त्यावर",
+    "सुसंगत",
+    "वाक्यांचा",
+    "एकाच",
+    "शब्दाचे",
+    "भिन्न",
+    "अर्थ",
+    "शोधणे",
+    "अक्षर",
+    "जुळवून",
+    "तयार",
+    "करणे",
+    "पिलू",
+    "दर्शक",
+    "ध्वनी",
+    "शब्दांचा",
+    "क्रम",
+    "लावणे",
+    "शब्दांच्या",
+    "जाती",
+    "वाक्यांचे",
+    "शुद्ध",
+    "घटित",
+    "भाषाविषयक",
+    "सामान्यज्ञान",
+})
+
+
 def _objective_terms(row: dict[str, Any]) -> tuple[str, ...]:
     obj_id = str(row.get("id") or "").strip()
     terms: list[str] = list(SUBTOPIC_PAGE_TERMS.get(obj_id, ()))
     title = str(row.get("objective") or "").strip()
     if title:
         for tok in re.findall(r"[\u0900-\u097F]{4,}|[A-Za-z]{4,}", title):
+            if tok in _GENERIC_TITLE_TOKENS:
+                continue
             if tok not in ("आधारित", "प्रश्न", "शब्द", "वाक्य", "ओळखा", "वापर") and tok not in terms:
                 terms.append(tok)
     return tuple(terms)
+
+
+# Syllabus objectives whose questions are answered from a printed passage, poem, dialogue,
+# paragraph, or advertisement rather than from the question stem alone.
+_COMPREHENSION_TITLE_MARKERS: tuple[str, ...] = (
+    "उतारा",
+    "कविता",
+    "संवाद",
+    "परिच्छेद",
+    "जाहिरात",
+    "passage",
+    "poem",
+)
 
 
 def map_item_to_objectives(
@@ -726,9 +869,32 @@ def map_item_to_objectives(
 
     Keyword/pattern match produces mapping_status='candidate' (never 'verified' on keyword alone).
     """
+    passage = str(item.get("supporting_passage") or "")
+    if passage and item.get("kind") in ("previous_paper_question", "practice_question"):
+        # A question printed under a passage/poem/dialogue instruction belongs to that
+        # comprehension objective, even when its own stem names a grammar concept.
+        header = " ".join(passage.splitlines()[:2]) + " "
+        header_matches: list[dict[str, Any]] = []
+        for row in syllabus_rows:
+            obj_id = str(row.get("id") or "").strip()
+            title = str(row.get("objective") or "")
+            if not any(marker in title for marker in _COMPREHENSION_TITLE_MARKERS):
+                continue
+            hit_terms = [t for t in _objective_terms(row) if t in header]
+            if hit_terms:
+                header_matches.append({
+                    "objective_id": obj_id,
+                    "matched_terms": hit_terms,
+                    "score": sum(len(t) for t in hit_terms),
+                    "mapping_status": "candidate",
+                    "mapping_basis": "supporting_passage_instruction",
+                })
+        if header_matches:
+            header_matches.sort(key=lambda m: (-int(m["score"]), str(m["objective_id"])))
+            return header_matches
     searchable_parts = [str(item.get("text") or "")]
-    if item.get("supporting_passage"):
-        searchable_parts.append(str(item["supporting_passage"]))
+    if passage:
+        searchable_parts.append(passage)
     searchable = " ".join(" ".join(searchable_parts).split()) + " "
     if not searchable.strip():
         return []

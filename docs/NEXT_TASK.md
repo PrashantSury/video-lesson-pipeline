@@ -1,6 +1,6 @@
 # Active task - VLP 2.0 six-task integration stabilization
 
-## Milestone 1 — Automated Source-Driven Lesson Preparation (Steps A–H complete & verified locally; not pushed)
+## Milestone 1 — Automated Source-Driven Lesson Preparation (Steps A–H complete; pushed to `origin/main` as `fd4e327`)
 
 - **Combined branch / worktree:** `feat/vlp-m1-source-driven-prep` at `/workspace/vlp-m1-merge` (branched from `origin/main` `de80e19`, merging `feat/m1-source-prep-core` `977cd40` and `feat/m1-dashboard-review-bulk` `9882111` plus live contract alignment and integration tests).
 - **Implemented & integrated (Steps A–G):**
@@ -13,7 +13,18 @@
   - After supplying reviewed Marathi fields with `save_to_bank=True`, `render_eligible == True`, 0 blocking fields, 3 reusable bank items saved, lesson built cleanly (`4` slides, `educational_qa` 0 blocking findings, syllabus-weight duration budget `315–360s` / estimated `155.6s`, printed option order preserved, `eligible == True` with `approve`/`signoff`/`upload` disabled).
   - Confirmed stale-approval rollback (`approved` -> `reviewed`) on both direct field edits and reusable teaching-bank version updates (which also mark the prepared record stale and block video production until re-reviewed).
 - **Tests:** `tests/test_lesson_prep_core.py`, `tests/test_m1_prep_workspace.py`, `tests/test_m1_integration.py`, `tests/dashboard_m1_prep_ui.mjs`, `tests/dashboard_six_tasks_ui.mjs`.
-- **Next:** Owner review of Milestone 1 (`feat/vlp-m1-source-driven-prep`) before any push to GitHub; then **Milestone 2 (Steps I–J)**.
+- **Next:** Milestone 2 (Steps I–J), completed below.
+
+## Milestone 2 — Bulk Preparation Across 28 Marathi Objectives & Regression (Steps I–J complete locally; not pushed)
+
+- **Branch / worktree:** `feat/vlp-m2-bulk-prep-regression` at `/workspace/vlp-m2-bulk-prep`, from `origin/main` `fd4e327`.
+- **Step I (real sources, temporary copy):** `prepare_series_batch` prepared all **28** Marathi objectives: 0 failed, 0 render-ready, `auto_render_triggered: False`, `missing_sources: 0`. All 4 official units are present (आकलन 24%, शब्दसंपत्ती 40%, कार्यात्मक व्याकरण 32%, भाषाविषयक सामान्यज्ञान 4%).
+  - April 2026 Paper 1: **25** Marathi questions extracted (Q1–Q25), every one with 4 printed options. **24** mapped to objectives and verified against `2026-A.json`. Q13 is unmapped because its wording names no objective.
+  - 18 objectives `partially_prepared`, 10 `blocked` with no mapped question (1.3, 1.4, 1.5, 2.1, 2.4, 2.7, 2.10, 3.1, 3.4, 3.9). 0 unsupported concept families.
+  - Resume skipped all 28 without touching a teacher edit; `force=True` kept teacher-supplied fields; one simulated failure (`st-3-4`) did not stop the other 27.
+- **Bugs fixed:** Q11 lost because OCR read `11.` as `1.` (and its text was glued into Q10's options); Q19/Q21 option markers damaged by OCR; trailing-noise cleanup deleting a real final `व`; long source blocks truncated at 600 characters (later syllabus rows and textbook page 45 were lost); generic title words attaching unrelated textbook pages; passage questions Q16/Q19 drifting to 3.3; Q5, Q9 and Q2 wording not matched.
+- **Step J:** `tests/test_m2_bulk_prep_regression.py` (synthetic fixtures always run; real-source checks only when the local sources exist). Traceability updated in `docs/vlp-2.0/20-educational-quality-wiring.md`.
+- **Next owner action:** sync the PC with this branch after review, then review objective `2.2` in the Teacher-Review workspace, supply the teacher-written explanations, and render the `2.2` sample video. Approve, signoff, and upload stay terminal-only.
 
 ## Current status — 25 Dec 2026 (baseline `origin/main` `55abde5`)
 

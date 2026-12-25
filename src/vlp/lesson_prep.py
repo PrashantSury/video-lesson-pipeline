@@ -550,7 +550,12 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         idx = len(mcqs)
         mcqs.append(mcq_entry)
         field_statuses[f"mcqs.{idx}.q"] = "SOURCE_EXTRACTED"
-        field_statuses[f"mcqs.{idx}.options"] = "SOURCE_EXTRACTED"
+        # A verified answer that points past the extracted options means the printed option
+        # list was not fully read; flag the options for teacher review instead of trusting them.
+        if any(isinstance(a, int) and not 1 <= a <= len(opts) for a in ans_set):
+            field_statuses[f"mcqs.{idx}.options"] = "NEEDS_REVIEW"
+        else:
+            field_statuses[f"mcqs.{idx}.options"] = "SOURCE_EXTRACTED"
         if ver_status == "verified":
             field_statuses[f"mcqs.{idx}.answer"] = "VERIFIED"
         elif ver_status == "conflicting":
