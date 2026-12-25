@@ -792,6 +792,11 @@ export async function showStudio(container, options = {}) {
         return `<option value="${esc(sid)}"${sid === state.settings.teachingStyle ? " selected" : ""}>${esc(sname)}</option>`;
       }).join("");
 
+      const aiProvider = state.settings.aiProvider || "ollama";
+      const aiLabel = aiProvider === "groq" ? "Groq" : (aiProvider === "gemini" ? "Gemini" : "Ollama");
+      const aiReady = aiProvider === "ollama"
+        ? Boolean(state.ollama.available)
+        : Boolean(state.cloud?.providers?.[aiProvider]?.configured);
       body.innerHTML = `
         <div class="studio-field">
           <label for="ed-style">Teaching Style</label>
@@ -810,7 +815,7 @@ export async function showStudio(container, options = {}) {
         </div>
         <div id="ed-msg" class="studio-banner" hidden></div>
         <div class="studio-action-row" style="margin-top:12px;justify-content:space-between">
-          <button type="button" class="studio-btn" id="ed-ollama-btn" ${state.ollama.available ? "" : "disabled"}>Auto-fill with Ollama</button>
+          <button type="button" class="studio-btn" id="ed-ollama-btn" ${aiReady ? "" : "disabled"}>Auto-fill with ${aiLabel}</button>
           <div class="studio-action-row">
             <button type="button" class="studio-btn studio-btn-subtle" id="ed-open-admin-prep">Full Editor (Admin)</button>
             <button type="button" class="studio-btn studio-btn-primary" id="ed-save-btn">Save &amp; Regenerate</button>
@@ -861,10 +866,10 @@ export async function showStudio(container, options = {}) {
           if (nc) body.querySelector("#ed-concept").value = nc;
           if (nm) body.querySelector("#ed-mistake").value = nm;
           msg.className = "studio-banner is-success";
-          msg.textContent = "Drafted missing fields with local Ollama. Review and click Save & Regenerate.";
+          msg.textContent = `Drafted missing fields with ${aiLabel}. Review and click Save & Regenerate.`;
         } catch (err) {
           msg.className = "studio-banner is-error";
-          msg.textContent = err.message || "Ollama auto-fill failed.";
+          msg.textContent = err.message || `${aiLabel} auto-fill failed.`;
         }
       });
 
