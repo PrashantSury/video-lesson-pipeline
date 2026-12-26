@@ -1537,6 +1537,12 @@ def _copy_drafted_fields(
                 continue
             d_ww[parts[3]] = value
             copied.append(field)
+        elif len(parts) == 3 and parts[2] == "evidence_sentences":
+            value = s_mcq.get("evidence_sentences")
+            if _is_missing_list(value) or not _is_missing_list(d_mcq.get("evidence_sentences")):
+                continue
+            d_mcq["evidence_sentences"] = list(value) if isinstance(value, list) else value
+            copied.append(field)
         elif len(parts) == 3 and parts[2] in {"method", "why_right"}:
             value = s_mcq.get(parts[2])
             if is_missing(value) or not is_missing(d_mcq.get(parts[2])):

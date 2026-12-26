@@ -317,6 +317,14 @@ def find_missing_explanations(lesson_data: dict[str, Any]) -> list[dict[str, Any
                 continue  # never explain an answer that is not recorded
             if is_missing(mcq.get("why_right")):
                 slots.append({"field": f"mcqs.{idx}.why_right", "mcq": idx, "key": "why_right"})
+            from vlp.reading_evidence import excerpts as _evidence_excerpts
+            from vlp.reading_evidence import material as _reading_material
+
+            _mcq_src = _reading_material(mcq)[1] or _reading_material(tpl)[1]
+            if _mcq_src and _is_missing_list(mcq.get("evidence_sentences")) and not _evidence_excerpts(_mcq_src, mcq):
+                slots.append(
+                    {"field": f"mcqs.{idx}.evidence_sentences", "mcq": idx, "key": "evidence_sentences", "is_list": True}
+                )
             ww = mcq.get("why_wrong")
             if ww is not None and not isinstance(ww, dict) and not is_missing(ww):
                 continue  # teacher wrote why_wrong as plain text; keep it
@@ -392,10 +400,17 @@ def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], langu
             "For opposite-word (विरुद्धार्थी) examples, explain BOTH words of every explained pair, not only the first: "
             "use the clear, paused phrasing '<word> म्हणजे <meaning>, आणि त्याच्या विरुद्ध <opposite word>, म्हणजे <meaning>.'\n"
         )
-    list_fields = [str(s["field"]) for s in slots if s.get("is_list")]
+    list_fields = [str(s["field"]) for s in slots if s.get("is_list") and s.get("key") != "evidence_sentences"]
     list_rule = (
         f"For list fields {json.dumps(list_fields)}, return a JSON array of 2 to 4 short, clear items (strings).\n"
         if list_fields else ""
+    )
+    evidence_fields = [str(s["field"]) for s in slots if s.get("key") == "evidence_sentences"]
+    evidence_rule = (
+        f"For {json.dumps(evidence_fields)}, return a JSON array of 1 to 2 EXACT verbatim sentence(s) copied "
+        "character-for-character from that question's supporting_material that prove the verified answer "
+        "(including synonyms or paraphrases). Do NOT alter spelling or paraphrase.\n"
+        if evidence_fields else ""
     )
     return (
         "You help a school teacher draft missing teaching content for a lesson video.\n"
@@ -407,6 +422,7 @@ def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], langu
         f"Write every value in {lang}. Use simple words suitable for school students.\n"
         + opposite_rule
         + list_rule
+        + evidence_rule
         + "Stay aligned with the syllabus topic and the given content. Do not copy textbook sentences word for word; "
         "explain in your own words. Do not invent official exam answers. Each explanation is 1 to 3 short sentences.\n"
         "Write content ONLY for the fields listed in fields_needed. "
@@ -523,6 +539,19 @@ def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], value: Any) -> bool:
     if not isinstance(mcqs, list) or idx >= len(mcqs) or not isinstance(mcqs[idx], dict):
         return False
     mcq = mcqs[idx]
+    if slot["key"] == "evidence_sentences":
+        from vlp.reading_evidence import excerpts, material
+
+        if not _is_missing_list(mcq.get("evidence_sentences")):
+            return False
+        src = material(mcq)[1] or material(tpl)[1]
+        if not src or not isinstance(value, list):
+            return False
+        verified = excerpts(src, {"evidence_sentences": value})
+        if not verified:
+            return False
+        mcq["evidence_sentences"] = verified
+        return True
     if slot["key"] == "why_right":
         from vlp.reading_evidence import material, unexplained_negative
 

@@ -47,6 +47,17 @@ def test_question_specific_prompt_and_negative_intent():
     assert "Ada went to the park. The sun" not in prompt
     sec_prompt = ollama_explainer.build_prompt(data, [{"field": "examples.items", "section": "examples", "key": "items"}], "en")
     assert "Ada went to the park. The sun" in sec_prompt
+    # AI auto-drafts evidence_sentences when deterministic keyword matching finds nothing,
+    # and rejects any quote that is not verbatim in the passage.
+    syn_data = template()
+    syn_data["mcqs"][0]["q"] = "Choose synonym:"
+    syn_data["mcqs"][0]["options"] = ["Warm", "Cold", "Dark", "Late"]
+    syn_slots = ollama_explainer.find_missing_explanations(syn_data)
+    assert any(s["field"] == "mcqs.0.evidence_sentences" for s in syn_slots)
+    ev_slot = {"mcq": 0, "key": "evidence_sentences", "is_list": True}
+    assert not ollama_explainer._set_slot(syn_data, ev_slot, ["Invented sentence."])
+    assert ollama_explainer._set_slot(syn_data, ev_slot, ["The sun was shining."])
+    assert syn_data["mcqs"][0]["evidence_sentences"] == ["The sun was shining."]
     data["mcqs"][1]["why_right"] = "MISSING"
     assert not ollama_explainer._set_slot(data, {"mcq": 1, "key": "why_right"}, "The lake is correct.")
     assert data["mcqs"][1]["why_right"] == "MISSING"
