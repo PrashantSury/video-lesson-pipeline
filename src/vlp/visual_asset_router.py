@@ -252,6 +252,26 @@ def pillow_render_spec(
         if num < 1:
             return None
         return {**base, "kind": "fraction_bar", "numerator": num, "denominator": den}
+    if kind == "timeline":
+        events = params.get("events")
+        if isinstance(events, list) and events:
+            t_nodes = [
+                str(ev.get("title") or "").strip()
+                for ev in events
+                if isinstance(ev, Mapping) and str(ev.get("title") or "").strip()
+            ][:6]
+            if t_nodes:
+                return {**base, "kind": "concept_flow", "nodes": t_nodes}
+    if kind == "language_structure":
+        tokens = params.get("tokens") or params.get("parts")
+        if isinstance(tokens, list) and tokens:
+            l_nodes = [
+                f"{str(t.get('role') or '').strip()}: {str(t.get('text') or '').strip()}".strip(": ")
+                for t in tokens
+                if isinstance(t, Mapping) and (str(t.get("text") or "").strip() or str(t.get("role") or "").strip())
+            ][:6]
+            if l_nodes:
+                return {**base, "kind": "concept_flow", "nodes": l_nodes}
     nodes = [str(lbl).strip() for lbl in labels if str(lbl).strip() and str(lbl).strip() != title][:4]
     if not nodes:
         return None

@@ -468,6 +468,12 @@ def test_auto_concept_diagrams_wire_comprehension_and_antonyms_without_overridin
     c_slide = next(s for s in comp_lesson["slides"] if s["id"] == "s01-concept")
     assert c_slide["visual_asset_plan"]["selected_source"] == visual_asset_router.SOURCE_CODE_DIAGRAM
     assert c_slide["visual_asset_plan"]["diagram"]["kind"] == "timeline"
+    assert c_slide["visual_asset_plan"]["render_spec"]["nodes"] == [
+        "वाचन",
+        "प्रश्न ओळखा",
+        "पुरावा शोधा",
+        "पर्याय तपासा",
+    ]
 
     # 2. Antonyms gets a validated language_structure diagram using the lesson's real first pair.
     ant_tpl = {
@@ -487,6 +493,10 @@ def test_auto_concept_diagrams_wire_comprehension_and_antonyms_without_overridin
     assert ant_slide["visual_asset_plan"]["selected_source"] == visual_asset_router.SOURCE_CODE_DIAGRAM
     assert ant_slide["visual_asset_plan"]["diagram"]["kind"] == "language_structure"
     assert ant_slide["visual_asset_plan"]["diagram"]["params"]["sentence"] == "दिवस × रात्र"
+    assert ant_slide["visual_asset_plan"]["render_spec"]["nodes"] == [
+        "मूळ शब्द: दिवस",
+        "विरुद्धार्थी: रात्र",
+    ]
 
     # 3. Teacher-supplied diagram on concept stage is never overridden.
     override_tpl = {
