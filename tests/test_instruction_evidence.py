@@ -45,6 +45,8 @@ def test_question_specific_prompt_and_negative_intent():
     prompt = ollama_explainer.build_prompt(data, [{"field": "mcqs.1.method", "mcq": 1}], "en")
     assert "Tom went to the lake" in prompt and '"negative_stem": true' in prompt
     assert "Ada went to the park. The sun" not in prompt
+    sec_prompt = ollama_explainer.build_prompt(data, [{"field": "examples.items", "section": "examples", "key": "items"}], "en")
+    assert "Ada went to the park. The sun" in sec_prompt
     data["mcqs"][1]["why_right"] = "MISSING"
     assert not ollama_explainer._set_slot(data, {"mcq": 1, "key": "why_right"}, "The lake is correct.")
     assert data["mcqs"][1]["why_right"] == "MISSING"

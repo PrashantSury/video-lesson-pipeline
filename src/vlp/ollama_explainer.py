@@ -343,8 +343,17 @@ def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], langu
     tpl = _template_of(lesson_data)
     lang = _language_name(language or str(lesson_data.get("language") or tpl.get("language") or "en"))
     context: dict[str, Any] = {"topic": tpl.get("title") or lesson_data.get("objective_title") or tpl.get("id") or ""}
-    if material(tpl)[1]:
-        context["supporting_material"] = material(tpl)[1]
+    has_section_slot = any("mcq" not in slot for slot in slots)
+    raw_mcqs = tpl.get("mcqs")
+    mcqs: list[Any] = raw_mcqs if isinstance(raw_mcqs, list) else []
+    top_source = material(tpl)[1]
+    if not top_source and has_section_slot:
+        for mcq in mcqs:
+            if isinstance(mcq, dict) and material(mcq)[1]:
+                top_source = material(mcq)[1]
+                break
+    if top_source:
+        context["supporting_material"] = top_source
     for sec in ("concept", "examples", "common_mistake"):
         data = tpl.get(sec)
         if isinstance(data, dict):
@@ -359,7 +368,6 @@ def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], langu
         needed.append(str(slot["field"]))
         if "mcq" in slot:
             mcq_ids.add(int(slot["mcq"]))
-    mcqs = tpl.get("mcqs") if isinstance(tpl.get("mcqs"), list) else []
     questions = []
     for idx in sorted(mcq_ids):
         mcq = mcqs[idx] if isinstance(mcqs, list) and idx < len(mcqs) and isinstance(mcqs[idx], dict) else {}
