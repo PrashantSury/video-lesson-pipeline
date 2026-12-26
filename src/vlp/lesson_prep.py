@@ -1043,7 +1043,7 @@ def _apply_edit_key(
                 field_statuses[f"{parts[0]}.{sub_k}"] = status_label
         elif len(parts) == 2:
             sec[parts[1]] = copy.deepcopy(value)
-            field_statuses[key] = status_label
+            field_statuses[key] = "MISSING" if _is_missing_val(value) else status_label
         return
     if parts[0] == "mcqs":
         if len(parts) == 1 and isinstance(value, list):
@@ -1073,15 +1073,17 @@ def _apply_edit_key(
             if parts[2] == "why_wrong" and len(parts) == 4:
                 ww = mcq.setdefault("why_wrong", {})
                 ww[str(parts[3])] = copy.deepcopy(value)
-                field_statuses[key] = status_label
+                field_statuses[key] = "MISSING" if _is_missing_val(value) else status_label
             elif parts[2] == "why_wrong" and len(parts) == 3 and isinstance(value, dict):
                 ww = mcq.setdefault("why_wrong", {})
                 for opt_k, opt_v in value.items():
                     ww[str(opt_k)] = copy.deepcopy(opt_v)
-                    field_statuses[f"mcqs.{idx}.why_wrong.{opt_k}"] = status_label
+                    field_statuses[f"mcqs.{idx}.why_wrong.{opt_k}"] = (
+                        "MISSING" if _is_missing_val(opt_v) else status_label
+                    )
             elif len(parts) == 3:
                 mcq[parts[2]] = copy.deepcopy(value)
-                field_statuses[key] = status_label
+                field_statuses[key] = "MISSING" if _is_missing_val(value) else status_label
             return
 
 

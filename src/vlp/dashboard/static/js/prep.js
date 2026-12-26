@@ -405,11 +405,19 @@ export function renderObjectiveDetail(data, handlers = {}) {
           value: lines(mcq.evidence_sentences), list: true, reading: lines(reading),
         });
       }
+      const opts = Array.isArray(mcq?.options) ? mcq.options : [];
+      if (opts.length) {
+        editableFields.push({
+          key: `mcqs[${n}].options`,
+          label: `Question ${n} — Options (one per line, keep printed order)`,
+          value: lines(opts),
+          list: true,
+        });
+      }
       editableFields.push(
         {key: `mcqs[${n}].method`, label: `Question ${n} — Solving method`, value: mcq?.method || ""},
         {key: `mcqs[${n}].why_right`, label: `Question ${n} — Why the answer is right`, value: mcq?.why_right || ""},
       );
-      const opts = Array.isArray(mcq?.options) ? mcq.options : [];
       const ans = mcq?.answer;
       const ansSet = new Set(Array.isArray(ans) ? ans : [ans]);
       opts.forEach((_, oi) => {
@@ -485,11 +493,13 @@ export function renderObjectiveDetail(data, handlers = {}) {
     const edits = {};
     for (const [k, ta] of inputs.entries()) {
       const trimmed = ta.value.trim();
-      if (k.endsWith(".evidence_sentences") && !trimmed) {
-        if (editableFields.find(f => f.key === k)?.value) edits[k] = [];
+      const prevRaw = editableFields.find(f => f.key === k)?.value;
+      const hadPrev = Boolean(prevRaw && String(prevRaw).trim() && String(prevRaw).trim().toUpperCase() !== "MISSING");
+      if (!trimmed) {
+        if (hadPrev) edits[k] = listKeys.has(k) ? [] : "";
         continue;
       }
-      if (trimmed) edits[k] = listKeys.has(k) ? trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : trimmed;
+      edits[k] = listKeys.has(k) ? trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : trimmed;
     }
     handlers.onSaveEdits?.({
       edits,
