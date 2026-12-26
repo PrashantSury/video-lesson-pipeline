@@ -93,3 +93,53 @@ def test_visual_engine_status_shape_for_dashboard() -> None:
     ids = [item["id"] for item in status["selectable"]]
     assert ids == ["auto", "pillow_ffmpeg", "hyperframes", "manim"]
     assert status["engines"]["pillow_ffmpeg"]["available"] is True
+
+
+def test_try_render_optional_chunk_prefers_engine_and_falls_back(tmp_path: object, monkeypatch: object) -> None:
+    from pathlib import Path
+    from typing import Any
+
+    mp: Any = monkeypatch
+    root = Path(str(tmp_path))
+    wav = root / "a.wav"
+    out = root / "out.mp4"
+    wav.write_bytes(b"")
+
+    # 1. MCQ/practice slides always stay on pillow_ffmpeg for exact cue/timer sync.
+    eng, reason = visual_engine.try_render_optional_chunk(
+        {"kind": "mcq", "q": "Test?"},
+        meta={"visual_engine": {"resolved": "hyperframes"}},
+        frames=30, fps=30, wav_path=wav, out_path=out, work_dir=root,
+    )
+    assert eng == "pillow_ffmpeg"
+    assert "mcq/practice" in reason
+
+    # 2. HyperFrames success path uses hyperframes directly.
+    mp.setattr(visual_engine, "render_hyperframes_chunk", lambda *a, **kw: (True, ""))
+    eng, reason = visual_engine.try_render_optional_chunk(
+        {"kind": "text", "stage": "concept", "heading": "H", "points": ["A"]},
+        meta={"visual_engine": {"resolved": "hyperframes"}},
+        frames=30, fps=30, wav_path=wav, out_path=out, work_dir=root,
+    )
+    assert eng == "hyperframes"
+    assert reason == ""
+
+    # 3. HyperFrames failure falls back cleanly to pillow_ffmpeg with honest reason.
+    mp.setattr(visual_engine, "render_hyperframes_chunk", lambda *a, **kw: (False, "boom"))
+    eng, reason = visual_engine.try_render_optional_chunk(
+        {"kind": "text", "stage": "concept", "heading": "H", "points": ["A"]},
+        meta={"visual_engine": {"resolved": "hyperframes"}},
+        frames=30, fps=30, wav_path=wav, out_path=out, work_dir=root,
+    )
+    assert eng == "pillow_ffmpeg"
+    assert "hyperframes failed" in reason and "boom" in reason
+
+    # 4. Manim success path uses manim directly.
+    mp.setattr(visual_engine, "render_manim_chunk", lambda *a, **kw: (True, ""))
+    eng, reason = visual_engine.try_render_optional_chunk(
+        {"kind": "text", "stage": "concept", "heading": "Math", "points": ["1+1=2"]},
+        meta={"visual_engine": {"resolved": "manim"}},
+        frames=30, fps=30, wav_path=wav, out_path=out, work_dir=root,
+    )
+    assert eng == "manim"
+    assert reason == ""

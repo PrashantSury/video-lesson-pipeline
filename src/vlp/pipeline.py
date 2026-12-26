@@ -711,6 +711,8 @@ class Pipeline:
                 continue
             log.info("%s: chunk %s (%d/%d) ...", ep_id, info.id, info.index, len(infos))
             report = RenderReport()
+            used_engine = "pillow_ffmpeg"
+            engine_fb = ""
             if info.id in customs:
                 chunks.copy_atomic(chunks.custom_dir(cdir) / f"{info.id}.mp4", path)
             else:
@@ -725,8 +727,30 @@ class Pipeline:
                 wav = work / "chunk-audio.wav"
                 work.mkdir(parents=True, exist_ok=True)
                 write_wav(wav, np.pad((voice[a:b] + ticks[a:b]), (0, max(0, frames * SR // fps - (b - a))))[:frames * SR // fps])
-                Compositor(lesson, style, theme, logo, report).render_chunk(info.index - 1, local, frames, wav, path,
-                                                                            work / "chunk-frames")
+                from vlp.visual_engine import ENGINE_PILLOW, try_render_optional_chunk
+
+                slide_data = lesson.slides[info.index - 1]
+                meta_block = lesson.data.get("meta") if isinstance(lesson.data.get("meta"), dict) else {}
+                used_engine, engine_fb = try_render_optional_chunk(
+                    slide_data,
+                    meta=meta_block or {},
+                    frames=frames,
+                    fps=fps,
+                    wav_path=wav,
+                    out_path=path,
+                    work_dir=work,
+                    language=str(lesson.data.get("language") or "mr"),
+                    width=int(style["video"]["width"]),
+                    height=int(style["video"]["height"]),
+                )
+                if used_engine == ENGINE_PILLOW:
+                    if engine_fb:
+                        log.warning("%s: chunk %s %s", ep_id, info.id, engine_fb)
+                    Compositor(lesson, style, theme, logo, report).render_chunk(
+                        info.index - 1, local, frames, wav, path, work / "chunk-frames"
+                    )
+                else:
+                    log.info("%s: chunk %s rendered with %s", ep_id, info.id, used_engine)
                 wav.unlink(missing_ok=True)
             enc = chunks.probe_enc(path)
             if enc["frames"] not in (None, frames):
@@ -735,6 +759,8 @@ class Pipeline:
             records.append({"index": info.index, "id": info.id, "kind": info.kind, "title": info.title, "file": name,
                             "hash": h, "start": round(t0, 4), "end": round(ts["end"], 4),
                             "duration": round(ts["end"] - t0, 4), "frames": frames, "custom": info.id in customs,
+                            "render_engine": "custom" if info.id in customs else used_engine,
+                            "engine_fallback_reason": "" if info.id in customs else engine_fb,
                             "enc": enc, "layout": report.to_json(),
                             "cue_count": int(scene_cues_by_id.get(info.id, {}).get("cue_count", 0)),
                             "cue_kinds": list(scene_cues_by_id.get(info.id, {}).get("cue_kinds", [])),
