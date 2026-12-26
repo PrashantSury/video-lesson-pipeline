@@ -67,10 +67,12 @@ export async function showStudio(container, options = {}) {
     publishPreview: null,
     ollama: { available: false, models: [], catalog: [], recommended_model: "" },
     cloud: { providers: {} },
+    visualEngines: { engines: {} },
     pullingModel: "",
     pullMessage: "",
     settings: {
       aiProvider: "ollama", // "ollama" | "gemini" | "groq" | "openrouter"
+      visualEngine: "auto", // "auto" | "pillow_ffmpeg" | "hyperframes" | "manim"
       useOllama: true,
       ollamaModel: "",
       cloudModel: "",
@@ -152,6 +154,14 @@ export async function showStudio(container, options = {}) {
       if (!state.settings.ollamaModel && state.ollama.recommended_model) {
         state.settings.ollamaModel = state.ollama.recommended_model;
       }
+      try {
+        const cap = await apiGet("/api/v2/capabilities");
+        if (isActive() && cap && cap.visual_engines) state.visualEngines = cap.visual_engines;
+        const savedEngine = localStorage.getItem("vlp-visual-engine");
+        if (savedEngine === "auto" || savedEngine === "pillow_ffmpeg" || savedEngine === "hyperframes" || savedEngine === "manim") {
+          state.settings.visualEngine = savedEngine;
+        }
+      } catch { /* Optional capability endpoint. */ }
     } catch {
       try {
         const data = await apiGet("/api/ollama/status");
@@ -358,6 +368,22 @@ export async function showStudio(container, options = {}) {
                 <option value="">Auto (Recommended for subject)</option>
                 ${styleOptions}
               </select>
+            </div>
+            <div class="studio-field">
+              <label for="studio-visual-engine">Visual Engine</label>
+              <select class="studio-select" id="studio-visual-engine">
+                <option value="auto"${state.settings.visualEngine === "auto" ? " selected" : ""}>Auto (Best for subject)</option>
+                <option value="pillow_ffmpeg"${state.settings.visualEngine === "pillow_ffmpeg" ? " selected" : ""}>Illustrated Slides (Standard · Ready)</option>
+                <option value="hyperframes"${state.settings.visualEngine === "hyperframes" ? " selected" : ""}>HyperFrames (HTML/CSS/SVG · ${state.visualEngines?.engines?.hyperframes?.available ? "Ready" : "Fallback → Pillow"})</option>
+                <option value="manim"${state.settings.visualEngine === "manim" ? " selected" : ""}>Manim CE (Math/Motion · ${state.visualEngines?.engines?.manim?.available ? "Ready" : "Fallback → Pillow"})</option>
+              </select>
+              ${(() => {
+                const ve = state.settings.visualEngine;
+                const info = state.visualEngines?.engines?.[ve];
+                return info && !info.available && info.unavailable_reason
+                  ? `<span style="font-size:11.5px;color:var(--warning)">${esc(info.unavailable_reason)} Auto-fallback to Standard Illustrated.</span>`
+                  : "";
+              })()}
             </div>
             <div class="studio-field">
               <label for="studio-ai-provider">AI Explanation Drafter</label>
@@ -993,6 +1019,12 @@ export async function showStudio(container, options = {}) {
 
     container.querySelector("#studio-style-select")?.addEventListener("change", e => {
       state.settings.teachingStyle = e.target.value;
+    });
+
+    container.querySelector("#studio-visual-engine")?.addEventListener("change", e => {
+      state.settings.visualEngine = e.target.value;
+      try { localStorage.setItem("vlp-visual-engine", e.target.value); } catch { /* Session only. */ }
+      render();
     });
 
     container.querySelector("#studio-ai-provider")?.addEventListener("change", e => {

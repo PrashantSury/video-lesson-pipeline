@@ -1508,12 +1508,14 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             from vlp.dashboard.prep_workspace import UPGRADE_MODES
             from vlp.teaching_styles import DEFERRED_CAPABILITIES, list_teaching_styles
             from vlp.visual_asset_router import REUSABLE_ASSET_LIBRARY_STATUS
+            from vlp.visual_engine import visual_engine_status
 
             self.json_reply(
                 200,
                 {
                     "authoring": enhancement_status(),
                     "teaching_styles": list_teaching_styles(),
+                    "visual_engines": visual_engine_status(),
                     "visual_library": dict(REUSABLE_ASSET_LIBRARY_STATUS),
                     "upgrade_modes": [{"id": k, **v} for k, v in UPGRADE_MODES.items()],
                     "deferred_capabilities": dict(DEFERRED_CAPABILITIES),

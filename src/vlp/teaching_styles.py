@@ -16,7 +16,14 @@ from dataclasses import dataclass
 from typing import Any
 
 DEFERRED_CAPABILITIES: dict[str, str] = {
-    "hyperframes": "Deferred pending D6 renderer dependency approval; using pure-Pillow + FFmpeg renderer.",
+    "hyperframes": (
+        "Optional V2-D6 adapter (Apache-2.0): subject-aware for languages/storytelling; "
+        "requires Node >= 22.19.0 + Chrome + CLI, falls back automatically to pillow_ffmpeg."
+    ),
+    "manim": (
+        "Optional V2-D6 adapter (MIT): subject-aware for math/geometry/IQ motion clips; "
+        "requires 'manim' package, falls back automatically to pillow_ffmpeg."
+    ),
     "whisper_asr": "Deferred pending local ASR evaluation approval; keeping human listening review.",
     "ai_illustrations": "Disabled by VLP local-first policy; using vector diagrams, pair cards, and verified textbook crops.",
     "custom_characters": "Reusable character packs are not configured in this project; using iconographic callouts.",

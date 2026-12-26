@@ -1,0 +1,95 @@
+"""Tests for optional subject-aware Visual Engine adapter (V2-D6)."""
+
+from __future__ import annotations
+
+from vlp import exam_lesson, visual_engine
+
+
+def test_parse_node_version() -> None:
+    assert visual_engine.parse_node_version("v22.16.0") == (22, 16, 0)
+    assert visual_engine.parse_node_version("22.19.1") == (22, 19, 1)
+    assert visual_engine.parse_node_version("unknown") is None
+
+
+def test_auto_routes_by_subject_with_safe_fallback() -> None:
+    all_ready = {
+        "pillow_ffmpeg": {"available": True, "unavailable_reason": ""},
+        "hyperframes": {"available": True, "unavailable_reason": ""},
+        "manim": {"available": True, "unavailable_reason": ""},
+    }
+    mr = visual_engine.resolve_visual_engine("auto", subject="marathi", availability=all_ready)
+    assert mr["resolved"] == "hyperframes"
+    assert mr["fallback_used"] is False
+
+    math = visual_engine.resolve_visual_engine("auto", subject="mathematics", availability=all_ready)
+    assert math["resolved"] == "manim"
+    assert math["fallback_used"] is False
+
+    # Math falls back to hyperframes before pillow_ffmpeg when only manim is missing.
+    no_manim = {**all_ready, "manim": {"available": False, "unavailable_reason": "not installed"}}
+    math_hf = visual_engine.resolve_visual_engine("auto", subject="mathematics", availability=no_manim)
+    assert math_hf["resolved"] == "hyperframes"
+    assert math_hf["fallback_used"] is True
+    assert "not installed" in math_hf["fallback_reason"]
+
+    # Everything optional missing falls back safely to pillow_ffmpeg.
+    pillow_only = {
+        "pillow_ffmpeg": {"available": True, "unavailable_reason": ""},
+        "hyperframes": {"available": False, "unavailable_reason": "Node.js >= 22.19.0 required (found 22.16.0)."},
+        "manim": {"available": False, "unavailable_reason": "not installed"},
+    }
+    mr_fb = visual_engine.resolve_visual_engine("auto", subject="marathi", availability=pillow_only)
+    assert mr_fb["resolved"] == "pillow_ffmpeg"
+    assert mr_fb["fallback_used"] is True
+    assert "22.19.0" in mr_fb["fallback_reason"]
+
+
+def test_unknown_engine_falls_back_to_pillow() -> None:
+    res = visual_engine.resolve_visual_engine("nonexistent_engine", subject="marathi")
+    assert res["resolved"] == "pillow_ffmpeg"
+    assert res["fallback_used"] is True
+    assert "Unknown visual engine" in res["fallback_reason"]
+
+
+def test_render_hyperframes_html_escapes_and_preserves_devanagari() -> None:
+    slide = {
+        "stage": "concept",
+        "heading": "घटनांचा <script>क्रम</script> — मुरली आणि पक्षी",
+        "points": ["क्ष ज्ञ त्र श्री व्य प्र क्र", "उताऱ्यानुसार अयोग्य विधान ओळखा"],
+    }
+    doc = visual_engine.render_hyperframes_html(slide, language="mr")
+    assert "<script>" not in doc
+    assert "&lt;script&gt;" in doc
+    assert "क्ष ज्ञ त्र श्री व्य प्र क्र" in doc
+    assert "उताऱ्यानुसार अयोग्य विधान ओळखा" in doc
+
+
+def test_exam_lesson_records_visual_engine_metadata() -> None:
+    tpl = {
+        "concept": {"heading": "संकल्पना", "points": ["मुख्य ओळ."], "explanation": "स्पष्टीकरण."},
+        "examples": {"heading": "उदाहरणे", "items": ["दिवस × रात्र"], "explanation": "जोड्या."},
+        "common_mistake": {"heading": "चूक", "points": ["घाई करू नका."], "explanation": "तपासा."},
+        "mcqs": [],
+    }
+    lesson = exam_lesson.build_syllabus_concept_lesson(
+        tpl,
+        syllabus_row={"id": "2.2", "objective": "विरुद्धार्थी शब्द", "concept_family": "antonyms", "unit_weight": 40.0},
+        source_inventory=[],
+        language="mr",
+        subject="marathi",
+        visual_engine="auto",
+    )
+    ve = lesson["meta"]["visual_engine"]
+    assert ve["requested"] == "auto"
+    assert ve["preferred"] == "hyperframes"
+    assert ve["resolved"] in {"hyperframes", "pillow_ffmpeg"}
+    assert ve["available"] is True
+
+
+def test_visual_engine_status_shape_for_dashboard() -> None:
+    status = visual_engine.visual_engine_status()
+    assert status["default_engine"] == "auto"
+    assert status["fallback_engine"] == "pillow_ffmpeg"
+    ids = [item["id"] for item in status["selectable"]]
+    assert ids == ["auto", "pillow_ffmpeg", "hyperframes", "manim"]
+    assert status["engines"]["pillow_ffmpeg"]["available"] is True

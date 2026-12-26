@@ -1811,6 +1811,7 @@ def build_syllabus_concept_lesson(
     sources_root: Path | None = None,
     subject: str = "",
     teaching_style: str | None = None,
+    visual_engine: str | None = None,
 ) -> dict[str, Any]:
     """Build one syllabus-subtopic lesson from a teacher-written template (Tasks 4 & 5 + Batch B).
 
@@ -2526,6 +2527,16 @@ def build_syllabus_concept_lesson(
         })
         strategy_id = str(getattr(strategy, 'strategy_id', 'not_implemented') or 'not_implemented')
 
+    from vlp.visual_engine import resolve_visual_engine
+
+    requested_visual_engine = visual_engine if visual_engine is not None else (
+        str(template.get("visual_engine")) if template.get("visual_engine") else None
+    )
+    resolved_visual_engine = resolve_visual_engine(
+        requested_visual_engine,
+        subject=resolved_subject,
+        concept_family=resolved_concept_family,
+    )
     title = str(template.get("title") or subtopic_title)
     lesson: dict[str, Any] = {
         "id": str(template.get("id") or syllabus_row.get("episode_id") or f"st-{subtopic_id}"),
@@ -2549,6 +2560,7 @@ def build_syllabus_concept_lesson(
             "teaching_style_auto": style_meta["auto_selected"],
             "teaching_style_reason": style_meta["reason"],
             "teaching_style_stage_order": list(style_obj.stage_order),
+            "visual_engine": resolved_visual_engine,
             "visual_asset_plan": visual_asset_summary,
             "capability_report": {
                 "active": sorted({
