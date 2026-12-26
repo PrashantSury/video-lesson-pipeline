@@ -300,7 +300,7 @@ def test_pedagogy_crop_required_without_verified_crop_records_text_only() -> Non
 
 
 def test_marathi_vocabulary_uses_contextual_layouts(tmp_path: Path) -> None:
-    lesson = _build(_mr_template(), "marathi", "mr", "विरुद्धार्थी शब्द")
+    lesson = _build(_mr_template(), "marathi", "mr", "विरुद्धार्थी शब्द", id="2.2")
     fams = {s["id"]: s["visual_asset_plan"]["layout_family"] for s in lesson["slides"]}
     assert fams["s01-concept"] == "split_callout"
     assert fams["s02-examples"] == "pair_card_grid"
@@ -308,8 +308,12 @@ def test_marathi_vocabulary_uses_contextual_layouts(tmp_path: Path) -> None:
     assert fams["s06-revision"] == "takeaway_checklist"
     assert {s["stage"] for s in lesson["slides"]} >= {"practice", "revision"}
     for s in lesson["slides"]:
-        assert s["visual_asset_plan"]["selected_source"] == SOURCE_CONTEXTUAL_LAYOUT
-        assert "diagram_spec" not in (s.get("visual_intent") or {})
+        if s["id"] == "s01-concept":
+            assert s["visual_asset_plan"]["selected_source"] == SOURCE_CODE_DIAGRAM
+            assert s["visual_asset_plan"]["diagram"]["kind"] == "language_structure"
+        else:
+            assert s["visual_asset_plan"]["selected_source"] == SOURCE_CONTEXTUAL_LAYOUT
+            assert "diagram_spec" not in (s.get("visual_intent") or {})
     assert _validate(lesson, tmp_path) == []
 
 
@@ -376,7 +380,7 @@ def test_build_syllabus_concept_lesson_integration_across_subjects(
     assert lesson["meta"]["render_blocked"] is False
     plans = {s["id"]: s["visual_asset_plan"]["selected_source"] for s in lesson["slides"]}
     assert plans["s03-common-mistake"] == SOURCE_CONTEXTUAL_LAYOUT
-    if subject in {"mathematics", "iq", "science"}:
+    if subject in {"mathematics", "iq", "science"} or (subject == "marathi" and "विरुद्धार्थी" in title):
         assert plans["s01-concept"] == SOURCE_CODE_DIAGRAM
     else:
         assert plans["s01-concept"] == SOURCE_CONTEXTUAL_LAYOUT
@@ -415,10 +419,14 @@ def test_renderer_draws_selected_diagram_and_falls_back_cleanly() -> None:
     assert "v2-diagram" not in broken_names
     assert broken_names
 
-    # Marathi contextual slides render unchanged (no diagram panel).
-    mr = _build(_mr_template(), "marathi", "mr", "विरुद्धार्थी शब्द")
+    # Marathi antonyms draws a language_structure diagram on s01-concept; other slides stay contextual.
+    mr = _build(_mr_template(), "marathi", "mr", "विरुद्धार्थी शब्द", id="2.2")
     for s in mr["slides"]:
-        assert "v2-diagram" not in [el.name for el in build(s, ctx)]
+        names_mr = [el.name for el in build(s, ctx)]
+        if s["id"] == "s01-concept":
+            assert "v2-diagram" in names_mr
+        else:
+            assert "v2-diagram" not in names_mr
 
 
 # ------------------------------------------------------------------ icons, animation, practice spoiler

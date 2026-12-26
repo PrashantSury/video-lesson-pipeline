@@ -445,3 +445,92 @@ def test_mcq_supporting_passage_is_promoted_to_visible_source_slide() -> None:
     assert ids.index("s00-source-1") < ids.index("s04-mcq-1")
     codes = {f.code for f in educational_qa.check_lesson_structure_and_explanations(lesson)}
     assert "missing_source_passage" not in codes
+
+
+def test_auto_concept_diagrams_wire_comprehension_and_antonyms_without_overriding_teacher() -> None:
+    # 1. Comprehension gets a validated 4-step timeline code_diagram on concept stage.
+    comp_tpl = {
+        "passage": "मुरली हा गुराखी होता.",
+        "concept": {"heading": "उतारा आकलन", "points": ["मुख्य ओळ शोधा."], "explanation": "सविस्तर स्पष्टीकरण."},
+        "examples": {"heading": "उदाहरणे", "items": ["मुरली -> गुराखी"], "explanation": "उदाहरण."},
+        "common_mistake": {"heading": "चूक", "points": ["घाई करू नका."], "explanation": "नीट वाचा."},
+        "mcqs": [],
+    }
+    comp_lesson = exam_lesson.build_syllabus_concept_lesson(
+        comp_tpl,
+        syllabus_row={"id": "1.1", "objective": "उतारा व त्यावर आधारित प्रश्न", "topic": "आकलन", "unit_weight": 24.0},
+        source_inventory=[],
+        language="mr",
+        subject="marathi",
+    )
+    comp_plan = comp_lesson["meta"]["visual_asset_plan"]
+    assert comp_plan["counts"]["code_diagram"] >= 1
+    c_slide = next(s for s in comp_lesson["slides"] if s["id"] == "s01-concept")
+    assert c_slide["visual_asset_plan"]["selected_source"] == visual_asset_router.SOURCE_CODE_DIAGRAM
+    assert c_slide["visual_asset_plan"]["diagram"]["kind"] == "timeline"
+
+    # 2. Antonyms gets a validated language_structure diagram using the lesson's real first pair.
+    ant_tpl = {
+        "concept": {"heading": "विरुद्धार्थी शब्द", "points": ["उलट अर्थ असणारे शब्द."], "explanation": "सविस्तर."},
+        "examples": {"heading": "उदाहरणे", "items": ["दिवस × रात्र", "आनंद × दुःख"], "explanation": "जोड्या."},
+        "common_mistake": {"heading": "चूक", "points": ["समानार्थी निवडू नका."], "explanation": "तपासा."},
+        "mcqs": [],
+    }
+    ant_lesson = exam_lesson.build_syllabus_concept_lesson(
+        ant_tpl,
+        syllabus_row={"id": "2.2", "objective": "विरुद्धार्थी शब्द", "concept_family": "antonyms", "unit_weight": 40.0},
+        source_inventory=[],
+        language="mr",
+        subject="marathi",
+    )
+    ant_slide = next(s for s in ant_lesson["slides"] if s["id"] == "s01-concept")
+    assert ant_slide["visual_asset_plan"]["selected_source"] == visual_asset_router.SOURCE_CODE_DIAGRAM
+    assert ant_slide["visual_asset_plan"]["diagram"]["kind"] == "language_structure"
+    assert ant_slide["visual_asset_plan"]["diagram"]["params"]["sentence"] == "दिवस × रात्र"
+
+    # 3. Teacher-supplied diagram on concept stage is never overridden.
+    override_tpl = {
+        **ant_tpl,
+        "diagrams": {
+            "concept": {
+                "kind": "science_cycle",
+                "title": "शिक्षकांची आकृती",
+                "params": {"stages": [{"name": "शब्द"}, {"name": "अर्थ"}, {"name": "विरुद्ध"}]},
+            }
+        },
+    }
+    override_lesson = exam_lesson.build_syllabus_concept_lesson(
+        override_tpl,
+        syllabus_row={"id": "2.2", "objective": "विरुद्धार्थी शब्द", "concept_family": "antonyms", "unit_weight": 40.0},
+        source_inventory=[],
+        language="mr",
+        subject="marathi",
+    )
+    ov_slide = next(s for s in override_lesson["slides"] if s["id"] == "s01-concept")
+    assert ov_slide["visual_asset_plan"]["diagram"]["kind"] == "science_cycle"
+
+
+def test_auto_concept_diagrams_render_in_compositor(tmp_path: Path) -> None:
+    from vlp.config import Project
+    from vlp.lesson import Lesson
+    from vlp.render.compositor import Compositor
+
+    tpl = {
+        "concept": {"heading": "विरुद्धार्थी शब्द", "points": ["उलट अर्थ असणारे शब्द."], "explanation": "सविस्तर."},
+        "examples": {"heading": "उदाहरणे", "items": ["दिवस × रात्र"], "explanation": "जोड्या."},
+        "common_mistake": {"heading": "चूक", "points": ["समानार्थी निवडू नका."], "explanation": "तपासा."},
+        "mcqs": [],
+    }
+    data = exam_lesson.build_syllabus_concept_lesson(
+        tpl,
+        syllabus_row={"id": "2.2", "objective": "विरुद्धार्थी शब्द", "concept_family": "antonyms", "unit_weight": 40.0},
+        source_inventory=[],
+        language="mr",
+        subject="marathi",
+    )
+    data.setdefault("labels", {}).setdefault("kinds", {})
+    compositor = Compositor(Lesson(tmp_path / "ant.json", data), Project.find().style(), "chai_hybrid")
+    scene = compositor.build_slide(0, {"start": 0, "end": 6, "cues": {"b1": 0}, "timers": []})
+    names = {el.name for el in scene.elements}
+    assert "vap-code-diagram" in names or "v2-diagram" in names
+    assert not compositor.report.overflow

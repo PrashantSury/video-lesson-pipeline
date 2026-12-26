@@ -435,6 +435,94 @@ def plan_slide_visual_asset(
     return plan
 
 
+_PAIR_SPLIT_RE_SEPS: tuple[str, ...] = ("×", "→", "->", "—", "–", ":")
+
+
+def _first_example_pair(template: Mapping[str, Any]) -> tuple[str, str] | None:
+    """Extract the first concrete word pair from template.examples.items (never invents words)."""
+    ex = template.get("examples")
+    items = ex.get("items") if isinstance(ex, Mapping) else None
+    if not isinstance(items, list):
+        return None
+    for raw in items:
+        if not isinstance(raw, str):
+            continue
+        txt = raw.strip()
+        if not txt or txt.upper() == "MISSING":
+            continue
+        for sep in _PAIR_SPLIT_RE_SEPS:
+            if sep in txt:
+                left, right = txt.split(sep, 1)
+                left_s, right_s = left.strip(), right.strip()
+                if left_s and right_s and len(left_s) <= 32 and len(right_s) <= 32:
+                    return left_s, right_s
+    return None
+
+
+def auto_concept_diagrams(
+    *,
+    concept_family: str,
+    template: Mapping[str, Any],
+    language: str,
+) -> dict[str, Record]:
+    """Deterministically derive validated concept-stage diagram specs from concept family & real examples.
+
+    Never overrides teacher-supplied diagrams and never invents example content.
+    """
+    fam = (concept_family or "").strip().lower()
+    if fam in {
+        "comprehension_passage",
+        "comprehension_poetry",
+        "comprehension_dialogue",
+        "comprehension_advertisement",
+    }:
+        if language == "mr":
+            events = [
+                {"date": "१", "title": "वाचन"},
+                {"date": "२", "title": "प्रश्न ओळखा"},
+                {"date": "३", "title": "पुरावा शोधा"},
+                {"date": "४", "title": "पर्याय तपासा"},
+            ]
+            title = "उत्तर शोधण्याच्या ४ पायऱ्या"
+        else:
+            events = [
+                {"date": "1", "title": "Read"},
+                {"date": "2", "title": "Spot cue"},
+                {"date": "3", "title": "Find clue"},
+                {"date": "4", "title": "Compare"},
+            ]
+            title = "4 Steps to Find Evidence"
+        return {"concept": {"kind": "timeline", "title": title, "params": {"events": events}}}
+
+    if fam in {"antonyms", "synonyms", "vocabulary_pairs"}:
+        pair = _first_example_pair(template)
+        if pair is not None:
+            left_w, right_w = pair
+            is_ant = fam == "antonyms"
+            if language == "mr":
+                role_l = "मूळ शब्द"
+                role_r = "विरुद्धार्थी" if is_ant else "समानार्थी"
+                title = "जोडीची रचना"
+            else:
+                role_l = "Word"
+                role_r = "Opposite" if is_ant else "Similar"
+                title = "Word Pair Structure"
+            return {
+                "concept": {
+                    "kind": "language_structure",
+                    "title": title,
+                    "params": {
+                        "sentence": f"{left_w} × {right_w}" if is_ant else f"{left_w} = {right_w}",
+                        "tokens": [
+                            {"text": left_w, "role": role_l},
+                            {"text": right_w, "role": role_r},
+                        ],
+                    },
+                }
+            }
+    return {}
+
+
 def apply_visual_asset_selection(
     slides: list[Record],
     *,
@@ -448,6 +536,12 @@ def apply_visual_asset_selection(
     crops_raw = template.get("textbook_crops")
     crops: list[Any] = list(crops_raw) if isinstance(crops_raw, list) else []
     requests = _diagram_requests(template)
+    for stage_key, auto_spec in auto_concept_diagrams(
+        concept_family=concept_family,
+        template=template,
+        language=language,
+    ).items():
+        requests.setdefault(stage_key, auto_spec)
     plan_src = pedagogy_plan if pedagogy_plan is not None else template.get("pedagogy_plan")
     signals = _pedagogy_signals(plan_src if isinstance(plan_src, Mapping) else None)
 
