@@ -1833,24 +1833,78 @@ def build_syllabus_concept_lesson(
     complexity = str(template.get("concept_complexity") or syllabus_row.get("concept_complexity") or "medium")
     raw_depth = template.get("depth_profile") or syllabus_row.get("depth_profile")
     depth_profile = str(raw_depth) if raw_depth else None
+    from vlp.reading_evidence import excerpts, material, negative, reading_lines
+
+    main_source = material(template)
+    sources = {material(q) for group in ("mcqs", "practice") for q in template.get(group) or [] if isinstance(q, dict)}
+    sources.add(main_source)
+    _src_lines = sum(len(reading_lines(kind, text)) for kind, text in sources)
+    _ex_sec = template.get("examples")
+    _raw_ex_items = _ex_sec.get("items") if isinstance(_ex_sec, dict) else None
+    _ex_items: list[Any] = _raw_ex_items if isinstance(_raw_ex_items, list) else []
+    _raw_mcq_items = template.get("mcqs")
+    _mcq_items: list[Any] = _raw_mcq_items if isinstance(_raw_mcq_items, list) else []
+    _raw_prac_items = template.get("practice")
+    _prac_items: list[Any] = _raw_prac_items if isinstance(_raw_prac_items, list) else []
     budget = duration_budget_for_syllabus_weight(
         unit_weight,
         subtopic_weight,
         concept_complexity=complexity,
         depth_profile=depth_profile,
+        source_length_lines=_src_lines,
+        worked_examples_count=len(_ex_items),
+        assessment_items_count=len(_mcq_items) + len(_prac_items),
     )
     requested_style = teaching_style if teaching_style is not None else (
         str(template.get("teaching_style")) if template.get("teaching_style") else None
     )
+    resolved_subject = subject.strip() or ("marathi" if language == "mr" else "")
+    resolved_concept_family = str(syllabus_row.get("concept_family") or template.get("concept_family") or "").strip()
+    if not resolved_concept_family and resolved_subject:
+        from vlp.source_intelligence import resolve_concept_family
+
+        cf_info = resolve_concept_family(
+            subtopic_id,
+            subtopic_title,
+            subject=resolved_subject,
+            topic=unit_title,
+            language=language,
+        )
+        cf_name = str(cf_info.get("concept_family") or "")
+        if cf_info.get("supported") and cf_name and not cf_name.startswith("unsupported_"):
+            resolved_concept_family = cf_name
     style_obj, style_meta = resolve_teaching_style(
         requested_style,
-        subject=subject.strip() or ("marathi" if language == "mr" else ""),
-        concept_family=str(syllabus_row.get("concept_family") or template.get("concept_family") or ""),
+        subject=resolved_subject,
+        concept_family=resolved_concept_family,
         objective_title=subtopic_title,
         language=language,
     )
     leads = style_obj.narration_lead_mr if language == "mr" else style_obj.narration_lead_en
 
+    if any(text for _, text in sources):
+        leads = {
+            **leads,
+            "concept": (
+                "उतारा किंवा कविता वाचूनही कधी उत्तर चुकतं का? चला, उत्तराचा पुरावा थेट मजकुरात कसा शोधायचा ते पाहूया."
+                if language == "mr"
+                else "Ever read a passage carefully and still pick the wrong option? Let's find the exact clue in the text."
+            ),
+            "examples": (
+                "आता एका प्रत्यक्ष उदाहरणातून मजकुरातील पुरावा कसा ओळखायचा ते पाहूया."
+                if language == "mr"
+                else "Let's walk through an example and spot the exact clue."
+            ),
+        }
+    elif resolved_concept_family in {"antonyms", "synonyms", "vocabulary_pairs"}:
+        leads = {
+            **leads,
+            "examples": (
+                "आता या जोड्या नीट पाहा — दोन्ही शब्दांचा अर्थ कसा बदलतो ते पाहूया."
+                if language == "mr"
+                else "Look closely at each pair and notice how the meanings relate."
+            ),
+        }
     slides_by_stage: dict[str, list[dict[str, Any]]] = {}
 
     # Stage 1: Concept
@@ -1989,15 +2043,104 @@ def build_syllabus_concept_lesson(
         "say": cm_say,
     }]
 
+    # Source-dependent supporting material (passage, poem, dialogue, advertisement).
+    # Preserved verbatim as visible slide(s) before dependent MCQs and linked as evidence.
+    _source_kind_labels_mr = {
+        "passage": "उतारा — काळजीपूर्वक वाचा",
+        "source_passage": "उतारा — काळजीपूर्वक वाचा",
+        "poem": "कविता — काळजीपूर्वक वाचा",
+        "dialogue": "संवाद — काळजीपूर्वक वाचा",
+        "advertisement": "जाहिरात — काळजीपूर्वक वाचा",
+        "source_material": "संदर्भ साहित्य — काळजीपूर्वक वाचा",
+    }
+    _source_kind_labels_en = {
+        "passage": "Reading Passage — Read Carefully",
+        "source_passage": "Reading Passage — Read Carefully",
+        "poem": "Poem — Read Carefully",
+        "dialogue": "Dialogue — Read Carefully",
+        "advertisement": "Advertisement — Read Carefully",
+        "source_material": "Reference Material — Read Carefully",
+    }
+    previous_source = ""
+    source_count = 0
     # Stage 4: MCQs (exact printed option order, verified answer, method, why_right, why_wrong)
     slides_by_stage["mcq"] = []
     raw_mcqs_val = template.get("mcqs")
     raw_mcqs: list[Any] = raw_mcqs_val if isinstance(raw_mcqs_val, list) else []
     if not raw_mcqs:
         missing_fields.append("mcqs")
-    for idx, m in enumerate(raw_mcqs, 1):
+    # A new assessment must go through the same answer-key and rationale checks as a worked MCQ.
+    seen = {str(q.get("q") or "").strip().casefold() for q in raw_mcqs if isinstance(q, dict)}
+    transfer: list[dict[str, Any]] = []
+    for candidate in _prac_items:
+        if isinstance(candidate, dict) and candidate.get("q") and candidate.get("options"):
+            stem = str(candidate["q"]).strip().casefold()
+            if stem and stem not in seen:
+                transfer.append(candidate)
+                seen.add(stem)
+    if transfer:
+        slides_by_stage["practice"] = []
+    for idx, m in enumerate([*raw_mcqs, *transfer], 1):
         if not isinstance(m, dict):
             continue
+        independent = idx > len(raw_mcqs)
+        stage = "practice" if independent else "mcq"
+        if idx == len(raw_mcqs) + 1:
+            previous_source = ""
+        raw_source_kind, raw_source_text = material(m)
+        if not raw_source_text:
+            raw_source_kind, raw_source_text = main_source
+        if raw_source_text and raw_source_text != previous_source:
+            src_lines = reading_lines(raw_source_kind, raw_source_text)
+            chunk_size = 6 if raw_source_kind == "poem" else 4
+            src_chunks = [src_lines[i : i + chunk_size] for i in range(0, len(src_lines), chunk_size)] or [src_lines]
+            _labels = _source_kind_labels_mr if language == "mr" else _source_kind_labels_en
+            _base_heading = _labels.get(raw_source_kind, _labels["source_material"])
+            for _ci, _chunk in enumerate(src_chunks, 1):
+                source_count += 1
+                _heading = (
+                    f"{_base_heading} ({_ci}/{len(src_chunks)})"
+                    if len(src_chunks) > 1
+                    else _base_heading
+                )
+                _chunk_text = "\n".join(_chunk)
+                _read_lead = (
+                    "हा भाग काळजीपूर्वक वाचा. यावर आधारित प्रश्नांची उत्तरे इथेच आहेत."
+                    if language == "mr" and _ci == 1
+                    else (
+                        "Read this carefully. The answers to the next questions come from this text."
+                        if _ci == 1
+                        else ("पुढील भाग वाचा." if language == "mr" else "Read the next part.")
+                    )
+                )
+                _src_say: list[Any] = [f"n:{_spoken(_read_lead, language, subject=subject)}|0.4"]
+                for _li, _ltxt in enumerate(_chunk, 1):
+                    _src_say.append(f"@b{_li} ex:{_spoken(_ltxt, language, subject=subject)}|0.35")
+                slides_by_stage[stage].append({
+                    "id": f"s00-source-{source_count}",
+                    "kind": "text",
+                    "language": language,
+                    "stage": "source_material",
+                    "pedagogy_stage": "concept",
+                    "section_id": "source_material",
+                    "teaching_style": style_obj.style_id,
+                    "heading": _heading,
+                    "source_kind": raw_source_kind,
+                    "source_passage": _chunk_text,
+                    "points": _chunk,
+                    "body": _chunk,
+                    "narration_is_explanation": True,
+                    "cue_bindings": _semantic_cue_bindings(_chunk, role="source_line"),
+                    "visual_intent": {
+                        "purpose": "source_evidence",
+                        "layout_family": "split_callout",
+                        "stage_label": "संदर्भ" if language == "mr" else "Source",
+                        "accent": "blue",
+                    },
+                    "say": _src_say,
+                })
+
+        previous_source = raw_source_text
         prompt = str(m.get("q") or "").strip()
         options = [str(o) for o in (m.get("options") or [])]
         ans = m.get("answer")
@@ -2032,6 +2175,9 @@ def build_syllabus_concept_lesson(
             why_wrong[str(opt_i)] = ww_txt
 
         say: list[Any] = [f"@q q:{_spoken(prompt, language)}|0.55"]
+        if negative(prompt):
+            hint = "प्रश्नात काय नाकारले आहे, ते आधी पाहा." if language == "mr" else "Look for the negative wording first."
+            say.append(f"n:{hint}|0.4")
         for o_i, opt in enumerate(options, 1):
             opt_label = f"पर्याय {_spoken_number(o_i, language)}" if language == "mr" else f"Option {o_i}"
             say.append(f"@o{o_i} n:{opt_label}: {_spoken(opt, language)}|0.3")
@@ -2055,6 +2201,14 @@ def build_syllabus_concept_lesson(
         else:
             say.append("MISSING")
         why_steps: list[dict[str, Any]] = []
+        quotes = excerpts(raw_source_text, m) if raw_source_text else []
+        if quotes and ans_valid and ans_verified:
+            for number, quote in enumerate(quotes, 1):
+                cue = f"evidence{number}"
+                label = "मूळ मजकूर" if language == "mr" else "Source text"
+                say.append(f"@{cue} ex:{_spoken(quote, language, subject=subject)}|0.45")
+                why_steps.append({"cue": cue, "kind": "evidence", "label": f"{label} · {number}/{len(quotes)}",
+                                  "text": quote})
         if not m_miss:
             say.append(f"@method ex:{_spoken(method, language, subject=subject)}|0.4")
             why_steps.append({
@@ -2109,6 +2263,10 @@ def build_syllabus_concept_lesson(
                 "visual_action": "show_question",
             }
         ]
+        for step in why_steps:
+            if step["kind"] == "evidence":
+                mcq_cue_bindings.append({"cue_id": step["cue"], "role": "source_line", "target_index": None,
+                                         "target_text": step["text"][:120], "visual_action": "highlight_evidence"})
         for o_i, opt in enumerate(options, 1):
             mcq_cue_bindings.append({
                 "cue_id": f"o{o_i}",
@@ -2161,6 +2319,15 @@ def build_syllabus_concept_lesson(
             "why_wrong": why_wrong,
             "why": why_right,
             "why_steps": why_steps,
+            **(
+                {"source_excerpt": str(m.get("source_excerpt")).strip()}
+                if isinstance(m.get("source_excerpt"), str) and str(m.get("source_excerpt")).strip()
+                else (
+                    {"source_excerpt": " ".join(quotes) or raw_source_text[:400]}
+                    if raw_source_text
+                    else {}
+                )
+            ),
             "cue_bindings": mcq_cue_bindings,
             "thinking_seconds": int(m.get("thinking_seconds") or 5),
             "say": say,
@@ -2172,10 +2339,13 @@ def build_syllabus_concept_lesson(
             mcq_slide["question_ref"] = m["question_ref"]
         if m.get("paper_ref"):
             mcq_slide["paper_ref"] = m["paper_ref"]
-        slides_by_stage["mcq"].append(mcq_slide)
+        if independent:
+            mcq_slide.update(id=f"s05-practice-{idx - len(raw_mcqs)}", stage=stage, section_id=stage,
+                             tag="स्वतंत्र सराव" if language == "mr" else "Try it yourself")
+        slides_by_stage[stage].append(mcq_slide)
 
     # Stage 5: Independent student-attempt practice (only from verified existing content, never fabricated)
-    if style_obj.include_practice and not ex_miss and ex_items:
+    if not transfer and style_obj.include_practice and not ex_miss and ex_items:
         practice_items = [str(it).strip() for it in ex_items[:2] if str(it).strip() and str(it).strip() != "MISSING"]
         if practice_items:
             p_heading = "स्वतंत्र सराव" if language == "mr" else "Independent Practice"
@@ -2268,15 +2438,29 @@ def build_syllabus_concept_lesson(
             }
             slides_by_stage["practice"] = [practice_slide]
 
-    # Stage 6: Concise revision recap (strictly from verified concept points & mistake takeaway)
+    # Stage 6: Concise revision recap (strictly from verified concept points & POSITIVE avoid takeaway).
+    # Never place a raw common mistake sentence directly into revision takeaways.
     if style_obj.include_revision and not c_miss and c_body:
         recap_items = list(c_body[:3])
-        if cm_body and cm_body[0] != "MISSING":
-            recap_items.append(cm_body[0])
+        explicit_tip = ""
+        if isinstance(raw_cm, dict):
+            tip_raw = raw_cm.get("revision_tip") or raw_cm.get("correct_action")
+            if isinstance(tip_raw, str) and tip_raw.strip() and tip_raw.strip().upper() != "MISSING":
+                explicit_tip = tip_raw.strip()
+        if explicit_tip:
+            recap_items.append(explicit_tip)
+        elif cm_body and cm_body[0] != "MISSING":
+            _avoid_hints = ("टाळा", "करू नका", "वाचू नका", "निवडू नका", "नको", "avoid", "don't", "do not", "never")
+            _cm0 = cm_body[0].strip()
+            if any(h in _cm0.lower() for h in _avoid_hints):
+                recap_items.append(_cm0)
+            else:
+                _prefix = "टाळा: " if language == "mr" else "Avoid: "
+                recap_items.append(f"{_prefix}{_cm0}")
         r_heading = "उजळणी — मुख्य मुद्दे" if language == "mr" else "Quick Revision"
         r_lead = leads.get("revision") or (
-            "आजचे मुख्य मुद्दे एका दृष्टीक्षेपात पाहूया."
-            if language == "mr" else "Here is your quick revision checklist."
+            "चला, आज शिकलेले महत्त्वाचे मुद्दे पटकन लक्षात ठेवूया."
+            if language == "mr" else "Let us quickly lock in today's key points."
         )
         r_say: list[Any] = [f"n:{_spoken(r_lead, language, subject=subject)}|0.4"]
         for ri, rtxt in enumerate(recap_items, 1):
@@ -2314,9 +2498,9 @@ def build_syllabus_concept_lesson(
     visual_asset_summary = apply_visual_asset_selection(
         slides,
         template=template,
-        subject=subject.strip() or ("marathi" if language == "mr" else ""),
+        subject=resolved_subject,
         language=language,
-        concept_family=str(syllabus_row.get("concept_family") or template.get("concept_family") or ""),
+        concept_family=resolved_concept_family,
     )
 
     from vlp.educational_qa import check_lesson_structure_and_explanations
@@ -2786,7 +2970,14 @@ def build_syllabus_episode_lesson(
                     if not _is_missing_value(v):
                         dst_sec[k] = copy.deepcopy(v)
         if isinstance(teacher_tpl.get("mcqs"), list) and teacher_tpl["mcqs"]:
+            from vlp.reading_evidence import material, retain_reading
+
+            prepared_questions = template.get("mcqs") or []
             template["mcqs"] = copy.deepcopy(teacher_tpl["mcqs"])
+            if not material(teacher_tpl)[1]:
+                for override in template["mcqs"]:
+                    if isinstance(override, dict):
+                        retain_reading(override, prepared_questions)
         for extra_k, extra_v in teacher_tpl.items():
             if extra_k not in _LESSON_SECTIONS and extra_k != "mcqs":
                 template[extra_k] = copy.deepcopy(extra_v)
@@ -2875,12 +3066,16 @@ def render_block_reason(lesson_data: dict[str, Any]) -> str | None:
         return None
     missing = [str(m) for m in (meta.get("missing_explanations") or [])]
     answer_errors = [str(e) for e in (meta.get("answer_verification_errors") or [])]
-    if meta.get("render_blocked") or missing or answer_errors:
+    from vlp.educational_qa import check_lesson_structure_and_explanations
+
+    blockers = [f.message for f in check_lesson_structure_and_explanations(lesson_data) if f.severity == "blocking"]
+    if meta.get("render_blocked") or missing or answer_errors or blockers:
         parts: list[str] = []
         if missing:
             parts.append("MISSING teacher explanation: " + ", ".join(missing))
         if answer_errors:
             parts.append("Answer verification failed: " + "; ".join(answer_errors))
+        parts.extend(blockers)
         if not parts:
             parts.append("MISSING required content")
         return " | ".join(parts) + ". Rendering is blocked."

@@ -286,12 +286,18 @@ def duration_budget_for_syllabus_weight(
     *,
     concept_complexity: str = "medium",
     depth_profile: str | None = None,
+    source_length_lines: int = 0,
+    worked_examples_count: int = 0,
+    assessment_items_count: int = 0,
 ) -> dict[str, Any]:
-    """Compute an honest target duration (usually 3-6 min / 180-360s) from syllabus weight,
-    concept complexity, and teaching depth where available.
+    """Compute an honest adaptive duration budget (typically 3-6 min / 180-360s).
+
+    May exceed 6 minutes (up to 12 min / 720s) when educationally justified by explicit
+    ``deep`` depth, lengthy source material (passages/poems/dialogues), multiple worked
+    demonstrations, or additional independent practice/assessment items.
 
     - Uses verified subtopic_weight_pct when present; never fabricates one when None.
-    - Higher syllabus weight, complexity, or teaching depth gets more time (capped honestly).
+    - Higher syllabus weight, complexity, depth, or content scope gets more time honestly.
     - Lower weight or quick depth stays concise without padding (no_padding=True).
     """
     if unit_weight_pct < 0 or unit_weight_pct > 100:
@@ -320,10 +326,42 @@ def duration_budget_for_syllabus_weight(
     depth_shift = _DEPTH_DURATION_SHIFTS.get(explicit_profile, 0.0) if explicit_profile else 0.0
 
     adjusted = base_seconds * (1.0 + complexity_shift + depth_shift)
-    target_seconds = max(180, min(360, round(adjusted)))
+
+    # Justified adaptive extensions for rich content (never used as filler padding).
+    reasons: list[str] = []
+    extra_seconds = 0.0
+    src_lines = max(0, int(source_length_lines or 0))
+    if src_lines > 0:
+        extra_seconds += min(120.0, src_lines * 8.0)
+        reasons.append(f"source_material({src_lines}_lines)")
+    ex_count = max(0, int(worked_examples_count or 0))
+    if ex_count > 3:
+        extra_seconds += min(90.0, (ex_count - 3) * 20.0)
+        reasons.append(f"worked_examples({ex_count})")
+    asmt_count = max(0, int(assessment_items_count or 0))
+    if asmt_count > 2:
+        extra_seconds += min(150.0, (asmt_count - 2) * 35.0)
+        reasons.append(f"assessment_practice({asmt_count}_items)")
+    if explicit_profile == "deep":
+        reasons.append("deep_profile")
+    elif complexity_key == "high":
+        reasons.append("high_complexity")
+
+    allow_over_six = bool(extra_seconds > 0 or explicit_profile == "deep")
+    cap_seconds = 720 if allow_over_six else 360
+    target_seconds = max(180, min(cap_seconds, round(adjusted + extra_seconds)))
     min_seconds = max(120, target_seconds - 45)
-    max_seconds = min(420, target_seconds + 30) if explicit_profile == "deep" else min(360, target_seconds + 30)
-    profile_name = explicit_profile or ("quick" if target_seconds <= 220 else "standard")
+    max_cap = 720 if (allow_over_six or target_seconds > 360) else 360
+    max_seconds = min(max_cap, target_seconds + (60 if allow_over_six else 30))
+    exceeds_six = target_seconds > 360
+    profile_name = explicit_profile or (
+        "deep" if target_seconds > 420 else ("quick" if target_seconds <= 220 else "standard")
+    )
+    justification = (
+        "Adaptive duration extended beyond 6 minutes for: " + ", ".join(reasons)
+        if exceeds_six and reasons
+        else ("Within standard 3-6 minute range." if 180 <= target_seconds <= 360 else "Short complete concept.")
+    )
     return {
         "unit_weight_pct": float(unit_weight_pct),
         "subtopic_weight_pct": float(subtopic_weight_pct) if subtopic_weight_pct is not None else None,
@@ -334,6 +372,8 @@ def duration_budget_for_syllabus_weight(
         "max_seconds": max_seconds,
         "target_minutes": round(target_seconds / 60.0, 2),
         "depth_profile": profile_name,
+        "exceeds_six_minutes_justified": exceeds_six,
+        "duration_justification": justification,
         "no_padding": True,
         "allow_short_without_padding": True,
     }

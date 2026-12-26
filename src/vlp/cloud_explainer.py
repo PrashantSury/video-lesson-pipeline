@@ -1,9 +1,11 @@
-"""Optional free-tier cloud AI explanation drafters (Gemini & Groq).
+"""Optional free-tier cloud AI explanation drafters (Gemini, Groq & OpenRouter).
 
 Strictly opt-in under VLP's local-first V2-D3 policy:
 - Local Ollama remains the default.
-- API keys are read only from environment variables (GEMINI_API_KEY / GROQ_API_KEY),
-  never hardcoded, logged, printed, or returned to the browser.
+- API keys are read only from environment variables (GEMINI_API_KEY / GROQ_API_KEY /
+  OPENROUTER_API_KEY), never hardcoded, logged, printed, or returned to the browser.
+- OpenRouter is restricted strictly to free-tier models (``openrouter/free`` or ``:free``
+  suffix) so paid models are never silently invoked.
 - Callers must enforce explicit user consent before sending any prompt externally.
 - Reuses ollama_explainer's prompt builder, JSON parser, and missing-field applier so
   teacher-written text is never overwritten and every draft stays NEEDS_REVIEW.
@@ -14,6 +16,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from typing import Any
@@ -21,6 +24,7 @@ from typing import Any
 from vlp import ollama_explainer
 
 CLOUD_TIMEOUT_S = 60.0
+CLOUD_MAX_RETRIES = 1
 _READ_LIMIT = 4 * 1024 * 1024
 
 CLOUD_PROVIDERS: dict[str, dict[str, Any]] = {
@@ -38,7 +42,21 @@ CLOUD_PROVIDERS: dict[str, dict[str, Any]] = {
         "models": ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"),
         "signup_hint": "Get a free key at Groq Console (console.groq.com/keys) and set GROQ_API_KEY in .env.",
     },
+    "openrouter": {
+        "label": "OpenRouter (Free Tier)",
+        "env_var": "OPENROUTER_API_KEY",
+        "default_model": "openrouter/free",
+        "models": ("openrouter/free",),
+        "free_only": True,
+        "signup_hint": "Get a free key at OpenRouter (openrouter.ai/keys) and set OPENROUTER_API_KEY in .env.",
+    },
 }
+
+
+def is_free_openrouter_model(model: str) -> bool:
+    """Return True only for OpenRouter's free router or explicit ``:free`` model slugs."""
+    slug = (model or "").strip().lower()
+    return slug == "openrouter/free" or slug.endswith(":free")
 
 
 def _api_key(provider: str) -> str:
@@ -113,6 +131,134 @@ def _call_groq(prompt: str, *, model: str, api_key: str, timeout: float) -> str:
     return str(msg.get("content") or "")
 
 
+def _call_openrouter(prompt: str, *, model: str, api_key: str, timeout: float) -> str:
+    if not is_free_openrouter_model(model):
+        raise ValueError(
+            f"Refusing non-free OpenRouter model '{model}'. Only 'openrouter/free' or ':free' slugs are allowed."
+        )
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.3,
+        "response_format": {"type": "json_object"},
+        "provider": {"require_parameters": True},
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "X-Title": "VLP-Studio",
+    }
+    data = _post_json(url, body, headers, timeout)
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices:
+        raise ValueError("OpenRouter returned no choices.")
+    msg = choices[0].get("message") or {}
+    return str(msg.get("content") or "")
+
+
+def _call_cloud_provider(pid: str, prompt: str, *, model: str, api_key: str, timeout: float) -> str:
+    if pid == "gemini":
+        return _call_gemini(prompt, model=model, api_key=api_key, timeout=timeout)
+    if pid == "groq":
+        return _call_groq(prompt, model=model, api_key=api_key, timeout=timeout)
+    if pid == "openrouter":
+        return _call_openrouter(prompt, model=model, api_key=api_key, timeout=timeout)
+    raise ValueError(f"Unsupported cloud provider '{pid}'.")
+
+
+def _call_with_bounded_retry(
+    pid: str,
+    prompt: str,
+    *,
+    model: str,
+    api_key: str,
+    timeout: float,
+    max_retries: int = CLOUD_MAX_RETRIES,
+) -> str:
+    attempt = 0
+    while True:
+        try:
+            return _call_cloud_provider(pid, prompt, model=model, api_key=api_key, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (429, 502, 503, 504) and attempt < max_retries:
+                attempt += 1
+                time.sleep(0.5 * attempt)
+                continue
+            raise
+
+
+def call_cloud_json(
+    prompt: str,
+    *,
+    provider: str,
+    model: str | None = None,
+    timeout: float = CLOUD_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Low-level shared JSON call across Gemini, Groq, and free-tier OpenRouter."""
+    pid = provider.strip().lower()
+    if pid not in CLOUD_PROVIDERS:
+        valid = ", ".join(sorted(CLOUD_PROVIDERS))
+        return {
+            "ok": False,
+            "provider": pid,
+            "model": "",
+            "data": None,
+            "error": f"Unknown cloud AI provider '{provider}'. Supported: {valid}.",
+        }
+    spec = CLOUD_PROVIDERS[pid]
+    key = _api_key(pid)
+    if not key:
+        return {
+            "ok": False,
+            "provider": pid,
+            "model": str(model or spec["default_model"]),
+            "data": None,
+            "error": f"{spec['env_var']} is not set. {spec['signup_hint']}",
+        }
+    chosen_model = str(model or spec["default_model"]).strip()
+    if pid == "openrouter":
+        if not is_free_openrouter_model(chosen_model):
+            return {
+                "ok": False,
+                "provider": pid,
+                "model": chosen_model,
+                "data": None,
+                "error": f"OpenRouter model '{chosen_model}' is not free-tier. Use 'openrouter/free' or a ':free' model slug.",
+            }
+    elif chosen_model not in spec["models"]:
+        chosen_model = str(spec["default_model"])
+    try:
+        raw_text = _call_with_bounded_retry(pid, prompt, model=chosen_model, api_key=key, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            msg = f"{spec['label']} free-tier rate limit reached (HTTP 429). Wait a minute and try again."
+        elif exc.code == 402:
+            msg = f"{spec['label']} requires credits (HTTP 402). Paid models are disabled in free-tier mode."
+        elif exc.code in (401, 403):
+            msg = f"{spec['label']} rejected the API key (HTTP {exc.code}). Check {spec['env_var']} in .env."
+        else:
+            msg = f"{spec['label']} returned HTTP {exc.code}. Nothing was changed."
+        return {"ok": False, "provider": pid, "model": chosen_model, "data": None, "error": msg}
+    except Exception as exc:
+        return {
+            "ok": False,
+            "provider": pid,
+            "model": chosen_model,
+            "data": None,
+            "error": f"{spec['label']} request failed: {exc}. Nothing was changed.",
+        }
+    parsed = ollama_explainer.parse_model_json(raw_text)
+    if parsed is None:
+        return {
+            "ok": False,
+            "provider": pid,
+            "model": chosen_model,
+            "data": None,
+            "error": f"{spec['label']} did not return valid JSON. Nothing was changed.",
+        }
+    return {"ok": True, "provider": pid, "model": chosen_model, "data": parsed, "error": ""}
+
+
 def draft_missing_explanations_cloud(
     lesson_data: dict[str, Any],
     *,
@@ -147,7 +293,20 @@ def draft_missing_explanations_cloud(
             "warnings": [f"{spec['env_var']} is not set. {spec['signup_hint']}"],
         }
     chosen_model = str(model or spec["default_model"]).strip()
-    if chosen_model not in spec["models"]:
+    if pid == "openrouter":
+        if not is_free_openrouter_model(chosen_model):
+            return {
+                "ok": False,
+                "provider": pid,
+                "model": chosen_model,
+                "lesson": lesson_data,
+                "filled_fields": [],
+                "skipped_fields": [],
+                "warnings": [
+                    f"OpenRouter model '{chosen_model}' is not free-tier. Use 'openrouter/free' or a ':free' model slug."
+                ],
+            }
+    elif chosen_model not in spec["models"]:
         chosen_model = str(spec["default_model"])
 
     updated = copy.deepcopy(lesson_data)
@@ -165,50 +324,19 @@ def draft_missing_explanations_cloud(
         }
 
     prompt = ollama_explainer.build_prompt(tpl, slots, language=language)
-    try:
-        raw_text = (
-            _call_gemini(prompt, model=chosen_model, api_key=key, timeout=timeout)
-            if pid == "gemini"
-            else _call_groq(prompt, model=chosen_model, api_key=key, timeout=timeout)
-        )
-    except urllib.error.HTTPError as exc:
-        if exc.code == 429:
-            msg = f"{spec['label']} free-tier rate limit reached (HTTP 429). Wait a minute and try again."
-        elif exc.code in (401, 403):
-            msg = f"{spec['label']} rejected the API key (HTTP {exc.code}). Check {spec['env_var']} in .env."
-        else:
-            msg = f"{spec['label']} returned HTTP {exc.code}. Nothing was changed."
+    call_res = call_cloud_json(prompt, provider=pid, model=chosen_model, timeout=timeout)
+    if not call_res["ok"]:
         return {
             "ok": False,
             "provider": pid,
             "model": chosen_model,
             "lesson": lesson_data,
             "filled_fields": [],
-            "skipped_fields": [],
-            "warnings": [msg],
+            "skipped_fields": [str(s["field"]) for s in slots] if "JSON" in str(call_res["error"]) else [],
+            "warnings": [str(call_res["error"])],
         }
-    except Exception as exc:
-        return {
-            "ok": False,
-            "provider": pid,
-            "model": chosen_model,
-            "lesson": lesson_data,
-            "filled_fields": [],
-            "skipped_fields": [],
-            "warnings": [f"{spec['label']} request failed: {exc}. Nothing was changed."],
-        }
-
-    reply = ollama_explainer.parse_model_json(raw_text)
-    if reply is None:
-        return {
-            "ok": False,
-            "provider": pid,
-            "model": chosen_model,
-            "lesson": lesson_data,
-            "filled_fields": [],
-            "skipped_fields": [str(s["field"]) for s in slots],
-            "warnings": [f"{spec['label']} did not return valid JSON. Nothing was changed."],
-        }
+    reply = call_res["data"]
+    assert isinstance(reply, dict)
 
     filled: list[str] = []
     skipped: list[str] = []

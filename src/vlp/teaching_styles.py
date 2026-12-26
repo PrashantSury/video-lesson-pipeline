@@ -259,11 +259,11 @@ TEACHING_STYLES: dict[str, TeachingStyle] = {
         include_revision=True,
         stage_order=("concept", "examples", "common_mistake", "mcq", "practice", "revision"),
         narration_lead_mr={
-            "concept": "आपण संकल्पना, उदाहरणे आणि परीक्षेतील युक्ती एकत्र पाहणार आहोत.",
-            "examples": "आता या जोड्यांमधून नियम स्पष्ट करूया.",
+            "concept": "एक सोपा प्रश्न मनात ठेवा — या संकल्पनेचा मूळ नियम नेमका काय आहे? चला शोधूया.",
+            "examples": "आता प्रत्यक्ष उदाहरणातून हा नियम कसा लागू होतो ते पाहूया.",
             "common_mistake": "इथे परीक्षेत होणारी चूक आधीच टाळूया.",
             "practice": "आता तुम्ही स्वतः सोडवून पहा.",
-            "revision": "शेवटी महत्त्वाचे मुद्दे एका दृष्टीक्षेपात पाहूया.",
+            "revision": "चला, आज शिकलेले महत्त्वाचे मुद्दे पटकन लक्षात ठेवूया.",
         },
         narration_lead_en={
             "concept": "Let us combine the core idea, visual examples, and exam strategy.",

@@ -32,7 +32,18 @@ from vlp.render.theme import theme_shows_progress
 from vlp.tts import SR
 from vlp.util import atomic_write_json, now_iso, read_json, sha256_file, sha256_json
 
-LAYOUT_REVISION = 1  # changes to text fitting affect both cached chunks and the assembled video
+LAYOUT_REVISION = 2  # word-level timing and evidence cards change rendered pixels
+
+
+def local_segment(segment: dict[str, Any], origin: float) -> dict[str, Any]:
+    """Keep narration and word boundaries on the same chunk clock, preserving the episode timeline."""
+    result = dict(segment)
+    for key in ("t0", "t1"):
+        if key in segment:
+            result[key] = round(float(segment[key]) - origin, 4)
+    if isinstance(segment.get("words"), list):
+        result["words"] = [local_segment(w, origin) for w in segment["words"] if isinstance(w, dict)]
+    return result
 
 MANIFEST_VERSION = 1
 CHUNK_DOC = 1

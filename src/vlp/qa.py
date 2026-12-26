@@ -91,16 +91,26 @@ def _exam_prep_completeness(
 
 def _slide_display_text(slide: dict[str, Any]) -> str:
     parts: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw: str) -> None:
+        cleaned = " ".join(raw.split())
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            parts.append(cleaned)
+
     for key in ("heading", "q", "q2", "body", "points", "rows", "options", "reveal_body"):
         val = slide.get(key)
         if isinstance(val, str):
-            parts.append(val)
+            _add(val)
         elif isinstance(val, list):
             for item in val:
                 if isinstance(item, str):
-                    parts.append(item)
+                    _add(item)
                 elif isinstance(item, dict):
-                    parts.extend(str(v) for v in item.values() if isinstance(v, str))
+                    for v in item.values():
+                        if isinstance(v, str):
+                            _add(v)
     return " ".join(parts)
 
 
@@ -136,6 +146,34 @@ def pronunciation_report(ep_dir: Path, lesson: Lesson) -> dict[str, Any]:
     return {"pass": not defects, "status": "PASS" if not defects else "FAIL",
             "value": {"slides_checked": checked, "defect_count": len(defects), "advisory_count": len(notes)},
             "defects": defects, "advisories": notes}
+
+
+def check_instruction_frames(ep_dir: Path, lesson: Lesson) -> list[str]:
+    """Sample the encoded content area after the introduction, excluding title and footer."""
+    path = ep_dir / "work" / "timeline.json"
+    if not path.is_file():
+        return ["Missing render timeline. Rebuild before checking instructional frames."]
+    issues: list[str] = []
+    try:
+        timings = json.loads(path.read_text(encoding="utf-8"))["slides"]
+        for slide, timing in zip(lesson.slides, timings, strict=True):
+            if slide.get("stage") not in {"examples", "source_material"}:
+                continue
+            start, end = float(timing["start"]), float(timing["end"])
+            if end - start < 4:
+                continue
+            for fraction in (0.35, 0.7):
+                at = start + fraction * (end - start)
+                frame = subprocess.run(
+                    ["ffmpeg", "-v", "error", "-ss", f"{at:.3f}", "-i", str(ep_dir / "final.mp4"),
+                     "-frames:v", "1", "-vf", "scale=320:180,crop=300:110:10:50,format=gray",
+                     "-f", "rawvideo", "-"], capture_output=True, check=True, timeout=30,
+                ).stdout
+                if len(frame) != 33000 or max(frame) - min(frame) < 35:
+                    issues.append(f"{slide.get('id')} at {at:.1f}s: empty or low-contrast teaching area. Check cues.")
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as exc:
+        issues.append(f"Cannot verify instructional frames: {exc}")
+    return issues
 
 
 def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, Any], mix_stats: dict[str, Any],
@@ -276,6 +314,9 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
     struct_findings = list(struct_qa.get("findings") or [])
     struct_passed = bool(struct_qa.get("passed", True))
     if meta_block.get("lesson_mode") == "syllabus_concept" or not struct_passed:
+        if meta_block.get("lesson_mode") == "syllabus_concept":
+            frame_issues = check_instruction_frames(ep_dir, lesson)
+            chk("instruction_frames", not frame_issues, frame_issues)
         res["lesson_structure"] = {
             "pass": struct_passed,
             "value": [str(f.get("message") or "") for f in struct_findings],

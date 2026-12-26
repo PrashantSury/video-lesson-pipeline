@@ -303,23 +303,32 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
 
     struct_findings = check_lesson_structure_and_explanations(lesson.data)
     struct_blocking = [f for f in struct_findings if f.severity == "blocking"]
+    struct_finding_dicts: list[dict[str, Any]] = [
+        {
+            "code": f.code,
+            "severity": f.severity,
+            "message": f.message,
+        }
+        for f in struct_findings
+    ]
     lesson_structure_payload = {
         "status": "FAIL" if struct_blocking else "PASS",
         "passed": not struct_blocking,
         "finding_count": len(struct_findings),
         "blocking_count": len(struct_blocking),
-        "findings": [
-            {
-                "code": f.code,
-                "severity": f.severity,
-                "message": f.message,
-            }
-            for f in struct_findings
-        ],
+        "findings": struct_finding_dicts,
     }
+
+    from vlp.ai_enhancer import advisory_educational_qa_findings
+
+    advisory_qa = advisory_educational_qa_findings(
+        lesson.data,
+        deterministic_findings=struct_finding_dicts,
+    )
 
     return {
         "g1a_numeric": g1a_payload,
         "g1b_voice_sync": g1b_payload,
         "lesson_structure": lesson_structure_payload,
+        "advisory_qa": advisory_qa,
     }

@@ -26,6 +26,9 @@ from vlp import syllabus as syllabus_mod
 from vlp.config import Series
 from vlp.manifest import StateStore
 from vlp.source_intelligence import (
+    SCHEMA_VERSION as SOURCE_INTEL_SCHEMA_VERSION,
+)
+from vlp.source_intelligence import (
     canonical_subject_name,
     collect_objective_evidence,
     compute_source_fingerprint,
@@ -643,10 +646,11 @@ def _preserve_teacher_mcqs(
         stem_changed = str(pm.get("q") or "").strip() != str(cur_mcq.get("q") or "").strip()
         opts_changed = list(pm.get("options") or []) != list(cur_mcq.get("options") or [])
         answer_changed = pm.get("answer") != cur_mcq.get("answer")
-        evidence_changed = sources_changed and (stem_changed or opts_changed or answer_changed)
+        passage_changed = pm.get("supporting_passage") != cur_mcq.get("supporting_passage")
+        evidence_changed = passage_changed or (sources_changed and (stem_changed or opts_changed or answer_changed))
 
         if not evidence_changed:
-            for sub in ("q", "options", "answer", "method", "why_right"):
+            for sub in ("q", "options", "answer", "method", "why_right", "evidence_sentences"):
                 pfkey = f"mcqs.{pidx}.{sub}"
                 cfkey = f"mcqs.{idx}.{sub}"
                 if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(pm.get(sub)):
@@ -664,6 +668,8 @@ def _preserve_teacher_mcqs(
         else:
             cur_mcq["source_change_review_required"] = True
             reasons: list[str] = []
+            if passage_changed:
+                reasons.append("supporting passage changed")
             if answer_changed:
                 reasons.append(f"answer changed ({pm.get('answer')} -> {cur_mcq.get('answer')})")
             if stem_changed:
@@ -745,11 +751,13 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
     )
     sources_changed = bool(existing_record and changed_sources)
 
-    # Fast path: if not forced, prepared record exists, no stale bank items, and checksums match.
+    # Fast path: if not forced, prepared record exists, no stale bank items, checksums match,
+    # and the source_intelligence extraction schema version matches.
     if (
         not force
         and existing_record
         and existing_record.get("schema_version") == PREPARED_SCHEMA_VERSION
+        and existing_record.get("extraction_schema_version") == SOURCE_INTEL_SCHEMA_VERSION
         and existing_record.get("source_checksums") == evidence["checksums"]
         and not existing_record.get("stale_bank_items")
     ):
@@ -808,11 +816,15 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         mcqs.append(mcq_entry)
         field_statuses[f"mcqs.{idx}.q"] = "SOURCE_EXTRACTED"
         # A verified answer that points past the extracted options means the printed option
-        # list was not fully read; flag the options for teacher review instead of trusting them.
-        if any(isinstance(a, int) and not 1 <= a <= len(opts) for a in ans_set):
-            field_statuses[f"mcqs.{idx}.options"] = "NEEDS_REVIEW"
-        else:
-            field_statuses[f"mcqs.{idx}.options"] = "SOURCE_EXTRACTED"
+        # list was not fully read; also flag overly long or OCR-noisy options for teacher review.
+        from vlp.educational_qa import _OCR_NOISE_PATTERNS, MAX_MCQ_OPTION_CHARS
+
+        opts_need_review = any(isinstance(a, int) and not 1 <= a <= len(opts) for a in ans_set) or any(
+            len(str(o or "").strip()) > MAX_MCQ_OPTION_CHARS
+            or any(pat.search(str(o or "")) for pat, _ in _OCR_NOISE_PATTERNS)
+            for o in opts
+        )
+        field_statuses[f"mcqs.{idx}.options"] = "NEEDS_REVIEW" if opts_need_review else "SOURCE_EXTRACTED"
         if ver_status == "verified":
             field_statuses[f"mcqs.{idx}.answer"] = "VERIFIED"
         elif ver_status == "conflicting":
@@ -944,6 +956,7 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
 
     record: dict[str, Any] = {
         "schema_version": PREPARED_SCHEMA_VERSION,
+        "extraction_schema_version": SOURCE_INTEL_SCHEMA_VERSION,
         "series": series.name,
         "episode_id": episode_id,
         "syllabus_objective_id": objective_id,

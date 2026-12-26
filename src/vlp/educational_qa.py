@@ -687,8 +687,64 @@ FILLER_HEADINGS: frozenset[str] = frozenset({
 })
 
 
+_OCR_NOISE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\d\s*%\s*\d+\s*>\s*\d+\s*:\s*\d+\)"), "corrupt numeric footer"),
+    (re.compile(r"\ufffd"), "replacement character U+FFFD"),
+    (re.compile(r"(?:^|\s)कः(?:\s|$)"), "stray OCR marker 'कः'"),
+    (re.compile(r"\?\s+क(?:\s|$)"), "stray OCR option prefix 'क' after '?'"),
+    (re.compile(r"अर्थारा"), "OCR typo 'अर्थारा' (expected 'अर्थाचा')"),
+    (re.compile(r"\b0101-[^\s]+"), "PDF footer leak '0101-...'"),
+    (re.compile(r"म\.1\.0\."), "PDF footer leak 'म.1.0.'"),
+    (re.compile(r"\s+\d{1,2}\.\s+(?:पुढील|खालील)"), "embedded next-question leak inside slide text"),
+    (re.compile(r"(?:[0-9][\u0966-\u096F]|[\u0966-\u096F][0-9])"), "mixed ASCII/Devanagari OCR digits"),
+    (re.compile(r"[\u0966-\u096F0-9]+%\)"), "stray OCR percentage-bracket noise"),
+)
+MAX_MCQ_OPTION_CHARS = 110
+_CONTRADICTORY_RIGHT_HINTS: tuple[str, ...] = (
+    "चुकीचा आहे",
+    "चुकीचे आहे",
+    "चुकीची आहे",
+    "अयोग्य आहे",
+    "is incorrect",
+    "is wrong",
+)
+_FILLER_EXAMPLE_PHRASES: tuple[str, ...] = (
+    "छोटा लेख वाचून विचारलेल्या प्रश्नांची उत्तरे शोधणे",
+    "उतारे वाचून घटनांचा क्रम लावणे",
+)
+_AVOIDANCE_PREFIX_HINTS: tuple[str, ...] = (
+    "टाळा",
+    "करू नका",
+    "वाचू नका",
+    "निवडू नका",
+    "लिहू नका",
+    "नको",
+    "avoid",
+    "don't",
+    "do not",
+    "never",
+)
+_PASSAGE_REQUIRED_FAMILIES: frozenset[str] = frozenset({
+    "comprehension_passage",
+    "comprehension_poetry",
+    "comprehension_dialogue",
+    "comprehension_advertisement",
+})
+
+
+def _is_comprehension_lesson(meta: Mapping[str, Any], lesson: Mapping[str, Any]) -> bool:
+    family = str(meta.get("concept_family") or "").strip().lower()
+    if family in _PASSAGE_REQUIRED_FAMILIES:
+        return True
+    title = str(lesson.get("title") or meta.get("objective_title") or "").strip().lower()
+    return any(tok in title for tok in ("उतारा", "कविता", "संवाद", "जाहिरात", "passage comprehension"))
+
+
 def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[Finding]:
-    """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations."""
+    """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations,
+    plus Step 2 checks for OCR noise, self-contradictory MCQ rationales, filler examples, and missing passages."""
+    from vlp.reading_evidence import negative, unexplained_negative
+
     findings: list[Finding] = []
     slides = [s for s in (lesson.get("slides") or []) if isinstance(s, Mapping)]
     raw_meta = lesson.get("meta")
@@ -728,6 +784,37 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                     f"Slide {sid} narration contains MISSING placeholder.",
                 ))
 
+        # Step 2: OCR artifact detection in displayed text fields and narration.
+        text_blobs: list[str] = []
+        for tkey in ("heading", "title", "q", "why", "why_right", "method", "source_passage", "explanation"):
+            tval = sl.get(tkey)
+            if isinstance(tval, str) and tval.strip():
+                text_blobs.append(tval)
+        for lkey in ("options", "points", "body", "say"):
+            lval = sl.get(lkey)
+            if isinstance(lval, list):
+                text_blobs.extend(str(item) for item in lval if isinstance(item, str) and item.strip())
+        text_blobs.extend(str(step.get("text") or "") for step in sl.get("why_steps") or [] if isinstance(step, dict))
+        combined_text = " \n ".join(text_blobs)
+        for pat, desc in _OCR_NOISE_PATTERNS:
+            if pat.search(combined_text):
+                findings.append(Finding(
+                    "ocr_artifact_detected",
+                    "blocking",
+                    f"Slide {sid} contains {desc}. Clean source text before rendering.",
+                ))
+
+        # Step 2: Instruction-only filler example detection.
+        if str(sl.get("stage") or sl.get("section_id") or "") == "examples":
+            for item in sl.get("points") or sl.get("body") or []:
+                if isinstance(item, str) and any(phrase in item for phrase in _FILLER_EXAMPLE_PHRASES):
+                    findings.append(Finding(
+                        "filler_example",
+                        "blocking",
+                        f"Slide {sid} example repeats a generic instruction instead of a concrete example: '{item.strip()}'.",
+                    ))
+                    break
+
     if str(meta.get("lesson_mode") or "") == "syllabus_concept":
         stages_present = {str(sl.get("stage") or sl.get("section_id") or "") for sl in slides}
         for req in ("concept", "examples", "common_mistake", "mcq"):
@@ -737,16 +824,94 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                     "blocking",
                     f"Syllabus concept lesson is missing required stage '{req}'.",
                 ))
+        if _is_comprehension_lesson(meta, lesson):
+            has_passage = False
+            visible: list[str] = []
+            previous_was_source = False
+            for scene in slides:
+                if scene.get("stage") == "source_material" or scene.get("kind") in {"passage", "poem", "dialogue"}:
+                    if not previous_was_source:
+                        visible.clear()
+                    body = scene.get("body") or []
+                    visible.extend([body] if isinstance(body, str) else [str(x) for x in body])
+                    previous_was_source = True
+                    has_passage |= bool(" ".join(visible).strip())
+                    continue
+                previous_was_source = False
+                if scene.get("kind") != "mcq":
+                    continue
+                name = scene.get("id", "?")
+                shown = " ".join(" ".join(visible).split())
+                quotes = [str(step.get("text") or "") for step in scene.get("why_steps") or []
+                          if isinstance(step, dict) and step.get("kind") == "evidence"]
+                if not quotes or any(not q.strip() or " ".join(q.split()) not in shown for q in quotes):
+                    findings.append(Finding(
+                        "missing_visible_evidence", "blocking",
+                        f"MCQ {name} needs a quoted clue from the preceding reading. Check the source and rebuild.",
+                    ))
+                if unexplained_negative(str(scene.get("q") or ""), str(scene.get("why_right") or "")):
+                    findings.append(Finding(
+                        "unexplained_negative_selection", "blocking",
+                        f"MCQ {name} must explain the negative selection against the source. Review the reasoning.",
+                    ))
+            if not has_passage:
+                findings.append(Finding(
+                    "missing_source_passage",
+                    "blocking",
+                    "Comprehension lesson does not include a visible source "
+                    "passage/poem/dialogue/advertisement for evidence-based solving.",
+                ))
+
+        # Step 2/A: Never present a raw common mistake verbatim as a recommended revision takeaway.
+        mistake_points: set[str] = set()
+        for sl in slides:
+            if str(sl.get("stage") or sl.get("section_id") or "") == "common_mistake":
+                for pt in sl.get("points") or sl.get("body") or []:
+                    if isinstance(pt, str) and pt.strip():
+                        mistake_points.add(pt.strip())
+        if mistake_points:
+            for sl in slides:
+                if str(sl.get("stage") or sl.get("section_id") or "") in ("revision", "recap") or sl.get("kind") == "recap":
+                    for item in sl.get("items") or sl.get("points") or sl.get("body") or []:
+                        if isinstance(item, str):
+                            item_s = item.strip()
+                            if item_s in mistake_points and not any(h in item_s.lower() for h in _AVOIDANCE_PREFIX_HINTS):
+                                findings.append(Finding(
+                                    "mistake_as_revision_takeaway",
+                                    "blocking",
+                                    f"Revision slide {sl.get('id') or '?'} repeats common mistake "
+                                    f"verbatim without avoidance framing: '{item_s[:100]}'.",
+                                ))
         for sl in slides:
             if sl.get("kind") in ("mcq", "practice"):
                 sid = str(sl.get("id") or "?")
                 raw_opts = sl.get("options")
                 opts: list[Any] = raw_opts if isinstance(raw_opts, list) else []
+                for o_idx, opt in enumerate(opts, start=1):
+                    opt_s = str(opt or "").strip()
+                    if len(opt_s) > MAX_MCQ_OPTION_CHARS:
+                        findings.append(Finding(
+                            "mcq_option_too_long",
+                            "blocking",
+                            f"MCQ {sid} option {o_idx} is {len(opt_s)} chars (max {MAX_MCQ_OPTION_CHARS}); "
+                            "shorten or clean leaked OCR text before rendering.",
+                        ))
                 ans = sl.get("answer")
                 if not str(sl.get("method") or "").strip():
                     findings.append(Finding("missing_explanation", "blocking", f"MCQ {sid} missing 'method'."))
-                if not str(sl.get("why_right") or "").strip():
+                why_right_text = str(sl.get("why_right") or "").strip()
+                if not why_right_text:
                     findings.append(Finding("missing_explanation", "blocking", f"MCQ {sid} missing 'why_right'."))
+                else:
+                    stem_low = str(sl.get("q") or "").strip().lower()
+                    wr_low = why_right_text.lower()
+                    is_negative_q = negative(stem_low)
+                    if not is_negative_q and any(h in wr_low for h in _CONTRADICTORY_RIGHT_HINTS):
+                        findings.append(Finding(
+                            "contradictory_rationale",
+                            "blocking",
+                            f"MCQ {sid} why_right contradicts a positive question stem: '{why_right_text[:120]}'.",
+                        ))
                 raw_paper_ref = str(sl.get("paper_ref") or "").strip()
                 has_paper_ref = bool(raw_paper_ref) and raw_paper_ref.upper() != "MISSING"
                 raw_qref = sl.get("question_ref")

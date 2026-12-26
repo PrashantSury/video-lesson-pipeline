@@ -2,6 +2,23 @@
 
 ## Current controlling checkpoint — 25 Dec 2026
 
+### Mandatory Educational Depth and Adaptive Video Duration (26 Dec 2026 overlay)
+
+No new sprint is created and completed development is preserved. Across the remaining
+applicable work (**Depth Profiles**, **Pedagogy Planner**, **Teaching Bank**, **lesson
+composition**, **narration**, **assessment**, **optional LLM orchestration**, and
+**Dashboard workflows**):
+
+- Videos typically range from **3–6 minutes (180–360s)** and **may exceed 6 minutes** when
+  educationally justified by concept complexity, syllabus weight, source length, worked
+  demonstrations, or independent practice.
+- Include sufficient complete passages, poem stanza explanations, worked examples, and
+  unseen independent practice according to the concept's complexity — never truncate
+  essential teaching content to hit a cap and never add filler padding to reach a minimum.
+- Verify through **actual generated videos** during the existing qualification phase
+  (`st-1-1`, `st-1-2`, `st-2-2`, plus representative grammar, Maths, English, and IQ
+  lessons).
+
 Follow the [mandatory lifecycle integration and execution order](20-educational-quality-wiring.md#mandatory-lifecycle-integration-and-execution-order--25-dec-2026) and the [retrospective wiring audit on `6c73cec`](20-educational-quality-wiring.md#retrospective-wiring-audit--25-dec-2026-baseline-6c73cec). Baseline `main` is **`6c73cec`** (synced with `origin/main`), which includes Milestone 1 (`fd4e327`), Milestone 2 (`ab3f5b6`), generalized new-series auto-prep (`11c8fbc`), and the video-quality benchmark pass (`6c73cec`). Do not repeat completed work, create duplicate engines, or introduce a new sprint.
 
 Remaining execution order (scoped approval required before runtime changes):

@@ -1,4 +1,5 @@
 /* VLP Lesson Studio — Unified 3-Stage Minimal UI */
+import { rememberRun } from "./planner.js";
 
 function esc(value) {
   const span = document.createElement("span");
@@ -69,7 +70,7 @@ export async function showStudio(container, options = {}) {
     pullingModel: "",
     pullMessage: "",
     settings: {
-      aiProvider: "ollama", // "ollama" | "gemini" | "groq"
+      aiProvider: "ollama", // "ollama" | "gemini" | "groq" | "openrouter"
       useOllama: true,
       ollamaModel: "",
       cloudModel: "",
@@ -139,13 +140,14 @@ export async function showStudio(container, options = {}) {
       let savedProvider = "";
       try {
         const v = localStorage.getItem("vlp-ai-provider");
-        if (v === "groq" || v === "gemini" || v === "ollama") savedProvider = v;
+        if (v === "groq" || v === "gemini" || v === "openrouter" || v === "ollama") savedProvider = v;
       } catch { /* Session only. */ }
       if (savedProvider) {
         state.settings.aiProvider = savedProvider;
       } else if (state.settings.aiProvider === "ollama") {
         if (state.cloud?.providers?.groq?.configured) state.settings.aiProvider = "groq";
         else if (state.cloud?.providers?.gemini?.configured) state.settings.aiProvider = "gemini";
+        else if (state.cloud?.providers?.openrouter?.configured) state.settings.aiProvider = "openrouter";
       }
       if (!state.settings.ollamaModel && state.ollama.recommended_model) {
         state.settings.ollamaModel = state.ollama.recommended_model;
@@ -222,7 +224,13 @@ export async function showStudio(container, options = {}) {
           state.topicStatus.steps = res.steps;
         }
         if (res.status === "queued") {
-          setBanner("Video generation started. Preview will appear automatically when ready.", "success");
+          if (res.run_id) rememberRun(res.run_id, seriesKey);
+          setBanner(
+            res.run_id
+              ? `Video generation started (batch ${res.run_id}). Preview will appear automatically when ready — or monitor in Admin → Batch.`
+              : "Video generation started. Preview will appear automatically when ready.",
+            "success",
+          );
           clearPoll();
           state.pollTimer = setTimeout(() => loadTopicStatus(seriesKey, episodeId).then(render), 3000);
         } else if (res.status === "needs_content") {
@@ -236,7 +244,11 @@ export async function showStudio(container, options = {}) {
             : "Some required fields are still missing or need review (e.g. concept points, examples, common mistake points, or MCQs). Open Edit Text / Tweak Style → Full Editor (Admin) to complete them.";
           setBanner(msg, "info");
         } else if (res.status === "busy") {
-          setBanner("Another video render is already running. Wait a moment and try Regenerate Video.", "error");
+          const stepNote = Array.isArray(res.steps) ? String(res.steps[3]?.note || "").trim() : "";
+          setBanner(
+            stepNote || res.message || "Another video render is already running. Wait a moment and try Regenerate Video.",
+            "error",
+          );
         } else {
           setBanner("Lesson rebuilt and ready.", "success");
         }
@@ -281,8 +293,8 @@ export async function showStudio(container, options = {}) {
         ? `Ollama Local Ready${state.settings.ollamaModel || state.ollama.recommended_model ? " (" + (state.settings.ollamaModel || state.ollama.recommended_model) + ")" : ""}`
         : "Ollama Off")
       : (cloudMeta?.configured
-        ? `${aiProvider === "gemini" ? "Gemini Free" : "Groq Free"} (Cloud)`
-        : `${aiProvider === "gemini" ? "Gemini" : "Groq"} Key Missing`);
+        ? `${aiProvider === "gemini" ? "Gemini Free" : (aiProvider === "openrouter" ? "OpenRouter Free" : "Groq Free")} (Cloud)`
+        : `${aiProvider === "gemini" ? "Gemini" : (aiProvider === "openrouter" ? "OpenRouter" : "Groq")} Key Missing`);
 
     const styleOptions = state.teachingStyles.map(st => {
       const sid = st.style_id || st.id || "";
@@ -353,6 +365,7 @@ export async function showStudio(container, options = {}) {
                 <option value="ollama"${aiProvider === "ollama" ? " selected" : ""}>Local Ollama (Default · Offline)</option>
                 <option value="gemini"${aiProvider === "gemini" ? " selected" : ""}>Google Gemini Free Tier (Cloud · ${cloudMap.gemini?.configured ? "Key Set" : "Key Missing"})</option>
                 <option value="groq"${aiProvider === "groq" ? " selected" : ""}>Groq Free Tier (Cloud · ${cloudMap.groq?.configured ? "Key Set" : "Key Missing"})</option>
+                <option value="openrouter"${aiProvider === "openrouter" ? " selected" : ""}>OpenRouter Free Tier (Cloud · ${cloudMap.openrouter?.configured ? "Key Set" : "Key Missing"})</option>
               </select>
               ${cloudMeta && !cloudMeta.configured ? `<span style="font-size:11.5px;color:var(--warning)">${esc(cloudMeta.signup_hint || "")}</span>` : ""}
             </div>
@@ -808,7 +821,7 @@ export async function showStudio(container, options = {}) {
       }).join("");
 
       const aiProvider = state.settings.aiProvider || "ollama";
-      const aiLabel = aiProvider === "groq" ? "Groq" : (aiProvider === "gemini" ? "Gemini" : "Ollama");
+      const aiLabel = aiProvider === "groq" ? "Groq" : (aiProvider === "gemini" ? "Gemini" : (aiProvider === "openrouter" ? "OpenRouter" : "Ollama"));
       const aiReady = aiProvider === "ollama"
         ? Boolean(state.ollama.available)
         : Boolean(state.cloud?.providers?.[aiProvider]?.configured);
@@ -840,14 +853,15 @@ export async function showStudio(container, options = {}) {
 
       body.querySelector("#ed-open-admin-prep")?.addEventListener("click", () => {
         dlg.close();
-        openAdmin("prep");
+        const key = `${encodeURIComponent(ser.series)}/${encodeURIComponent(top.episode)}`;
+        openAdmin("prep", key);
       });
 
       body.querySelector("#ed-ollama-btn")?.addEventListener("click", async () => {
         const msg = body.querySelector("#ed-msg");
         const provider = state.settings.aiProvider || "ollama";
         if (provider !== "ollama") {
-          const pname = provider === "gemini" ? "Google Gemini (Free Tier)" : "Groq (Free Tier)";
+          const pname = provider === "gemini" ? "Google Gemini (Free Tier)" : (provider === "openrouter" ? "OpenRouter (Free Tier)" : "Groq (Free Tier)");
           const ok = window.confirm(
             `Send this topic's prompt to ${pname} to draft missing explanations?\nDrafted text will stay marked 'Needs teacher review'.`
           );
@@ -857,7 +871,7 @@ export async function showStudio(container, options = {}) {
         msg.className = "studio-banner is-info";
         msg.textContent = provider === "ollama"
           ? "Drafting missing explanations with local Ollama…"
-          : `Drafting missing explanations with ${provider === "gemini" ? "Gemini Free Tier" : "Groq Free Tier"}…`;
+          : `Drafting missing explanations with ${provider === "gemini" ? "Gemini Free Tier" : (provider === "openrouter" ? "OpenRouter Free Tier" : "Groq Free Tier")}…`;
         try {
           const filled = provider === "ollama"
             ? await apiPost("/api/v2/prep/ollama-fill", {

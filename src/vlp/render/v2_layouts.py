@@ -12,7 +12,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.render import shapes
-from vlp.render.icons import draw_icon, resolve_callout_icon, resolve_word_icon
+from vlp.render.icons import draw_icon, reading_icons, resolve_callout_icon, resolve_word_icon
 from vlp.render.text import draw_markup, fit
 from vlp.render.theme import Colour, Theme
 
@@ -449,7 +449,8 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
     bottom = float(th.H - 92)
     avail_h = bottom - top
     gap = 28.0
-    left_w = ctx.width * 0.60
+    full_reading = slide.get("stage") == "source_material" and not (intent.get("diagram_spec") or intent.get("callout"))
+    left_w = ctx.width if full_reading else ctx.width * 0.60
     right_w = ctx.width - left_w - gap
     right_x = th.X0 + left_w + gap
 
@@ -626,14 +627,22 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
                         draw_markup(im, f2, (rx0 + rx1) / 2, y2 + li * lh2, ln, ink, centre=True, **th.mark())
                     return im
 
-                f, ls, lh = fit(ctx.book, active_txt, w - 82, row_h - 16, 42, where=f"v2-body {active_txt[:20]}")
+                objects = reading_icons(active_txt) if full_reading else []
+                art_size = min(174, max(32, int(row_h - 30)))
+                reserved = len(objects) * (art_size + 14)
+                for j, obj in enumerate(objects):
+                    size = art_size if v == 1 else int(art_size * 0.82)
+                    x = int(w - reserved + j * (art_size + 14) + (art_size - size) / 2)
+                    im.alpha_composite(draw_icon(obj, size), (x, int((row_h - size) / 2)))
+                f, ls, lh = fit(ctx.book, active_txt, w - 82 - reserved, row_h - 16, 42, where=f"v2-body {active_txt[:20]}")
                 cy = (row_h - lh * len(ls)) / 2 + lh / 2
                 for li, ln in enumerate(ls):
                     draw_markup(im, f, 58, cy + li * lh, ln, ink, **th.mark())
                 return im
             return dr
 
-        els.append(Element(f"b{idx}", cue_name, th.X0 + 24, by, make_line(), variant=make_variant()))
+        entrance = None if full_reading and idx == 1 else cue_name
+        els.append(Element(f"b{idx}", entrance, th.X0 + 24, by, make_line(), variant=make_variant()))
 
     diag = intent.get("diagram_spec")
     callout = intent.get("callout")

@@ -1,5 +1,8 @@
 # AGENTS.md: how an AI agent runs this pipeline
 
+> Quality & integration: read and follow [`.agents/skills/vlp-end-to-end-quality-integration/SKILL.md`](.agents/skills/vlp-end-to-end-quality-integration/SKILL.md) before making edits.
+> It enforces subject-agnostic educational quality, source integrity, full engine/Dashboard integration, optional LLM orchestration, and output-based verification.
+
 ## Mandatory lifecycle integration (all development)
 
 Follow the [permanent five-dimensional integration gate and controlling execution order](docs/vlp-2.0/20-educational-quality-wiring.md#mandatory-lifecycle-integration-and-execution-order--25-dec-2026). Every applicable change must work for new production and existing video upgrades, supported series, shared workflows and lifecycle correctness. Preserve original revisions, reviewed content and human gates. Verify actual callers/consumers and upgrade paths; document justified N/A and runtime evidence before completion. The live NEXT_TASK controls remaining work; historical sprint starts do not override it.

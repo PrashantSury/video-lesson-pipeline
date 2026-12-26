@@ -20,7 +20,7 @@ from vlp.config import Series
 from vlp.source_pages import SUBTOPIC_PAGE_TERMS, pdf_page_texts
 from vlp.util import atomic_write_json
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 
 ITEM_KINDS: tuple[str, ...] = (
     "definition",
@@ -273,10 +273,16 @@ _CLASSIFICATION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 _OCR_TRAILING_NOISE = re.compile(
-    r"(?:\s+(?:ट्ट|ट्र|डं|शड|श्र|डर|की|वि|शं|व्य|टर|>>+|>>>+|व:|र\.|व,))+$"
+    r"(?:\s+(?:ट्ट|ट्र|डं|शड|श्र|डर|की|वि|शं|व्य|टर|>>+|>>>+|व:|र\.|व,|"
+    r"[0-9\u0966-\u096F]+%|[0-9\u0966-\u096F]+%?\)|[0-9][\u0966-\u096F]{2,}|र|द))+$"
 )
 _FOOTER_NOISE = re.compile(
-    r"(?:कच्च्या कामासाठी फक्त|0101-[0-9A-Za-z-]+|P\.?T\.?O\.?|\b7\.1\.0\b|€गाठि)",
+    r"(?:कच्च्या कामासाठी फक्त|0101-[^\s]+|P\.?T\.?O\.?|\b7\.1\.0\b|म\.1\.0\.|€गाठि)",
+    re.I,
+)
+_EMBEDDED_NEXT_Q_RE = re.compile(
+    r"(?:\b0101-[^\s]+|कच्च्या कामासाठी फक्त|P\.?T\.?O\.?|म\.1\.0\.|\b7\.1\.0\b|"
+    r"\b[0-9\u0966-\u096F]{1,2}\.\s+(?:पुढील|खालील|choose|which|find))",
     re.I,
 )
 _QUESTION_START = re.compile(
@@ -438,7 +444,9 @@ def resolve_concept_family(
 
 def _clean_line(line: str) -> str:
     cleaned = line.strip()
-    cleaned = _FOOTER_NOISE.sub("", cleaned).strip()
+    footer_m = _FOOTER_NOISE.search(cleaned)
+    if footer_m:
+        cleaned = cleaned[: footer_m.start()].strip()
     cleaned = _OCR_TRAILING_NOISE.sub("", cleaned).strip()
     return cleaned
 
@@ -539,6 +547,8 @@ def _parse_options_from_block(lines: list[str]) -> tuple[str, list[str]]:
             if current_opt is None:
                 stem_lines.append(line)
             else:
+                if _EMBEDDED_NEXT_Q_RE.search(line):
+                    break
                 option_map[current_opt] = (option_map[current_opt] + " " + line).strip()
             continue
         prefix = line[: matches[0].start()].strip()
@@ -546,12 +556,18 @@ def _parse_options_from_block(lines: list[str]) -> tuple[str, list[str]]:
             if current_opt is None:
                 stem_lines.append(prefix)
             else:
+                if _EMBEDDED_NEXT_Q_RE.search(prefix):
+                    break
                 option_map[current_opt] = (option_map[current_opt] + " " + prefix).strip()
         for idx, match in enumerate(matches):
             opt_num = int(numbers[idx] or 0)
             start = match.end()
             end = matches[idx + 1].start() if idx + 1 < len(matches) else len(line)
-            opt_text = _clean_line(line[start:end])
+            raw_opt_slice = line[start:end]
+            stop_m = _EMBEDDED_NEXT_Q_RE.search(raw_opt_slice)
+            if stop_m:
+                raw_opt_slice = raw_opt_slice[: stop_m.start()]
+            opt_text = _clean_line(raw_opt_slice)
             if opt_num not in option_map:
                 option_map[opt_num] = opt_text
             elif opt_text:

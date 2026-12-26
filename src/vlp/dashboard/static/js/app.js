@@ -289,7 +289,7 @@ let revision = 0;
 function navigate(view, key, replace = false) {
   if (view === "batch") selectedRun = batchRun(key);
   else if (key !== undefined) selectedMedia = key;
-  const target = view === "batch" ? selectedRun : ["approval", "chunks"].includes(view) ? selectedMedia : "";
+  const target = view === "batch" ? selectedRun : ["approval", "chunks", "prep"].includes(view) ? selectedMedia : "";
   setRoute(view, target, replace);
   document.querySelector(".episode-drawer[open]")?.close();
   switchView(view);
@@ -376,12 +376,12 @@ async function switchView(view) {
   } else if (view === "studio") {
     status.textContent = "Lesson Studio";
     await showStudio(container, {
-      openAdmin: target => navigate(target || "board"),
+      openAdmin: (target, targetKey = "") => navigate(target || "board", targetKey),
       isActive: () => request === revision && currentView === "studio",
     });
   } else if (view === "prep") {
     status.textContent = "Lesson prep";
-    await showPrep(container, () => request === revision && currentView === "prep");
+    await showPrep(container, () => request === revision && currentView === "prep", selectedMedia);
   } else if (view === "planner") {
     status.textContent = "Loading...";
     await showPlanner(container, "", () => request === revision && currentView === "planner");

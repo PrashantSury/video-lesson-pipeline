@@ -435,7 +435,7 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             def dr_why(v: int) -> Image.Image:
                 step = why_steps[max(0, min(v, len(why_steps) - 1))]
                 kind = str(step.get("kind") or "right")
-                acc_name = "blue" if kind == "method" else ("green" if kind == "right" else "red")
+                acc_name = "blue" if kind in {"method", "evidence"} else ("green" if kind == "right" else "red")
                 acc = th.colour(acc_name)
                 im = rgba(ctx.width, box_h)
                 dark_bg = (th.ink[0] + th.ink[1] + th.ink[2]) > 420

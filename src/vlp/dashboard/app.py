@@ -461,6 +461,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if path == "/api/ai/status":
                     self.get_ai_status()
                     return
+                if path == "/api/v2/capabilities":
+                    self.get_v2_capabilities()
+                    return
                 if path == "/api/studio/series":
                     self.get_studio_series(query)
                     return
@@ -1487,10 +1490,35 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             self.json_reply(200, check_ollama_status())
 
         def get_ai_status(self) -> None:
+            from vlp.ai_enhancer import enhancement_status
             from vlp.cloud_explainer import cloud_ai_status
             from vlp.ollama_explainer import check_ollama_status
 
-            self.json_reply(200, {"ollama": check_ollama_status(), "cloud": cloud_ai_status()})
+            self.json_reply(
+                200,
+                {
+                    "ollama": check_ollama_status(),
+                    "cloud": cloud_ai_status(),
+                    "enhancer": enhancement_status(),
+                },
+            )
+
+        def get_v2_capabilities(self) -> None:
+            from vlp.ai_enhancer import enhancement_status
+            from vlp.dashboard.prep_workspace import UPGRADE_MODES
+            from vlp.teaching_styles import DEFERRED_CAPABILITIES, list_teaching_styles
+            from vlp.visual_asset_router import REUSABLE_ASSET_LIBRARY_STATUS
+
+            self.json_reply(
+                200,
+                {
+                    "authoring": enhancement_status(),
+                    "teaching_styles": list_teaching_styles(),
+                    "visual_library": dict(REUSABLE_ASSET_LIBRARY_STATUS),
+                    "upgrade_modes": [{"id": k, **v} for k, v in UPGRADE_MODES.items()],
+                    "deferred_capabilities": dict(DEFERRED_CAPABILITIES),
+                },
+            )
 
         def post_v2_prep_cloud_fill(self) -> None:
             from vlp.dashboard.prep_workspace import fill_missing_explanations_with_cloud

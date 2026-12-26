@@ -1,5 +1,45 @@
 # 20 — Syllabus-driven whiteboard teaching: integration and qualification
 
+## Capability Utilization Matrix — 26 Dec 2026 (baseline `main` `3b07f4d`)
+
+Audited directly against live `src/vlp/`, `src/vlp/dashboard/`, `content/lessons/class4-scholarship-marathi/{st-1-1,st-2-2}.json`, and `output/class4-scholarship-marathi/{st-1-1,st-2-2}/qa.json`. Unstaged local edit in `content/series/class4-scholarship-marathi.yaml` preserved. No new sprint created.
+
+| Capability | Existing Engine / Module | Runtime Callers (`src/vlp/`) | Dashboard Workflow | Lesson / Scene JSON | Renderer Consumption | QA Evidence | Status |
+|---|---|---|---|---|---|---|---|
+| Source discovery & OCR extraction | `source_intelligence.py`, `source_pages.py` | `lesson_prep.py`, `dashboard/series_setup.py` (2) | Sources, Prep, Studio | `prepared/*.prepared.json` | Indirect (prep/build) | Cache guard fixed (`c2655cf`), **OCR stray chars leaked into `st-1-1`** | **Reachable (needs OCR/evidence cleanup)** |
+| Objective ledger & Sprint 14 | `objective_ledger.py`, `sprint14_pipeline.py`, `v2_adapter.py` | `v2_adapter` -> `exam_lesson` (textbook path only); `objective_ledger` -> `sprint14_pipeline` (1) | Indirect | Textbook-chapter JSON only | Indirect | Not run on `syllabus_concept` lessons | **Partially integrated** |
+| Source mode & depth profiles | `source_mode.py`, `depth_profiles.py` | `source_mode` (18), `depth_profiles` (6) | Prep, Studio | `meta.source_mode`, `meta.depth_profile`, `duration_budget` | QA budget check | Present in `st-1-1` & `st-2-2` | **Consumed** |
+| Teaching Bank | `teaching_bank.py` | `lesson_prep.py`, `dashboard/prep_workspace.py` (2) | Prep | Field provenance & reuse | Indirect | Unit/integration tested | **Reachable** |
+| Subject strategies & pedagogy | `subject_strategies/`, `pedagogy_plan.py` | `pedagogy_plan` (16), `resolve_strategy` | Prep, Studio | `meta.strategy_id`, `pedagogy_stage` | `render/v2_layouts.py` | `st-1-1`/`st-2-2` use `marathi_prose`; **grammar/vocabulary/passage-specific sub-strategies thin** | **Partially integrated** |
+| Teaching styles | `teaching_styles.py` | `exam_lesson.py`, `visual_asset_router.py`, `prep_workspace.py`, `studio.py` (4) | Prep, Studio | `meta.teaching_style*`, `cue_bindings` | Layout selection & narration leads | Active in `st-1-1` (`storytelling`) & `st-2-2` (`contextual_hybrid`) | **Consumed (expand behavioral depth)** |
+| Visual asset router & library | `visual_asset_router.py`, `visual_assets.py`, `visual_diagrams/`, `contextual_layouts.py`, `render/icons.py` | `visual_asset_router` -> `exam_lesson` (1); `contextual_layouts` (5); `visual_assets` (5); `visual_diagrams` (3) | Slide Editor, Quick Actions, Prep, Studio | `slide.visual_asset_plan`, `meta.visual_asset_plan` | `render/asset_plan.py`, `render/v2_layouts.py` | `st-2-2`: 17 icon keys, 0 crops, 0 diagrams. `st-1-1`: 4 generic icons, 0 crops, 0 diagrams, `concept_family: ""`. **Language subjects skip code diagrams.** | **Consumed (language visual restriction gap)** |
+| Standalone Sprint 15/16/18 facades | `sprint15_visual_pipeline.py`, `sprint16_render_pipeline.py`, `sprint18_release_readiness.py` | **0 live callers each** | None | None | None | `quality_regression_matrix` & `production_readiness` only called by `sprint18_release_readiness` | **Disconnected facade** |
+| Timeline cues, TTS word sync & voice QA | `sprint16_wiring.py`, `timeline_cues.py`, `tts.py`, `voice_sync_qa.py` | `sprint16_wiring` (2: `pipeline.py`, `qa.py`); `timeline_cues` (5); `voice_sync_qa` (3) | Chunks QA, Studio, Prep | `work/timeline_cues.json`, `.words.json` | `compositor._word_time()` | `st-1-1`/`st-2-2` `g1b_voice_sync: PASS`; **pronunciation advisory shows duplicated `displayed` text** | **Consumed (needs human listening & advisory dedup)** |
+| Educational QA gate | `educational_qa.py`, `qa.py` | `exam_lesson.py`, `sprint14_pipeline.py`, `sprint16_wiring.py`, `voice_sync_qa.py` (4) | Approval, Chunks QA, Studio | `qa.json` (`_v2_qa`, `lesson_structure`) | N/A | **False positive on `st-1-1`**: passed missing passage, OCR garbage, filler examples, contradictory MCQ rationale | **Needs strengthening (Step 2/9)** |
+| Optional AI drafters | `ollama_explainer.py`, `cloud_explainer.py` | `ollama_explainer` (4), `cloud_explainer` (2: `app.py`, `prep_workspace.py`) | Prep, Studio (`/api/ai/status`, `/api/v2/prep/cloud-fill`, `/api/v2/prep/ollama-fill`) | Drafted prose/list fields (`NEEDS_REVIEW`) | Indirect | Missing shared enhancement layer, response cache, rate/quota tracking, multi-engine advisory prompts | **Partial (Steps 6–8)** |
+| Existing-video upgrades | `prep_workspace.py` (`UPGRADE_MODES`, `backup_existing_revision`), `sprint17_workflow.py` | `app.py`, `studio.py`, `prep_workspace.py` | Studio, Prep, Slide Editor, Batch | `revisions/`, `chunks/manifest.json` | Selective chunk rerender | `st-1-1` (3 revisions) & `st-2-2` (1 revision) exist; Library/Planner/Batch upgrade parity incomplete | **Partially integrated (Step 5)** |
+
+### Confirmed educational defects on `main` `3b07f4d` (must fix in Execution Order Step 2)
+1. **`st-1-1` (`उतारा आकलन`) omits the source passage completely** — students cannot verify answers against passage lines.
+2. **OCR garbage enters lesson JSON and speech** (`st-1-1` Slide 5 `क`, `र`, Slide 6 `कः`, `अर्थारा`) without QA blocking.
+3. **Self-contradictory & ungrounded MCQ rationales** (`st-1-1` Slide 6 marks option 4 `हळू` right and then says it is wrong; Slide 5 marks options 1 & 2 right and explains only 3 options).
+4. **Filler explanations** (`st-1-1` Slide 2 examples repeat the learning instruction `"छोटा लेख वाचून विचारलेल्या प्रश्नांची उत्तरे शोधणे"`).
+5. **Metadata gaps** (`st-1-1` & `st-2-2` `youtube_limits` show `description_bytes: 0`, `tags_chars: 0`; `st-1-1` `visual_asset_plan.concept_family` is `""`).
+6. **Language visual restriction** (`visual_asset_router.py` routes Marathi/English/Hindi away from code diagrams / rich visual panels).
+
+### Execution order status (aligned with owner's 11-step plan)
+1. **Audit & reconcile capabilities and Dashboard wiring:** **DONE (26 Dec 2026, baseline `main` `3b07f4d`).**
+2. **Fix educational content, source-evidence & independent-practice defects:** **IN PROGRESS (Package A implemented; full pytest regression review active).**
+3–11. Subject strategy/pedagogy → Semantic visuals/narration/animation → Dashboard/upgrade parity → Shared AI enhancement layer (**OpenRouter added alongside Gemini/Groq/Ollama**) → AI-to-engine wiring → Free-tier optimization/caching/rate-limit → Educational QA & E2E regression → Benchmark regeneration (`st-2-2`, `st-1-1`, `st-1-2`) → Owner acceptance.
+
+### Mandatory Educational Depth and Adaptive Video Duration (26 Dec 2026)
+- Target **3–6 minutes (180–360s)** for typical concepts; **allow > 6 minutes** when educationally justified by concept complexity, syllabus weight, passage/poem length, worked demonstrations, or unseen independent practice.
+- Applies across `depth_profiles.py`, `pedagogy_plan.py`, `teaching_bank.py`, `exam_lesson.py`, narration, assessment, `ai_enhancer.py`, and Dashboard workflows (Prep, Studio, Planner, Batch, QA).
+- Acceptance criterion: no truncated passages/stanzas/explanations and no filler padding; verify on **actual generated videos** during qualification (with explicit justification whenever duration falls below 180s or exceeds 360s).
+- **Implemented (`depth_profiles.py` + `exam_lesson.py`, 26 Dec 2026):** `duration_budget_for_syllabus_weight()` now accepts `source_length_lines`, `worked_examples_count`, and `assessment_items_count`, keeps standard concepts inside **180–360s**, and allows **justified > 360s budgets (up to 720s)** with `exceeds_six_minutes_justified: true` and an explicit `duration_justification`. `build_syllabus_concept_lesson()` passes the actual template source lines, worked examples, and assessment/practice counts automatically.
+
+---
+
 ## Mandatory lifecycle integration and execution order — 25 Dec 2026
 
 This owner-requested documentation overlay controls the remaining Step H and Steps I–J work. It extends, not replaces, the six owner tasks, EQ traceability gate and existing approval requirements. Historical start/branch instructions below are retained as history, not competing next actions. Baseline main: `11c8fbc`. Automated preparation, bulk preparation and generalized new-series implementation are present; runtime and educational qualification remain open. Owner reports an existing 2.2 sample MP4; its local artifacts and pronunciation have not been independently verified in this documentation update.

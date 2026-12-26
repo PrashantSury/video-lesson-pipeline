@@ -129,12 +129,12 @@ export function renderBulkSummary(summary) {
 }
 
 const AI_PROVIDER_KEY = "vlp-ai-provider";
-const AI_PROVIDER_LABELS = {groq: "Groq", gemini: "Gemini", ollama: "Ollama"};
+const AI_PROVIDER_LABELS = {groq: "Groq", gemini: "Gemini", openrouter: "OpenRouter", ollama: "Ollama"};
 
 function savedAiProvider() {
   try {
     const v = localStorage.getItem(AI_PROVIDER_KEY);
-    return v === "groq" || v === "gemini" || v === "ollama" ? v : "";
+    return v === "groq" || v === "gemini" || v === "openrouter" || v === "ollama" ? v : "";
   } catch { return ""; }
 }
 
@@ -153,6 +153,7 @@ export function renderOllamaControls(data, handlers = {}) {
   providerSelect.setAttribute("aria-label", "AI explanation provider");
   providerSelect.add(new Option("Groq Free Tier (Cloud)", "groq"));
   providerSelect.add(new Option("Google Gemini Free Tier (Cloud)", "gemini"));
+  providerSelect.add(new Option("OpenRouter Free Tier (Cloud)", "openrouter"));
   providerSelect.add(new Option("Local Ollama (Offline)", "ollama"));
   const modelSelect = el("select", null, "select");
   modelSelect.id = "prep-ollama-model";
@@ -199,7 +200,7 @@ export function renderOllamaControls(data, handlers = {}) {
         badge.className = "pill pill-muted";
         modelSelect.disabled = true;
         fillBtn.disabled = true;
-        note.textContent = (ollamaStatus.error || "Local Ollama is not running.") + " Switch to Groq or Gemini above, or write explanations in the Advanced Content Editor.";
+        note.textContent = (ollamaStatus.error || "Local Ollama is not running.") + " Switch to Groq, Gemini, or OpenRouter above, or write explanations in the Advanced Content Editor.";
       }
     } else {
       modelSelect.hidden = true;
@@ -238,6 +239,8 @@ export function renderOllamaControls(data, handlers = {}) {
       providerSelect.value = "groq";
     } else if (cloudProviders.gemini?.configured) {
       providerSelect.value = "gemini";
+    } else if (cloudProviders.openrouter?.configured) {
+      providerSelect.value = "openrouter";
     } else {
       providerSelect.value = "ollama";
     }
@@ -394,6 +397,14 @@ export function renderObjectiveDetail(data, handlers = {}) {
   if (Array.isArray(tpl.mcqs)) {
     tpl.mcqs.forEach((mcq, idx) => {
       const n = idx + 1;
+      const reading = mcq.supporting_passage || mcq.source_passage || mcq.passage || mcq.poem ||
+        mcq.dialogue || mcq.advertisement || tpl.passage || tpl.source_passage || tpl.poem || tpl.dialogue || tpl.advertisement;
+      if (reading) {
+        editableFields.push({
+          key: `mcqs[${n}].evidence_sentences`, label: `Question ${n} — Exact supporting lines, one per row (optional)`,
+          value: lines(mcq.evidence_sentences), list: true, reading: lines(reading),
+        });
+      }
       editableFields.push(
         {key: `mcqs[${n}].method`, label: `Question ${n} — Solving method`, value: mcq?.method || ""},
         {key: `mcqs[${n}].why_right`, label: `Question ${n} — Why the answer is right`, value: mcq?.why_right || ""},
@@ -419,7 +430,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
   const listKeys = new Set(editableFields.filter(f => f.list).map(f => f.key));
   for (const field of editableFields) {
     const resolvedStatus = lookupFieldStatus(statuses, field.key) || (
-      field.value && field.value !== "MISSING" ? "DETERMINISTICALLY_PREPARED" : "MISSING"
+      field.reading || (field.value && field.value !== "MISSING") ? "DETERMINISTICALLY_PREPARED" : "MISSING"
     );
     if (resolvedStatus === "MISSING" || resolvedStatus === "NEEDS_REVIEW" || resolvedStatus === "CONFLICTING") {
       needsAttentionCount += 1;
@@ -437,7 +448,12 @@ export function renderObjectiveDetail(data, handlers = {}) {
     ta.value = field.value === "MISSING" ? "" : String(field.value || "");
     ta.placeholder = "Write teacher explanation here…";
     inputs.set(field.key, ta);
-    group.append(head, ta);
+    group.append(head);
+    if (field.reading) {
+      group.append(el("p", field.reading, "prep-note"));
+      ta.placeholder = "Copy exact lines from the reading above or leave empty for automatic matching.";
+    }
+    group.append(ta);
     form.append(group);
   }
   const summaryText = needsAttentionCount > 0
@@ -469,6 +485,10 @@ export function renderObjectiveDetail(data, handlers = {}) {
     const edits = {};
     for (const [k, ta] of inputs.entries()) {
       const trimmed = ta.value.trim();
+      if (k.endsWith(".evidence_sentences") && !trimmed) {
+        if (editableFields.find(f => f.key === k)?.value) edits[k] = [];
+        continue;
+      }
       if (trimmed) edits[k] = listKeys.has(k) ? trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : trimmed;
     }
     handlers.onSaveEdits?.({
@@ -505,14 +525,17 @@ export function renderObjectiveDetail(data, handlers = {}) {
   const previewUpgradeBtn = el("button", "Preview upgrade impact", "btn");
   previewUpgradeBtn.type = "button";
   previewUpgradeBtn.id = "prep-upgrade-preview";
+  const upgradeResult = el("div", null, "prep-note");
+  upgradeResult.id = "prep-upgrade-result";
+  upgradeResult.setAttribute("role", "status");
   previewUpgradeBtn.onclick = () => handlers.onPreviewUpgrade?.({
     mode: modeSelect.value,
     teaching_style: styleSelect.value,
     theme: themeInput.value.trim(),
     voice: voiceInput.value.trim(),
-  });
+  }, upgradeResult);
   modeRow.append(modeSelect, themeInput, voiceInput, previewUpgradeBtn);
-  upgradeCard.append(modeRow);
+  upgradeCard.append(modeRow, upgradeResult);
 
   const grid = el("div", null, "prep-grid");
   grid.append(srcCard, missingCard, qCard);
@@ -591,7 +614,7 @@ export function bulkPrepPanel(seriesList = [], initialSeries = "") {
   return section;
 }
 
-export async function showPrep(container, isCurrent) {
+export async function showPrep(container, isCurrent, initialKey = "") {
   const workspace = el("div", null, "prep-workspace");
   const statusMsg = el("p", "Loading syllabus catalog…", "prep-note");
   statusMsg.setAttribute("role", "status");
@@ -748,21 +771,47 @@ export async function showPrep(container, isCurrent) {
           previewHost.replaceChildren(card);
         }
       },
-      async onPreviewUpgrade(opts) {
-        feedback.textContent = "Checking upgrade impact…";
-        const res = await fetch("/api/v2/prep/upgrade-plan", {
-          method: "POST",
-          headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
-          body: JSON.stringify({series: data.series, episode: data.episode_id, ...opts}),
-        });
-        const plan = await res.json();
-        if (!res.ok) {
-          feedback.textContent = plan.error || "Could not compute upgrade plan.";
-          return;
+      async onPreviewUpgrade(opts, resultHost) {
+        const show = (text, isError = false) => {
+          feedback.textContent = text;
+          if (resultHost) {
+            resultHost.textContent = text;
+            resultHost.className = isError ? "pill pill-warning" : "prep-note";
+          }
+        };
+        show("Checking upgrade impact…");
+        try {
+          const res = await fetch("/api/v2/prep/upgrade-plan", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+            body: JSON.stringify({
+              series: data.series,
+              episode: data.episode_id,
+              mode: opts.mode,
+              teaching_style: opts.teaching_style && opts.teaching_style !== "auto" ? opts.teaching_style : undefined,
+              theme: opts.theme || undefined,
+              voice: opts.voice || undefined,
+            }),
+          });
+          const plan = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const hint = res.status === 403 ? " Try hard-refreshing the page (Ctrl+F5) and retry." : "";
+            show((plan.error || "Could not compute upgrade plan.") + hint, true);
+            return;
+          }
+          const status = plan.eligible ? "Eligible" : `Blocked: ${(plan.block_reasons || []).join(" ")}`;
+          const rev = plan.preserves_original_revision ? " Original revision will be preserved." : "";
+          const flags = [
+            plan.requires_rebuild ? "rebuild" : null,
+            plan.requires_render ? "render" : null,
+            plan.requires_qa ? "QA" : null,
+            plan.invalidates_approval ? "revokes stale approval" : null,
+          ].filter(Boolean).join(", ");
+          const summary = `${plan.label}: ${status}.${flags ? " Steps: " + flags + "." : ""}${rev}`;
+          show(summary, !plan.eligible);
+        } catch (err) {
+          show("Could not reach server to preview upgrade impact. Check that Dashboard is running and try again.", true);
         }
-        const status = plan.eligible ? "Eligible" : `Blocked: ${(plan.block_reasons || []).join(" ")}`;
-        const rev = plan.preserves_original_revision ? " Original revision will be preserved." : "";
-        feedback.textContent = `${plan.label}: ${status}.${rev}`;
       },
       async onMakeVideo() {
         feedback.textContent = "Starting video production…";
@@ -787,31 +836,49 @@ export async function showPrep(container, isCurrent) {
     }));
   }
 
-  function populateObjectives(seriesKey) {
+  function populateObjectives(seriesKey, preferredEpisode = "") {
     objSelect.replaceChildren();
     const entry = seriesList.find(s => s.series === seriesKey);
     const objs = entry?.objectives || [];
     for (const o of objs) {
       objSelect.add(new Option((o.objective_id ? o.objective_id + " · " : "") + o.title, o.episode_id));
     }
+    if (preferredEpisode && objs.some(o => o.episode_id === preferredEpisode)) {
+      objSelect.value = preferredEpisode;
+    }
     if (objs.length) void loadObjective(seriesKey, objSelect.value);
     else detailHost.replaceChildren(el("p", "No syllabus objectives in this series yet.", "stat-card"));
   }
 
-  function populateSubjects(examId) {
+  function populateSubjects(examId, preferredSeries = "", preferredEpisode = "") {
     subjectSelect.replaceChildren();
     const ex = exams.find(e => e.id === examId);
     const subs = ex?.subjects || [];
     for (const sub of subs) {
       subjectSelect.add(new Option(sub.label + (sub.paper ? " · " + sub.paper : ""), sub.series));
     }
-    if (subs.length) populateObjectives(subjectSelect.value);
+    if (preferredSeries && subs.some(sub => sub.series === preferredSeries)) {
+      subjectSelect.value = preferredSeries;
+    }
+    if (subs.length) populateObjectives(subjectSelect.value, preferredEpisode);
   }
 
   examSelect.addEventListener("change", () => populateSubjects(examSelect.value));
   subjectSelect.addEventListener("change", () => populateObjectives(subjectSelect.value));
   objSelect.addEventListener("change", () => loadObjective(subjectSelect.value, objSelect.value));
 
-  workspace.replaceChildren(selectorCard, feedback, detailHost, previewHost, bulkPrepPanel(seriesList, seriesList[0]?.series || ""));
-  populateSubjects(examSelect.value);
+  let initialSeries = "";
+  let initialEpisode = "";
+  if (initialKey && initialKey.includes("/")) {
+    const [rawSer, rawEp] = initialKey.split("/");
+    initialSeries = decodeURIComponent(rawSer || "");
+    initialEpisode = decodeURIComponent(rawEp || "");
+  }
+  const matchedExam = initialSeries
+    ? exams.find(ex => (ex.subjects || []).some(sub => sub.series === initialSeries))
+    : null;
+  if (matchedExam) examSelect.value = matchedExam.id;
+
+  workspace.replaceChildren(selectorCard, feedback, detailHost, previewHost, bulkPrepPanel(seriesList, initialSeries || seriesList[0]?.series || ""));
+  populateSubjects(examSelect.value, initialSeries, initialEpisode);
 }

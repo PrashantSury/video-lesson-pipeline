@@ -225,10 +225,7 @@ def _summarize_series_entry(project: Project, raw_entry: Mapping[str, Any]) -> d
             thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, ep_id, n)), None)
 
         qa = _safe_qa_details(project, series_key, ep_id)
-        qa_passed = bool(
-            (qa is not None and qa.get("status") == "recorded")
-            or state in ("qa_passed", "approved", "uploaded")
-        )
+        qa_passed = bool(qa is not None and qa.get("status") == "recorded")
 
         if has_video or playable:
             status = "rendered"
@@ -504,7 +501,7 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
     thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, episode_id, n)), None)
     qa = _safe_qa_details(project, series_key, episode_id)
     qa_status = str((qa or {}).get("status") or "missing")
-    qa_passed = qa_status == "recorded" or state in ("qa_passed", "approved", "uploaded")
+    qa_passed = qa_status == "recorded"
     checks = list((qa or {}).get("checks") or [])
     checks_passed = sum(1 for c in checks if isinstance(c, Mapping) and c.get("passed"))
 
@@ -528,7 +525,8 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         qa_note = f"Passed ({checks_passed}/{len(checks)} checks)" if checks else "All quality checks passed"
     elif qa_status == "failed":
         qa_step_state = "attention"
-        qa_note = "Quality check reported issues — review or regenerate"
+        failures = [f"{c.get('name')}: {c.get('value')}" for c in checks if isinstance(c, Mapping) and not c.get("passed")]
+        qa_note = " · ".join(failures) or "Quality check reported issues — review or regenerate"
     elif has_video:
         qa_step_state = "attention"
         qa_note = "Quality report pending or stale"

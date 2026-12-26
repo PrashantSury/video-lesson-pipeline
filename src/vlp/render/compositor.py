@@ -60,12 +60,13 @@ def _word_time(segs: list[dict[str, Any]], word: str, not_before: float = -1.0) 
                 ew = _clean_word(str(entry.get("word") or ""))
                 if not ew:
                     continue
-                if ew == needle or needle in ew or (len(ew) >= 2 and ew in needle):
+                if ew.casefold() == needle.casefold():
                     try:
                         t = float(entry["t0"])
                     except (KeyError, TypeError, ValueError):
                         continue
-                    if t >= not_before - 1e-6:
+                    if (t >= not_before - 1e-6 and float(seg.get("t0", t)) - 0.01 <= t
+                            <= float(seg.get("t1", t)) + 0.01):
                         return t
     # 2. Fallback: segment start + character-offset share (legacy cache / silent / non-edge providers).
     for seg in segs:
@@ -83,24 +84,24 @@ def _word_time(segs: list[dict[str, Any]], word: str, not_before: float = -1.0) 
 def resolve_sync_words(elements: list[Element], cues: dict[str, Any], timing: dict[str, Any]) -> None:
     """Turn each element's sync_words into cue times so cards/words pop in as they are spoken.
 
-    Elements whose start word is never spoken appear together on the slide's last cue."""
+    Unspoken pairs use their authored cue instead of waiting for the end."""
     synced = [el for el in elements if el.sync_words]
     if not synced:
         return
     segs = [g for g in (timing.get("segs") or []) if isinstance(g, dict)]
     if not segs:
         return  # no narration timing available: keep the original cue-based entrance
-    spoken_cues = [float(v) for k, v in cues.items() if k != "_timers" and isinstance(v, int | float)]
-    last_cue = max(spoken_cues) if spoken_cues else float(timing.get("start", 0.0))
     for el in synced:
         first, later = el.sync_words or ("", "")
         t_first = _word_time(segs, first) if first else None
         if t_first is None:
-            cues["_sync:" + el.name] = last_cue
-            cues["_sync:" + el.name + ":r"] = last_cue
+            fallback = cues.get(el.cue or "", timing.get("start", 0.0))
+            cues["_sync:" + el.name] = fallback
+            cues["_sync:" + el.name + ":r"] = fallback
             el.cue = "_sync:" + el.name
             continue
-        cues["_sync:" + el.name] = t_first
+        # Open a pair lesson with the first prompt visible during the spoken introduction.
+        cues["_sync:" + el.name] = min(t_first, cues.get("b1", t_first)) if el.name == "b1" else t_first
         t_later = _word_time(segs, later, t_first) if later else None
         cues["_sync:" + el.name + ":r"] = t_later if t_later is not None else t_first
         el.cue = "_sync:" + el.name

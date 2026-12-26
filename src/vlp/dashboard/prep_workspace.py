@@ -612,7 +612,7 @@ _SECTION_FIELDS: dict[str, frozenset[str]] = {
     "examples": frozenset({"heading", "items", "explanation"}),
     "common_mistake": frozenset({"heading", "points", "explanation"}),
 }
-_MCQ_FIELDS: frozenset[str] = frozenset({"q", "options", "answer", "method", "why_right", "why_wrong"})
+_MCQ_FIELDS: frozenset[str] = frozenset({"q", "options", "answer", "method", "why_right", "why_wrong", "evidence_sentences"})
 
 
 def _sources_from_inventory(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -1229,9 +1229,13 @@ def build_objective_lesson_preview(
             )
 
     refreshed = inspect_objective(project, series_key, episode_id)
+    reason = exam_lesson.render_block_reason(lesson_data)
+    if reason or build_status == "blocked":
+        refreshed["render_eligible"] = False
+        refreshed["render_block_reasons"] = [reason or build_message, *refreshed["render_block_reasons"]]
     if not refreshed["render_eligible"] and build_status == "built":
         build_status = "preview_only"
-        build_message = (
+        build_message = reason or (
             "Lesson preview updated, but missing or unverified fields still block video rendering."
         )
 
@@ -1482,6 +1486,10 @@ def _copy_drafted_fields(
     inner = target.get("template")
     tgt: dict[str, Any] = inner if isinstance(inner, dict) else target
     for field in fields:
+        if field == "teaching_style" and tgt.get(field) in (None, "", "auto") and source_tpl.get(field):
+            tgt[field] = source_tpl[field]
+            copied.append(field)
+            continue
         parts = field.split(".")
         if len(parts) == 2 and parts[0] in {"concept", "examples", "common_mistake"}:
             src_sec = source_tpl.get(parts[0])
@@ -1552,7 +1560,7 @@ def fill_missing_explanations_with_cloud(
     Requires explicit consent=True. Never overwrites teacher-written text, backs up before
     writing, marks drafted fields NEEDS_REVIEW, and keeps approve/signoff disabled.
     """
-    from vlp import cloud_explainer, lesson_prep
+    from vlp import ai_enhancer, lesson_prep
 
     if not consent:
         raise PrepWorkspaceError(
@@ -1576,24 +1584,37 @@ def fill_missing_explanations_with_cloud(
         record_path = _fallback_template_path(series, episode_id)
         record = {"template": record["template"], "field_statuses": record["field_statuses"]}
 
-    drafted = cloud_explainer.draft_missing_explanations_cloud(
-        record, provider=provider, model=model, language=series.language
+    source_digest = str(record.get("source_fingerprint") or record.get("source_digest") or "")
+    drafted = ai_enhancer.draft_missing_lesson_explanations(
+        record,
+        objective_id=episode_id,
+        source_digest=source_digest,
+        language=series.language,
+        teaching_style=str((record.get("template") or {}).get("teaching_style") or "auto"),
+        authoring_mode="cloud_hybrid",
+        provider=provider,
+        model=model,
+        external_consent=True,
+        cache_dir=project.output_dir / ".cache" / "ai-enhancer",
     )
     if not drafted["ok"]:
         raise PrepWorkspaceError(
-            " ".join(drafted["warnings"]) or "Cloud AI could not draft explanations.",
+            str(drafted.get("message") or "") or "Cloud AI could not draft explanations.",
             status=503,
         )
 
     filled_fields: list[str] = list(drafted["filled_fields"])
     backup: dict[str, Any] = {"backed_up": False, "revision_id": "", "files": []}
+    teacher_path = exam_lesson.teacher_template_path(series, episode_id)
+    teacher_copied: list[str] = []
     if filled_fields:
-        backup = _backup_before_ollama(
-            series,
-            episode_id,
-            [("prepared.json" if backend is not None else "syllabus-lesson.json", record_path)],
-        )
-        new_record = drafted["lesson"]
+        lesson_path = series.lesson_path(episode_id)
+        backup_paths = [("prepared.json" if backend is not None else "syllabus-lesson.json", record_path)]
+        if teacher_path is not None:
+            backup_paths.append(("teacher-template.json", teacher_path))
+        backup_paths.append(("lesson.json", lesson_path))
+        backup = _backup_before_ollama(series, episode_id, backup_paths)
+        new_record = drafted["lesson_data"]
         statuses = dict(new_record.get("field_statuses") or {})
         for field in filled_fields:
             statuses[_ollama_status_key(field)] = "NEEDS_REVIEW"
@@ -1603,12 +1624,19 @@ def fill_missing_explanations_with_cloud(
             lesson_prep.atomic_write_json(record_path, new_record)
         else:
             _atomic_write_json(record_path, new_record["template"])
-        teacher_path = exam_lesson.teacher_template_path(series, episode_id)
         if teacher_path is not None:
             teacher_tpl = _load_json_dict(teacher_path)
             if teacher_tpl:
-                copied_teacher = _copy_drafted_fields(new_record["template"], teacher_tpl, filled_fields)
-                if copied_teacher:
+                teacher_copied = _copy_drafted_fields(new_record["template"], teacher_tpl, filled_fields)
+                if teacher_copied:
+                    meta = teacher_tpl.get("meta")
+                    if not isinstance(meta, dict):
+                        meta = {}
+                        teacher_tpl["meta"] = meta
+                    meta["cloud_drafted"] = {
+                        **dict(drafted.get("provenance") or {}),
+                        "fields": teacher_copied,
+                    }
                     _atomic_write_json(teacher_path, teacher_tpl)
 
     workspace = inspect_objective(project, series_key, episode_id)
@@ -1616,7 +1644,10 @@ def fill_missing_explanations_with_cloud(
         "ok": True,
         "provider": drafted["provider"],
         "model": drafted["model"],
+        "cached": bool(drafted.get("cached")),
+        "provenance": drafted.get("provenance", {}),
         "filled_fields": filled_fields,
+        "teacher_template_fields": teacher_copied,
         "skipped_fields": list(drafted.get("skipped_fields") or []),
         "warnings": list(drafted.get("warnings") or []),
         "backup": backup,
@@ -1636,7 +1667,7 @@ def fill_missing_explanations_with_ollama(
     Teacher-written text is never overwritten. Drafted fields are marked 'Needs teacher review',
     so they still block video rendering until the teacher checks them. Approve/signoff stay disabled.
     """
-    from vlp import lesson_prep, ollama_explainer
+    from vlp import ai_enhancer, lesson_prep, ollama_explainer
 
     series, _ = _resolve_series_and_episode(project, series_key, episode_id)
     video_status = _video_revision_status(series, episode_id)
@@ -1667,11 +1698,23 @@ def fill_missing_explanations_with_ollama(
         record_path = _fallback_template_path(series, episode_id)
         record = {"template": record["template"], "field_statuses": record["field_statuses"]}
 
-    drafted = ollama_explainer.draft_missing_explanations(
-        record, model=chosen, language=series.language
+    source_digest = str(record.get("source_fingerprint") or record.get("source_digest") or "")
+    drafted = ai_enhancer.draft_missing_lesson_explanations(
+        record,
+        objective_id=episode_id,
+        source_digest=source_digest,
+        language=series.language,
+        teaching_style=str((record.get("template") or {}).get("teaching_style") or "auto"),
+        authoring_mode="local_hybrid",
+        provider="ollama",
+        model=chosen,
+        cache_dir=project.output_dir / ".cache" / "ai-enhancer",
     )
     if not drafted["ok"]:
-        raise PrepWorkspaceError(" ".join(drafted["warnings"]) or "Ollama could not draft explanations.", status=503)
+        raise PrepWorkspaceError(
+            str(drafted.get("message") or "") or "Ollama could not draft explanations.",
+            status=503,
+        )
 
     filled_fields: list[str] = list(drafted["filled_fields"])
     backup: dict[str, Any] = {"backed_up": False, "revision_id": "", "files": []}
@@ -1686,7 +1729,7 @@ def fill_missing_explanations_with_ollama(
         backup_paths.append(("lesson.json", lesson_path))
         backup = _backup_before_ollama(series, episode_id, backup_paths)
 
-        new_record = drafted["lesson"]
+        new_record = drafted["lesson_data"]
         statuses = dict(new_record.get("field_statuses") or {})
         for field in filled_fields:
             statuses[_ollama_status_key(field)] = "NEEDS_REVIEW"
@@ -1736,6 +1779,9 @@ def fill_missing_explanations_with_ollama(
         {
             "ollama": {
                 "model": chosen,
+                "cached": bool(drafted.get("cached")),
+                "provenance": drafted.get("provenance", {}),
+                "style_recommendation": drafted.get("style_recommendation"),
                 "filled_count": count,
                 "filled_fields": filled_fields,
                 "remaining_missing": drafted["remaining_missing"],
@@ -1743,6 +1789,8 @@ def fill_missing_explanations_with_ollama(
                 "teacher_template_fields": teacher_copied,
                 "backup": backup,
             },
+            "cached": bool(drafted.get("cached")),
+            "provenance": drafted.get("provenance", {}),
             "filled_count": count,
             "message": message,
         }

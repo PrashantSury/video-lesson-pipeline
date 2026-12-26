@@ -372,19 +372,34 @@ def plan_slide_visual_asset(
         fallback_notes.append("pedagogy plan asks for a source crop, but no verified crop is assigned")
     crop_fallback = rejected[0]["fallback_action"] if rejected else ("text_only" if wants_crop else "none")
 
-    # 2. Code-generated diagram (explicit teacher spec or pedagogy semantics; never invented)
+    # 2. Code-generated diagram (explicit teacher spec or pedagogy semantics; never invented).
+    # Language subjects accept pedagogically relevant structural/process/comparison diagrams
+    # (ignoring numeric/math-only kinds like fraction_bar or number_line in favour of cards).
+    _LANGUAGE_ALLOWED_DIAGRAMS = frozenset({
+        "language_structure",
+        "science_cycle",
+        "comparison",
+        "concept_flow",
+        "cause_effect",
+        "timeline",
+    })
     request = _request_for_slide(slide, diagram_requests or {})
-    if request is None and signal and not is_language_subject(subject_key, language):
+    if request is None and signal:
         mapped = _PEDAGOGY_KIND_TO_DIAGRAM.get(str(signal.get("kind") or ""))
         semantic = signal.get("semantic") or {}
-        if mapped and isinstance(semantic, Mapping) and semantic:
+        if (
+            mapped
+            and isinstance(semantic, Mapping)
+            and semantic
+            and (not is_language_subject(subject_key, language) or mapped in _LANGUAGE_ALLOWED_DIAGRAMS)
+        ):
             request = {"kind": mapped, "params": dict(semantic), "title": signal.get("purpose") or ""}
     if request is not None and str(slide.get("kind")) == "text":
         req_kind = str(request.get("kind") or "").strip().lower()
-        if is_language_subject(subject_key, language) and req_kind != "language_structure":
+        if is_language_subject(subject_key, language) and req_kind not in _LANGUAGE_ALLOWED_DIAGRAMS:
             candidates.append({"source": SOURCE_CODE_DIAGRAM, "usable": False,
                                "reason_code": "language_subject_uses_contextual_layout"})
-            fallback_notes.append("language subject: diagram request ignored in favour of contextual cards")
+            fallback_notes.append("language subject: non-language diagram request ignored in favour of contextual cards")
         else:
             spec, render_spec, err = build_code_diagram(
                 request, subject=subject_key, language=language,

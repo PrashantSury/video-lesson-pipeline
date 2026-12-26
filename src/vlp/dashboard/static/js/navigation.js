@@ -20,7 +20,7 @@ export function parseRoute(hash) {
     return {view, key: "history/" + episode};
   }
   if (view === "batch") return {view, key: ident.test(series || "") && episode === undefined ? series : "!"};
-  if (["approval", "chunks"].includes(view) && series && episode && !extra.length &&
+  if (["approval", "chunks", "prep"].includes(view) && series && episode && !extra.length &&
       ident.test(series) && ident.test(episode)) return { view, key: series + "/" + episode };
   return { view: "board", key: "" };
 }

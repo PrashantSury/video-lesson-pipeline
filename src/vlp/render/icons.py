@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw
 RGB = tuple[int, int, int]
 
 CONCEPT_ICON_KEYS: tuple[str, ...] = (
+    "bird", "water", "tree", "house",
     "sun",
     "moon",
     "happy",
@@ -50,6 +51,11 @@ PEDAGOGY_ICON_KEYS: tuple[str, ...] = (
 ICON_KEYS: tuple[str, ...] = CONCEPT_ICON_KEYS + PEDAGOGY_ICON_KEYS
 
 _WORD_TO_ICON: dict[str, str] = {
+    "bird": "bird", "birds": "bird", "पक्षी": "bird", "पक्ष्याला": "bird", "पक्ष्याने": "bird",
+    "पक्ष्याच्या": "bird", "पाखरू": "bird", "पाखराच्या": "bird",
+    "water": "water", "पाणी": "water", "पाण्याचा": "water",
+    "tree": "tree", "trees": "tree", "झाड": "tree", "झाडे": "tree", "वृक्ष": "tree",
+    "house": "house", "home": "house", "घर": "house", "घरी": "house", "घरात": "house",
     # sun / day
     "दिवस": "sun", "सूर्य": "sun", "उजेड": "sun", "सकाळ": "sun", "प्रकाश": "sun",
     "day": "sun", "sun": "sun", "light": "sun", "morning": "sun", "bright": "sun",
@@ -157,6 +163,12 @@ def resolve_callout_icon(
     return "lightbulb"
 
 
+def reading_icons(line: str) -> list[str]:
+    """Only depict concrete objects mentioned in this line, in reading order."""
+    keys = (_WORD_TO_ICON.get(word.strip(".,;:!?।‘’\"").lower()) for word in line.split())
+    return list(dict.fromkeys(k for k in keys if k in {"bird", "water", "tree", "house", "sun", "moon"}))[:2]
+
+
 def resolve_slide_icons(slide: Mapping[str, Any]) -> list[str]:
     """Return ordered unique icon keys resolved for a slide (for visual_asset_plan metadata)."""
     found: list[str] = []
@@ -170,6 +182,11 @@ def resolve_slide_icons(slide: Mapping[str, Any]) -> list[str]:
     family = str(intent_map.get("layout_family") or "")
     purpose = str(intent_map.get("purpose") or "")
     stage = str(slide.get("stage") or slide.get("pedagogy_stage") or "")
+    if stage == "source_material" and not (intent_map.get("diagram_spec") or intent_map.get("callout")):
+        for line in slide.get("body") or []:
+            for key in reading_icons(str(line)):
+                add(key)
+        return found
 
     callout = intent_map.get("callout")
     if isinstance(callout, Mapping):
@@ -570,9 +587,49 @@ _DRAWERS: dict[str, Any] = {
 }
 
 
+def _reading_art(key: str, size: int) -> Image.Image:
+    canvas = Image.new("RGBA", (320, 320))
+    d = ImageDraw.Draw(canvas)
+    navy, sky, gold = "#153653", "#46bce8", "#ffb53c"
+    d.ellipse((10, 10, 310, 310), fill="#e0f6f1")
+    if key == "bird":
+        d.line([(134, 225), (134, 255), (150, 255)], fill=navy, width=7)
+        d.line([(178, 225), (178, 255), (194, 255)], fill=navy, width=7)
+        d.polygon([(92, 167), (30, 140), (68, 212), (123, 215)], fill="#176aab", outline=navy, width=6)
+        d.polygon([(223, 104), (290, 130), (222, 145)], fill=gold, outline=navy, width=5)
+        d.ellipse((77, 100, 238, 244), fill=sky, outline=navy, width=6)
+        d.ellipse((131, 57, 250, 171), fill=sky, outline=navy, width=6)
+        d.ellipse((142, 118, 223, 192), fill=sky)
+        d.ellipse((199, 94, 223, 118), fill=navy)
+        d.ellipse((205, 97, 213, 105), fill="white")
+        d.ellipse((78, 137, 176, 209), fill="#227ac2", outline=navy, width=5)
+        d.arc((89, 144, 152, 188), 34, 150, fill="#9ceaff", width=5)
+    elif key == "tree":
+        d.ellipse((55, 245, 265, 276), fill="#8dd9af")
+        d.rounded_rectangle((139, 152, 181, 262), 8, fill="#c98248", outline=navy, width=5)
+        for x, y in [(65, 85), (146, 85), (104, 35)]:
+            d.ellipse((x, y, x + 112, y + 118), fill="#42b888", outline=navy, width=5)
+        d.ellipse((105, 94, 214, 179), fill="#42b888")
+        d.line([(160, 218), (160, 116)], fill=navy, width=6)
+        d.line([(125, 138), (160, 170), (198, 132)], fill=navy, width=6)
+    elif key == "house":
+        d.rectangle((74, 126, 246, 254), fill="#fff3cf", outline=navy, width=6)
+        d.polygon([(40, 144), (160, 42), (280, 144)], fill="#ef7455", outline=navy, width=7)
+        d.rectangle((102, 171, 157, 254), fill=gold, outline=navy, width=5)
+        d.rectangle((181, 171, 223, 215), fill=sky, outline=navy, width=5)
+    else:
+        d.polygon([(160, 34), (83, 153), (237, 153)], fill=sky, outline=navy, width=6)
+        d.ellipse((71, 107, 249, 279), fill=sky, outline=navy, width=6)
+        d.polygon([(160, 49), (92, 160), (228, 160)], fill=sky)
+        d.arc((101, 131, 220, 246), 95, 163, fill="white", width=12)
+    return canvas.resize((size, size), Image.Resampling.LANCZOS)
+
+
 @lru_cache(maxsize=256)
 def _render_cached(key: str, size: int) -> Image.Image:
     sz = max(16, int(size))
+    if key in {"bird", "water", "tree", "house"}:
+        return _reading_art(key, sz)
     hi = sz * 2
     canvas = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
     drawer = _DRAWERS.get(key, _draw_lightbulb)
