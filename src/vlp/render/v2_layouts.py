@@ -12,7 +12,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.render import shapes
-from vlp.render.icons import draw_icon, reading_icons, resolve_callout_icon, resolve_word_icon
+from vlp.render.icons import draw_icon, reading_icons, resolve_callout_icon, resolve_step_icon, resolve_word_icon
 from vlp.render.text import draw_markup, fit
 from vlp.render.theme import Colour, Theme
 
@@ -332,22 +332,43 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
     else:
         nodes = [str(n).strip() for n in (spec.get("nodes") or []) if str(n).strip()][:4]
         if nodes:
-            gap = 26
-            node_h = min(84, (inner_h - gap * (len(nodes) - 1)) / max(1, len(nodes)))
+            step_palette: tuple[Colour, ...] = (
+                th.colour("blue"),
+                hi_col,
+                (56, 189, 248),
+                th.colour("green"),
+            )
+            gap = 28
+            node_h = min(104, (inner_h - gap * (len(nodes) - 1)) / max(1, len(nodes)))
             cur_y = top_y + (inner_h - (node_h * len(nodes) + gap * (len(nodes) - 1))) / 2
+            icon_sz = max(36, min(64, int(node_h - 22)))
             for i, txt in enumerate(nodes):
-                nc = hi_col if i == len(nodes) - 1 else accent
-                nfill, nborder = _surface(th, nc, tint=0.14)
-                shapes.rrect(im, (28, cur_y, w - 28, cur_y + node_h), 16, fill=(*nfill, 245), outline=(*nborder, 225), width=2)
-                d.ellipse((42, cur_y + node_h / 2 - 14, 70, cur_y + node_h / 2 + 14), fill=(*nc, 255))
-                ctx.book.get(20, bold=True).draw(im, (56, cur_y + node_h / 2), str(i + 1), _contrast_ink(nc), "mm")
-                nf, nl, _ = fit(ctx.book, txt, w - 120, node_h - 14, 28, max_lines=2, where="v2-flow-node")
-                nf.draw(im, (84, cur_y + node_h / 2), nl[0], ink, "lm")
+                nc = step_palette[-1] if i == len(nodes) - 1 else step_palette[i % len(step_palette)]
+                nfill, nborder = _surface(th, nc, tint=0.16)
+                # Card body + colored left accent rail
+                shapes.rrect(im, (24, cur_y, w - 24, cur_y + node_h), 18, fill=(*nfill, 248), outline=(*nborder, 235), width=2)
+                shapes.rrect(im, (24, cur_y + 8, 34, cur_y + node_h - 8), 5, fill=(*nc, 255))
+                # Numbered step badge
+                cy = cur_y + node_h / 2
+                d.ellipse((46, cy - 17, 80, cy + 17), fill=(*nc, 255))
+                ctx.book.get(22, bold=True).draw(im, (63, cy), str(i + 1), _contrast_ink(nc), "mm")
+                # Step illustration icon on the right
+                icon_key = resolve_step_icon(txt, i)
+                icon_img = draw_icon(icon_key, icon_sz)
+                ix = int(w - 40 - icon_sz)
+                iy = int(cy - icon_sz / 2)
+                im.alpha_composite(icon_img, (ix, iy))
+                # Step label (up to 2 lines without dropping line 2)
+                text_w = max(80.0, float(ix - 102))
+                nf, nl, nlh = fit(ctx.book, txt, text_w, node_h - 14, 30, max_lines=2, where="v2-flow-node")
+                ty0 = cy - (nlh * (len(nl) - 1)) / 2
+                for li, line in enumerate(nl):
+                    nf.draw(im, (96, ty0 + li * nlh), line, ink, "lm")
                 if i < len(nodes) - 1:
-                    ay0 = cur_y + node_h + 3
-                    ay1 = cur_y + node_h + gap - 5
-                    d.line([(w / 2, ay0), (w / 2, ay1)], fill=(*muted, 230), width=3)
-                    d.polygon([(w / 2, ay1 + 4), (w / 2 - 7, ay1 - 5), (w / 2 + 7, ay1 - 5)], fill=(*muted, 230))
+                    ay0 = cur_y + node_h + 4
+                    ay1 = cur_y + node_h + gap - 6
+                    d.line([(w / 2, ay0), (w / 2, ay1)], fill=(*hi_col, 245), width=4)
+                    d.polygon([(w / 2, ay1 + 5), (w / 2 - 9, ay1 - 6), (w / 2 + 9, ay1 - 6)], fill=(*hi_col, 245))
                 cur_y += node_h + gap
 
     return im

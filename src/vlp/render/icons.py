@@ -46,6 +46,8 @@ PEDAGOGY_ICON_KEYS: tuple[str, ...] = (
     "target",
     "trophy_star",
     "question_badge",
+    "book_open",
+    "magnifier",
 )
 
 ICON_KEYS: tuple[str, ...] = CONCEPT_ICON_KEYS + PEDAGOGY_ICON_KEYS
@@ -617,6 +619,21 @@ def _reading_art(key: str, size: int) -> Image.Image:
         d.polygon([(40, 144), (160, 42), (280, 144)], fill="#ef7455", outline=navy, width=7)
         d.rectangle((102, 171, 157, 254), fill=gold, outline=navy, width=5)
         d.rectangle((181, 171, 223, 215), fill=sky, outline=navy, width=5)
+    elif key == "book_open":
+        d.ellipse((10, 10, 310, 310), fill="#dbeafe")
+        d.polygon([(44, 96), (156, 118), (156, 240), (44, 218)], fill="#ffffff", outline=navy, width=6)
+        d.polygon([(276, 96), (164, 118), (164, 240), (276, 218)], fill="#fff7ed", outline=navy, width=6)
+        d.line([(160, 116), (160, 244)], fill=gold, width=8)
+        for dy in (142, 168, 194):
+            d.line([(68, dy), (138, dy + 14)], fill="#64748b", width=5)
+            d.line([(182, dy + 14), (252, dy)], fill="#64748b", width=5)
+    elif key == "magnifier":
+        d.ellipse((10, 10, 310, 310), fill="#fef3c7")
+        d.line([(194, 194), (264, 264)], fill="#92400e", width=22)
+        d.line([(194, 194), (264, 264)], fill=gold, width=10)
+        d.ellipse((64, 64, 214, 214), fill="#e0f2fe", outline=navy, width=12)
+        d.ellipse((78, 78, 200, 200), outline=gold, width=6)
+        d.arc((92, 92, 174, 174), 205, 290, fill="#ffffff", width=10)
     else:
         d.polygon([(160, 34), (83, 153), (237, 153)], fill=sky, outline=navy, width=6)
         d.ellipse((71, 107, 249, 279), fill=sky, outline=navy, width=6)
@@ -625,10 +642,32 @@ def _reading_art(key: str, size: int) -> Image.Image:
     return canvas.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def resolve_step_icon(text: str, index: int = 0) -> str:
+    """Choose a meaningful pedagogy/concept icon for a diagram step card."""
+    low = (text or "").strip().lower()
+    if any(k in low for k in ("वाचन", "वाचा", "उतारा", "कविता", "read", "passage", "poem")):
+        return "book_open"
+    if any(k in low for k in ("प्रश्न", "ओळखा", "question", "spot cue", "cue")):
+        return "question_badge"
+    if any(k in low for k in ("पुरावा", "शोध", "clue", "evidence", "find")):
+        return "magnifier"
+    if any(k in low for k in ("तपासा", "उत्तर", "पर्याय", "compare", "check", "verify")):
+        return "check_badge"
+    if any(k in low for k in ("विरुद्ध", "opposite")):
+        return "cross_badge"
+    if any(k in low for k in ("मूळ", "समान", "word", "similar")):
+        return "lightbulb"
+    for tok in low.replace(":", " ").replace("×", " ").split():
+        if tok in _WORD_TO_ICON:
+            return _WORD_TO_ICON[tok]
+    fallback = ("book_open", "question_badge", "magnifier", "check_badge")
+    return fallback[index % len(fallback)]
+
+
 @lru_cache(maxsize=256)
 def _render_cached(key: str, size: int) -> Image.Image:
     sz = max(16, int(size))
-    if key in {"bird", "water", "tree", "house"}:
+    if key in {"bird", "water", "tree", "house", "book_open", "magnifier"}:
         return _reading_art(key, sz)
     hi = sz * 2
     canvas = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
