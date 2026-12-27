@@ -409,3 +409,53 @@ def test_unverified_answer_is_refused_by_draft_evidence_for_objective(
     assert res["results"][0]["status"] == "needs_review"
     assert "official answer" in res["results"][0]["reason"].lower()
 
+
+def test_preserve_teacher_mcqs_handles_evidence_quote_and_source_change() -> None:
+    prev_mcq = {
+        **NEGATIVE_Q,
+        "evidence_quote": "सकाळपर्यंत पिल्लू बरे झाले",
+        "evidence_draft": {"provider": "gemini", "line_ids": ["L2"], "visual_type": "evidence_crop"},
+        "supporting_passage_source": {"checksum": "rev-1", "pdf_page": 4, "last_pdf_page": 4},
+        "paper_ref": "2026-A",
+        "provenance": {"question_number": 15},
+    }
+    # 1. Unchanged source preserves teacher-supplied evidence_quote.
+    cur_same: dict[str, Any] = {
+        "mcqs": [{
+            **NEGATIVE_Q,
+            "supporting_passage_source": {"checksum": "rev-1", "pdf_page": 4, "last_pdf_page": 4},
+            "paper_ref": "2026-A",
+            "provenance": {"question_number": 15},
+        }]
+    }
+    statuses_same: dict[str, str] = {}
+    lesson_prep._preserve_teacher_mcqs(
+        cur_same,
+        statuses_same,
+        [prev_mcq],
+        {"mcqs.0.evidence_quote": "TEACHER_SUPPLIED"},
+        sources_changed=False,
+    )
+    assert cur_same["mcqs"][0]["evidence_quote"] == "सकाळपर्यंत पिल्लू बरे झाले"
+    assert statuses_same["mcqs.0.evidence_quote"] == "TEACHER_SUPPLIED"
+
+    # 2. Changed passage checksum refuses stale evidence_quote and stale AI evidence_draft.
+    cur_changed: dict[str, Any] = {
+        "mcqs": [{
+            **NEGATIVE_Q,
+            "supporting_passage_source": {"checksum": "rev-2", "pdf_page": 4, "last_pdf_page": 4},
+            "paper_ref": "2026-A",
+            "provenance": {"question_number": 15},
+        }]
+    }
+    statuses_changed: dict[str, str] = {}
+    lesson_prep._preserve_teacher_mcqs(
+        cur_changed,
+        statuses_changed,
+        [prev_mcq],
+        {"mcqs.0.evidence_quote": "TEACHER_SUPPLIED"},
+        sources_changed=True,
+    )
+    assert "evidence_quote" not in cur_changed["mcqs"][0]
+    assert "evidence_draft" not in cur_changed["mcqs"][0]
+    assert "mcqs.0.evidence_quote" not in statuses_changed

@@ -652,6 +652,27 @@ def _preserve_teacher_mcqs(
                 if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(pm.get(sub)):
                     cur_mcq[sub] = copy.deepcopy(pm[sub])
                     field_statuses[cfkey] = str(prev_statuses[pfkey])
+            raw_p_src = pm.get("supporting_passage_source")
+            p_src: dict[str, Any] = raw_p_src if isinstance(raw_p_src, dict) else {}
+            raw_c_src = cur_mcq.get("supporting_passage_source")
+            c_src: dict[str, Any] = raw_c_src if isinstance(raw_c_src, dict) else {}
+            passage_changed = (
+                p_src.get("checksum") != c_src.get("checksum")
+                or p_src.get("pdf_page") != c_src.get("pdf_page")
+                or p_src.get("last_pdf_page") != c_src.get("last_pdf_page")
+            )
+            ev_pfkey = f"mcqs.{pidx}.evidence_quote"
+            ev_cfkey = f"mcqs.{idx}.evidence_quote"
+            ev_status = prev_statuses.get(ev_pfkey)
+            if not passage_changed:
+                if ev_status in PROTECTED_TEACHER_STATUSES and not _is_missing_val(pm.get("evidence_quote")):
+                    cur_mcq["evidence_quote"] = copy.deepcopy(pm["evidence_quote"])
+                    field_statuses[ev_cfkey] = str(ev_status)
+                elif not sources_changed and ev_status == "NEEDS_REVIEW" and not _is_missing_val(pm.get("evidence_quote")):
+                    cur_mcq["evidence_quote"] = copy.deepcopy(pm["evidence_quote"])
+                    field_statuses[ev_cfkey] = "NEEDS_REVIEW"
+                if not sources_changed and isinstance(pm.get("evidence_draft"), dict) and "evidence_draft" not in cur_mcq:
+                    cur_mcq["evidence_draft"] = copy.deepcopy(pm["evidence_draft"])
             raw_p_ww = pm.get("why_wrong")
             p_ww: dict[str, Any] = raw_p_ww if isinstance(raw_p_ww, dict) else {}
             c_ww = cur_mcq.setdefault("why_wrong", {})
@@ -851,7 +872,7 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
             for idx, mcq in enumerate(template["mcqs"]):
                 if not isinstance(mcq, dict):
                     continue
-                for sub in ("q", "options", "answer", "method", "why_right"):
+                for sub in ("q", "options", "answer", "method", "why_right", "evidence_quote"):
                     if not _is_missing_val(mcq.get(sub)):
                         field_statuses[f"mcqs.{idx}.{sub}"] = "TEACHER_SUPPLIED"
                 raw_ww = mcq.get("why_wrong")
@@ -1041,7 +1062,7 @@ def _apply_edit_key(
             for idx, mcq in enumerate(template["mcqs"]):
                 if not isinstance(mcq, dict):
                     continue
-                for sub in ("q", "options", "answer", "method", "why_right"):
+                for sub in ("q", "options", "answer", "method", "why_right", "evidence_quote"):
                     if not _is_missing_val(mcq.get(sub)):
                         field_statuses[f"mcqs.{idx}.{sub}"] = status_label
                 raw_ww = mcq.get("why_wrong")
