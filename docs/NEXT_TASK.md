@@ -48,3 +48,7 @@ Last updated: 2026-12-25 (branch `feat/lesson-studio-3stage`, branched off `orig
 - Wired: qa.gate() runs voice_sync_qa.check_pronunciation() per slide and writes a "pronunciation" entry in qa.json. Unexpanded symbols/markup/URLs and missing speech are defects; spoken vs displayed number-word differences are advisory (narration explains rather than reads).
 - Wired: true word-level timestamps via Edge TTS `boundary="WordBoundary"` (`src/vlp/tts.py` sidecar `.words.json` aligned to trimmed WAV, shifted onto timeline segments in `src/vlp/audio.py`, consumed by `src/vlp/render/compositor.py._word_time()` with character-offset fallback for legacy/silent/non-edge caches).
 - Open: Role-Based Login (Admin vs User); Admin Prompt Library.
+
+## PDF evidence pilot
+
+See [PDF evidence scenes](vlp-2.0/21-passage-evidence-scenes.md) for the scoped design, acceptance checks, and execution order. The first slice puts the answer-timed overlay in the shared renderer. Continue with the common Lesson Prep and Studio builder so it can create and attach source-bound passage crops for new and regenerated videos.

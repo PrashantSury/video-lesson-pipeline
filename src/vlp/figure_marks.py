@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, NamedTuple
 
-from vlp.lesson import Lesson, LessonError
+from vlp.lesson import QUESTION_KINDS, Lesson, LessonError
 from vlp.util import read_json, sha256_file
 
 _RESERVED = re.compile(r"(?:title|badge|tip|next|q|ans|why|heading|figure|caption|prompt|tag|timer|timers|[ropb]\d+)")
@@ -30,6 +30,8 @@ def _line_boxes(lesson: Lesson, slide: dict[str, Any]) -> dict[str, Any]:
         raise LessonError(f"cannot read {path.name}: {exc}") from exc
     if not isinstance(info, dict) or info.get("png_sha256") != sha256_file(png):
         raise LessonError(f"stale {path.name}: png_sha256 does not match {png.name}, re-crop and review")
+    if slide.get("figure_layout") == "evidence" and info.get("source_type", "pdf") != "pdf":
+        raise LessonError("evidence layout requires a PDF source")
     lines = info.get("lines")
     if not isinstance(lines, list):
         raise LessonError(f"{path.name} needs a lines array")
@@ -42,7 +44,8 @@ def _line_boxes(lesson: Lesson, slide: dict[str, Any]) -> dict[str, Any]:
 
 
 def resolve_marks(lesson: Lesson, slide: dict[str, Any], used: set[str] | None = None) -> list[Mark]:
-    if "figure_marks" not in slide and "figure_mark_mode" not in slide:
+    evidence = slide.get("figure_layout") == "evidence"
+    if not evidence and "figure_marks" not in slide and "figure_mark_mode" not in slide:
         return []
     if "figure" not in slide:
         raise LessonError("figure_marks and figure_mark_mode require a figure")
@@ -54,14 +57,21 @@ def resolve_marks(lesson: Lesson, slide: dict[str, Any], used: set[str] | None =
         raise LessonError("figure_marks must be a list")
     if used is None:
         used = {cue for item in lesson.items(slide) for cue in item.cues}
-    lines = None
+    lines = _line_boxes(lesson, slide) if evidence else None
+    if evidence and (not lines or len(lines) > 2 or not 1 <= len(raw) <= 2):
+        raise LessonError("evidence layout requires a PDF crop of one or two lines and answer marks")
     marks = []
     for i, mark in enumerate(raw):
         field = f"figure_marks[{i}]"
         if not isinstance(mark, dict) or mark.keys() - {"cue", "box", "line", "style", "opacity"}:
             raise LessonError(f"{field} must contain only cue, box or line, style and opacity")
         cue = mark.get("cue")
-        if not isinstance(cue, str) or not _CUE.fullmatch(cue) or _RESERVED.fullmatch(cue):
+        if not isinstance(cue, str) or not _CUE.fullmatch(cue):
+            raise LessonError(f"{field} invalid or reserved cue {cue!r}")
+        answer_line = cue == "ans" and slide.get("kind") in QUESTION_KINDS and "line" in mark
+        if evidence and not answer_line:
+            raise LessonError(f"{field} must use a provenance line and the @ans cue for evidence layout")
+        if _RESERVED.fullmatch(cue) and not answer_line:
             raise LessonError(f"{field} invalid or reserved cue {cue!r}")
         if cue not in used:
             raise LessonError(f"{field} cue @{cue} missing from say")

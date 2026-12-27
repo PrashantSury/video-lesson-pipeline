@@ -117,6 +117,8 @@ def extract(page: Any, d: dict[str, Any], args: Namespace) -> tuple[bytes, dict[
         selected = select(lines, d, page)
         box = extent(selected) & page.rect
         method = "ocr-anchor" if args.ocr_lang else "text-anchor"
+    if d.get("figure_layout") == "evidence" and (not 1 <= len(selected) <= 2 or damaged(selected)):
+        raise LessonError("Design A needs one or two readable evidence lines; narrow the anchor or use Marathi OCR")
     if box.get_area() > 0.6 * page.rect.get_area():
         warnings.append("crop exceeds 60 percent of page")
     pix, image = raster(page, box, args.dpi, args.pad)

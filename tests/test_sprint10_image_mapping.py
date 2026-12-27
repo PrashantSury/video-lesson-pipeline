@@ -279,3 +279,15 @@ def test_unmatched_stays_off_unrelated_slide_until_manual_choice():
     assert data["slides"][0]["figure"] == "bird.png"
     assert apply(data, ("bird", "auto", "a"), [crop])["bird"]["method"] == "none"
     assert "figure" not in data["slides"][0]
+
+
+def test_verified_evidence_crop_follows_existing_mapping_and_removal():
+    question = slide(q="What bends?", options=["The leaf", "The branch"], answer=1)
+    question["kind"] = "mcq"
+    data = lesson(question)
+    crop = dict(CROP, paragraph=1, figure_layout="evidence", line_ids=["line-01", "line-02"])
+    assert not apply(data, crops=[crop])["bird"]["warning"]
+    assert question["figure_layout"] == "evidence"
+    assert question["figure_marks"] == [{"cue": "ans", "line": "line-01"}, {"cue": "ans", "line": "line-02"}]
+    apply(data, edit=("bird", "removed", ""), crops=[crop])
+    assert not {"figure", "figure_marks", "figure_layout"} & question.keys()

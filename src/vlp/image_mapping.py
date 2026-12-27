@@ -87,6 +87,10 @@ def inventory(series: Series, path: Path) -> list[Record]:
                 "verified": evidence.verification == "verified",
                 "state": evidence.state,
                 "evidence": sha256_json([evidence.hashes, evidence.record_hash]),
+                "line_ids": (
+                    [line["id"] for line in evidence.info.get("lines", [])]
+                    if directive.get("figure_layout") == "evidence" and evidence.verification == "verified" else []
+                ),
             }
         )
     for side in sorted(path.with_suffix(".assets").glob("*.provenance.json")):
@@ -146,6 +150,9 @@ def apply_mapping(data: Record, crops: list[Record], previous: Record, edit: tup
     for slide in slides:
         if slide.pop("mapped_crop", None):
             slide.pop("figure", None)
+            if slide.get("figure_layout") == "evidence":
+                slide.pop("figure_layout")
+                slide.pop("figure_marks", None)
     result: Record = {}
     for crop in crops:
         key = crop["id"]
@@ -202,8 +209,15 @@ def apply_mapping(data: Record, crops: list[Record], previous: Record, edit: tup
             row["warning"] = "This image is already in the lesson. Check its existing placement."
         elif not crop["verified"]:
             row["warning"] = VERIFY
+        elif crop.get("figure_layout") == "evidence" and (
+            slide["kind"] != "mcq" or crop.get("type", "pdf") != "pdf" or not 1 <= len(crop.get("line_ids", [])) <= 2
+        ):
+            row["warning"] = "Design A requires an MCQ and a verified PDF crop of one or two evidence lines."
         else:
             slide.update(figure=crop["name"], mapped_crop=crop["id"])
+            if crop.get("figure_layout") == "evidence":
+                slide["figure_layout"] = "evidence"
+                slide["figure_marks"] = [{"cue": "ans", "line": line} for line in crop["line_ids"]]
     if result:
         data["meta"]["image_assignments"] = result
     else:

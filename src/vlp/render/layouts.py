@@ -294,6 +294,7 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
         else ([a for a in raw_answer if type(a) is int] if isinstance(raw_answer, list) else [])
     )
     answer_set = set(answers)
+    evidence = slide.get("figure_layout") == "evidence"
     with_figure = "figure" in slide
     cols = 1 if with_figure else (2 if len(options) > 2 else len(options))
     rows = (len(options) + cols - 1) // cols
@@ -334,6 +335,17 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
         def dr(v: int, i: int = i, opt: str = str(opt), ow: float = ow, oh: float = oh) -> Image.Image:
             im = rgba(ow + 10, oh + 10)
             d = ImageDraw.Draw(im)
+            if evidence:
+                ink = th.colour("green") if v == 2 else th.heading_ink if v == 1 else th.muted if v == 3 else th.ink
+                text = f"({i})  {opt}" + ("  ✓" if v == 2 else "")
+                font, lines, lh = fit(ctx.book, text, ow - 60, oh - 16, 52, max_lines=2, where=f"option {i}")
+                for li, line in enumerate(lines):
+                    draw_markup(im, font, 30, oh / 2 + 4 + (li - (len(lines) - 1) / 2) * lh,
+                                line, ink, **th.mark())
+                if v == 4:
+                    shapes.line(im, [(27, oh / 2), (min(ow - 12, 30 + max(markup_width(font, line) for line in lines)),
+                                                    oh / 2)], th.colour("red"), 3)
+                return im
             if v == 4:
                 # Active wrong-option focus during per-option elimination walkthrough
                 err_col = th.colour("red")
@@ -409,7 +421,7 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
                 return framed(th, ow + 10, oh + 10, lambda dd, o: th.box(dd, (6 + o, 6 + o, ow + o, oh + o), st.stroke,
                                                                          st.width, 40 + i, fill=st.fill), im)
             return im
-        gp = fx_pad(th)
+        gp = 0 if evidence else fx_pad(th)
         els.append(Element(f"o{i}", f"o{i}", x - gp, y - gp, dr, variant=variant))
     if answers:
         if len(answers) == 1:
@@ -423,7 +435,8 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             )
             ans_text = f"✓ {labels['answer']}: {chosen}"
         why = slide.get("why", "")
-        els.append(_block(ctx, "ans", "ans", ans_text, 768, 84, size=50, colour="green", centre=True))
+        if not evidence:
+            els.append(_block(ctx, "ans", "ans", ans_text, 768, 84, size=50, colour="green", centre=True))
         if why_steps:
             first_cue = str(why_steps[0]["cue"])
             box_h = 148.0
@@ -514,7 +527,7 @@ BUILDERS = {"hook": _hook, "steps": _steps, "flow": _flow, "mcq": _question, "pr
 def build(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
     from vlp.render.v2_layouts import build_v2, stage_badge
 
-    v2_els = build_v2(slide, ctx)
+    v2_els = None if slide.get("figure_layout") == "evidence" else build_v2(slide, ctx)
     if v2_els is not None:
         return v2_els
     els = BUILDERS[slide["kind"]](slide, ctx)
@@ -549,6 +562,8 @@ def figure_elements(marks: list[Mark], image: Rect, theme: Theme, mode: str) -> 
             layer = rgba(w, h)
             if visible:
                 colour = theme.colour("orange" if mark.style == "highlight" else "blue")
+                if mark.cue == "ans" and mark.style == "highlight":
+                    colour = theme.highlight or theme.highlight_underline or colour
                 # Dark themes can map blue to white. The paper panel is light in every theme.
                 if mark.style != "highlight" and sum(colour[:3]) > 600:
                     colour = tuple(round(c * 0.68) for c in theme.colour("orange")[:3])

@@ -603,6 +603,8 @@ class Pipeline:
                 hashes.append(chunks.custom_hash(customs[info.id]["sha256"], ctx))
             else:
                 slide_ctx = {**ctx, "figure": lesson.figure_digest(info.slide)} if "figure" in info.slide else ctx
+                if info.slide.get("figure_layout") == "evidence":
+                    slide_ctx = {**slide_ctx, "evidence_layout_revision": 2}
                 # The slide already covers mark definitions. Only resolved geometry lives outside it.
                 marks = resolve_marks(lesson, info.slide)
                 if marks and any("line" in mark for mark in info.slide["figure_marks"]):

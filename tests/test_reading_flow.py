@@ -68,6 +68,9 @@ episodes:
             proposal("poem", 1, "stanza", "reading", [12, 16, 360, 253]),
             proposal("passage", 2, "passage", "explanation", [8, 18, 400, 112]),
             proposal("plant", 3, "diagram", "diagram", [15, 40, 285, 325]),
+            dict(id="passage-question", slide="passage-question", name="answer-line.png", page=2,
+                 source="sample.pdf", role="passage", purpose="explanation", figure_layout="evidence",
+                 anchor_from="A raindrop lands on a leaf."),
         ],
     )
     run("sources crop", "--all")
@@ -129,6 +132,19 @@ episodes:
                 "@why A triangle has three sides.",
             ],
         ),
+        dict(
+            id="passage-question",
+            kind="mcq",
+            figure="answer-line.png",
+            figure_layout="evidence",
+            figure_marks=[dict(cue="ans", line="line-01")],
+            q="What does the raindrop land on?",
+            options=["The ground", "The leaf"],
+            answer=2,
+            why="The first line says the raindrop lands on a leaf.",
+            say=["@q What does the raindrop land on?", "@o1 The ground.", "@o2 The leaf.", "~4t",
+                 "@ans The leaf.", "@why The first line says the raindrop lands on a leaf."],
+        ),
     ]
     atomic_write_json(
         lesson,
@@ -164,6 +180,22 @@ def test_offline_demo(tmp_path):
     assert slides[0]["cues"]["l1"] < slides[0]["cues"]["l4"]
     assert slides[3]["cues"]["roots"] == slides[3]["cues"]["r3"]
     assert slides[4]["timers"][0][1] <= slides[4]["cues"]["ans"]
+    assert slides[5]["timers"][0][1] <= slides[5]["cues"]["ans"]
+    from vlp.figure_marks import resolve_marks
+    from vlp.render.figure_layout import Rect
+    from vlp.render.layouts import figure_elements
+    from vlp.render.theme import Theme
+
+    lesson = Pipeline(Project(tmp_path).series("leaves"), tts_provider="silent").lesson("garden")
+    (mark,) = resolve_marks(lesson, lesson.slides[5])
+    theme = Theme(None, 640, 360)  # type: ignore[arg-type]
+    theme.highlight = (253, 230, 138)
+    (element,) = figure_elements([mark], Rect(0, 0, 100, 100), theme, "active")
+    cues = slides[5]["cues"]
+    reveal = cues["ans"]
+    assert element.variant is not None
+    assert element.image(element.variant(reveal - 0.01, cues)).getbbox() is None
+    assert element.image(element.variant(reveal, cues)).getpixel((0, 0)) == (253, 230, 138, 87)
     assert (out / "contact-sheet.png").is_file() and (out / "figures-lines.png").is_file()
     pipe = Pipeline(Project(tmp_path).series("leaves"), tts_provider="silent")
     assert pipe.status()[0]["state"] == "qa_passed"

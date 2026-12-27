@@ -21,6 +21,7 @@ from vlp.figure_marks import resolve_marks
 from vlp.lesson import Lesson, LessonError
 from vlp.render.figure_layout import Placement, figure_layout
 from vlp.render.layouts import Ctx, Element, build, figure_elements
+from vlp.render.shapes import curve_arrow, rrect
 from vlp.render.text import FontBook, RenderReport
 from vlp.render.theme import HEADER_SEP, Theme, make_theme
 
@@ -249,16 +250,32 @@ class Compositor:
         theme = self.theme.for_kind(slide["kind"], slide)  # chai_hybrid: dark or warm-light per slide kind
         ctx = self.ctx if theme is self.theme else Ctx(theme, self.labels)
         elements = []
+        evidence = slide.get("figure_layout") == "evidence"
         if "figure" in slide:
             element, placement = self._figure(slide, theme)
-            if slide.get("figure_layout", "left") == "left":
+            if slide.get("figure_layout", "left") in ("left", "evidence"):
                 text_theme = copy(theme)
                 text_theme.X0 = placement.panel.x + placement.panel.width + 36
                 ctx = Ctx(text_theme, self.labels)
             elements.append(element)
             marks = resolve_marks(self.lesson, slide)
             elements.extend(figure_elements(marks, placement.image, theme, slide.get("figure_mark_mode", "active")))
-        elements.extend(build(slide, ctx))
+        questions = build(slide, ctx)
+        elements.extend(questions)
+        if evidence and type(slide.get("answer")) is int:
+            correct = next((el for el in questions if el.name == f"o{slide['answer']}"), None)
+            if correct is not None:
+                image = placement.image
+                x = round(image.x + image.width * max(mark.box[2] for mark in marks))
+                y = round(image.y + image.height * (marks[0].box[1] + marks[0].box[3]) / 2)
+                target_x = round(correct.x) + 16
+                target_y = round(correct.y + correct.image(0).height / 2)
+                top = min(y, target_y) - 14
+                width = target_x - x + 12
+                arrow = Image.new("RGBA", (width, abs(target_y - y) + 29))
+                curve_arrow(arrow, (0, y - top), (width * 0.72, y - top),
+                            (target_x - x, target_y - top), theme.colour("blue"), width=4)
+                elements.append(Element("evidence-arrow", "ans", x, top, lambda _: arrow, anim=False))
         from vlp.render.asset_plan import apply_visual_asset_plan
         elements = apply_visual_asset_plan(slide, elements, ctx, getattr(self.lesson, "path", None))
         for el in elements:
@@ -281,6 +298,16 @@ class Compositor:
         placement = figure_layout(slide["kind"], slide.get("figure_layout", "left"), (self.W, self.H), theme,
                                   figure.size, caption=bool(slide.get("body")))
         box, image = placement
+        evidence = slide.get("figure_layout") == "evidence"
+        if evidence:
+            if figure.size != image.size:
+                figure = figure.resize(image.size, Image.Resampling.LANCZOS, reducing_gap=2.0)
+            rim = 12
+            card = Image.new("RGBA", (image.width + 2 * rim, image.height + 2 * rim))
+            rrect(card, (0, 0, card.width - 1, card.height - 1), rim,
+                  fill=(*theme.board[:3], 255), outline=(*theme.muted[:3], 150), width=2)
+            card.alpha_composite(figure, (rim, rim))
+            return Element("figure", "ans", image.x - rim, image.y - rim, lambda _: card, anim=False), placement
         panel = Image.new("RGBA", box.size, "#F8FAFC")
         ImageDraw.Draw(panel).rounded_rectangle((0, 0, panel.width - 1, panel.height - 1), radius=14,
                                                 outline="#CBD5E1", width=2)
