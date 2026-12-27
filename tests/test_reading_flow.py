@@ -234,24 +234,32 @@ def test_long_pdf_evidence_reveals_wide_only_at_answer(visual, tmp_path):
     visual.save(dict(id="wide", slide="question", source="demo.pdf", page=1, name="wide.png",
                      role="evidence", purpose="explanation", figure_layout="evidence", anchor_from=text))
     assert visual.run("crop", "--all") == 0
-    slide = dict(id="question", kind="mcq", figure="wide.png", figure_layout="evidence",
-                 figure_marks=[dict(cue="ans", line="line-01")], q="What did the children carry?",
-                 options=["Water", "Sand"], answer=1, why="The line says they carried water.",
-                 say=["@q What did the children carry?", "@o1 Water.", "@o2 Sand.", "~1t", "@ans Water.",
-                      "@why The line says they carried water."])
+    slide = dict(
+        id="question", kind="mcq", figure="wide.png", figure_layout="evidence",
+        figure_marks=[dict(cue="ans", line="line-01")], q="What did the children carry?",
+        options=["Water", "Sand"], answer=1,
+        why_steps=[
+            dict(cue="why1", kind="right", label="Why (1) is right", text="The line says they carried water."),
+            dict(cue="why2", kind="wrong", option=2, label="Why (2) is wrong", text="Sand is not in the line."),
+        ],
+        say=["@q What did the children carry?", "@o1 Water.", "@o2 Sand.", "~1t", "@ans Water.",
+             "@why1 The line says they carried water.", "@why2 Sand is not in the line."],
+    )
     lesson_data = dict(id="ex01", title="Reading", language="en", slides=[slide],
                        header=dict(primary="Reading"), thumb=dict(primary="Reading"),
                        youtube=dict(title="Reading", intro="Synthetic question", tags=[]))
     lesson = Lesson(visual.lesson, lesson_data)
     style = visual.series.style()
     comp = Compositor(lesson, style, "chai_hybrid")
-    timing = {"start": 0.0, "end": 5.0, "cues": {"q": 0.0, "o1": .5, "o2": 1.0, "ans": 3.0, "why": 3.5},
+    timing = {"start": 0.0, "end": 5.0,
+              "cues": {"q": 0.0, "o1": .5, "o2": 1.0, "ans": 3.0, "why1": 3.5, "why2": 4.2},
               "timers": [(2.0, 3.0)]}
     built = comp.build_slide(0, timing)
     elements = {el.name: el for el in built.elements}
     assert elements["figure"].cue == "ans" and elements["ans"].cue == "ans"
     assert all(elements[key].until_cue == "ans" for key in ("o1", "o2"))
     assert "evidence-arrow" not in elements
+    elements["why"].image(1)
     assert not comp.report.overflow
     info = figure_quality.evidence(lesson, slide)
     with Image.open(lesson.figure_path(slide)) as png:

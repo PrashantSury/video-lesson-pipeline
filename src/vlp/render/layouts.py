@@ -468,7 +468,7 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                     option = step.get("option")
                     if wide_evidence and kind == "wrong" and type(option) is int and 1 <= option <= len(options):
                         lbl += f" — {options[option - 1]}"
-                        f_lbl, label_lines, _ = fit(ctx.book, lbl, ctx.width - 68, 30, 26,
+                        f_lbl, label_lines, _ = fit(ctx.book, lbl, ctx.width - 68, 40, 26,
                                                     max_lines=1, where=f"why label {v}")
                         lbl = label_lines[0]
                     else:
