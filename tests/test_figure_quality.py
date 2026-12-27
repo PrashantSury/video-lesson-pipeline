@@ -87,3 +87,22 @@ def test_advisory(visual, monkeypatch):
         sources_root=v.root,
     )
     assert report["_pass"] and any(w["message"] == message for w in report["_warnings"])
+
+
+def test_wide_evidence_selection_is_adaptive():
+    from vlp.figure_quality import evidence_placement
+    from vlp.render.figure_layout import figure_layout
+    from vlp.render.theme import Theme
+
+    canvas = (1920, 1080)
+    theme = Theme(None, *canvas)  # type: ignore[arg-type]
+    size = (2300, 100)
+    info = dict(dpi=300, lines=[dict(text="A long evidence line", font_size_pt=10)])
+    side = figure_layout("mcq", "evidence", canvas, theme, size)
+    side_estimate = measure(info, side.image.height / size[1], canvas[1], DEFAULT_STYLE["qa"])
+    wide, use_wide, estimate = evidence_placement(info, canvas, theme, size, DEFAULT_STYLE["qa"])
+    assert side_estimate and "warning" in side_estimate["band"]
+    assert use_wide and estimate and estimate["em_px"] >= estimate["threshold_px"]
+    assert wide.image.width > side.image.width
+    assert not evidence_placement({}, canvas, theme, size, DEFAULT_STYLE["qa"])[1]
+    assert not evidence_placement(info, canvas, theme, (700, 100), DEFAULT_STYLE["qa"])[1]

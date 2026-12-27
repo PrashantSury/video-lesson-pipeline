@@ -219,3 +219,8 @@ Windows Task Scheduler registration and missed-run behavior remain to be verifie
   Windows dashboard, store, gate and node tests passed (23 passed, 1 skipped). Ruff and mypy passed.
 - [x] Real HTTP start on isolated synthetic ex01 reached ready_for_review after six chunks and QA, zero retries.
   Browser layout inspection and cross-series scheduling remain separate.
+
+## 27 December 2026 — Adaptive passage evidence candidate
+
+- Shared readability selection, wider answer-only crop placement, answer/mark timing, and evidence-only cache invalidation implemented on top of main `00ff4b4`.
+- Focused synthetic PDF geometry/frame/FFmpeg chunk and cache tests passed. Real official Q15 crop and Marathi voice remain unqualified in this checkout. Full verification is required before integrating. See [passage evidence scenes](../vlp-2.0/21-passage-evidence-scenes.md) and [NEXT_TASK](../NEXT_TASK.md).

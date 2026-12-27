@@ -52,3 +52,7 @@ Last updated: 2026-12-25 (branch `feat/lesson-studio-3stage`, branched off `orig
 ## PDF evidence pilot
 
 See [PDF evidence scenes](vlp-2.0/21-passage-evidence-scenes.md) for the scoped design, acceptance checks, and execution order. The first slice puts the answer-timed overlay in the shared renderer. Continue with the common Lesson Prep and Studio builder so it can create and attach source-bound passage crops for new and regenerated videos.
+
+### Passage evidence continuation (27 December 2026)
+
+The adaptive wide reveal is the next code candidate after `00ff4b4`. It uses a shared readability decision across Lesson Prep, rendering and QA; unresolved undersized evidence remains a review warning. Verify the current branch and full suite before integrating. On the authorized local Q15 source, compare side/wide preview estimates and answer-timed rendered frames at phone size without changing human crop verification. Once qualified, continue the structured evidence draft task for inference and negative questions in the existing provider flow, with current source identities, key checks, cache and teacher fallback. Do not repeat completed crop wiring or send source excerpts to external providers without explicit opt-in.

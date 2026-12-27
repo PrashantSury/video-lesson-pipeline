@@ -317,3 +317,7 @@ Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media
 ## 2026-12-14 baseline
 
 The working tree includes uncommitted dashboard routes, planner links, snapshot, packaging, tests and static assets. Preserve all five static files. Board reads real manifests. Health uses local checks. Chunks, Approval and Quota began as samples. The browser showed the Board before the previous session stopped. Dashboard and workflow store, gate and node tests gave 25 passed and one symlink skip on Windows. Ruff passed.
+
+## 27 December 2026 — Wider evidence reveal
+
+Lesson Prep, shared renderer and QA now use a single adaptive evidence placement calculation; long measured PDF lines can reveal across the answer panel without changing stored figure directives or human verification. Existing readable side panels are retained. After verification, test an authorized local Q15 draft end-to-end; retain the original video, inspect the source crop and actual reveal, and leave crop, video and publish decisions to the owner. Structured evidence drafts are the next task, not another renderer.

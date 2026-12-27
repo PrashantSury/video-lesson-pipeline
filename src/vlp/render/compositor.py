@@ -163,7 +163,7 @@ class Compositor:
         fr = s.background.copy()
         for el in s.elements:
             start = self._start(el, s)
-            if t < start:
+            if t < start or (el.until_cue is not None and t >= s.cues.get(el.until_cue, math.inf)):
                 continue
             im = el.image(el.variant_at(t, s.cues))
             progress = (t - start) / POP
@@ -251,18 +251,19 @@ class Compositor:
         ctx = self.ctx if theme is self.theme else Ctx(theme, self.labels)
         elements = []
         evidence = slide.get("figure_layout") == "evidence"
+        wide_evidence = False
         if "figure" in slide:
-            element, placement = self._figure(slide, theme)
-            if slide.get("figure_layout", "left") in ("left", "evidence"):
+            element, placement, wide_evidence = self._figure(slide, theme)
+            if not wide_evidence and slide.get("figure_layout", "left") in ("left", "evidence"):
                 text_theme = copy(theme)
                 text_theme.X0 = placement.panel.x + placement.panel.width + 36
                 ctx = Ctx(text_theme, self.labels)
             elements.append(element)
             marks = resolve_marks(self.lesson, slide)
             elements.extend(figure_elements(marks, placement.image, theme, slide.get("figure_mark_mode", "active")))
-        questions = build(slide, ctx)
+        questions = build(slide, ctx, wide_evidence=wide_evidence)
         elements.extend(questions)
-        if evidence and type(slide.get("answer")) is int:
+        if evidence and not wide_evidence and type(slide.get("answer")) is int:
             correct = next((el for el in questions if el.name == f"o{slide['answer']}"), None)
             if correct is not None:
                 image = placement.image
@@ -288,17 +289,25 @@ class Compositor:
                                        progress=(index + 1, len(self.lesson.slides)))
         return BuiltSlide(background, elements, cues, timing, theme)
 
-    def _figure(self, slide: dict[str, Any], theme: Theme) -> tuple[Element, Placement]:
+    def _figure(self, slide: dict[str, Any], theme: Theme) -> tuple[Element, Placement, bool]:
         path = self.lesson.figure_path(slide)
         try:
             with Image.open(path, formats=["PNG"]) as source:
                 figure = source.convert("RGBA")
         except (OSError, Image.DecompressionBombError) as exc:
             raise LessonError(f"cannot read PNG figure {path.name}: {exc}") from exc
-        placement = figure_layout(slide["kind"], slide.get("figure_layout", "left"), (self.W, self.H), theme,
-                                  figure.size, caption=bool(slide.get("body")))
-        box, image = placement
         evidence = slide.get("figure_layout") == "evidence"
+        wide = False
+        if evidence:
+            from vlp import figure_quality
+
+            placement, wide, _ = figure_quality.evidence_placement(
+                figure_quality.evidence(self.lesson, slide), (self.W, self.H), theme, figure.size, self.style["qa"],
+            )
+        else:
+            placement = figure_layout(slide["kind"], slide.get("figure_layout", "left"), (self.W, self.H), theme,
+                                      figure.size, caption=bool(slide.get("body")))
+        box, image = placement
         if evidence:
             if figure.size != image.size:
                 figure = figure.resize(image.size, Image.Resampling.LANCZOS, reducing_gap=2.0)
@@ -307,14 +316,14 @@ class Compositor:
             rrect(card, (0, 0, card.width - 1, card.height - 1), rim,
                   fill=(*theme.board[:3], 255), outline=(*theme.muted[:3], 150), width=2)
             card.alpha_composite(figure, (rim, rim))
-            return Element("figure", "ans", image.x - rim, image.y - rim, lambda _: card, anim=False), placement
+            return Element("figure", "ans", image.x - rim, image.y - rim, lambda _: card, anim=False), placement, wide
         panel = Image.new("RGBA", box.size, "#F8FAFC")
         ImageDraw.Draw(panel).rounded_rectangle((0, 0, panel.width - 1, panel.height - 1), radius=14,
                                                 outline="#CBD5E1", width=2)
         if figure.size != image.size:
             figure = figure.resize(image.size, Image.Resampling.LANCZOS, reducing_gap=2.0)
         panel.alpha_composite(figure, (image.x - box.x, image.y - box.y))
-        return Element("figure", None, box.x, box.y, lambda _: panel, anim=False), placement
+        return Element("figure", None, box.x, box.y, lambda _: panel, anim=False), placement, False
 
     # ---- output
     def render_chunk(self, index: int, timing: dict[str, Any], frames: int, audio: Path | None, out: Path,

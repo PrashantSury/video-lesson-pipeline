@@ -217,3 +217,72 @@ def test_legacy_lesson(project):
     assert not review["errors"] and not review["warnings"]
     assert not any(i["kind"] == "figure" for i in review["needs_review"])
     assert review["sources_note"] == (pipe.lesson("ex01").data["youtube"].get("sources_note") or "")
+
+
+def test_long_pdf_evidence_reveals_wide_only_at_answer(visual, tmp_path):
+    from vlp import figure_quality
+    from vlp.lesson import Lesson
+    from vlp.render.compositor import Compositor
+    from vlp.render.figure_layout import figure_layout
+
+    text = "The children carried water to the little garden and watered every small plant before returning home together."
+    visual.source.unlink()
+    with pdf.open() as doc:
+        page = doc.new_page(width=600, height=120)
+        page.insert_text((10, 40), text, fontsize=10)
+        doc.save(visual.source)
+    visual.save(dict(id="wide", slide="question", source="demo.pdf", page=1, name="wide.png",
+                     role="evidence", purpose="explanation", figure_layout="evidence", anchor_from=text))
+    assert visual.run("crop", "--all") == 0
+    slide = dict(id="question", kind="mcq", figure="wide.png", figure_layout="evidence",
+                 figure_marks=[dict(cue="ans", line="line-01")], q="What did the children carry?",
+                 options=["Water", "Sand"], answer=1, why="The line says they carried water.",
+                 say=["@q What did the children carry?", "@o1 Water.", "@o2 Sand.", "~1t", "@ans Water.",
+                      "@why The line says they carried water."])
+    lesson_data = dict(id="ex01", title="Reading", language="en", slides=[slide],
+                       header=dict(primary="Reading"), thumb=dict(primary="Reading"),
+                       youtube=dict(title="Reading", intro="Synthetic question", tags=[]))
+    lesson = Lesson(visual.lesson, lesson_data)
+    style = visual.series.style()
+    comp = Compositor(lesson, style, "chai_hybrid")
+    timing = {"start": 0.0, "end": 5.0, "cues": {"q": 0.0, "o1": .5, "o2": 1.0, "ans": 3.0, "why": 3.5},
+              "timers": [(2.0, 3.0)]}
+    built = comp.build_slide(0, timing)
+    elements = {el.name: el for el in built.elements}
+    assert elements["figure"].cue == "ans" and elements["ans"].cue == "ans"
+    assert all(elements[key].until_cue == "ans" for key in ("o1", "o2"))
+    assert "evidence-arrow" not in elements
+    assert not comp.report.overflow
+    info = figure_quality.evidence(lesson, slide)
+    with Image.open(lesson.figure_path(slide)) as png:
+        rect = figure_layout("mcq", "evidence", (comp.W, comp.H), built.theme, png.size).image
+        assert elements["figure"].image(0).width - 24 > rect.width
+        _, wide, estimate = figure_quality.evidence_placement(info, (comp.W, comp.H), built.theme, png.size, style["qa"])
+        assert wide and estimate and estimate["em_px"] >= estimate["threshold_px"]
+    from PIL import ImageChops
+
+    before = comp.frame(built, 1.9)
+    after = comp.frame(built, 4.0)
+    crop_elements = [el for el in built.elements if el.name in {"figure", "figure-mark"}]
+    built.elements = [el for el in built.elements if el not in crop_elements]
+    assert ImageChops.difference(before.convert("RGB"), comp.frame(built, 1.9).convert("RGB")).getbbox() is None
+    assert ImageChops.difference(after.convert("RGB"), comp.frame(built, 4.0).convert("RGB")).getbbox() is not None
+    built.elements.extend(crop_elements)
+    # Exercise the real compositor chunk path as well as the pixel assertions.
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        output = tmp_path / "wide.mp4"
+        comp.render_chunk(0, timing, round(5 * comp.fps), None, output, tmp_path / "frames")
+        assert output.is_file() and output.stat().st_size > 0
+    # Changing the text-size evidence (not the PNG or line positions) changes the
+    # chosen rendering geometry and must invalidate the chunk and stitched key.
+    from vlp.pipeline import Pipeline
+
+    atomic_write_json(visual.lesson, lesson_data)
+    pipeline = Pipeline(visual.series, tts_provider="silent")
+    plan = pipeline._plan("ex01")
+    sidecar = lesson.figure_path(slide).with_suffix(".provenance.json")
+    info = read_json(sidecar)
+    info["lines"][0]["font_size_pt"] = 50
+    atomic_write_json(sidecar, info)
+    changed = pipeline._plan("ex01")
+    assert changed["hashes"] != plan["hashes"] and changed["key"] != plan["key"]

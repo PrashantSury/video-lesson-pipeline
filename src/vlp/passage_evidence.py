@@ -5,11 +5,12 @@ from argparse import Namespace
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from vlp import crop, figure_quality, figures, verification
 from vlp.config import Series
 from vlp.lesson import LessonError
 from vlp.pdf_lines import normalize
-from vlp.render.figure_layout import figure_layout
 from vlp.render.text import FontBook
 from vlp.render.theme import make_theme, resolve_theme
 from vlp.util import sha256_file
@@ -95,13 +96,14 @@ def prepare_slide_crop(series: Series, episode: str, slide: dict[str, Any], requ
         canvas = int(style["video"]["width"]), int(style["video"]["height"])
         theme_name = resolve_theme(series=series.data.get("theme"), style=style.get("theme"))
         theme = make_theme(theme_name, FontBook(style, theme_name), *canvas).for_kind("mcq", slide)
-        size = tuple(evidence.info["final_size"])
-        placement = figure_layout("mcq", "evidence", canvas, theme, size)
-        estimate = figure_quality.measure(evidence.info, placement.image.height / size[1], canvas[1], style["qa"])
-        if estimate and "warning" in estimate["band"]:
+        with Image.open(evidence.png) as image:
+            _, wide, estimate = figure_quality.evidence_placement(evidence.info, canvas, theme, image.size, style["qa"])
+        if wide and estimate and "warning" not in estimate["band"]:
+            provenance["evidence_readability"] = f"Wide answer reveal estimates evidence at {estimate['em_px']:g} px."
+        elif estimate and "warning" in estimate["band"]:
             provenance["evidence_readability"] = (
                 f"Evidence text is estimated at {estimate['em_px']:g} px. "
-                f"The side panel target is {estimate['threshold_px']:g} px."
+                f"The evidence text target is {estimate['threshold_px']:g} px."
             )
     if evidence.verification != "verified":
         provenance["evidence_review"] = f"Evidence crop is {evidence.state} and {evidence.verification}. Check it in Sources."

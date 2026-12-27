@@ -49,6 +49,8 @@ class Element:
     # Optional spoken words this element syncs to: (start_word, later_word). The compositor resolves
     # them against the slide's narration segments into cue times "_sync:<name>" / "_sync:<name>:r".
     sync_words: tuple[str, str] | None = None
+    # Optional end cue, used when a question's choices give way to the enlarged evidence.
+    until_cue: str | None = None
 
     def image(self, v: int) -> Image.Image:
         if self._cache is None:
@@ -279,7 +281,7 @@ def _connector(ctx: Ctx, cue: str, y0: float, y1: float) -> Element:
     return Element(f"{cue}-arrow", cue, th.X0 - w + 4, y0 - 10, dr)
 
 
-def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -> list[Element]:
     th = ctx.theme
     labels = ctx.labels
     els: list[Element] = []
@@ -422,7 +424,8 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
                                                                          st.width, 40 + i, fill=st.fill), im)
             return im
         gp = 0 if evidence else fx_pad(th)
-        els.append(Element(f"o{i}", f"o{i}", x - gp, y - gp, dr, variant=variant))
+        els.append(Element(f"o{i}", f"o{i}", x - gp, y - gp, dr, variant=variant,
+                           until_cue="ans" if wide_evidence else None))
     if answers:
         if len(answers) == 1:
             ans_text = (
@@ -435,8 +438,11 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
             )
             ans_text = f"✓ {labels['answer']}: {chosen}"
         why = slide.get("why", "")
-        if not evidence:
-            els.append(_block(ctx, "ans", "ans", ans_text, 768, 84, size=50, colour="green", centre=True))
+        if not evidence or wide_evidence:
+            answer_el = _block(ctx, "ans", "ans", ans_text, 768, 84, size=50, colour="green", centre=True)
+            if wide_evidence:
+                answer_el.anim = False
+            els.append(answer_el)
         if why_steps:
             first_cue = str(why_steps[0]["cue"])
             box_h = 148.0
@@ -459,7 +465,14 @@ def _question(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
                 txt = str(step.get("text") or "").strip()
                 text_top = 14.0
                 if lbl:
-                    f_lbl = ctx.book.get(26, True)
+                    option = step.get("option")
+                    if wide_evidence and kind == "wrong" and type(option) is int and 1 <= option <= len(options):
+                        lbl += f" — {options[option - 1]}"
+                        f_lbl, label_lines, _ = fit(ctx.book, lbl, ctx.width - 68, 30, 26,
+                                                    max_lines=1, where=f"why label {v}")
+                        lbl = label_lines[0]
+                    else:
+                        f_lbl = ctx.book.get(26, True)
                     f_lbl.draw(im, (34, 28), lbl, acc, "lm")
                     text_top = 48.0
                 avail_h = box_h - text_top - 14.0
@@ -524,13 +537,13 @@ BUILDERS = {"hook": _hook, "steps": _steps, "flow": _flow, "mcq": _question, "pr
             "recap": _recap, "text": _text}
 
 
-def build(slide: dict[str, Any], ctx: Ctx) -> list[Element]:
+def build(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -> list[Element]:
     from vlp.render.v2_layouts import build_v2, stage_badge
 
     v2_els = None if slide.get("figure_layout") == "evidence" else build_v2(slide, ctx)
     if v2_els is not None:
         return v2_els
-    els = BUILDERS[slide["kind"]](slide, ctx)
+    els = _question(slide, ctx, wide_evidence=True) if wide_evidence else BUILDERS[slide["kind"]](slide, ctx)
     intent = slide.get("visual_intent")
     if isinstance(intent, dict) and intent.get("stage_label") and slide.get("kind") in ("hook", "mcq", "practice"):
         badge = stage_badge(ctx, str(intent["stage_label"]), str(intent.get("accent") or "blue"))

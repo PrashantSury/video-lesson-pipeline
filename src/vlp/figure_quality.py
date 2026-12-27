@@ -13,9 +13,9 @@ from PIL import Image
 
 from vlp import figures, pdf_lines
 from vlp.lesson import Lesson, LessonError, Speech
-from vlp.render.figure_layout import figure_layout
+from vlp.render.figure_layout import Placement, figure_layout
 from vlp.render.text import FontBook
-from vlp.render.theme import make_theme
+from vlp.render.theme import Theme, make_theme
 from vlp.util import sha256_json
 from vlp.verification import read_record
 
@@ -71,6 +71,21 @@ def measure(info: dict[str, Any], scale: float, height: int, q: dict[str, Any]) 
     good, acceptable, warning = [q["figure_" + name + "_px"] * height / 1080 for name in ("good", "acceptable", "warning")]
     band = "good" if em >= good else "acceptable" if em >= acceptable else "warning" if em >= warning else "strong warning"
     return dict(em_px=round(em, 2), method=method, band=band, threshold_px=round(acceptable, 2))
+
+
+def evidence_placement(
+    info: dict[str, Any], canvas: tuple[int, int], theme: Theme, size: tuple[int, int], qa: dict[str, Any]
+) -> tuple[Placement, bool, dict[str, Any] | None]:
+    """Choose the larger answer reveal only when a measured side panel is undersized."""
+    side = figure_layout("mcq", "evidence", canvas, theme, size)
+    estimate = measure(info, side.image.height / size[1], canvas[1], qa)
+    if not estimate or "warning" not in estimate["band"] or canvas[1] < 900:
+        return side, False, estimate
+    wide = figure_layout("mcq", "evidence-wide", canvas, theme, size)
+    enlarged = measure(info, wide.image.height / size[1], canvas[1], qa)
+    if enlarged and enlarged["em_px"] > estimate["em_px"]:
+        return wide, True, enlarged
+    return side, False, estimate
 
 
 def words(text: str) -> list[str]:
@@ -135,15 +150,15 @@ def advisories(lesson: Lesson, style: dict[str, Any], theme: str, sources_root: 
             base = make_theme(theme, FontBook(style, theme), *canvas)
         kind = slide["kind"]
         with Image.open(lesson.figure_path(slide)) as png:
-            rect = figure_layout(
-                kind,
-                slide.get("figure_layout", "left"),
-                canvas,
-                base.for_kind(kind, slide),
-                png.size,
-                caption=bool(slide.get("body")),
-            ).image
-            estimate = measure(info, rect.height / png.height, canvas[1], style["qa"])
+            slide_theme = base.for_kind(kind, slide)
+            if slide.get("figure_layout") == "evidence":
+                _, _, estimate = evidence_placement(info, canvas, slide_theme, png.size, style["qa"])
+            else:
+                rect = figure_layout(
+                    kind, slide.get("figure_layout", "left"), canvas, slide_theme, png.size,
+                    caption=bool(slide.get("body")),
+                ).image
+                estimate = measure(info, rect.height / png.height, canvas[1], style["qa"])
         if estimate and "warning" in estimate["band"]:
             suggestion = "Try a shorter crop or split the passage."
             if kind == "text" and slide.get("figure_layout", "left") == "left":

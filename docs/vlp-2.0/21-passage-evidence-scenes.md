@@ -52,3 +52,9 @@ Lesson Prep accepts an optional `evidence_quote` on a mapped MCQ. A supplied quo
 This slice takes a supplied quote. Automatically proposing the evidence quote and running the pending crop from Lesson Prep are subsequent steps. The existing human crop verification still applies.
 
 Lesson Prep now also selects a unique verbatim answer for direct location questions with an official key match. It prepares matching pending crops and reports questions needing a quote, mismatched sources, and crops awaiting verification in the preview. A rebuild attaches an existing verified crop. Inference and negative questions still require an evidence quote.
+
+### Adaptive wide evidence reveal (27 December 2026)
+
+The shared compositor uses the same provenance-based text-size estimate as Lesson Prep and QA. When the side-by-side crop is below the acceptable threshold and a wider answer-only panel measurably improves it, the question is displayed across the ordinary canvas before the answer; at `@ans`, the choices give way to the wider original crop, its line marks and a visible correct-answer summary. The rationale remains visible below the evidence. The normal side-panel design and arrow are unchanged when readable, when evidence size is unknown, or when enlargement would not help. If the enlarged crop remains below the target, the readability warning is retained. No figure directive/schema change or approval is made.
+
+The focused synthetic PDF tests exercised timing, estimated text size, the real FFmpeg chunk, and invalidation of the cached chunk and stitched key when evidence quality metadata changes. This is not a qualification of Q15 or a human-verified crop. The official PDF and local Windows project are not available in this checkout. Full-suite verification and a matched real-photo/Marathi voiced preview remain separate gates.
