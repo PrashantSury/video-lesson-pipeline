@@ -220,7 +220,8 @@ Windows Task Scheduler registration and missed-run behavior remain to be verifie
 - [x] Real HTTP start on isolated synthetic ex01 reached ready_for_review after six chunks and QA, zero retries.
   Browser layout inspection and cross-series scheduling remain separate.
 
-## 27 December 2026 — Adaptive passage evidence candidate
+## 27 December 2026 — Adaptive passage evidence & structured evidence drafts
 
-- Shared readability selection, wider answer-only crop placement, answer/mark timing, and evidence-only cache invalidation implemented on top of main `00ff4b4`.
-- Focused synthetic PDF geometry/frame/FFmpeg chunk and cache tests passed. Real official Q15 crop and Marathi voice remain unqualified in this checkout. Full verification is required before integrating. See [passage evidence scenes](../vlp-2.0/21-passage-evidence-scenes.md) and [NEXT_TASK](../NEXT_TASK.md).
+- Verified `dot/wide-evidence` (`c1da329`) with `ffmpeg 6.1.1` installed; fixed a spurious overflow bug caught on rendered wide-evidence frames (`layouts.py` `fit()` height `30` → `40` for 26pt `why_steps` wrong-option labels) with a regression test (`dc92086`), then fast-forward merged and pushed to `main`.
+- Implemented structured evidence drafting (`src/vlp/evidence_drafter.py`, `draft_evidence_for_objective` in `prep_workspace.py`, `POST /api/v2/prep/evidence-draft` in `app.py`, `evidence_draft` provenance in `exam_lesson.py`) for inference and negative questions: local-first direct match, excerpt-only prompts, strict line-ID and visual-type validation, verified-key check, explicit cloud consent, source-revision cache, and Ollama/teacher-review fallback. All drafts stay `NEEDS_REVIEW`.
+- Real official Q15 crop and Marathi voiced preview remain unqualified in this VM (ignored PDFs are local to the owner's machine). See [passage evidence scenes](../vlp-2.0/21-passage-evidence-scenes.md) and [NEXT_TASK](../NEXT_TASK.md).

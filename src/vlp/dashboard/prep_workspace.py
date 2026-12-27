@@ -1630,6 +1630,118 @@ def fill_missing_explanations_with_cloud(
     }
 
 
+def draft_evidence_for_objective(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    *,
+    provider: str = "ollama",
+    model: str | None = None,
+    consent: bool = False,
+    fallback_ollama_model: str | None = None,
+) -> dict[str, Any]:
+    """Draft structured passage-evidence line IDs for unresolved passage MCQs.
+
+    Local direct matching runs first. Cloud providers require explicit consent=True.
+    Only MCQs with a VERIFIED official answer and no teacher-supplied evidence_quote
+    are eligible. Drafted quotes stay NEEDS_REVIEW and never verify crops.
+    """
+    from vlp import cloud_explainer, evidence_drafter, lesson_prep
+
+    pid = provider.strip().lower()
+    if pid in cloud_explainer.CLOUD_PROVIDERS and not consent:
+        raise PrepWorkspaceError(
+            "Explicit user consent is required before sending passage excerpts to a cloud AI provider.",
+            status=400,
+        )
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    video_status = _video_revision_status(series, episode_id)
+    if video_status.get("protected"):
+        raise PrepWorkspaceError(
+            "This lesson is already approved or published. Changes require a new revision.",
+            status=409,
+        )
+
+    backend = resolve_lesson_prep_backend()
+    if backend is not None:
+        record = backend.load_prepared_objective(series, episode_id)
+        record_path = lesson_prep.prepared_objective_path(series, episode_id)
+    else:
+        record = _fallback_load_or_prepare(series, episode_id, mark_prepared=False)
+        record_path = _fallback_template_path(series, episode_id)
+        record = {"template": record["template"], "field_statuses": record["field_statuses"]}
+
+    raw_tpl = record.get("template")
+    tpl: dict[str, Any] = raw_tpl if isinstance(raw_tpl, dict) else {}
+    raw_mcqs = tpl.get("mcqs")
+    mcqs: list[Any] = raw_mcqs if isinstance(raw_mcqs, list) else []
+    statuses = dict(record.get("field_statuses") or {})
+    cache_dir = series.episode_dir(episode_id) / "evidence-draft-cache"
+
+    results: list[dict[str, Any]] = []
+    changed = False
+    drafted_count = 0
+    for idx, mcq in enumerate(mcqs):
+        if not isinstance(mcq, dict) or not mcq.get("supporting_passage"):
+            continue
+        if statuses.get(f"mcqs.{idx}.answer") != "VERIFIED":
+            results.append({"mcq": idx, "status": "needs_review", "reason": "Verify the official answer key first."})
+            continue
+        res = evidence_drafter.draft_question_evidence(
+            mcq,
+            provider=pid,
+            model=model,
+            language=series.language,
+            consent=consent,
+            cache_dir=cache_dir,
+            sources_root=series.sources_root,
+            fallback_ollama_model=fallback_ollama_model,
+        )
+        results.append({"mcq": idx, **res})
+        if res.get("status") in ("drafted", "cached"):
+            drafted_count += 1
+            if res.get("evidence_quote") and not mcq.get("evidence_quote"):
+                mcq["evidence_quote"] = res["evidence_quote"]
+                statuses[f"mcqs.{idx}.evidence_quote"] = "NEEDS_REVIEW"
+                changed = True
+            mcq["evidence_draft"] = {
+                "provider": res.get("provider"),
+                "model": res.get("model"),
+                "line_ids": list(res.get("line_ids") or []),
+                "evidence_quotes": list(res.get("evidence_quotes") or []),
+                "span_mode": res.get("span_mode"),
+                "teaching_explanation": res.get("teaching_explanation"),
+                "visual_type": res.get("visual_type"),
+                "cached": bool(res.get("cached")),
+                "needs_review": True,
+                **({"fallback_from": res["fallback_from"]} if res.get("fallback_from") else {}),
+            }
+            changed = True
+
+    backup: dict[str, Any] = {"backed_up": False, "revision_id": "", "files": []}
+    if changed:
+        backup = _backup_before_ollama(
+            series,
+            episode_id,
+            [("prepared.json" if backend is not None else "syllabus-lesson.json", record_path)],
+        )
+        record["field_statuses"] = statuses
+        if backend is not None:
+            lesson_prep._recompute_record_statuses(record)
+            lesson_prep.atomic_write_json(record_path, record)
+        else:
+            _atomic_write_json(record_path, record["template"])
+
+    return {
+        "ok": True,
+        "provider": pid,
+        "drafted_count": drafted_count,
+        "results": results,
+        "backup": backup,
+        **human_gate_flags(),
+    }
+
+
 def fill_missing_explanations_with_ollama(
     project: Project,
     series_key: str,

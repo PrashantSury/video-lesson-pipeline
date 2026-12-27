@@ -2174,6 +2174,8 @@ def build_syllabus_concept_lesson(
             mcq_slide["paper_ref"] = m["paper_ref"]
         if isinstance(m.get("supporting_passage_source"), dict):
             mcq_slide["provenance"] = {"supporting_passage": dict(m["supporting_passage_source"])}
+        if isinstance(m.get("evidence_draft"), dict):
+            mcq_slide.setdefault("provenance", {})["evidence_draft"] = dict(m["evidence_draft"])
         if (m.get("evidence_quote") or m.get("supporting_passage_source")) and sources_root is not None:
             from vlp.passage_evidence import directive_for_quote, select_direct_quote
 
