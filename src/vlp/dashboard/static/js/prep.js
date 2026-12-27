@@ -742,7 +742,9 @@ export async function showPrep(container, isCurrent) {
           card.append(el("h4", `Lesson Preview (${built.slide_count} slides)`));
           const ol = el("ol", null, "prep-list");
           for (const s of built.slides_preview) {
-            ol.append(el("li", `${s.title}${s.stage ? " · " + s.stage : ""}`));
+            const row = el("li", `${s.title}${s.stage ? " · " + s.stage : ""}`);
+            if (s.evidence_review) row.append(el("p", s.evidence_review));
+            ol.append(row);
           }
           card.append(ol);
           previewHost.replaceChildren(card);

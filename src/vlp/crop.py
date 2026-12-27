@@ -201,6 +201,8 @@ def prepare(series: Series, args: Namespace, directive: dict[str, Any] | None = 
 
     def run() -> None:
         digest = sha256_file(source) if source.is_file() else None
+        if d.get("source_sha256") and d["source_sha256"] != digest:
+            raise LessonError("The evidence source changed. Prepare the mapped passage again.")
         if source_type == "pdf":
             with open_page(source, d["page"], args.dpi) as page:
                 data, record = extract(page, d, args)

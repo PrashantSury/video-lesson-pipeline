@@ -44,3 +44,11 @@ For evidence directives, an anchor without an end anchor now selects just its ma
 Paper extraction now records the supporting passage's PDF page range and checksum separately from each question's location. The mapping survives template preparation and reaches the generated MCQ as provenance. On the April 2026 Set A paper, OCR located Q15 on page 4 and Q16–17 on page 5, and linked all three to the passage on page 4. A regression fixture covers the cross-page case.
 
 Next, resolve candidate quotes only within that passage location and source revision. Use the existing crop directive when the evidence is unique. Keep a review item when quotes are absent, ambiguous, or span unsupported pages.
+
+### Evidence quote resolution
+
+Lesson Prep accepts an optional `evidence_quote` on a mapped MCQ. A supplied quote must occur only once in its mapped passage, and the question must match the official answer key. For a single-page passage, the builder adds a normal pending figure directive bound to the source checksum. The existing crop command resolves the quote on the PDF page and enforces the one- or two-line limit. An existing directive stays in place if the proposed evidence changes.
+
+This slice takes a supplied quote. Automatically proposing the evidence quote and running the pending crop from Lesson Prep are subsequent steps. The existing human crop verification still applies.
+
+Lesson Prep now also selects a unique verbatim answer for direct location questions with an official key match. It prepares matching pending crops and reports questions needing a quote, mismatched sources, and crops awaiting verification in the preview. A rebuild attaches an existing verified crop. Inference and negative questions still require an evidence quote.

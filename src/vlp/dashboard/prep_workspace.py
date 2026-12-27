@@ -1209,12 +1209,14 @@ def build_objective_lesson_preview(
         for idx, slide in enumerate(raw_slides, start=1):
             if not isinstance(slide, Mapping):
                 continue
+            provenance = slide.get("provenance")
             slides.append(
                 {
                     "index": idx,
                     "id": str(slide.get("id") or f"slide-{idx}"),
                     "title": str(slide.get("title") or slide.get("heading") or f"Slide {idx}"),
                     "stage": str(slide.get("pedagogy_stage") or slide.get("kind") or ""),
+                    "evidence_review": str(provenance.get("evidence_review") or "") if isinstance(provenance, Mapping) else "",
                     "narration_preview": (
                         str(slide.get("narration") or "")
                         or " ".join(

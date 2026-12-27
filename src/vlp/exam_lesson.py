@@ -34,7 +34,7 @@ from vlp.exam_profiles import (
     load_subject_profile,
     sections_for,
 )
-from vlp.lesson import Lesson
+from vlp.lesson import Lesson, LessonError
 from vlp.lesson import validate as validate_lesson
 from vlp.marathi_numbers import number_words, spell_digits
 from vlp.textbook_lesson import TextbookLessonError
@@ -2174,6 +2174,19 @@ def build_syllabus_concept_lesson(
             mcq_slide["paper_ref"] = m["paper_ref"]
         if isinstance(m.get("supporting_passage_source"), dict):
             mcq_slide["provenance"] = {"supporting_passage": dict(m["supporting_passage_source"])}
+        if (m.get("evidence_quote") or m.get("supporting_passage_source")) and sources_root is not None:
+            from vlp.passage_evidence import directive_for_quote, select_direct_quote
+
+            provenance = mcq_slide.setdefault("provenance", {})
+            try:
+                if answer_keys.check_slide(sources_root, mcq_slide).status != "match":
+                    raise LessonError("Verify the question against its official answer key before preparing evidence.")
+                quote = m.get("evidence_quote") or select_direct_quote(m)
+                provenance["evidence_crop_request"] = directive_for_quote(
+                    sources_root, mcq_slide["id"], {**m, "evidence_quote": quote},
+                )
+            except (LessonError, OSError) as exc:
+                provenance["evidence_review"] = str(exc)
         slides_by_stage["mcq"].append(mcq_slide)
 
     # Stage 5: Independent student-attempt practice (only from verified existing content, never fabricated)
@@ -2841,6 +2854,27 @@ def build_syllabus_episode_lesson(
         if prepared_record.get("stale_bank_items"):
             lesson["meta"]["stale_bank_items"] = list(prepared_record["stale_bank_items"])
             lesson["meta"]["render_blocked"] = True
+    from vlp import figures
+    from vlp.passage_evidence import prepare_slide_crop
+
+    requests = [slide.get("provenance", {}).get("evidence_crop_request") for slide in lesson["slides"]]
+    if any(requests):
+        existing = figures.proposals(lesson_path, series.sources_root)
+        occupied = {directive["slide"]: directive for directive in existing}
+        additions = []
+        for slide, request in zip(lesson["slides"], requests, strict=True):
+            if not request:
+                continue
+            previous = occupied.get(slide["id"])
+            if previous is None:
+                additions.append(request)
+            elif previous != request:
+                slide["provenance"]["evidence_review"] = "Review the existing crop request before changing the evidence."
+        if additions:
+            figures.save(lesson_path.with_suffix(".figures.json"), series.sources_root, [*existing, *additions])
+        for slide, request in zip(lesson["slides"], requests, strict=True):
+            if request and "evidence_review" not in slide["provenance"]:
+                prepare_slide_crop(series, episode, slide, request)
     lesson["meta"]["generated_by"] = "syllabus_concept"
     if lesson_path.is_file():
         backup = series.episode_dir(episode) / "previous-lesson.json"
