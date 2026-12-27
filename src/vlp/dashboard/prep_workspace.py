@@ -1216,7 +1216,11 @@ def build_objective_lesson_preview(
                     "id": str(slide.get("id") or f"slide-{idx}"),
                     "title": str(slide.get("title") or slide.get("heading") or f"Slide {idx}"),
                     "stage": str(slide.get("pedagogy_stage") or slide.get("kind") or ""),
-                    "evidence_review": str(provenance.get("evidence_review") or "") if isinstance(provenance, Mapping) else "",
+                    "evidence_review": " ".join(
+                        str(provenance[key])
+                        for key in ("evidence_review", "evidence_readability")
+                        if provenance.get(key)
+                    ) if isinstance(provenance, Mapping) else "",
                     "narration_preview": (
                         str(slide.get("narration") or "")
                         or " ".join(
