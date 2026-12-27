@@ -2172,6 +2172,8 @@ def build_syllabus_concept_lesson(
             mcq_slide["question_ref"] = m["question_ref"]
         if m.get("paper_ref"):
             mcq_slide["paper_ref"] = m["paper_ref"]
+        if isinstance(m.get("supporting_passage_source"), dict):
+            mcq_slide["provenance"] = {"supporting_passage": dict(m["supporting_passage_source"])}
         slides_by_stage["mcq"].append(mcq_slide)
 
     # Stage 5: Independent student-attempt practice (only from verified existing content, never fabricated)

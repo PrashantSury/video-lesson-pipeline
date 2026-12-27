@@ -804,6 +804,8 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
             mcq_entry["paper_ref"] = str(q_item["paper_identity"].get("paper_id") or "")
         if q_item.get("supporting_passage"):
             mcq_entry["supporting_passage"] = str(q_item["supporting_passage"])
+            if isinstance(q_item.get("supporting_passage_source"), dict):
+                mcq_entry["supporting_passage_source"] = dict(q_item["supporting_passage_source"])
         idx = len(mcqs)
         mcqs.append(mcq_entry)
         field_statuses[f"mcqs.{idx}.q"] = "SOURCE_EXTRACTED"

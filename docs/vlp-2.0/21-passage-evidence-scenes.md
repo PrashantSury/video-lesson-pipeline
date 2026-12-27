@@ -38,3 +38,9 @@ The evidence image sits inside one lightly bordered panel. The options stay as o
 The Class 4 Marathi Paper 1 Set A paper dated 26 April 2026 and the matching MSCE final key were stored and indexed in their subject folders, with download URLs and checksums in the local provenance log. The pilot used PDF page 4, Q15. Set A keys option 3. The supporting passage shows that the bird improved before the mother gave it soaked dal. The source uses legacy Marathi font encoding. Marathi OCR recovered two evidence lines from explicit text anchors without selecting pixel coordinates. The crop is pending human verification.
 
 For evidence directives, an anchor without an end anchor now selects just its matched lines. Longer, ambiguous, or unreadable selections require a narrower anchor or review. The next step is to derive the anchors from the mapped question in Lesson Prep and verify that long printed lines stay legible at phone size.
+
+## Lesson Prep provenance milestone
+
+Paper extraction now records the supporting passage's PDF page range and checksum separately from each question's location. The mapping survives template preparation and reaches the generated MCQ as provenance. On the April 2026 Set A paper, OCR located Q15 on page 4 and Q16–17 on page 5, and linked all three to the passage on page 4. A regression fixture covers the cross-page case.
+
+Next, resolve candidate quotes only within that passage location and source revision. Use the existing crop directive when the evidence is unique. Keep a review item when quotes are absent, ambiguous, or span unsupported pages.

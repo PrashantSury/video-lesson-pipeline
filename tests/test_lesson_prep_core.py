@@ -443,3 +443,21 @@ def test_real_2026_paper_discovers_and_verifies_q8_for_objective_2_2(tmp_path: P
     mappings = source_intelligence.map_item_to_objectives(q8, rows)
     assert mappings and mappings[0]["objective_id"] == "2.2"
     assert mappings[0]["mapping_status"] == "candidate"
+
+
+def test_passage_source_page_is_independent_of_question_page(tmp_path: Path) -> None:
+    items = source_intelligence._extract_paper_items(
+        tmp_path / "2026-A-marathi.pdf",
+        ["प्रश्न क्र. 15 ते 17\nमुलांनी घरून पाणी आणले.", "15. मुलांनी पाणी कोठून आणले?\n(1) घरून\n(2) शाळेतून"],
+        "source-checksum",
+        "ocr",
+        source_kind="practice-papers",
+        subject_dir=tmp_path,
+        sources_root=tmp_path,
+        sources_ref="",
+    )
+    question = next(item for item in items if item["kind"] == "practice_question")
+    assert question["provenance"]["pdf_page"] == 2
+    assert question["supporting_passage_source"]["pdf_page"] == 1
+    assert question["supporting_passage_source"]["last_pdf_page"] == 1
+    assert question["supporting_passage_source"]["checksum"] == "source-checksum"
