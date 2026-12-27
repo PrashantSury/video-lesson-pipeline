@@ -335,9 +335,19 @@ def test_evidence_draft_endpoint_requires_consent_and_marks_needs_review(
         assert mcq["evidence_draft"]["line_ids"] == ["L2", "L3"]
         assert mcq["evidence_draft"]["visual_type"] == "evidence_with_distractor"
         assert saved["field_statuses"]["mcqs.0.evidence_quote"] == "NEEDS_REVIEW"
+        assert res["field_statuses"]["mcqs.0.evidence_quote"] == "NEEDS_REVIEW"
+        assert "सकाळपर्यंत पिल्लू बरे झाले" in res["template"]["mcqs"][0]["evidence_quote"]
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_normalize_edit_keys_allows_evidence_quote() -> None:
+    from vlp.dashboard.prep_workspace import normalize_edit_keys
+
+    assert normalize_edit_keys({"mcqs[1].evidence_quote": "सकाळपर्यंत पिल्लू बरे झाले"}) == {
+        "mcqs.0.evidence_quote": "सकाळपर्यंत पिल्लू बरे झाले"
+    }
 
 
 def test_non_consecutive_lines_keep_separate_quotes_without_spanning() -> None:

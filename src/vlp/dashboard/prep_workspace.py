@@ -612,7 +612,7 @@ _SECTION_FIELDS: dict[str, frozenset[str]] = {
     "examples": frozenset({"heading", "items", "explanation"}),
     "common_mistake": frozenset({"heading", "points", "explanation"}),
 }
-_MCQ_FIELDS: frozenset[str] = frozenset({"q", "options", "answer", "method", "why_right", "why_wrong"})
+_MCQ_FIELDS: frozenset[str] = frozenset({"q", "options", "answer", "method", "why_right", "why_wrong", "evidence_quote"})
 
 
 def _sources_from_inventory(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -1732,12 +1732,14 @@ def draft_evidence_for_objective(
         else:
             _atomic_write_json(record_path, record["template"])
 
+    workspace = inspect_objective(project, series_key, episode_id)
     return {
         "ok": True,
         "provider": pid,
         "drafted_count": drafted_count,
         "results": results,
         "backup": backup,
+        **workspace,
         **human_gate_flags(),
     }
 
