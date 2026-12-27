@@ -58,6 +58,9 @@ def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str
         return res
     res.warnings.extend(figure_quality.describe(w) for w in figure_quality.advisories(lesson, style, theme, sources_root))
     res.items.extend(figure_items(lesson, sources_root, publish.licence(series or {})))
+    ev_items, ev_warnings = evidence_items(lesson)
+    res.items.extend(ev_items)
+    res.warnings.extend(ev_warnings)
     for i, slide in lesson.questions():
         check = check_slide(sources_root, slide)
         sid = f"s{i}"
@@ -170,3 +173,38 @@ def figure_items(lesson: Lesson, root: Path, licence: str = "") -> list[dict[str
             text += f" Licence number: {licence}"
         items.append(_item("figure", f"figure-{key}", text, content))
     return items
+
+
+def evidence_items(lesson: Lesson) -> tuple[list[dict[str, Any]], list[str]]:
+    """Surface passage-evidence drafts, review blockers, and readability warnings in review output."""
+    items: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    for number, slide in enumerate(lesson.slides, 1):
+        prov = slide.get("provenance")
+        if not isinstance(prov, dict):
+            continue
+        key = f"id-{slide['id']}" if slide.get("id") else f"index-{number}"
+        draft = prov.get("evidence_draft")
+        if isinstance(draft, dict):
+            raw_ids = draft.get("line_ids")
+            line_ids = ", ".join(str(x) for x in raw_ids) if isinstance(raw_ids, list) else ""
+            provider = str(draft.get("provider") or "ai")
+            model = str(draft.get("model") or "")
+            visual = str(draft.get("visual_type") or "")
+            via = f"{provider} ({model})" if model else provider
+            detail = f"slide {number}: AI-drafted passage evidence via {via}"
+            if line_ids:
+                detail += f" [{line_ids}]"
+            if visual:
+                detail += f", visual={visual}"
+            detail += ". Confirm the selected lines justify the official answer."
+            items.append(_item("evidence_draft", f"evidence-draft-{key}", detail, [slide, draft]))
+        ev_review = prov.get("evidence_review")
+        if isinstance(ev_review, str) and ev_review.strip():
+            items.append(_item("evidence_review", f"evidence-review-{key}", f"slide {number}: {ev_review.strip()}", slide))
+        readability = prov.get("evidence_readability")
+        if isinstance(readability, str) and readability.strip():
+            lowered = readability.lower()
+            if "warning" in lowered or "target is" in lowered:
+                warnings.append(f"slide {number}: {readability.strip()}")
+    return items, warnings

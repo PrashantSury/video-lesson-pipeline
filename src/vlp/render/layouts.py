@@ -281,6 +281,23 @@ def _connector(ctx: Ctx, cue: str, y0: float, y1: float) -> Element:
     return Element(f"{cue}-arrow", cue, th.X0 - w + 4, y0 - 10, dr)
 
 
+def _truncate_single_line(font: Any, text: str, max_width: float) -> str:
+    """Trim text at a word boundary with an ellipsis when it cannot fit on one line."""
+    clean = " ".join(str(text).split())
+    if not clean or markup_width(font, clean) <= max_width:
+        return clean
+    words = clean.split(" ")
+    while len(words) > 1:
+        words.pop()
+        candidate = " ".join(words).rstrip("—-–,;: ") + "…"
+        if markup_width(font, candidate) <= max_width:
+            return candidate
+    cut = clean
+    while len(cut) > 1 and markup_width(font, cut + "…") > max_width:
+        cut = cut[:-1]
+    return cut.rstrip() + "…"
+
+
 def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -> list[Element]:
     th = ctx.theme
     labels = ctx.labels
@@ -470,7 +487,7 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                         lbl += f" — {options[option - 1]}"
                         f_lbl, label_lines, _ = fit(ctx.book, lbl, ctx.width - 68, 40, 26,
                                                     max_lines=1, where=f"why label {v}")
-                        lbl = label_lines[0]
+                        lbl = _truncate_single_line(f_lbl, lbl, ctx.width - 68) if len(label_lines) > 1 else label_lines[0]
                     else:
                         f_lbl = ctx.book.get(26, True)
                     f_lbl.draw(im, (34, 28), lbl, acc, "lm")

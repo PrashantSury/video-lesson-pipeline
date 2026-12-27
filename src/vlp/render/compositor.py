@@ -279,9 +279,20 @@ class Compositor:
                 elements.append(Element("evidence-arrow", "ans", x, top, lambda _: arrow, anim=False))
         from vlp.render.asset_plan import apply_visual_asset_plan
         elements = apply_visual_asset_plan(slide, elements, ctx, getattr(self.lesson, "path", None))
+        raw_why_steps = slide.get("why_steps")
+        why_step_count = (
+            sum(
+                1 for s in raw_why_steps
+                if isinstance(s, dict) and str(s.get("cue") or "").strip() and str(s.get("text") or "").strip()
+            )
+            if isinstance(raw_why_steps, list) else 0
+        )
         for el in elements:
             self.report.context = f"slide {index + 1} ({slide['kind']}) {el.name}"
             self._check_bounds(index + 1, el, el.image(0))
+            if el.name == "why" and why_step_count > 1:
+                for vi in range(1, why_step_count):
+                    self._check_bounds(index + 1, el, el.image(vi))
         cues = dict(timing["cues"])
         cues["_timers"] = [a for a, _ in timing["timers"]]
         resolve_sync_words(elements, cues, timing)
