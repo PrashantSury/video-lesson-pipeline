@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -164,14 +165,27 @@ def _probe_pillow() -> dict[str, Any]:
     }
 
 
-def visual_engine_status() -> dict[str, Any]:
-    """Return live non-secret capability status for all supported visual engines."""
+_STATUS_CACHE: tuple[float, dict[str, Any]] | None = None
+_STATUS_CACHE_TTL_S = 60.0
+
+
+def visual_engine_status(*, refresh: bool = False) -> dict[str, Any]:
+    """Return non-secret capability status for all supported visual engines (cached 60s)."""
+    global _STATUS_CACHE
+    now = time.monotonic()
+    if not refresh and _STATUS_CACHE is not None and (now - _STATUS_CACHE[0]) < _STATUS_CACHE_TTL_S:
+        cached = _STATUS_CACHE[1]
+        return {
+            **cached,
+            "selectable": list(cached["selectable"]),
+            "engines": {k: dict(v) for k, v in cached["engines"].items()},
+        }
     engines = {
         ENGINE_PILLOW: _probe_pillow(),
         ENGINE_HYPERFRAMES: _probe_hyperframes(),
         ENGINE_MANIM: _probe_manim(),
     }
-    return {
+    result: dict[str, Any] = {
         "default_engine": ENGINE_AUTO,
         "fallback_engine": ENGINE_PILLOW,
         "selectable": [
@@ -179,6 +193,12 @@ def visual_engine_status() -> dict[str, Any]:
             *[engines[eid] for eid in SUPPORTED_ENGINES],
         ],
         "engines": engines,
+    }
+    _STATUS_CACHE = (now, result)
+    return {
+        **result,
+        "selectable": list(result["selectable"]),
+        "engines": {k: dict(v) for k, v in result["engines"].items()},
     }
 
 

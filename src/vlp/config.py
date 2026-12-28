@@ -98,13 +98,31 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any] | None) -> dict[st
     return out
 
 
+_YAML_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
+_YAML_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
 def load_yaml(path: Path) -> dict[str, Any]:
+    p = Path(path)
     try:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        st = p.stat()
+        key: tuple[str, int, int] | None = (str(p.resolve()), st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    if key is not None:
+        cached = _YAML_CACHE.get(key)
+        if cached is not None:
+            return copy.deepcopy(cached)
+    try:
+        data = yaml.load(p.read_text(encoding="utf-8"), Loader=_YAML_LOADER) or {}
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path}: invalid YAML ({exc})") from exc
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: expected a mapping at the top level")
+    if key is not None:
+        if len(_YAML_CACHE) >= 256:
+            _YAML_CACHE.clear()
+        _YAML_CACHE[key] = copy.deepcopy(data)
     return data
 
 

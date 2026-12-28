@@ -74,7 +74,13 @@ def _cache_dir(series_root: Path) -> Path:
     return candidates[-1]
 
 
-def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> list[str]:
+def pdf_page_texts(
+    pdf: Path,
+    cache_root: Path,
+    *,
+    ocr_lang: str = "mar",
+    cache_only: bool = False,
+) -> list[str]:
     """Text of every PDF page (1-based order). Uses the text layer, OCR for scanned or legacy-font pages.
 
     Results are cached by file hash so a source is read once. Returns [] when the PDF cannot be read.
@@ -109,6 +115,8 @@ def pdf_page_texts(pdf: Path, cache_root: Path, *, ocr_lang: str = "mar") -> lis
                 return list(cached_texts)
         except (OSError, ValueError):
             pass
+    if cache_only:
+        return []
     try:
         import pymupdf
     except ImportError:  # pragma: no cover

@@ -2823,6 +2823,7 @@ def syllabus_source_inventory(
     template_path: Path | None,
     *,
     verified_refs: dict[str, Any] | None = None,
+    scan_pdfs: bool = True,
 ) -> list[dict[str, Any]]:
     """Source list for one sub-topic: available files, candidate page matches, and verified evidence.
 
@@ -2846,7 +2847,7 @@ def syllabus_source_inventory(
         for path in paths:
             if path.suffix.lower() != ".pdf" or not path.is_file():
                 continue
-            hits = find_pages(pdf_page_texts(path, cache_root), terms)
+            hits = find_pages(pdf_page_texts(path, cache_root, cache_only=not scan_pdfs), terms)
             if hits:
                 all_hits.extend(hits)
                 found.append(format_pages(hits) if len(paths) == 1 else f"{path.name}: {format_pages(hits)}")
@@ -3160,7 +3161,7 @@ _PART_LABELS = {
 }
 
 
-def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | None:
+def syllabus_dashboard_status(series: Series, episode: str, *, scan_pdfs: bool = True) -> dict[str, Any] | None:
     """Read-only syllabus sub-topic status for the Dashboard. Writes nothing and generates nothing.
 
     Shows the source files with pages, which sources and lesson parts are MISSING, the one default
@@ -3238,7 +3239,9 @@ def syllabus_dashboard_status(series: Series, episode: str) -> dict[str, Any] | 
         default_template = load_default_template(series)
         template, _ = apply_default_template(template, default_template)
         verified_refs = template.get("verified_sources") if isinstance(template.get("verified_sources"), dict) else None
-        inventory = syllabus_source_inventory(series, row, template_path, verified_refs=verified_refs)
+        inventory = syllabus_source_inventory(
+            series, row, template_path, verified_refs=verified_refs, scan_pdfs=scan_pdfs
+        )
         apply_default_template_to_sources(inventory, default_template)
         src_cfg = series.data.get("sources")
         subject_name = str(src_cfg.get("subject") or "") if isinstance(src_cfg, dict) else ""

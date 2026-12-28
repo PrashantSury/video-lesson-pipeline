@@ -558,7 +558,7 @@ class Plan:
                     ex["image_warning"] = "Check the saved images and their source files."
             if is_syllabus_subtopic:
                 try:
-                    status = exam_lesson.syllabus_dashboard_status(s, e)
+                    status = exam_lesson.syllabus_dashboard_status(s, e, scan_pdfs=False)
                 except (OSError, ValueError, KeyError, TypeError):
                     status = None
                 if status is not None:
