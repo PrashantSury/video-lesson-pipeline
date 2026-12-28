@@ -317,3 +317,9 @@ Phase 5A is implemented pending browser and symlink acceptance. Dashboard, media
 ## 2026-12-14 baseline
 
 The working tree includes uncommitted dashboard routes, planner links, snapshot, packaging, tests and static assets. Preserve all five static files. Board reads real manifests. Health uses local checks. Chunks, Approval and Quota began as samples. The browser showed the Board before the previous session stopped. Dashboard and workflow store, gate and node tests gave 25 passed and one symlink skip on Windows. Ruff passed.
+
+## 27 December 2026 — Wider evidence reveal & structured evidence drafts
+
+Lesson Prep, shared renderer and QA now use a single adaptive evidence placement calculation; long measured PDF lines reveal across the answer panel without changing stored figure directives or human verification. Existing readable side panels are retained. Verified with `ffmpeg 6.1.1`, fixed the 26pt `why_steps` wrong-option label `fit()` height (`30` → `40` px) caught in rendered frame inspection, and pushed to `main` (`dc92086`).
+
+Structured evidence drafting is now wired end-to-end (`src/vlp/evidence_drafter.py`, `prep_workspace.draft_evidence_for_objective`, `POST /api/v2/prep/evidence-draft`, `exam_lesson.py` provenance carry-through, and Lesson Prep UI in `prep.js`/`base.css` with `#prep-evidence-draft`, `.prep-evidence-box`, and editable `mcqs[n].evidence_quote`). Direct location questions run local matching first; inference and negative questions can request excerpt-only drafts from local Ollama or consent-gated Gemini/Groq, cached by source revision and strictly validated against candidate line IDs and allowlisted visual types. All drafts stay `NEEDS_REVIEW`. Remaining (external/gated): local owner-side Q15 preview with the gitignored official PDF and Marathi voice, and D6-gated HyperFrames evaluation.

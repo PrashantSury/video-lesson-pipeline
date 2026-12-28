@@ -47,7 +47,12 @@ def figure_layout(
     kind: str, layout: str, canvas: tuple[int, int], theme: Theme, image_size: tuple[int, int], *, caption: bool = False
 ) -> Placement:
     width, height = canvas
-    if layout == "left" and kind in ("text", "steps", "mcq", "practice"):
+    if layout == "evidence" and kind == "mcq":
+        panel = Rect(theme.X0, 300, round((theme.X1 - theme.X0) * 0.45) - 18, 460)
+    elif layout == "evidence-wide" and kind == "mcq":
+        # Internal answer-phase geometry: question above, answer and rationale below.
+        panel = Rect(theme.X0, 470, theme.X1 - theme.X0, 288)
+    elif layout == "left" and kind in ("text", "steps", "mcq", "practice"):
         panel = Rect(theme.X0, 245, round((theme.X1 - theme.X0) * 0.45) - 18, height - 95 - 245)
     elif layout == "full" and kind == "text":
         top = 275

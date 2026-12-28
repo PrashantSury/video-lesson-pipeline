@@ -49,7 +49,11 @@ def parse_tsv(tsv: str, dpi: int) -> list[Line]:
     import pymupdf as pdf
 
     groups: dict[tuple[int, ...], list[dict[str, str]]] = {}
-    for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
+    reader = csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE)
+    required = {"level", "text", "block_num", "par_num", "line_num", "left", "top", "width", "height", "conf"}
+    if not required.issubset(reader.fieldnames or []):
+        raise LessonError("Tesseract returned no TSV geometry")
+    for row in reader:
         if row["level"] == "5" and row["text"].strip():
             key = tuple(int(row[k]) for k in ("block_num", "par_num", "line_num"))
             groups.setdefault(key, []).append(row)
@@ -93,7 +97,7 @@ def lines_for(page: Any, lang: str | None) -> list[Line]:
         # Tesseract sees the displayed raster already. Do not rotate TSV coordinates again.
         pix = page.get_pixmap(dpi=300)
         out = subprocess.run(
-            ["tesseract", "stdin", "stdout", "-l", lang, "tsv"],
+            ["tesseract", "stdin", "stdout", "-l", lang, "-c", "tessedit_create_tsv=1"],
             input=pix.tobytes("png"),
             capture_output=True,
             check=True,
@@ -147,7 +151,7 @@ def select(lines: list[Line], d: dict[str, Any], page: Any) -> list[Line]:
         tail = [i for i in column if i >= last]
         _, end = choose([lines[i] for i in tail], d["anchor_to"], None)
         last = tail[end]
-    else:
+    elif d.get("figure_layout") != "evidence":
         while last + 1 in column and lines[last + 1].block == lines[first].block:
             last += 1
     selected = [lines[i] for i in column if i <= last]

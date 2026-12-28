@@ -764,3 +764,4 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
 .prep-bulk-items { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .prep-bulk-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 .pill-muted { background: var(--bg-hover); color: var(--text-muted); }
+.prep-evidence-box { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--bg); font-size: 13px; }

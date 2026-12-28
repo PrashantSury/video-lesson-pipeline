@@ -20,7 +20,7 @@ from vlp.config import Series
 from vlp.source_pages import SUBTOPIC_PAGE_TERMS, pdf_page_texts
 from vlp.util import atomic_write_json
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 ITEM_KINDS: tuple[str, ...] = (
     "definition",
@@ -776,9 +776,11 @@ def _extract_paper_items(
                     "detail": "Practice paper question (no official previous-paper key).",
                 }
             linked_passage = None
+            passage_source = None
             for p in passages:
                 if p["q_start"] <= q_num <= p["q_end"]:
                     linked_passage = p["text"]
+                    passage_source = p["provenance"]
                     break
             items.append({
                 "kind": item_kind,
@@ -790,6 +792,7 @@ def _extract_paper_items(
                 "question_ref": ver["question_ref"],
                 "paper_identity": paper_id,
                 "supporting_passage": linked_passage,
+                "supporting_passage_source": passage_source,
                 "verification_detail": ver["detail"],
                 "provenance": {
                     "source_document": path.name,
@@ -827,6 +830,7 @@ def _extract_paper_items(
                     "q_start": q_s,
                     "q_end": q_e,
                     "lines": [line],
+                    "last_pdf_page": page_idx,
                     "pdf_page": page_idx,
                     "printed_page": printed_page,
                 }
@@ -842,25 +846,28 @@ def _extract_paper_items(
                 if in_range and (cand_q not in seen_q_nums):
                     if active_passage is not None:
                         p_text = "\n".join(active_passage["lines"]).strip()
+                        passage_source = {
+                            "source_document": path.name,
+                            "file_path": path.as_posix(),
+                            "checksum": checksum,
+                            "pdf_page": active_passage["pdf_page"],
+                            "last_pdf_page": active_passage["last_pdf_page"],
+                            "printed_page": active_passage["printed_page"],
+                            "question_number": None,
+                            "extraction_method": extraction_method,
+                            "verification_status": "candidate",
+                        }
                         passages.append({
                             "q_start": active_passage["q_start"],
                             "q_end": active_passage["q_end"],
                             "text": p_text,
+                            "provenance": passage_source,
                         })
                         items.append({
                             "kind": "supporting_passage",
                             "text": p_text,
                             "question_range": [active_passage["q_start"], active_passage["q_end"]],
-                            "provenance": {
-                                "source_document": path.name,
-                                "file_path": path.as_posix(),
-                                "checksum": checksum,
-                                "pdf_page": active_passage["pdf_page"],
-                                "printed_page": active_passage["printed_page"],
-                                "question_number": None,
-                                "extraction_method": extraction_method,
-                                "verification_status": "candidate",
-                            },
+                            "provenance": passage_source,
                         })
                         active_passage = None
                     flush_question()
@@ -879,6 +886,7 @@ def _extract_paper_items(
 
             if active_passage is not None:
                 active_passage["lines"].append(line)
+                active_passage["last_pdf_page"] = page_idx
             elif current_q is not None:
                 current_q["lines"].append(line)
 

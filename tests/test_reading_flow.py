@@ -68,6 +68,9 @@ episodes:
             proposal("poem", 1, "stanza", "reading", [12, 16, 360, 253]),
             proposal("passage", 2, "passage", "explanation", [8, 18, 400, 112]),
             proposal("plant", 3, "diagram", "diagram", [15, 40, 285, 325]),
+            dict(id="passage-question", slide="passage-question", name="answer-line.png", page=2,
+                 source="sample.pdf", role="passage", purpose="explanation", figure_layout="evidence",
+                 anchor_from="A raindrop lands on a leaf."),
         ],
     )
     run("sources crop", "--all")
@@ -129,6 +132,19 @@ episodes:
                 "@why A triangle has three sides.",
             ],
         ),
+        dict(
+            id="passage-question",
+            kind="mcq",
+            figure="answer-line.png",
+            figure_layout="evidence",
+            figure_marks=[dict(cue="ans", line="line-01")],
+            q="What does the raindrop land on?",
+            options=["The ground", "The leaf"],
+            answer=2,
+            why="The first line says the raindrop lands on a leaf.",
+            say=["@q What does the raindrop land on?", "@o1 The ground.", "@o2 The leaf.", "~4t",
+                 "@ans The leaf.", "@why The first line says the raindrop lands on a leaf."],
+        ),
     ]
     atomic_write_json(
         lesson,
@@ -164,6 +180,22 @@ def test_offline_demo(tmp_path):
     assert slides[0]["cues"]["l1"] < slides[0]["cues"]["l4"]
     assert slides[3]["cues"]["roots"] == slides[3]["cues"]["r3"]
     assert slides[4]["timers"][0][1] <= slides[4]["cues"]["ans"]
+    assert slides[5]["timers"][0][1] <= slides[5]["cues"]["ans"]
+    from vlp.figure_marks import resolve_marks
+    from vlp.render.figure_layout import Rect
+    from vlp.render.layouts import figure_elements
+    from vlp.render.theme import Theme
+
+    lesson = Pipeline(Project(tmp_path).series("leaves"), tts_provider="silent").lesson("garden")
+    (mark,) = resolve_marks(lesson, lesson.slides[5])
+    theme = Theme(None, 640, 360)  # type: ignore[arg-type]
+    theme.highlight = (253, 230, 138)
+    (element,) = figure_elements([mark], Rect(0, 0, 100, 100), theme, "active")
+    cues = slides[5]["cues"]
+    reveal = cues["ans"]
+    assert element.variant is not None
+    assert element.image(element.variant(reveal - 0.01, cues)).getbbox() is None
+    assert element.image(element.variant(reveal, cues)).getpixel((0, 0)) == (253, 230, 138, 87)
     assert (out / "contact-sheet.png").is_file() and (out / "figures-lines.png").is_file()
     pipe = Pipeline(Project(tmp_path).series("leaves"), tts_provider="silent")
     assert pipe.status()[0]["state"] == "qa_passed"
@@ -185,3 +217,80 @@ def test_legacy_lesson(project):
     assert not review["errors"] and not review["warnings"]
     assert not any(i["kind"] == "figure" for i in review["needs_review"])
     assert review["sources_note"] == (pipe.lesson("ex01").data["youtube"].get("sources_note") or "")
+
+
+def test_long_pdf_evidence_reveals_wide_only_at_answer(visual, tmp_path):
+    from vlp import figure_quality
+    from vlp.lesson import Lesson
+    from vlp.render.compositor import Compositor
+    from vlp.render.figure_layout import figure_layout
+
+    text = "The children carried water to the little garden and watered every small plant before returning home together."
+    visual.source.unlink()
+    with pdf.open() as doc:
+        page = doc.new_page(width=600, height=120)
+        page.insert_text((10, 40), text, fontsize=10)
+        doc.save(visual.source)
+    visual.save(dict(id="wide", slide="question", source="demo.pdf", page=1, name="wide.png",
+                     role="evidence", purpose="explanation", figure_layout="evidence", anchor_from=text))
+    assert visual.run("crop", "--all") == 0
+    slide = dict(
+        id="question", kind="mcq", figure="wide.png", figure_layout="evidence",
+        figure_marks=[dict(cue="ans", line="line-01")], q="What did the children carry?",
+        options=["Water", "Sand"], answer=1,
+        why_steps=[
+            dict(cue="why1", kind="right", label="Why (1) is right", text="The line says they carried water."),
+            dict(cue="why2", kind="wrong", option=2, label="Why (2) is wrong", text="Sand is not in the line."),
+        ],
+        say=["@q What did the children carry?", "@o1 Water.", "@o2 Sand.", "~1t", "@ans Water.",
+             "@why1 The line says they carried water.", "@why2 Sand is not in the line."],
+    )
+    lesson_data = dict(id="ex01", title="Reading", language="en", slides=[slide],
+                       header=dict(primary="Reading"), thumb=dict(primary="Reading"),
+                       youtube=dict(title="Reading", intro="Synthetic question", tags=[]))
+    lesson = Lesson(visual.lesson, lesson_data)
+    style = visual.series.style()
+    comp = Compositor(lesson, style, "chai_hybrid")
+    timing = {"start": 0.0, "end": 5.0,
+              "cues": {"q": 0.0, "o1": .5, "o2": 1.0, "ans": 3.0, "why1": 3.5, "why2": 4.2},
+              "timers": [(2.0, 3.0)]}
+    built = comp.build_slide(0, timing)
+    elements = {el.name: el for el in built.elements}
+    assert elements["figure"].cue == "ans" and elements["ans"].cue == "ans"
+    assert all(elements[key].until_cue == "ans" for key in ("o1", "o2"))
+    assert "evidence-arrow" not in elements
+    elements["why"].image(1)
+    assert not comp.report.overflow
+    info = figure_quality.evidence(lesson, slide)
+    with Image.open(lesson.figure_path(slide)) as png:
+        rect = figure_layout("mcq", "evidence", (comp.W, comp.H), built.theme, png.size).image
+        assert elements["figure"].image(0).width - 24 > rect.width
+        _, wide, estimate = figure_quality.evidence_placement(info, (comp.W, comp.H), built.theme, png.size, style["qa"])
+        assert wide and estimate and estimate["em_px"] >= estimate["threshold_px"]
+    from PIL import ImageChops
+
+    before = comp.frame(built, 1.9)
+    after = comp.frame(built, 4.0)
+    crop_elements = [el for el in built.elements if el.name in {"figure", "figure-mark"}]
+    built.elements = [el for el in built.elements if el not in crop_elements]
+    assert ImageChops.difference(before.convert("RGB"), comp.frame(built, 1.9).convert("RGB")).getbbox() is None
+    assert ImageChops.difference(after.convert("RGB"), comp.frame(built, 4.0).convert("RGB")).getbbox() is not None
+    built.elements.extend(crop_elements)
+    # Exercise the real compositor chunk path as well as the pixel assertions.
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        output = tmp_path / "wide.mp4"
+        comp.render_chunk(0, timing, round(5 * comp.fps), None, output, tmp_path / "frames")
+        assert output.is_file() and output.stat().st_size > 0
+    # Changing the text-size evidence (not the PNG or line positions) changes the
+    # chosen rendering geometry and must invalidate the chunk and stitched key.
+    from vlp.pipeline import Pipeline
+
+    atomic_write_json(visual.lesson, lesson_data)
+    pipeline = Pipeline(visual.series, tts_provider="silent")
+    plan = pipeline._plan("ex01")
+    sidecar = lesson.figure_path(slide).with_suffix(".provenance.json")
+    info = read_json(sidecar)
+    info["lines"][0]["font_size_pt"] = 50
+    atomic_write_json(sidecar, info)
+    changed = pipeline._plan("ex01")
+    assert changed["hashes"] != plan["hashes"] and changed["key"] != plan["key"]

@@ -15,10 +15,10 @@ from vlp.util import atomic_write_bytes, atomic_write_json, is_windows_reserved,
 CHOICES = {
     "role": ["passage", "poem", "stanza", "evidence", "diagram", "illustration"],
     "purpose": ["reading", "explanation", "translation", "reference", "diagram"],
-    "figure_layout": ["left", "full"],
+    "figure_layout": ["left", "full", "evidence"],
 }
 FIELDS = set(CHOICES) | set(
-    ["id", "slide", "source", "type", "page", "printed_page", "anchor_from", "anchor_to", "occurrence",
+    ["id", "slide", "source", "source_sha256", "type", "page", "printed_page", "anchor_from", "anchor_to", "occurrence",
      "bbox", "name", "notes", "paragraph", "stanza", "region"]
 )
 SourceType = Literal["pdf", "image", "text"]
@@ -139,7 +139,13 @@ def validate_crop(d: dict[str, Any], root: Path) -> None:
     kind = d.get("type", "pdf")
     if not isinstance(kind, str) or kind not in {"pdf", "image"}:
         raise LessonError("figure source type must be pdf or image; text sources are referenced directly")
+    if d.get("figure_layout") == "evidence" and kind != "pdf":
+        raise LessonError("evidence figure_layout requires a PDF source")
     source_path(root, d.get("source", ""), kind)
+    if "source_sha256" in d and (
+        not isinstance(d["source_sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", d["source_sha256"])
+    ):
+        raise LessonError("source_sha256 must be a lowercase SHA-256 checksum")
     name = d.get("name")
     if not isinstance(name, str) or not FIGURE_NAME.fullmatch(name) or is_windows_reserved(name):
         raise LessonError("name must be a safe PNG filename like passage.png")

@@ -35,11 +35,16 @@ Figure fields on a lesson slide
 
 * `figure_layout` defaults to `"left"`. Use `"full"` only for a `text` slide with a heading, a prepared PNG,
   no question layout and either no body or a single short caption. The caption uses `@b1`.
+  Use `"evidence"` for Design A on an MCQ. Use a provenance-backed PDF crop of one or two
+  lines and `ans` line marks. The reveal shows the crop beside open choices, with a theme-colored
+  highlight and an arrow for a single correct choice. Existing crop mapping can attach a verified
+  crop directive that opts into `"figure_layout":"evidence"`.
 * `figure_marks` is a list of objects such as `{"cue":"l1","line":"line-01","style":"highlight"}`.
   Prefer line IDs from the matching provenance sidecar. Never guess coordinates. For a manually
   measured region replace `line` with `"box":[0.1,0.2,0.8,0.3]` relative to the final PNG.
   Each mark uses exactly one of these fields. Use a custom cue in `say`, for example
-  `"@l1 Read this line."` or `{"cue":"l1","text":"Read this line."}`. Keep built-in cues separate.
+  `"@l1 Read this line."` or `{"cue":"l1","text":"Read this line."}`. For MCQ and practice slides, a provenance-backed line mark may use `"cue":"ans"`.
+  It appears with the answer after the thinking timer, using the selected theme’s highlight color.
 * `figure_mark_mode` defaults to `"active"` (latest group only). Use `"accumulate"` to retain earlier
   groups. Marks sharing a cue appear together. Choose `highlight` (default), `underline` or `outline`.
   Per-mark `opacity` must be positive and at most 0.6 for highlights or 1 for strokes.

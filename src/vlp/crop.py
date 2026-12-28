@@ -117,6 +117,8 @@ def extract(page: Any, d: dict[str, Any], args: Namespace) -> tuple[bytes, dict[
         selected = select(lines, d, page)
         box = extent(selected) & page.rect
         method = "ocr-anchor" if args.ocr_lang else "text-anchor"
+    if d.get("figure_layout") == "evidence" and (not 1 <= len(selected) <= 2 or damaged(selected)):
+        raise LessonError("Design A needs one or two readable evidence lines; narrow the anchor or use Marathi OCR")
     if box.get_area() > 0.6 * page.rect.get_area():
         warnings.append("crop exceeds 60 percent of page")
     pix, image = raster(page, box, args.dpi, args.pad)
@@ -199,6 +201,8 @@ def prepare(series: Series, args: Namespace, directive: dict[str, Any] | None = 
 
     def run() -> None:
         digest = sha256_file(source) if source.is_file() else None
+        if d.get("source_sha256") and d["source_sha256"] != digest:
+            raise LessonError("The evidence source changed. Prepare the mapped passage again.")
         if source_type == "pdf":
             with open_page(source, d["page"], args.dpi) as page:
                 data, record = extract(page, d, args)

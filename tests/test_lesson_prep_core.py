@@ -443,3 +443,99 @@ def test_real_2026_paper_discovers_and_verifies_q8_for_objective_2_2(tmp_path: P
     mappings = source_intelligence.map_item_to_objectives(q8, rows)
     assert mappings and mappings[0]["objective_id"] == "2.2"
     assert mappings[0]["mapping_status"] == "candidate"
+
+
+def test_passage_source_page_is_independent_of_question_page(tmp_path: Path) -> None:
+    items = source_intelligence._extract_paper_items(
+        tmp_path / "2026-A-marathi.pdf",
+        ["प्रश्न क्र. 15 ते 17\nमुलांनी घरून पाणी आणले.", "15. मुलांनी पाणी कोठून आणले?\n(1) घरून\n(2) शाळेतून"],
+        "source-checksum",
+        "ocr",
+        source_kind="practice-papers",
+        subject_dir=tmp_path,
+        sources_root=tmp_path,
+        sources_ref="",
+    )
+    question = next(item for item in items if item["kind"] == "practice_question")
+    assert question["provenance"]["pdf_page"] == 2
+    assert question["supporting_passage_source"]["pdf_page"] == 1
+    assert question["supporting_passage_source"]["last_pdf_page"] == 1
+    assert question["supporting_passage_source"]["checksum"] == "source-checksum"
+
+
+def test_evidence_quote_is_tied_to_the_mapped_source_revision(tmp_path: Path) -> None:
+    from vlp.lesson import LessonError
+    from vlp.passage_evidence import directive_for_quote
+    from vlp.util import sha256_file
+
+    pdf = tmp_path / "paper.pdf"
+    pdf.write_bytes(b"source version one")
+    question = {
+        "evidence_quote": "घरून पाणी आणले",
+        "supporting_passage": "मुलांनी घरून पाणी आणले. त्यांनी बागेला पाणी दिले.",
+        "supporting_passage_source": {
+            "file_path": str(pdf),
+            "pdf_page": 4,
+            "last_pdf_page": 4,
+            "checksum": sha256_file(pdf),
+        },
+    }
+    request = directive_for_quote(tmp_path, "mcq-1", question)
+    assert request["page"] == 4 and request["source_sha256"] == sha256_file(pdf)
+    assert request["anchor_from"] == question["evidence_quote"]
+    with pytest.raises(LessonError, match="unique quote"):
+        directive_for_quote(tmp_path, "mcq-1", {**question, "evidence_quote": "पाणी"})
+    pdf.write_bytes(b"source version two")
+    with pytest.raises(LessonError, match="changed"):
+        directive_for_quote(tmp_path, "mcq-1", question)
+
+
+def test_automatic_location_evidence_rejects_repeated_and_negative_answers() -> None:
+    from vlp.lesson import LessonError
+    from vlp.passage_evidence import select_direct_quote
+
+    question = {
+        "q": "मुलांनी पाणी कोठून आणले?",
+        "options": ["घरून", "शाळेतून"],
+        "answer": 1,
+        "supporting_passage": "मुलांनी घरून पाणी आणले.",
+    }
+    assert select_direct_quote(question) == "घरून"
+    with pytest.raises(LessonError, match="uniquely"):
+        select_direct_quote({**question, "supporting_passage": "मुलांनी घरून आणि घरूनच पाणी आणले. घरून आणले."})
+    with pytest.raises(LessonError, match="negative"):
+        select_direct_quote({**question, "q": "मुलांनी पाणी कोठून आणले नाही?"})
+
+
+def test_preparation_crops_evidence_and_leaves_verification_pending(tmp_path: Path) -> None:
+    from vlp import figures
+    from vlp.passage_evidence import directive_for_quote, prepare_slide_crop, select_direct_quote
+    from vlp.util import sha256_file
+
+    pdf = pytest.importorskip("pymupdf")
+    series = _make_series(tmp_path)
+    path = series.subject_dir / "previous-papers" / "sample.pdf"
+    with pdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((72, 72), "The children brought water from home.")
+        doc.save(path)
+    question = {
+        "q": "Where did the children bring water from?",
+        "options": ["home", "school"],
+        "answer": 1,
+        "supporting_passage": "The children brought water from home.",
+        "supporting_passage_source": {
+            "file_path": str(path), "pdf_page": 1, "last_pdf_page": 1, "checksum": sha256_file(path),
+        },
+    }
+    question["evidence_quote"] = select_direct_quote(question)
+    request = directive_for_quote(series.sources_root, "mcq-1", question)
+    slide: dict[str, Any] = {"id": "mcq-1", "provenance": {}}
+    prepare_slide_crop(series, "st-2-2", slide, request)
+    crop_path = figures.asset(series.lesson_path("st-2-2"), request["name"])
+    assert crop_path.is_file()
+    assert "unverified" in slide["provenance"]["evidence_review"]
+    assert "figure" not in slide
+    before = crop_path.stat().st_mtime_ns
+    prepare_slide_crop(series, "st-2-2", slide, request)
+    assert crop_path.stat().st_mtime_ns == before

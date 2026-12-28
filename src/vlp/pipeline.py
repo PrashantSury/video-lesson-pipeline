@@ -598,11 +598,17 @@ class Pipeline:
         ctx["tts_provenance"] = provenance
         hashes = []
         line_boxes = {}
+        evidence_layouts = {}
         for k, info in enumerate(infos):
             if info.id in customs:
                 hashes.append(chunks.custom_hash(customs[info.id]["sha256"], ctx))
             else:
                 slide_ctx = {**ctx, "figure": lesson.figure_digest(info.slide)} if "figure" in info.slide else ctx
+                if info.slide.get("figure_layout") == "evidence":
+                    from vlp import figure_quality
+
+                    evidence_layouts[info.id] = sha256_json([3, figure_quality.evidence(lesson, info.slide)])
+                    slide_ctx = {**slide_ctx, "evidence_layout": evidence_layouts[info.id]}
                 # The slide already covers mark definitions. Only resolved geometry lives outside it.
                 marks = resolve_marks(lesson, info.slide)
                 if marks and any("line" in mark for mark in info.slide["figure_marks"]):
@@ -617,6 +623,8 @@ class Pipeline:
             key = sha256_json([key, generated])
         if line_boxes:
             key = sha256_json([key, line_boxes])
+        if evidence_layouts:
+            key = sha256_json([key, evidence_layouts])
         return {"lesson": lesson, "style": style, "theme": theme, "cdir": cdir, "infos": infos, "customs": customs,
                 "hashes": hashes, "key": key, "manifest": chunks.load_manifest(cdir)}
 

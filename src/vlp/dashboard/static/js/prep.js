@@ -163,8 +163,14 @@ export function renderOllamaControls(data, handlers = {}) {
   fillBtn.type = "button";
   fillBtn.id = "prep-ollama-fill";
   fillBtn.disabled = true;
+  const draftEvidenceBtn = el("button", "Draft passage evidence", "btn");
+  draftEvidenceBtn.type = "button";
+  draftEvidenceBtn.id = "prep-evidence-draft";
+  draftEvidenceBtn.disabled = true;
+  const hasPassageMcq = Array.isArray(data.template?.mcqs)
+    && data.template.mcqs.some(m => m && String(m.supporting_passage || "").trim());
   const note = el("p", "Fills only empty or MISSING explanations. Your own written text is never changed. Drafts are marked 'Needs teacher review' for you to check in the Advanced Content Editor.", "prep-note");
-  row.append(badge, providerSelect, modelSelect, fillBtn);
+  row.append(badge, providerSelect, modelSelect, fillBtn, draftEvidenceBtn);
   box.append(row, note);
   const drafted = data.ollama_drafted;
   if (drafted && Array.isArray(drafted.fields) && drafted.fields.length) {
@@ -180,6 +186,7 @@ export function renderOllamaControls(data, handlers = {}) {
     const pid = providerSelect.value || "ollama";
     const label = AI_PROVIDER_LABELS[pid] || "AI";
     fillBtn.textContent = `Auto-fill missing explanations with ${label}`;
+    draftEvidenceBtn.textContent = `Draft passage evidence with ${label}`;
     if (pid === "ollama") {
       modelSelect.hidden = false;
       const models = Array.isArray(ollamaStatus.models) ? ollamaStatus.models : [];
@@ -188,18 +195,21 @@ export function renderOllamaControls(data, handlers = {}) {
         badge.className = "pill pill-success";
         modelSelect.disabled = false;
         fillBtn.disabled = false;
+        draftEvidenceBtn.disabled = !hasPassageMcq;
         note.textContent = "Uses Ollama on this computer only. Fills only empty or MISSING explanations. Drafts are marked 'Needs teacher review'.";
       } else if (ollamaStatus.available) {
         badge.textContent = "Local Ollama: connected, no model installed";
         badge.className = "pill pill-warning";
         modelSelect.disabled = true;
         fillBtn.disabled = true;
+        draftEvidenceBtn.disabled = true;
         note.textContent = ollamaStatus.error || note.textContent;
       } else {
         badge.textContent = "Local Ollama: not running";
         badge.className = "pill pill-muted";
         modelSelect.disabled = true;
         fillBtn.disabled = true;
+        draftEvidenceBtn.disabled = true;
         note.textContent = (ollamaStatus.error || "Local Ollama is not running.") + " Switch to Groq, Gemini, or OpenRouter above, or write explanations in the Advanced Content Editor.";
       }
     } else {
@@ -209,11 +219,13 @@ export function renderOllamaControls(data, handlers = {}) {
         badge.textContent = `${label} Free: connected`;
         badge.className = "pill pill-success";
         fillBtn.disabled = false;
+        draftEvidenceBtn.disabled = !hasPassageMcq;
         note.textContent = `Uses ${label} Free Tier (cloud, with your consent). Fills only empty or MISSING explanations. Drafts are marked 'Needs teacher review'.`;
       } else {
         badge.textContent = `${label}: key missing`;
         badge.className = "pill pill-warning";
         fillBtn.disabled = true;
+        draftEvidenceBtn.disabled = true;
         note.textContent = meta.signup_hint || `Configure ${pid.toUpperCase()}_API_KEY in .env to enable ${label}.`;
       }
     }
@@ -224,6 +236,7 @@ export function renderOllamaControls(data, handlers = {}) {
     syncUi();
   });
   fillBtn.onclick = () => handlers.onOllamaFill?.({provider: providerSelect.value, model: modelSelect.value});
+  draftEvidenceBtn.onclick = () => handlers.onEvidenceDraft?.({provider: providerSelect.value, model: modelSelect.value});
 
   fetch("/api/ai/status").then(res => res.ok ? res.json() : fetch("/api/ollama/status").then(r => r.json()).then(ol => ({ollama: ol, cloud: {providers: {}}}))).then(status => {
     ollamaStatus = status.ollama || status || {};
@@ -350,12 +363,15 @@ export function renderObjectiveDetail(data, handlers = {}) {
   }
 
   // Mapped questions & verified answers
+  const tpl = data.template || {};
+  const statuses = data.field_statuses || {};
   const qCard = el("section", null, "stat-card");
   qCard.id = "prep-mapped-questions";
   qCard.append(el("h4", "Mapped questions & verified answers"));
   if (Array.isArray(data.mapped_questions) && data.mapped_questions.length) {
     const ol = el("ol", null, "prep-list");
-    for (const q of data.mapped_questions) {
+    const tplMcqs = Array.isArray(tpl.mcqs) ? tpl.mcqs : [];
+    data.mapped_questions.forEach((q, idx) => {
       const li = el("li");
       const answerStatus = q.answer_status || "NEEDS_REVIEW";
       const qLabel = (q.question_number != null ? "Q" + q.question_number + ": " : "") + (q.question || q.q || "Question");
@@ -369,8 +385,32 @@ export function renderObjectiveDetail(data, handlers = {}) {
         const prefix = answerStatus === "VERIFIED" ? "Verified answer: Option " : "Recorded answer: Option ";
         li.append(el("div", prefix + q.answer + (q.paper_ref ? " · " + q.paper_ref : ""), "prep-note"));
       }
+      const mcq = tplMcqs[idx] || {};
+      const draft = mcq.evidence_draft;
+      const quote = mcq.evidence_quote || q.evidence_quote || "";
+      if (quote || draft) {
+        const evBox = el("div", null, "prep-evidence-box");
+        const evStatus = lookupFieldStatus(statuses, `mcqs.${idx}.evidence_quote`) || "NEEDS_REVIEW";
+        evBox.append(el("strong", "Passage evidence "), statusBadge(evStatus));
+        if (quote) {
+          evBox.append(el("div", `“${quote}”`));
+        } else if (draft && Array.isArray(draft.evidence_quotes) && draft.evidence_quotes.length) {
+          evBox.append(el("div", draft.evidence_quotes.map(s => `“${s}”`).join(" / ")));
+        }
+        if (draft) {
+          const metaParts = [
+            Array.isArray(draft.line_ids) && draft.line_ids.length ? `Lines: ${draft.line_ids.join(", ")}` : "",
+            draft.visual_type ? `Visual: ${draft.visual_type}` : "",
+            draft.provider ? `Drafted by ${draft.provider}${draft.model ? " (" + draft.model + ")" : ""}` : "",
+            draft.cached ? "cached" : "",
+          ].filter(Boolean);
+          if (metaParts.length) evBox.append(el("div", metaParts.join(" · "), "prep-note"));
+          if (draft.teaching_explanation) evBox.append(el("div", String(draft.teaching_explanation), "prep-note"));
+        }
+        li.append(evBox);
+      }
       ol.append(li);
-    }
+    });
     qCard.append(ol);
   } else {
     qCard.append(el("p", "No past-exam or practice questions mapped yet."));
@@ -383,8 +423,6 @@ export function renderObjectiveDetail(data, handlers = {}) {
   form.id = "prep-edit-form";
   form.append(el("p", "Optional override: edit any teaching field in plain text. Your edits are saved directly and preserved across re-preparation.", "prep-note"));
 
-  const tpl = data.template || {};
-  const statuses = data.field_statuses || {};
   const lines = v => Array.isArray(v) ? v.join("\n") : (v || "");
   const editableFields = [
     {key: "concept.points", label: "Concept points (one per line)", value: lines(tpl.concept?.points), list: true},
@@ -418,6 +456,13 @@ export function renderObjectiveDetail(data, handlers = {}) {
         {key: `mcqs[${n}].method`, label: `Question ${n} — Solving method`, value: mcq?.method || ""},
         {key: `mcqs[${n}].why_right`, label: `Question ${n} — Why the answer is right`, value: mcq?.why_right || ""},
       );
+      if (mcq && String(mcq.supporting_passage || "").trim()) {
+        editableFields.push({
+          key: `mcqs[${n}].evidence_quote`,
+          label: `Question ${n} — Supporting passage quote`,
+          value: mcq?.evidence_quote || "",
+        });
+      }
       const ans = mcq?.answer;
       const ansSet = new Set(Array.isArray(ans) ? ans : [ans]);
       opts.forEach((_, oi) => {
@@ -744,6 +789,45 @@ export async function showPrep(container, isCurrent, initialKey = "") {
           feedback.textContent = `${label} drafting failed. Nothing was changed.`;
         }
       },
+      async onEvidenceDraft(choice) {
+        const provider = choice?.provider || "ollama";
+        const model = choice?.model || "";
+        const label = AI_PROVIDER_LABELS[provider] || "AI";
+        if (provider !== "ollama") {
+          const ok = window.confirm(
+            `Send passage excerpts for unresolved questions to ${label} Free Tier to draft evidence line IDs?\nOnly excerpts, questions, options, and verified answers are sent (no file paths or coordinates). Drafts stay marked 'Needs teacher review'.`
+          );
+          if (!ok) return;
+        }
+        feedback.textContent = `Drafting passage evidence with ${label}…`;
+        try {
+          const res = await fetch("/api/v2/prep/evidence-draft", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+            body: JSON.stringify({
+              series: data.series,
+              episode: data.episode_id,
+              provider,
+              model: model || undefined,
+              consent: provider !== "ollama",
+            }),
+          });
+          const updated = await res.json();
+          if (!res.ok) {
+            feedback.textContent = updated.error || `${label} evidence drafting failed. Nothing was changed.`;
+            return;
+          }
+          const rows = Array.isArray(updated.results) ? updated.results : [];
+          const drafted = rows.filter(r => r.status === "drafted").length;
+          const cached = rows.filter(r => r.status === "cached").length;
+          const localMatch = rows.filter(r => r.status === "local_match").length;
+          const review = rows.filter(r => r.status === "needs_review").length;
+          feedback.textContent = `Evidence check complete: ${drafted} drafted, ${cached} cached, ${localMatch} matched locally, ${review} need manual review.`;
+          renderDetail(updated);
+        } catch (err) {
+          feedback.textContent = `${label} evidence drafting failed. Nothing was changed.`;
+        }
+      },
       async onSaveEdits({edits, reviewer, save_to_bank}) {
         if (!Object.keys(edits).length) { feedback.textContent = "Enter at least one field before saving."; return; }
         feedback.textContent = "Saving teacher edits…";
@@ -775,7 +859,9 @@ export async function showPrep(container, isCurrent, initialKey = "") {
           card.append(el("h4", `Lesson Preview (${built.slide_count} slides)`));
           const ol = el("ol", null, "prep-list");
           for (const s of built.slides_preview) {
-            ol.append(el("li", `${s.title}${s.stage ? " · " + s.stage : ""}`));
+            const row = el("li", `${s.title}${s.stage ? " · " + s.stage : ""}`);
+            if (s.evidence_review) row.append(el("p", s.evidence_review));
+            ol.append(row);
           }
           card.append(ol);
           previewHost.replaceChildren(card);

@@ -573,6 +573,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             if post_path == "/api/v2/prep/cloud-fill":
                 self.post_v2_prep_cloud_fill()
                 return
+            if post_path == "/api/v2/prep/evidence-draft":
+                self.post_v2_prep_evidence_draft()
+                return
             if post_path == "/api/v2/prep/build":
                 self.post_v2_prep_build()
                 return
@@ -1544,6 +1547,40 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     provider=str(payload.get("provider") or "").strip(),
                     model=model,
                     consent=True,
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_evidence_draft(self) -> None:
+            from vlp import cloud_explainer
+            from vlp.dashboard.prep_workspace import draft_evidence_for_objective
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            provider = str(payload.get("provider") or "ollama").strip().lower()
+            consent = payload.get("consent") is True
+            if provider in cloud_explainer.CLOUD_PROVIDERS and not consent:
+                self.json_reply(
+                    400,
+                    {"error": "User consent is required before sending passage excerpts to a cloud AI provider."},
+                )
+                return
+            raw_model = payload.get("model")
+            model = raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else None
+            raw_fallback = payload.get("fallback_ollama_model")
+            fallback_model = raw_fallback.strip() if isinstance(raw_fallback, str) and raw_fallback.strip() else None
+            try:
+                result = draft_evidence_for_objective(
+                    project,
+                    str(payload.get("series") or "").strip(),
+                    str(payload.get("episode") or "").strip(),
+                    provider=provider,
+                    model=model,
+                    consent=consent,
+                    fallback_ollama_model=fallback_model,
                 )
             except PrepWorkspaceError as exc:
                 self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})

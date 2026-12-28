@@ -383,8 +383,10 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
             errors.append(f"slide {i}: kind '{kind}' not in {KINDS}")
             continue
         if "figure_layout" in slide:
-            if "figure" not in slide or slide["figure_layout"] not in ("left", "full"):
-                errors.append(f"slide {i}: figure_layout requires a figure and must be left or full")
+            if "figure" not in slide or slide["figure_layout"] not in ("left", "full", "evidence"):
+                errors.append(f"slide {i}: figure_layout requires a figure and must be left, full or evidence")
+            elif slide["figure_layout"] == "evidence" and kind != "mcq":
+                errors.append(f"slide {i}: evidence figure_layout requires an MCQ")
             elif slide["figure_layout"] == "full":
                 heading = slide.get("heading")
                 if kind != "text" or slide.get("layout") == "question" or not isinstance(heading, str) or not heading.strip():
@@ -435,7 +437,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
                     if word and word in it.text:
                         errors.append(f"slide {i}: '{word}' is in speech_rules.{vlang}.forbid_words")
         used = {c for it in items for c in it.cues}
-        if "figure_marks" in slide or "figure_mark_mode" in slide:
+        if "figure_marks" in slide or "figure_mark_mode" in slide or slide.get("figure_layout") == "evidence":
             from vlp.figure_marks import resolve_marks
 
             try:

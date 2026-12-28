@@ -82,3 +82,13 @@ Last updated: 2026-12-26 (branch `main`, HEAD `3b07f4d`, unstaged local edit pre
 - Wired: qa.gate() runs voice_sync_qa.check_pronunciation() per slide and writes a "pronunciation" entry in qa.json. Unexpanded symbols/markup/URLs and missing speech are defects; spoken vs displayed number-word differences are advisory (narration explains rather than reads).
 - Wired: true word-level timestamps via Edge TTS `boundary="WordBoundary"` (`src/vlp/tts.py` sidecar `.words.json` aligned to trimmed WAV, shifted onto timeline segments in `src/vlp/audio.py`, consumed by `src/vlp/render/compositor.py._word_time()` with character-offset fallback for legacy/silent/non-edge caches).
 - Open: Role-Based Login (Admin vs User); Admin Prompt Library.
+
+## PDF evidence pilot
+
+See [PDF evidence scenes](vlp-2.0/21-passage-evidence-scenes.md) for the scoped design, acceptance checks, and execution order. The first slice puts the answer-timed overlay in the shared renderer. Continue with the common Lesson Prep and Studio builder so it can create and attach source-bound passage crops for new and regenerated videos.
+
+### Passage evidence continuation (27 December 2026)
+
+- Adaptive wide evidence reveal (`c1da329` + `dc92086` fixing the 26pt `why_steps` wrong-option label `fit()` height from `30` to `40` px to remove spurious overflow) passed `ruff`, `mypy`, `test_reading_flow.py`, `test_figure_quality.py`, `test_chunks.py`, all 5 previously ffmpeg-blocked tests, and the tail suite (778/778) and is pushed to `main` (`dc92086`).
+- Structured evidence drafts (`src/vlp/evidence_drafter.py`, `POST /api/v2/prep/evidence-draft`, provenance carry-through in `exam_lesson.py`) and Lesson Prep UI wiring (`#prep-evidence-draft`, `.prep-evidence-box`, editable `mcqs[n].evidence_quote`, refreshed workspace payload, `tests/test_evidence_draft_ui.mjs`) now support inference and negative passage questions with excerpt-only prompts, strict candidate line-ID & allowlisted visual-type validation, official-key/VERIFIED guard, explicit cloud consent, source-revision-bound caching, and Ollama/teacher-review fallback. All drafts stay `NEEDS_REVIEW` and never verify crops.
+- Remaining (external/gated): real official Q15 end-to-end local check with Marathi voice and phone-size review (requires local gitignored MSCE PDFs on the owner's machine), and optional HyperFrames comparison (gated behind separate D6 approval in `renderer_benchmark.py`).

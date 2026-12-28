@@ -105,7 +105,7 @@ def run(project: Project) -> int:
         has_mar = "mar" in langs
         detail = f"{tess} (langs: {lang_str})"
         if langs and not has_mar:
-            detail += " — missing 'mar' for Marathi OCR"
+            detail += " - missing 'mar' for Marathi OCR"
         check("tesseract (optional OCR)", True, detail)
     width = max(len(r[0]) for r in results)
     bad = 0
