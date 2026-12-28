@@ -13,6 +13,7 @@ import io
 import json
 import re
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -21,6 +22,9 @@ from vlp.syllabus import extract as extract_text_syllabus
 from vlp.syllabus import normalize_syllabus_spec
 
 _MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB safety guard
+_MAX_OCR_PAGES = 6
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+_OCR_LANG_MAP = {"mr": "mar+eng", "hi": "hin+eng", "en": "eng"}
 
 _UNIT_ID_HEADERS = {"unit_id", "unit id", "unit_no", "unit no", "अ. क्र.", "अ.क्र.", "क्र.", "sr", "sr no"}
 _UNIT_TITLE_HEADERS = {"unit", "unit_title", "unit title", "topic", "chapter", "घटक", "विभाग"}
@@ -200,14 +204,82 @@ def _extracted_rows_to_units(extracted: list[dict[str, Any]]) -> list[dict[str, 
     return [units_map[k] for k in order]
 
 
-def parse_syllabus_bytes(filename: str, data: bytes) -> dict[str, Any]:
-    """Parse a syllabus file (JSON, CSV, XLSX, TXT/MD, text PDF) into an editable review draft."""
+def _run_local_ocr(png_bytes: bytes, ocr_lang: str) -> tuple[str, str]:
+    """Run local Tesseract OCR via vlp.textbook. Returns (text, error_reason)."""
+    from vlp.textbook import OcrUnavailable, _tesseract, ocr_status
+
+    ready, reason = ocr_status(ocr_lang)
+    if not ready:
+        return "", reason
+    try:
+        return _tesseract(png_bytes, ocr_lang, ["--psm", "6"]), ""
+    except (OcrUnavailable, OSError, RuntimeError) as exc:
+        return "", str(exc)
+
+
+_LOOSE_UNIT_RE = re.compile(r"^\s*(\d+)\s*[.)]\s+(.+)$")
+_LOOSE_SUB_RE = re.compile(r"^\s*(\d+(?:\.\d+)+)\s*[.)]?\s+(.+)$")
+
+
+def _draft_units_from_text(text: str) -> list[dict[str, Any]]:
+    """Best-effort draft parser for imperfect OCR / PDF text layers (always needs human review)."""
+    from vlp.lesson import LessonError
+
+    try:
+        extracted = extract_text_syllabus(text)
+        units = _extracted_rows_to_units(extracted)
+        if units:
+            return units
+    except LessonError:
+        pass
+
+    units_list: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        m_sub = _LOOSE_SUB_RE.match(line)
+        if m_sub:
+            st_id, st_title = m_sub.group(1), m_sub.group(2).strip()
+            if current is None:
+                u_id = st_id.split(".", 1)[0]
+                current = {"id": u_id, "title": f"Unit {u_id}", "weight": 0.0, "subtopics": []}
+                units_list.append(current)
+            current["subtopics"].append({"id": st_id, "title": st_title})
+            continue
+        m_unit = _LOOSE_UNIT_RE.match(line)
+        if m_unit:
+            u_id, u_title = m_unit.group(1), m_unit.group(2).strip()
+            current = {"id": u_id, "title": u_title, "weight": 0.0, "subtopics": []}
+            units_list.append(current)
+    return [u for u in units_list if u["subtopics"] or u["title"]]
+
+
+def parse_syllabus_bytes(
+    filename: str,
+    data: bytes,
+    *,
+    language: str = "mr",
+    ocr_lang: str | None = None,
+    vision_consent: bool = False,
+    vision_extractor: Callable[[bytes, str, str], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Parse a syllabus file (JSON, CSV, XLSX, TXT/MD, PDF, image) into an editable review draft.
+
+    Scanned PDFs and images try local Tesseract OCR first. External vision extraction runs ONLY
+    when ``vision_consent=True`` and a ``vision_extractor`` callable is supplied. Output is always
+    marked ``needs_review=True`` and never fabricates missing objectives.
+    """
     if len(data) > _MAX_UPLOAD_BYTES:
         raise ValueError(f"Syllabus file exceeds {_MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit.")
     safe_name = Path(filename or "syllabus").name
     ext = Path(safe_name).suffix.lower()
+    lang_code = ocr_lang or _OCR_LANG_MAP.get((language or "mr").strip().lower(), "mar+eng")
     warnings: list[str] = []
     units: list[dict[str, Any]] = []
+    extraction_method = "structured"
+    vision_used = False
 
     if ext == ".json":
         parsed = json.loads(data.decode("utf-8-sig"))
@@ -227,6 +299,7 @@ def parse_syllabus_bytes(filename: str, data: bytes) -> dict[str, Any]:
         table = _read_xlsx_rows(data)
         units, warnings = _rows_to_units(table)
     elif ext in {".txt", ".md"}:
+        extraction_method = "text"
         text = data.decode("utf-8-sig", errors="replace")
         extracted = extract_text_syllabus(text)
         units = _extracted_rows_to_units(extracted)
@@ -237,22 +310,70 @@ def parse_syllabus_bytes(filename: str, data: bytes) -> dict[str, Any]:
 
         with fitz.open(stream=data, filetype="pdf") as doc:
             full_text = "\n".join(page.get_text("text") or "" for page in doc)
-        compact = re.sub(r"[\s|0-9]+|page", "", full_text, flags=re.I)
-        if len(compact) < 30:
-            warnings.append(
-                "This PDF appears to be scanned/image-only (no selectable syllabus text). "
-                "Upload a CSV/XLSX/JSON version or add units manually in the review table."
-            )
-        else:
-            extracted = extract_text_syllabus(full_text)
-            units = _extracted_rows_to_units(extracted)
+            compact = re.sub(r"[\s|0-9]+|page", "", full_text, flags=re.I)
+            if len(compact) >= 30:
+                extraction_method = "pdf_text"
+                units = _draft_units_from_text(full_text)
+                if not units:
+                    warnings.append(
+                        "Could not auto-detect numbered objectives from the PDF text layer. "
+                        "Review and enter units manually or upload CSV/XLSX/JSON."
+                    )
+            else:
+                # Scanned/image-only PDF: try local Tesseract OCR first.
+                ocr_parts: list[str] = []
+                ocr_err = ""
+                for page_idx in range(min(len(doc), _MAX_OCR_PAGES)):
+                    png_bytes = doc[page_idx].get_pixmap(dpi=250).tobytes("png")
+                    page_txt, err = _run_local_ocr(png_bytes, lang_code)
+                    if err:
+                        ocr_err = err
+                        break
+                    if page_txt.strip():
+                        ocr_parts.append(page_txt)
+                if ocr_parts:
+                    extraction_method = "tesseract_ocr"
+                    units = _draft_units_from_text("\n".join(ocr_parts))
+                    warnings.append("Draft created via local OCR. Verify every unit, sub-topic, and weight.")
+                elif vision_consent and vision_extractor is not None:
+                    v_res = vision_extractor(data, safe_name, language)
+                    extraction_method = "vision_draft"
+                    vision_used = True
+                    units = list(v_res.get("units") or [])
+                    warnings.append("Draft created via consent-gated vision model. Verify every line before saving.")
+                else:
+                    extraction_method = "scanned_pdf_unextracted"
+                    detail = f" Local OCR unavailable ({ocr_err})." if ocr_err else ""
+                    warnings.append(
+                        "This PDF appears to be scanned/image-only (no selectable syllabus text)."
+                        f"{detail} Upload a CSV/XLSX/JSON version, enable Tesseract OCR, "
+                        "or add units manually in the review table."
+                    )
+    elif ext in _IMAGE_EXTS:
+        ocr_txt, ocr_err = _run_local_ocr(data, lang_code)
+        if ocr_txt.strip():
+            extraction_method = "tesseract_ocr"
+            units = _draft_units_from_text(ocr_txt)
+            warnings.append("Draft created from image via local OCR. Verify every unit, sub-topic, and weight.")
             if not units:
-                warnings.append(
-                    "Could not auto-detect numbered objectives from the PDF text layer. "
-                    "Review and enter units manually or upload CSV/XLSX/JSON."
-                )
+                warnings.append("OCR read text from the image but could not detect numbered objectives.")
+        elif vision_consent and vision_extractor is not None:
+            v_res = vision_extractor(data, safe_name, language)
+            extraction_method = "vision_draft"
+            vision_used = True
+            units = list(v_res.get("units") or [])
+            warnings.append("Draft created via consent-gated vision model. Verify every line before saving.")
+        else:
+            extraction_method = "image_unextracted"
+            detail = f" ({ocr_err})" if ocr_err else ""
+            warnings.append(
+                f"Could not extract syllabus text from image because local OCR is unavailable{detail}. "
+                "Install Tesseract OCR, upload CSV/XLSX/JSON, or add units manually in the review table."
+            )
     else:
-        raise ValueError(f"Unsupported syllabus format '{ext}'. Use .json, .csv, .xlsx, .pdf, .txt, or .md.")
+        raise ValueError(
+            f"Unsupported syllabus format '{ext}'. Use .json, .csv, .xlsx, .pdf, .png, .jpg, .webp, .txt, or .md."
+        )
 
     weight_total = round(sum(float(u.get("weight") or 0.0) for u in units), 2)
     row_count = sum(len(u.get("subtopics") or []) for u in units)
@@ -262,6 +383,8 @@ def parse_syllabus_bytes(filename: str, data: bytes) -> dict[str, Any]:
     return {
         "source_name": safe_name,
         "format": ext.lstrip(".") or "unknown",
+        "extraction_method": extraction_method,
+        "vision_used": vision_used,
         "units": units,
         "unit_count": len(units),
         "row_count": row_count,

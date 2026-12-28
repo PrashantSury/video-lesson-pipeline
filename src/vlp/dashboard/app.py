@@ -1833,8 +1833,13 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 elif isinstance(raw_text, str):
                     data = raw_text.encode("utf-8")
                 else:
-                    raise ValueError("Upload a syllabus file (PDF, Excel .xlsx, CSV, JSON, or TXT).")
-                result = parse_syllabus_bytes(filename, data)
+                    raise ValueError("Upload a syllabus file (PDF, image, Excel .xlsx, CSV, JSON, or TXT).")
+                result = parse_syllabus_bytes(
+                    filename,
+                    data,
+                    language=str(payload.get("language") or "mr"),
+                    vision_consent=bool(payload.get("vision_consent")),
+                )
             except (ValueError, OSError) as exc:
                 self.json_reply(400, {"error": str(exc)})
                 return

@@ -118,11 +118,11 @@ export function newSeriesPanel(onCreated) {
 
     // Optional format-agnostic syllabus upload (PDF / Excel .xlsx / CSV / JSON / TXT)
     const sylBox = el("div", null, "planner-syllabus-import");
-    sylBox.append(el("strong", "Official syllabus (optional — PDF, Excel .xlsx, CSV, JSON, TXT)"));
+    sylBox.append(el("strong", "Official syllabus (optional — PDF, image, Excel .xlsx, CSV, JSON, TXT)"));
     const sylInput = document.createElement("input");
     sylInput.type = "file";
     sylInput.id = "planner-syllabus-file";
-    sylInput.accept = ".pdf,.xlsx,.csv,.json,.txt,.md";
+    sylInput.accept = ".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.json,.txt,.md";
     const sylParseBtn = el("button", "Parse syllabus", "btn");
     sylParseBtn.type = "button";
     sylParseBtn.id = "planner-syllabus-parse";
@@ -225,9 +225,15 @@ export function newSeriesPanel(onCreated) {
         parsedSyllabus = await fetch("/api/syllabus/parse", {
           method: "POST",
           headers: {"Content-Type": "application/json", "X-VLP-CSRF": csrfToken()},
-          body: JSON.stringify({token: csrfToken(), filename: file.name, content_base64: b64}),
+          body: JSON.stringify({
+            token: csrfToken(),
+            filename: file.name,
+            content_base64: b64,
+            language: language.value,
+          }),
         }).then(json);
-        sylStatus.textContent = `Parsed ${parsedSyllabus.row_count} sub-topics from ${parsedSyllabus.source_name}. Review below before saving.`;
+        const methodTag = parsedSyllabus.extraction_method ? ` (${parsedSyllabus.extraction_method})` : "";
+        sylStatus.textContent = `Parsed ${parsedSyllabus.row_count} sub-topics from ${parsedSyllabus.source_name}${methodTag}. Review below before saving.`;
         renderSyllabusPreview();
       } catch (err) {
         sylStatus.textContent = err.message;

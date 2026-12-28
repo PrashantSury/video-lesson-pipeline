@@ -144,4 +144,66 @@ def test_parse_scanned_pdf_warns_without_fabricating() -> None:
 
     res = parse_syllabus_bytes("scanned.pdf", pdf_bytes)
     assert res["units"] == []
+    assert res["extraction_method"] == "scanned_pdf_unextracted"
+    assert res["needs_review"] is True
     assert any("scanned/image-only" in w for w in res["warnings"])
+
+
+def test_parse_image_uses_local_ocr_and_marks_needs_review(monkeypatch: object) -> None:
+    from typing import Any
+
+    from vlp import syllabus_import
+
+    mp: Any = monkeypatch
+    mp.setattr(
+        syllabus_import,
+        "_run_local_ocr",
+        lambda _data, _lang: ("1. संख्याज्ञान\n1.1 स्थानिक किंमत\n1.2 सम विषम संख्या", ""),
+    )
+    res = parse_syllabus_bytes("syllabus.png", b"\x89PNG\r\n\x1a\nfake", language="mr")
+    assert res["format"] == "png"
+    assert res["extraction_method"] == "tesseract_ocr"
+    assert res["vision_used"] is False
+    assert res["needs_review"] is True
+    assert res["row_count"] >= 2
+
+
+def test_scanned_pdf_never_calls_vision_without_consent(monkeypatch: object) -> None:
+    from typing import Any
+
+    import fitz  # type: ignore[import-untyped]
+
+    from vlp import syllabus_import
+
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "1 | Page")
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    mp: Any = monkeypatch
+    mp.setattr(syllabus_import, "_run_local_ocr", lambda _data, _lang: ("", "tesseract not installed"))
+    called = False
+
+    def fake_vision(_data: bytes, _name: str, _lang: str) -> dict[str, Any]:
+        nonlocal called
+        called = True
+        return {"units": [{"id": "1", "title": "Unit 1", "weight": 100, "subtopics": [{"id": "1.1", "title": "A"}]}]}
+
+    # Without consent: vision_extractor must NOT be called.
+    no_consent = parse_syllabus_bytes(
+        "scanned.pdf", pdf_bytes, vision_consent=False, vision_extractor=fake_vision
+    )
+    assert called is False
+    assert no_consent["vision_used"] is False
+    assert no_consent["units"] == []
+
+    # With explicit consent: vision_extractor runs and remains needs_review=True.
+    with_consent = parse_syllabus_bytes(
+        "scanned.pdf", pdf_bytes, vision_consent=True, vision_extractor=fake_vision
+    )
+    assert called is True
+    assert with_consent["vision_used"] is True
+    assert with_consent["extraction_method"] == "vision_draft"
+    assert with_consent["needs_review"] is True
+    assert with_consent["row_count"] == 1
