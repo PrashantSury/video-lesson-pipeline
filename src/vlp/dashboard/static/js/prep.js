@@ -187,6 +187,8 @@ export function renderOllamaControls(data, handlers = {}) {
     const label = AI_PROVIDER_LABELS[pid] || "AI";
     fillBtn.textContent = `Auto-fill missing explanations with ${label}`;
     draftEvidenceBtn.textContent = `Draft passage evidence with ${label}`;
+    // Only show passage evidence drafting when the lesson actually has a passage/poem/dialogue MCQ.
+    draftEvidenceBtn.hidden = !hasPassageMcq;
     if (pid === "ollama") {
       modelSelect.hidden = false;
       const models = Array.isArray(ollamaStatus.models) ? ollamaStatus.models : [];
@@ -272,7 +274,10 @@ export function renderObjectiveDetail(data, handlers = {}) {
 
   // Header & main action bar
   const header = el("section", null, "stat-card prep-header-card");
-  const heading = el("h3", (data.objective_id ? data.objective_id + " · " : "") + (data.topic_title || data.episode_id));
+  const rawObjId = String(data.objective_id || "").trim();
+  const rawTitle = String(data.topic_title || data.episode_id || "").trim();
+  const headingText = rawObjId && !rawTitle.startsWith(rawObjId) ? `${rawObjId} · ${rawTitle}` : (rawTitle || rawObjId);
+  const heading = el("h3", headingText);
   const metaLine = el("p", [data.exam, data.paper, data.subject, data.series_title].filter(Boolean).join(" › "), "prep-note");
   const statusRow = el("div", null, "prep-actions-row");
   statusRow.append(
@@ -354,6 +359,19 @@ export function renderObjectiveDetail(data, handlers = {}) {
       li.append(statusBadge(status), " " + text + why);
       if (typeof item === "object" && item && item.blocks_render === false) {
         li.append(el("span", " (does not block video)", "prep-note"));
+      }
+      const fieldKey = typeof item === "object" && item ? String(item.field || "") : "";
+      if (fieldKey === "mcqs") {
+        const jumpBtn = el("button", "Open editor to add MCQ", "btn btn-compact");
+        jumpBtn.type = "button";
+        jumpBtn.style.marginLeft = "8px";
+        jumpBtn.addEventListener("click", () => {
+          const details = document.getElementById("prep-editor-details");
+          if (details && details.tagName === "DETAILS") details.open = true;
+          const target = details || document.getElementById("prep-editor-form");
+          if (target) target.scrollIntoView({behavior: "smooth", block: "start"});
+        });
+        li.append(jumpBtn);
       }
       ul.append(li);
     }
@@ -937,7 +955,10 @@ export async function showPrep(container, isCurrent, initialKey = "") {
     const entry = seriesList.find(s => s.series === seriesKey);
     const objs = entry?.objectives || [];
     for (const o of objs) {
-      objSelect.add(new Option((o.objective_id ? o.objective_id + " · " : "") + o.title, o.episode_id));
+      const oId = String(o.objective_id || "").trim();
+      const oTitle = String(o.title || "").trim();
+      const optLabel = oId && !oTitle.startsWith(oId) ? `${oId} · ${oTitle}` : (oTitle || oId);
+      objSelect.add(new Option(optLabel, o.episode_id));
     }
     if (preferredEpisode && objs.some(o => o.episode_id === preferredEpisode)) {
       objSelect.value = preferredEpisode;
