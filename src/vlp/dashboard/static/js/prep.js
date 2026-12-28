@@ -167,10 +167,15 @@ export function renderOllamaControls(data, handlers = {}) {
   draftEvidenceBtn.type = "button";
   draftEvidenceBtn.id = "prep-evidence-draft";
   draftEvidenceBtn.disabled = true;
+  const webResearchBtn = el("button", "Search web (fallback)", "btn");
+  webResearchBtn.type = "button";
+  webResearchBtn.id = "prep-web-research-btn";
+  webResearchBtn.title = "Checks local sources first; searches Wikipedia/DuckDuckGo/Brave only if local sources miss this topic. All web results stay marked Needs review.";
+  webResearchBtn.onclick = () => handlers.onWebResearch?.();
   const hasPassageMcq = Array.isArray(data.template?.mcqs)
     && data.template.mcqs.some(m => m && String(m.supporting_passage || "").trim());
   const note = el("p", "Fills only empty or MISSING explanations. Your own written text is never changed. Drafts are marked 'Needs teacher review' for you to check in the Advanced Content Editor.", "prep-note");
-  row.append(badge, providerSelect, modelSelect, fillBtn, draftEvidenceBtn);
+  row.append(badge, providerSelect, modelSelect, fillBtn, draftEvidenceBtn, webResearchBtn);
   box.append(row, note);
   const drafted = data.ollama_drafted;
   if (drafted && Array.isArray(drafted.fields) && drafted.fields.length) {
@@ -684,9 +689,17 @@ export function renderObjectiveDetail(data, handlers = {}) {
     snipDetails.append(el("summary", `Candidate source snippets (${snippets.length} found — click to inspect or draft)`, "prep-note"));
     for (const sn of snippets) {
       const sCard = el("div", null, "prep-field-card");
-      const meta = [sn.source_kind, sn.source_document, sn.pdf_page != null ? `p.${sn.pdf_page}` : ""].filter(Boolean).join(" · ");
+      const isWeb = sn.source_kind === "web_research";
+      const meta = isWeb
+        ? [sn.ref_id, sn.provider || "web", sn.source_document, sn.accessed ? `accessed ${sn.accessed}` : ""].filter(Boolean).join(" · ")
+        : [sn.source_kind, sn.source_document, sn.pdf_page != null ? `p.${sn.pdf_page}` : ""].filter(Boolean).join(" · ");
       const sHead = el("div", null, "prep-field-head");
-      sHead.append(el("strong", meta || "Source snippet"));
+      const titleWrap = el("span");
+      titleWrap.append(el("strong", meta || "Source snippet"));
+      if (isWeb) {
+        titleWrap.append(" ", statusBadge("NEEDS_REVIEW"));
+      }
+      sHead.append(titleWrap);
       if (inputs.has(supportKey)) {
         const useBtn = el("button", `Use as ${supportSpec.label} draft`, "btn btn-compact");
         useBtn.type = "button";
@@ -700,6 +713,13 @@ export function renderObjectiveDetail(data, handlers = {}) {
         sHead.append(useBtn);
       }
       sCard.append(sHead, el("p", sn.text || "", "prep-note"));
+      if (isWeb && sn.url) {
+        const link = el("a", sn.url, "prep-note");
+        link.href = sn.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        sCard.append(link);
+      }
       snipDetails.append(sCard);
     }
     form.append(snipDetails);
@@ -1003,6 +1023,30 @@ export async function showPrep(container, isCurrent, initialKey = "") {
           if (res.ok) renderDetail(updated);
         } catch (err) {
           feedback.textContent = `${label} drafting failed. Nothing was changed.`;
+        }
+      },
+      async onWebResearch() {
+        const ok = window.confirm(
+          "Search local sources first and fall back to the web (Wikipedia / DuckDuckGo / Brave) if local sources don't cover this topic?\n" +
+          "All web facts will be saved with their URL and access date and marked 'Needs teacher review'."
+        );
+        if (!ok) return;
+        feedback.textContent = "Checking local sources and running web fallback if needed…";
+        try {
+          const res = await fetch("/api/v2/prep/web-research", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+            body: JSON.stringify({series: data.series, episode: data.episode_id, consent: true}),
+          });
+          const updated = await res.json();
+          if (res.ok) {
+            feedback.textContent = updated.message || "Research complete.";
+            renderDetail(updated);
+          } else {
+            feedback.textContent = updated.error || "Web research failed.";
+          }
+        } catch (err) {
+          feedback.textContent = "Web research failed.";
         }
       },
       async onDraftMcq(choice) {

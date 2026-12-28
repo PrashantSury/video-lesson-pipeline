@@ -893,6 +893,51 @@ def build_field_diagnostics(
     return diagnostics
 
 
+def extract_web_research_snippets(
+    series: Series,
+    topic_title: str,
+    *,
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    """Read saved cited web-research JSON notes for this series/topic (never triggers network)."""
+    from vlp.research.run import research_paths
+
+    try:
+        _, json_path = research_paths(series.subject_dir, topic_title)
+    except (OSError, ValueError):
+        return []
+    if not json_path.is_file() or json_path.is_symlink():
+        return []
+    data = _load_json_dict(json_path)
+    raw_web = data.get("web")
+    if not isinstance(raw_web, list):
+        return []
+    accessed = str(data.get("accessed") or "")
+    out: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_web[:limit], start=1):
+        if not isinstance(item, Mapping):
+            continue
+        snippet = " ".join(str(item.get("snippet") or "").split())
+        title = " ".join(str(item.get("title") or "").split())
+        url = str(item.get("url") or "").strip()
+        if not snippet and not title:
+            continue
+        out.append({
+            "kind": "web_research",
+            "source_kind": "web_research",
+            "source_document": title or f"W{idx}",
+            "ref_id": f"W{idx}",
+            "url": url,
+            "accessed": str(item.get("accessed") or accessed),
+            "provider": str(item.get("provider") or "web"),
+            "verification_status": "needs_review",
+            "pdf_page": None,
+            "score": 0,
+            "text": (snippet or title)[:600],
+        })
+    return out
+
+
 def extract_candidate_snippets(raw: Mapping[str, Any], *, limit: int = 8) -> list[dict[str, Any]]:
     """Return compact deduplicated candidate source snippets from extracted_items."""
     items = raw.get("extracted_items")
@@ -1218,7 +1263,10 @@ def _enrich_objective_payload(
         topic_title=topic_title,
         field_statuses=field_statuses,
     )
-    candidate_snippets = extract_candidate_snippets(raw)
+    candidate_snippets = [
+        *extract_candidate_snippets(raw),
+        *extract_web_research_snippets(series, topic_title),
+    ]
 
     return {
         "series": series.name,
@@ -2134,6 +2182,68 @@ def draft_practice_mcq_for_objective(
         "message": drafted["message"],
         "provenance": drafted["provenance"],
         "backup": backup,
+    })
+    return workspace
+
+
+def run_web_research_for_objective(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    *,
+    consent: bool = False,
+    force_web: bool = False,
+) -> dict[str, Any]:
+    """Run opt-in local-first research (web fallback only if local sources miss the topic).
+
+    Reuses ``vlp.research.run.run_research``. Every web result is saved with URL + access date
+    and stays ``needs_review``. Never runs automatically during deterministic ``prepare``.
+    """
+    from vlp.research.run import run_research
+
+    if not consent:
+        raise PrepWorkspaceError(
+            "Explicit user consent is required before searching the web for topic context.",
+            status=400,
+        )
+    series, episode = _resolve_series_and_episode(project, series_key, episode_id)
+    subtopic = exam_lesson.syllabus_subtopic_episode(series, episode_id) or {}
+    topic_title = str(subtopic.get("title") or episode.get("topic") or episode.get("title") or episode_id)
+    raw_kw = episode.get("keywords")
+    keywords = [str(k).strip() for k in raw_kw if str(k).strip()] if isinstance(raw_kw, list) else None
+
+    res, md_path = run_research(
+        topic_title,
+        series.subject_dir,
+        keywords=keywords,
+        lang=series.language,
+        force_web=force_web,
+    )
+    workspace = inspect_objective(project, series_key, episode_id)
+    web_count = len(res.web)
+    local_count = len(res.local)
+    if web_count:
+        message = (
+            f"Found {web_count} cited web result(s) ({local_count} local hit(s)). "
+            "All web facts are marked 'Needs teacher review' in Candidate source snippets."
+        )
+    elif res.web_used:
+        message = f"Web search ran ({local_count} local hit(s)) but returned no usable results."
+    else:
+        message = f"Local sources already cover this topic ({local_count} local hit(s)); no web search needed."
+    workspace.update({
+        "ok": True,
+        "research": {
+            "topic": res.topic,
+            "query": res.query,
+            "web_used": bool(res.web_used),
+            "web_count": web_count,
+            "local_count": local_count,
+            "notes": list(res.notes),
+            "md_path": str(md_path),
+            "status": "needs_review" if web_count else "local_only",
+        },
+        "message": message,
     })
     return workspace
 

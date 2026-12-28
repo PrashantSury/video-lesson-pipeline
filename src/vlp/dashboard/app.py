@@ -594,6 +594,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             if post_path == "/api/v2/prep/draft-mcq":
                 self.post_v2_prep_draft_mcq()
                 return
+            if post_path == "/api/v2/prep/web-research":
+                self.post_v2_prep_web_research()
+                return
             if post_path == "/api/v2/prep/evidence-draft":
                 self.post_v2_prep_evidence_draft()
                 return
@@ -1604,6 +1607,31 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     provider=provider,
                     model=model,
                     consent=consent,
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_web_research(self) -> None:
+            from vlp.dashboard.prep_workspace import run_web_research_for_objective
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            if payload.get("consent") is not True:
+                self.json_reply(
+                    400,
+                    {"error": "User consent is required before searching the web for topic context."},
+                )
+                return
+            try:
+                result = run_web_research_for_objective(
+                    project,
+                    str(payload.get("series") or "").strip(),
+                    str(payload.get("episode") or "").strip(),
+                    consent=True,
+                    force_web=bool(payload.get("force_web")),
                 )
             except PrepWorkspaceError as exc:
                 self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})

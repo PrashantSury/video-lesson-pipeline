@@ -198,3 +198,66 @@ def test_draft_practice_mcq_enforces_consent_and_marks_review_required(monkeypat
     assert res["provenance"]["review_required"] is True
     assert res["mcq"]["ai_drafted"]["provider"] == "gemini"
 
+
+def test_web_research_snippets_and_consent_guard(tmp_path) -> None:
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import pytest
+    import yaml
+
+    from vlp.config import Project
+    from vlp.dashboard.prep_workspace import (
+        PrepWorkspaceError,
+        extract_web_research_snippets,
+        run_web_research_for_objective,
+    )
+    from vlp.research.run import research_paths
+
+    # 1. extract_web_research_snippets reads saved JSON notes with needs_review status.
+    subject_dir = tmp_path / "sources" / "demo-exam" / "class-7" / "paper-1" / "science"
+    _, json_path = research_paths(subject_dir, "Photosynthesis")
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.write_text(
+        json.dumps({
+            "topic": "Photosynthesis",
+            "accessed": "2026-12-29T00:50:00+05:30",
+            "web": [
+                {
+                    "title": "Photosynthesis — Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Photosynthesis",
+                    "provider": "wikipedia",
+                    "snippet": "Plants convert light energy into chemical energy.",
+                }
+            ],
+        }),
+        encoding="utf-8",
+    )
+    fake_series = SimpleNamespace(subject_dir=subject_dir)
+    snippets = extract_web_research_snippets(fake_series, "Photosynthesis")  # type: ignore[arg-type]
+    assert len(snippets) == 1
+    assert snippets[0]["source_kind"] == "web_research"
+    assert snippets[0]["ref_id"] == "W1"
+    assert snippets[0]["verification_status"] == "needs_review"
+    assert "wikipedia.org" in snippets[0]["url"]
+
+    # 2. run_web_research_for_objective requires explicit consent.
+    (tmp_path / "config").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "content" / "series").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "output").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "config" / "style.yaml").write_text(yaml.safe_dump({"theme": "chai_hybrid"}), encoding="utf-8")
+    (tmp_path / "content" / "series" / "demo-sci.yaml").write_text(
+        yaml.safe_dump({
+            "name": "demo-sci",
+            "language": "en",
+            "sources": {"exam": "demo-exam", "class": "class-7", "paper": "paper-1", "subject": "science"},
+            "episodes": [{"id": "ep1", "topic": "Photosynthesis"}],
+        }),
+        encoding="utf-8",
+    )
+    project = Project.find(Path(tmp_path))
+    with pytest.raises(PrepWorkspaceError) as exc:
+        run_web_research_for_objective(project, "demo-sci", "ep1", consent=False)
+    assert exc.value.status == 400
+
