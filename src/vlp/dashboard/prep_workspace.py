@@ -467,10 +467,13 @@ def _fallback_load_or_prepare(
 
 
 def _apply_dotted_edit(template: dict[str, Any], field_path: str, value: Any) -> None:
-    """Apply one field edit like concept.explanation or mcqs[1].method."""
+    """Apply one field edit like concept.explanation, dialogue, or mcqs[1].method."""
     parts = [part for part in field_path.split(".") if part]
     if not parts:
         raise PrepWorkspaceError("Field name cannot be empty.", status=400)
+    if len(parts) == 1 and parts[0] in _TOP_LEVEL_SOURCE_FIELDS:
+        template[parts[0]] = value
+        return
     if parts[0] in {"concept", "examples", "common_mistake"} and len(parts) == 2:
         section = template.setdefault(parts[0], {})
         if not isinstance(section, dict):
@@ -610,12 +613,321 @@ _BRACKET_MCQ_KEY = re.compile(r"^mcqs\[(\d+)\](?:\.(.+))?$")
 _SECTION_FIELDS: dict[str, frozenset[str]] = {
     "concept": frozenset({"heading", "points", "explanation"}),
     "examples": frozenset({"heading", "items", "explanation"}),
-    "common_mistake": frozenset({"heading", "points", "explanation"}),
+    "common_mistake": frozenset({"heading", "points", "explanation", "revision_tip"}),
 }
 _MCQ_FIELDS: frozenset[str] = frozenset({
     "q", "options", "answer", "method", "why_right", "why_wrong",
+    "supporting_passage", "supporting_passage_source",
     "evidence_sentences", "evidence_quote",
 })
+_TOP_LEVEL_SOURCE_FIELDS: frozenset[str] = frozenset({
+    "passage", "source_passage", "poem", "dialogue", "advertisement", "supporting_passage",
+})
+
+
+_SUPPORTING_SPECS: dict[str, dict[str, Any]] = {
+    "comprehension_dialogue": {
+        "required": True,
+        "key": "dialogue",
+        "label": "Dialogue (संवाद)",
+        "hint": "Paste the complete dialogue shown before dependent questions.",
+    },
+    "comprehension_passage": {
+        "required": True,
+        "key": "source_passage",
+        "label": "Reading passage (उतारा)",
+        "hint": "Paste the complete passage shown before dependent questions.",
+    },
+    "comprehension_poetry": {
+        "required": True,
+        "key": "poem",
+        "label": "Poem (कविता)",
+        "hint": "Paste the poem preserving line and stanza order.",
+    },
+    "comprehension_advertisement": {
+        "required": True,
+        "key": "advertisement",
+        "label": "Advertisement (जाहिरात)",
+        "hint": "Paste the complete advertisement text shown before dependent questions.",
+    },
+}
+
+_GENERIC_INSTRUCTION_ENDINGS: tuple[str, ...] = (
+    "ओळखा.", "ओळखा", "समजून घ्या.", "समजून घ्या", "लक्ष द्या.", "लक्ष द्या",
+    "वाचा.", "वाचा", "शोधा.", "शोधा", "पहा.", "पहा",
+    "identify the", "read carefully", "understand the", "pay attention to",
+)
+
+
+def supporting_material_spec(concept_family: str, topic_title: str = "") -> dict[str, Any]:
+    """Return concept-aware supporting material metadata for the editor."""
+    cf = str(concept_family or "").strip().lower()
+    if cf in _SUPPORTING_SPECS:
+        return dict(_SUPPORTING_SPECS[cf])
+    title = str(topic_title or "").strip().lower()
+    if "संवाद" in title or "dialogue" in title:
+        return dict(_SUPPORTING_SPECS["comprehension_dialogue"])
+    if "कविता" in title or "poem" in title or "poetry" in title:
+        return dict(_SUPPORTING_SPECS["comprehension_poetry"])
+    if "जाहिरात" in title or "advertisement" in title:
+        return dict(_SUPPORTING_SPECS["comprehension_advertisement"])
+    if "उतारा" in title or "passage comprehension" in title:
+        return dict(_SUPPORTING_SPECS["comprehension_passage"])
+    return {
+        "required": False,
+        "key": "supporting_passage",
+        "label": "Supporting material (optional)",
+        "hint": "Attach any passage, problem statement, or reference text students must see first.",
+    }
+
+
+def _template_has_supporting_text(template: Mapping[str, Any]) -> bool:
+    for key in _TOP_LEVEL_SOURCE_FIELDS:
+        if not _is_missing_value(template.get(key)):
+            return True
+    mcqs = template.get("mcqs")
+    if isinstance(mcqs, list):
+        for m in mcqs:
+            if not isinstance(m, Mapping):
+                continue
+            for key in _TOP_LEVEL_SOURCE_FIELDS:
+                if not _is_missing_value(m.get(key)):
+                    return True
+    return False
+
+
+def build_field_diagnostics(
+    raw: Mapping[str, Any],
+    template: Mapping[str, Any],
+    *,
+    concept_family: str,
+    topic_title: str,
+    field_statuses: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """Pre-render deterministic accuracy & quality diagnostics reusing educational_qa rules."""
+    from vlp.educational_qa import (
+        _BARE_WRONG_FILLERS,
+        _CONTRADICTORY_RIGHT_HINTS,
+        _FILLER_EXAMPLE_PHRASES,
+        _OCR_NOISE_PATTERNS,
+    )
+
+    diagnostics: list[dict[str, Any]] = []
+    spec = supporting_material_spec(concept_family, topic_title)
+
+    # 1. Required supporting material check (concept-family aware)
+    if spec["required"] and not _template_has_supporting_text(template):
+        diagnostics.append({
+            "field": spec["key"],
+            "severity": "blocking",
+            "code": "missing_source_passage",
+            "message": f"Required {spec['label']} is missing. Students must see the source material before dependent questions.",
+        })
+
+    # 2. Missing MCQs check
+    raw_mcqs = template.get("mcqs")
+    mcqs = raw_mcqs if isinstance(raw_mcqs, list) else []
+    if not mcqs:
+        diagnostics.append({
+            "field": "mcqs",
+            "severity": "blocking",
+            "code": "missing_mcqs",
+            "message": "No MCQ added yet. Add at least one question with options, answer, method, and explanations.",
+        })
+
+    # 3. Filler / instruction-only examples check
+    raw_examples = template.get("examples")
+    examples: Mapping[str, Any] = raw_examples if isinstance(raw_examples, Mapping) else {}
+    raw_ex_items = examples.get("items")
+    ex_items: list[Any] = raw_ex_items if isinstance(raw_ex_items, list) else []
+    for item in ex_items:
+        txt = str(item or "").strip()
+        if not txt or txt.upper() == "MISSING":
+            continue
+        low = txt.lower()
+        has_demo_marker = any(ch in txt for ch in (":", "—", "–", "->", "→", "≠", "=", "×", "÷"))
+        if any(phrase in txt for phrase in _FILLER_EXAMPLE_PHRASES) or (
+            not has_demo_marker
+            and len(txt) < 70
+            and any(low.endswith(end) or low.startswith(end) for end in _GENERIC_INSTRUCTION_ENDINGS)
+        ):
+            diagnostics.append({
+                "field": "examples.items",
+                "severity": "warning",
+                "code": "filler_example",
+                "message": f"Looks like a generic instruction rather than a concrete worked example: '{txt[:80]}'.",
+            })
+            break
+
+    # 4. Positive revision takeaway check
+    raw_cm = template.get("common_mistake")
+    cm: Mapping[str, Any] = raw_cm if isinstance(raw_cm, Mapping) else {}
+    raw_cm_points = cm.get("points")
+    cm_points: list[Any] = raw_cm_points if isinstance(raw_cm_points, list) else []
+    if cm_points and _is_missing_value(cm.get("revision_tip")):
+        diagnostics.append({
+            "field": "common_mistake.revision_tip",
+            "severity": "warning",
+            "code": "missing_revision_tip",
+            "message": "No positive revision tip set. Lesson recap will prefix common mistakes with 'Avoid / टाळा'.",
+        })
+
+    # 5. OCR artifact scan across editable prose fields
+    scan_fields: list[tuple[str, str]] = []
+    for sec, lkey in (("concept", "points"), ("examples", "items"), ("common_mistake", "points")):
+        raw_sec = template.get(sec)
+        sec_map: Mapping[str, Any] = raw_sec if isinstance(raw_sec, Mapping) else {}
+        vals = sec_map.get(lkey)
+        if isinstance(vals, list):
+            joined = " ".join(str(v) for v in vals if isinstance(v, str))
+            if joined.strip():
+                scan_fields.append((f"{sec}.{lkey}", joined))
+        exp = sec_map.get("explanation")
+        if isinstance(exp, str) and exp.strip():
+            scan_fields.append((f"{sec}.explanation", exp))
+    for skey in _TOP_LEVEL_SOURCE_FIELDS:
+        sval = template.get(skey)
+        if isinstance(sval, str) and sval.strip():
+            scan_fields.append((skey, sval))
+
+    for fkey, text in scan_fields:
+        for pat, desc in _OCR_NOISE_PATTERNS:
+            if pat.search(text):
+                diagnostics.append({
+                    "field": fkey,
+                    "severity": "blocking",
+                    "code": "ocr_artifact_detected",
+                    "message": f"Contains {desc}. Clean source text before rendering.",
+                })
+                break
+
+    # 6. Per-MCQ completeness, consistency & evidence checks
+    for idx, m in enumerate(mcqs):
+        if not isinstance(m, Mapping):
+            continue
+        n = idx + 1
+        raw_opts = m.get("options")
+        opts: list[Any] = raw_opts if isinstance(raw_opts, list) else []
+        ans = m.get("answer")
+        ans_set = set(ans) if isinstance(ans, list) else ({ans} if isinstance(ans, int) else set())
+        q_text = str(m.get("q") or "").strip()
+        if _is_missing_value(q_text):
+            diagnostics.append({
+                "field": f"mcqs[{n}].q",
+                "severity": "blocking",
+                "code": "missing_question",
+                "message": f"Question {n} text is missing.",
+            })
+        if len(opts) < 2:
+            diagnostics.append({
+                "field": f"mcqs[{n}].options",
+                "severity": "blocking",
+                "code": "missing_options",
+                "message": f"Question {n} needs at least 2 options in printed order.",
+            })
+        if not ans_set:
+            diagnostics.append({
+                "field": f"mcqs[{n}].answer",
+                "severity": "blocking",
+                "code": "missing_answer",
+                "message": f"Question {n} has no selected answer option.",
+            })
+        why_right = str(m.get("why_right") or "").strip()
+        if (
+            why_right
+            and why_right.upper() != "MISSING"
+            and any(hint in why_right.lower() for hint in _CONTRADICTORY_RIGHT_HINTS)
+        ):
+            diagnostics.append({
+                "field": f"mcqs[{n}].why_right",
+                "severity": "blocking",
+                "code": "contradictory_rationale",
+                "message": f"Question {n} 'why right' explanation sounds like it marks the answer wrong.",
+            })
+        raw_ww = m.get("why_wrong")
+        ww = raw_ww if isinstance(raw_ww, Mapping) else {}
+        seen_ww: dict[str, list[int]] = {}
+        for oi in range(1, len(opts) + 1):
+            if oi in ans_set:
+                continue
+            ww_txt = str(ww.get(str(oi)) or "").strip()
+            if not ww_txt or ww_txt.upper() == "MISSING":
+                continue
+            if ww_txt.lower() in _BARE_WRONG_FILLERS:
+                diagnostics.append({
+                    "field": f"mcqs[{n}].why_wrong.{oi}",
+                    "severity": "warning",
+                    "code": "weak_wrong_rationale",
+                    "message": f"Question {n} option {oi} gives no real reason why it is wrong.",
+                })
+            norm = " ".join(ww_txt.lower().split())
+            if len(norm) >= 12:
+                seen_ww.setdefault(norm, []).append(oi)
+        for _norm, opt_nums in seen_ww.items():
+            if len(opt_nums) >= 2:
+                opts_label = ", ".join(str(x) for x in opt_nums)
+                diagnostics.append({
+                    "field": f"mcqs[{n}].why_wrong.{opt_nums[0]}",
+                    "severity": "warning",
+                    "code": "duplicate_wrong_rationale",
+                    "message": f"Question {n} repeats the same wrong-option explanation for options {opts_label}.",
+                })
+        if spec["required"] and _is_missing_value(m.get("supporting_passage")) and not _template_has_supporting_text(template):
+            diagnostics.append({
+                "field": f"mcqs[{n}].supporting_passage",
+                "severity": "blocking",
+                "code": "missing_source_passage",
+                "message": f"Question {n} has no supporting {spec['label'].lower()}.",
+            })
+
+        # Keep parameter referenced cleanly without hiding conflicts
+        ans_status = field_statuses.get(f"mcqs.{idx}.answer") or field_statuses.get(f"mcqs[{n}].answer")
+        if ans_status == "CONFLICTING":
+            diagnostics.append({
+                "field": f"mcqs[{n}].answer",
+                "severity": "blocking",
+                "code": "answer_key_conflict",
+                "message": f"Question {n} answer conflicts with the official answer key.",
+            })
+
+    return diagnostics
+
+
+def extract_candidate_snippets(raw: Mapping[str, Any], *, limit: int = 8) -> list[dict[str, Any]]:
+    """Return compact deduplicated candidate source snippets from extracted_items."""
+    items = raw.get("extracted_items")
+    if not isinstance(items, list):
+        return []
+    ranked: list[tuple[int, dict[str, Any]]] = []
+    seen_texts: set[str] = set()
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        text = " ".join(str(item.get("text") or "").split())
+        if len(text) < 25:
+            continue
+        key = text[:120]
+        if key in seen_texts:
+            continue
+        seen_texts.add(key)
+        raw_prov = item.get("provenance")
+        prov: Mapping[str, Any] = raw_prov if isinstance(raw_prov, Mapping) else {}
+        raw_mapping = item.get("objective_mapping")
+        mapping: Mapping[str, Any] = raw_mapping if isinstance(raw_mapping, Mapping) else {}
+        score = int(mapping.get("score") or 0)
+        ranked.append((
+            score,
+            {
+                "kind": str(item.get("kind") or "supporting_passage"),
+                "source_kind": str(item.get("source_kind") or "source"),
+                "source_document": str(prov.get("source_document") or ""),
+                "pdf_page": prov.get("pdf_page"),
+                "score": score,
+                "text": text[:600],
+            },
+        ))
+    ranked.sort(key=lambda pair: pair[0], reverse=True)
+    return [entry for _, entry in ranked[:limit]]
 
 
 def _sources_from_inventory(raw: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -763,7 +1075,9 @@ def normalize_edit_keys(edits: Mapping[str, Any]) -> dict[str, Any]:
             key = f"mcqs.{number - 1}" + (f".{rest}" if rest else "")
         parts = key.split(".")
         ok = False
-        if parts[0] in _SECTION_FIELDS:
+        if len(parts) == 1 and parts[0] in _TOP_LEVEL_SOURCE_FIELDS:
+            ok = isinstance(value, str)
+        elif parts[0] in _SECTION_FIELDS:
             ok = (len(parts) == 1 and isinstance(value, Mapping)) or (
                 len(parts) == 2 and parts[1] in _SECTION_FIELDS[parts[0]]
             )
@@ -893,6 +1207,18 @@ def _enrich_objective_payload(
         source_mode=str(raw.get("source_mode") or ""),
         language=series.language,
     )
+    raw_tpl = raw.get("template")
+    tpl_obj: Mapping[str, Any] = raw_tpl if isinstance(raw_tpl, Mapping) else {}
+    concept_family_val = str(raw.get("concept_family") or "")
+    support_spec = supporting_material_spec(concept_family_val, topic_title)
+    field_diagnostics = build_field_diagnostics(
+        raw,
+        tpl_obj,
+        concept_family=concept_family_val,
+        topic_title=topic_title,
+        field_statuses=field_statuses,
+    )
+    candidate_snippets = extract_candidate_snippets(raw)
 
     return {
         "series": series.name,
@@ -909,7 +1235,10 @@ def _enrich_objective_payload(
             or episode_id
         ),
         "topic_title": topic_title,
-        "template": raw.get("template") if isinstance(raw.get("template"), Mapping) else {},
+        "template": tpl_obj,
+        "supporting_material_spec": support_spec,
+        "field_diagnostics": field_diagnostics,
+        "candidate_snippets": candidate_snippets,
         "field_statuses": field_statuses,
         "field_status_details": field_status_details,
         "missing_report": missing_report,
@@ -1668,6 +1997,145 @@ def fill_missing_explanations_with_cloud(
         "backup": backup,
         **workspace,
     }
+
+
+def draft_practice_mcq_for_objective(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+    *,
+    provider: str = "ollama",
+    model: str | None = None,
+    consent: bool = False,
+) -> dict[str, Any]:
+    """Draft ONE teacher-reviewable practice MCQ via the shared AI enhancer.
+
+    Requires consent=True for cloud providers. Never marks the draft VERIFIED;
+    every drafted field stays NEEDS_REVIEW until a teacher reviews it.
+    """
+    from vlp import ai_enhancer, lesson_prep
+
+    prov = provider.strip().lower() or "ollama"
+    if prov != "ollama" and not consent:
+        raise PrepWorkspaceError(
+            "Explicit user consent is required before sending lesson prompts to a cloud AI provider.",
+            status=400,
+        )
+    series, episode = _resolve_series_and_episode(project, series_key, episode_id)
+    video_status = _video_revision_status(series, episode_id)
+    if video_status.get("protected"):
+        raise PrepWorkspaceError(
+            "This lesson is already approved or published. Changes require a new revision.",
+            status=409,
+        )
+
+    backend = resolve_lesson_prep_backend()
+    if backend is not None:
+        record = backend.load_prepared_objective(series, episode_id)
+        record_path = lesson_prep.prepared_objective_path(series, episode_id)
+    else:
+        record = _fallback_load_or_prepare(series, episode_id, mark_prepared=False)
+        record_path = _fallback_template_path(series, episode_id)
+
+    template = record.setdefault("template", {})
+    if not isinstance(template, dict):
+        template = {}
+        record["template"] = template
+    raw_info = _series_hierarchy(series.name, series.data)
+    subtopic = exam_lesson.syllabus_subtopic_episode(series, episode_id) or {}
+    topic_title = str(subtopic.get("title") or episode.get("topic") or episode.get("title") or episode_id)
+    concept_family_val = str(record.get("concept_family") or "")
+    spec = supporting_material_spec(concept_family_val, topic_title)
+
+    raw_concept = template.get("concept")
+    concept_sec: Mapping[str, Any] = raw_concept if isinstance(raw_concept, Mapping) else {}
+    concept_parts = [str(concept_sec.get("explanation") or "").strip()]
+    raw_c_points = concept_sec.get("points")
+    if isinstance(raw_c_points, list):
+        concept_parts.extend(str(p).strip() for p in raw_c_points if str(p).strip())
+    concept_summary = "\n".join(p for p in concept_parts if p and p.upper() != "MISSING")
+
+    supporting_text = ""
+    for skey in _TOP_LEVEL_SOURCE_FIELDS:
+        val = template.get(skey)
+        if isinstance(val, str) and val.strip() and val.strip().upper() != "MISSING":
+            supporting_text = val.strip()
+            break
+
+    raw_mcqs = template.get("mcqs")
+    mcqs: list[Any] = raw_mcqs if isinstance(raw_mcqs, list) else []
+    existing_qs = [
+        str(m.get("q") or "").strip()
+        for m in mcqs
+        if isinstance(m, Mapping) and str(m.get("q") or "").strip()
+    ]
+    snippets = extract_candidate_snippets(record, limit=3)
+    candidate_context = "\n---\n".join(s["text"] for s in snippets if s.get("text"))
+
+    drafted = ai_enhancer.draft_practice_mcq(
+        objective_id=str(record.get("syllabus_objective_id") or episode_id),
+        objective_title=topic_title,
+        subject=str(raw_info["subject"] or ""),
+        language=series.language,
+        concept_family=concept_family_val,
+        concept_summary=concept_summary,
+        supporting_text=supporting_text,
+        supporting_label=str(spec.get("label") or ""),
+        require_supporting=bool(spec.get("required")),
+        existing_questions=existing_qs,
+        candidate_context=candidate_context,
+        authoring_mode="local_hybrid" if prov == "ollama" else "cloud_hybrid",
+        provider=prov,
+        model=model,
+        external_consent=bool(consent),
+        cache_dir=project.output_dir / ".cache" / "ai-enhancer",
+    )
+    if not drafted["ok"] or not isinstance(drafted.get("mcq"), dict):
+        raise PrepWorkspaceError(
+            str(drafted.get("message") or "AI could not draft a valid practice MCQ."),
+            status=503,
+        )
+
+    backup = _backup_before_ollama(
+        series,
+        episode_id,
+        [("prepared.json" if backend is not None else "syllabus-lesson.json", record_path)],
+    )
+    new_mcq = drafted["mcq"]
+    idx = len(mcqs)
+    mcqs.append(new_mcq)
+    template["mcqs"] = mcqs
+    if spec["required"] and not supporting_text and new_mcq.get("supporting_passage"):
+        template[spec["key"]] = str(new_mcq["supporting_passage"])
+
+    statuses = dict(record.get("field_statuses") or {})
+    if backend is not None:
+        statuses["mcqs"] = "NEEDS_REVIEW"
+        for sub in ("q", "options", "answer", "method", "why_right"):
+            statuses[f"mcqs.{idx}.{sub}"] = "NEEDS_REVIEW"
+        if new_mcq.get("supporting_passage"):
+            statuses[f"mcqs.{idx}.supporting_passage"] = "NEEDS_REVIEW"
+            if spec["required"] and not supporting_text:
+                statuses[spec["key"]] = "NEEDS_REVIEW"
+        for opt_k in (new_mcq.get("why_wrong") or {}):
+            statuses[f"mcqs.{idx}.why_wrong.{opt_k}"] = "NEEDS_REVIEW"
+        record["field_statuses"] = statuses
+        lesson_prep._recompute_record_statuses(record)
+        lesson_prep.atomic_write_json(record_path, record)
+    else:
+        _atomic_write_json(record_path, template)
+
+    workspace = inspect_objective(project, series_key, episode_id)
+    workspace.update({
+        "ok": True,
+        "provider": drafted["provider"],
+        "model": drafted["model"],
+        "drafted_mcq_index": idx + 1,
+        "message": drafted["message"],
+        "provenance": drafted["provenance"],
+        "backup": backup,
+    })
+    return workspace
 
 
 def draft_evidence_for_objective(

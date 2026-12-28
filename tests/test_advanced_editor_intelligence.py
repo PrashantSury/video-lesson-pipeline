@@ -1,0 +1,200 @@
+"""Tests for concept-aware Advanced Content Editor backend intelligence."""
+
+from __future__ import annotations
+
+from vlp.dashboard.prep_workspace import (
+    build_field_diagnostics,
+    extract_candidate_snippets,
+    normalize_edit_keys,
+    supporting_material_spec,
+)
+from vlp.lesson_prep import _apply_edit_key
+
+
+def test_normalize_edit_keys_allows_supporting_material_and_revision_tip() -> None:
+    normalized = normalize_edit_keys({
+        "dialogue": "राम: नमस्कार!",
+        "source_passage": "एक छोटा उतारा.",
+        "common_mistake.revision_tip": "संपूर्ण संवाद काळजीपूर्वक वाचा.",
+        "mcqs[1].supporting_passage": "राम आणि श्याम बोलतात.",
+        "mcqs[1].q": "कोण बोलत होते?",
+        "mcqs[1].options": ["राम", "सीता"],
+        "mcqs[1].answer": 1,
+    })
+    assert normalized["dialogue"] == "राम: नमस्कार!"
+    assert normalized["source_passage"] == "एक छोटा उतारा."
+    assert normalized["common_mistake.revision_tip"] == "संपूर्ण संवाद काळजीपूर्वक वाचा."
+    assert normalized["mcqs.0.supporting_passage"] == "राम आणि श्याम बोलतात."
+    assert normalized["mcqs.0.answer"] == 1
+
+
+def test_apply_edit_key_keeps_teacher_answer_needs_review_without_official_key() -> None:
+    template: dict = {"concept": {}, "examples": {}, "common_mistake": {}, "mcqs": []}
+    statuses: dict[str, str] = {}
+    _apply_edit_key(template, statuses, "dialogue", "आई: जेवायला ये.", "TEACHER_SUPPLIED")
+    _apply_edit_key(template, statuses, "mcqs.0.q", "आई कोणास हाक मारते?", "TEACHER_SUPPLIED")
+    _apply_edit_key(template, statuses, "mcqs.0.options", ["मुलाला", "बाबांना"], "TEACHER_SUPPLIED")
+    _apply_edit_key(template, statuses, "mcqs.0.answer", 1, "TEACHER_SUPPLIED")
+
+    assert template["dialogue"] == "आई: जेवायला ये."
+    assert statuses["dialogue"] == "TEACHER_SUPPLIED"
+    # Never auto-promote teacher-entered answers to VERIFIED without an official key.
+    assert statuses["mcqs.0.answer"] == "TEACHER_SUPPLIED"
+    assert statuses["mcqs.0.answer"] != "VERIFIED"
+
+
+def test_supporting_material_spec_is_concept_aware() -> None:
+    dlg = supporting_material_spec("comprehension_dialogue", "1.3 संवादावर आधारित प्रश्न")
+    assert dlg["required"] is True
+    assert dlg["key"] == "dialogue"
+
+    poem = supporting_material_spec("comprehension_poetry", "1.2 कविता आकलन")
+    assert poem["required"] is True
+    assert poem["key"] == "poem"
+
+    vocab = supporting_material_spec("antonyms", "2.2 विरुद्धार्थी शब्द")
+    assert vocab["required"] is False
+
+
+def test_build_field_diagnostics_catches_missing_dialogue_mcqs_and_filler_examples() -> None:
+    template = {
+        "concept": {"points": ["दिला गेलेला संवाद काळजीपूर्वक वाचा."], "explanation": "संवादावर आधारित प्रश्न."},
+        "examples": {"items": ["दिलेल्या संवादातील पात्रे ओळखा.", "पात्रांमधील प्रश्नोत्तरे समजून घ्या."], "explanation": "वाचा."},
+        "common_mistake": {"points": ["फक्त अर्धा संवाद वाचून घाईत उत्तर देणे."], "explanation": "चूक."},
+        "mcqs": [],
+    }
+    diags = build_field_diagnostics(
+        {},
+        template,
+        concept_family="comprehension_dialogue",
+        topic_title="1.3 संवादावर आधारित प्रश्न",
+        field_statuses={"mcqs": "MISSING"},
+    )
+    codes = {d["code"] for d in diags}
+    assert "missing_source_passage" in codes
+    assert "missing_mcqs" in codes
+    assert "filler_example" in codes
+    assert "missing_revision_tip" in codes
+
+
+def test_extract_candidate_snippets_ranks_and_deduplicates() -> None:
+    raw = {
+        "extracted_items": [
+            {
+                "kind": "supporting_passage",
+                "source_kind": "textbook",
+                "text": "एक छोटा नमुना संवाद जो खूप छान आणि स्पष्ट आहे.",
+                "provenance": {"source_document": "book.pdf", "pdf_page": 12},
+                "objective_mapping": {"score": 10},
+            },
+            {
+                "kind": "supporting_passage",
+                "source_kind": "textbook",
+                "text": "एक छोटा नमुना संवाद जो खूप छान आणि स्पष्ट आहे.",
+                "provenance": {"source_document": "book.pdf", "pdf_page": 12},
+                "objective_mapping": {"score": 10},
+            },
+            {
+                "kind": "supporting_passage",
+                "source_kind": "syllabus",
+                "text": "अधिक गुण असलेला अभ्यासक्रम संदर्भ मजकूर येथे आहे.",
+                "provenance": {"source_document": "syllabus.pdf", "pdf_page": 1},
+                "objective_mapping": {"score": 25},
+            },
+        ]
+    }
+    snippets = extract_candidate_snippets(raw)
+    assert len(snippets) == 2
+    assert snippets[0]["source_document"] == "syllabus.pdf"
+    assert snippets[0]["pdf_page"] == 1
+
+
+def test_validate_practice_mcq_draft_accepts_complete_and_rejects_bad_drafts() -> None:
+    from vlp.ai_enhancer import validate_practice_mcq_draft
+
+    good = {
+        "q": "४५,२३१ ही संख्या अक्षरांत कशी लिहावी?",
+        "options": [
+            "पंचेचाळीस हजार दोनशे एकतीस",
+            "चार हजार पाचशे तेवीस",
+            "पंचेचाळीस हजार तीनशे एकवीस",
+            "पाच हजार चारशे एकतीस",
+        ],
+        "answer": 1,
+        "method": "हजार व दशहजार गट एकत्र वाचा, नंतर शतक, दशक आणि एकक वाचा.",
+        "why_right": "४५ हजार म्हणजे पंचेचाळीस हजार आणि २३१ म्हणजे दोनशे एकतीस.",
+        "why_wrong": {
+            "2": "यात हजार आणि दशहजार अंकांची स्थानिक किंमत चुकीची आहे.",
+            "3": "शतक आणि दशक अंकांची अदलाबदल झाली आहे.",
+            "4": "ही चार अंकी संख्या असल्यासारखी वाचली आहे.",
+        },
+    }
+    draft, errs = validate_practice_mcq_draft(good)
+    assert errs == []
+    assert draft is not None
+    assert draft["source"] == "ai_practice_draft"
+    assert draft["answer"] == 1
+
+    bad = {**good, "options": ["अ", "ब", "क"], "why_wrong": {"2": "चुकीचे आहे"}}
+    bad_draft, bad_errs = validate_practice_mcq_draft(bad)
+    assert bad_draft is None
+    assert bad_errs
+
+
+def test_draft_practice_mcq_enforces_consent_and_marks_review_required(monkeypatch, tmp_path) -> None:
+    from vlp import ai_enhancer, cloud_explainer
+
+    no_consent = ai_enhancer.draft_practice_mcq(
+        objective_id="1.2",
+        objective_title="पाच अंकांपर्यंतच्या संख्यांचे वाचन व लेखन",
+        subject="maths",
+        language="mr",
+        authoring_mode="cloud_hybrid",
+        provider="gemini",
+        external_consent=False,
+        cache_dir=tmp_path,
+    )
+    assert no_consent["ok"] is False
+    assert no_consent["provenance"]["blocked_reason"] == "consent_required"
+
+    monkeypatch.setattr(
+        cloud_explainer,
+        "call_cloud_json",
+        lambda prompt, provider="", model=None: {
+            "ok": True,
+            "data": {
+                "q": "२३,४०५ ही संख्या अक्षरांत कशी लिहावी?",
+                "options": [
+                    "तेवीस हजार चारशे पाच",
+                    "तेवीस हजार पंचेचाळीस",
+                    "दोन हजार तीनशे पाच",
+                    "तेवीस हजार पाचशे चार",
+                ],
+                "answer": 1,
+                "method": "पहिले दोन अंक हजार गटात आणि शेवटचे तीन अंक शतक-दशक-एकक गटात वाचा.",
+                "why_right": "२३ हजार म्हणजे तेवीस हजार आणि ४०५ म्हणजे चारशे पाच.",
+                "why_wrong": {
+                    "2": "शतक स्थानचा ४ अंक गहाळ आहे.",
+                    "3": "ही पाच अंकी नसून चार अंकी वाचन आहे.",
+                    "4": "शतक आणि एकक अंकांची अदलाबदल झाली आहे.",
+                },
+            },
+        },
+    )
+    monkeypatch.setattr(ai_enhancer, "_resolve_provider_and_model", lambda mode, p, m: ("gemini", "gemini-test", ""))
+
+    res = ai_enhancer.draft_practice_mcq(
+        objective_id="1.2",
+        objective_title="पाच अंकांपर्यंतच्या संख्यांचे वाचन व लेखन",
+        subject="maths",
+        language="mr",
+        authoring_mode="cloud_hybrid",
+        provider="gemini",
+        external_consent=True,
+        cache_dir=tmp_path,
+    )
+    assert res["ok"] is True
+    assert res["mcq"]["source"] == "ai_practice_draft"
+    assert res["provenance"]["review_required"] is True
+    assert res["mcq"]["ai_drafted"]["provider"] == "gemini"
+

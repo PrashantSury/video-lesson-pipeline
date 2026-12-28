@@ -1049,6 +1049,11 @@ def load_prepared_objective(series: Series, episode_id: str) -> dict[str, Any]:
     return prepare_objective(series, episode_id, force=False)
 
 
+_TOP_LEVEL_SUPPORT_FIELDS: frozenset[str] = frozenset({
+    "passage", "source_passage", "poem", "dialogue", "advertisement", "supporting_passage",
+})
+
+
 def _apply_edit_key(
     template: dict[str, Any],
     field_statuses: dict[str, str],
@@ -1058,6 +1063,10 @@ def _apply_edit_key(
 ) -> None:
     """Apply one dotted or top-level edit into template and mark its field status."""
     parts = key.split(".")
+    if len(parts) == 1 and parts[0] in _TOP_LEVEL_SUPPORT_FIELDS:
+        template[parts[0]] = copy.deepcopy(value)
+        field_statuses[key] = "MISSING" if _is_missing_val(value) else status_label
+        return
     if parts[0] in ("concept", "examples", "common_mistake"):
         sec = template.setdefault(parts[0], {})
         if len(parts) == 1 and isinstance(value, dict):
@@ -1071,13 +1080,18 @@ def _apply_edit_key(
     if parts[0] == "mcqs":
         if len(parts) == 1 and isinstance(value, list):
             template["mcqs"] = copy.deepcopy(value)
-            field_statuses["mcqs"] = status_label
+            field_statuses["mcqs"] = "MISSING" if not value else status_label
             for idx, mcq in enumerate(template["mcqs"]):
                 if not isinstance(mcq, dict):
                     continue
-                for sub in ("q", "options", "answer", "method", "why_right", "evidence_quote"):
+                for sub in ("q", "options", "method", "why_right", "supporting_passage", "evidence_quote"):
                     if not _is_missing_val(mcq.get(sub)):
                         field_statuses[f"mcqs.{idx}.{sub}"] = status_label
+                if not _is_missing_val(mcq.get("answer")):
+                    cur_ans = field_statuses.get(f"mcqs.{idx}.answer")
+                    field_statuses[f"mcqs.{idx}.answer"] = (
+                        cur_ans if cur_ans == "VERIFIED" else "NEEDS_REVIEW"
+                    )
                 raw_ww = mcq.get("why_wrong")
                 ww: dict[str, Any] = raw_ww if isinstance(raw_ww, dict) else {}
                 for opt_k, opt_v in ww.items():
@@ -1104,6 +1118,16 @@ def _apply_edit_key(
                     field_statuses[f"mcqs.{idx}.why_wrong.{opt_k}"] = (
                         "MISSING" if _is_missing_val(opt_v) else status_label
                     )
+            elif parts[2] == "answer" and len(parts) == 3:
+                old_ans = mcq.get("answer")
+                mcq["answer"] = copy.deepcopy(value)
+                if _is_missing_val(value):
+                    field_statuses[key] = "MISSING"
+                elif field_statuses.get(key) == "VERIFIED" and old_ans == value:
+                    field_statuses[key] = "VERIFIED"
+                else:
+                    # Teacher-entered answers keep teacher status (never auto-VERIFIED as an official key).
+                    field_statuses[key] = status_label
             elif len(parts) == 3:
                 mcq[parts[2]] = copy.deepcopy(value)
                 field_statuses[key] = "MISSING" if _is_missing_val(value) else status_label

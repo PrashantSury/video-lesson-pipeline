@@ -70,10 +70,19 @@ def _safe_class(value: str) -> str:
         return slug(value)
 
 
-def expected_books(sources_root: Path, exam: str, klass: str, subject: str) -> list[dict[str, Any]]:
+def expected_books(
+    sources_root: Path,
+    exam: str,
+    klass: str,
+    subject: str,
+    *,
+    _exam_books: tuple[list[dict[str, Any]], str] | None = None,
+) -> list[dict[str, Any]]:
     """The shared textbook folders exam.yaml links to for this class and subject, found on disk or not."""
     try:
-        entries, exam_medium = read_exam_book_sources(sources_root, exam)
+        entries, exam_medium = (
+            _exam_books if _exam_books is not None else read_exam_book_sources(sources_root, exam)
+        )
     except (BoardError, OSError):
         return []
     want_class = _safe_class(klass)
@@ -119,6 +128,10 @@ def catalog(project: Project) -> dict[str, Any]:
             continue
         data = _yaml(exam_dir / "exam.yaml")
         medium = slug(str(data.get("medium") or "")) if data.get("medium") else ""
+        try:
+            exam_books: tuple[list[dict[str, Any]], str] | None = read_exam_book_sources(root, exam_dir.name)
+        except (BoardError, OSError):
+            exam_books = ([], "")
         classes = []
         for class_dir in _dirs(exam_dir):
             papers = []
@@ -128,7 +141,7 @@ def catalog(project: Project) -> dict[str, Any]:
                 allowed = set(declared.keys()) if isinstance(declared, dict) and declared else None
                 subjects = [
                     {"key": s.name, "label": nice(s.name),
-                     "books": expected_books(root, exam_dir.name, class_dir.name, s.name)}
+                     "books": expected_books(root, exam_dir.name, class_dir.name, s.name, _exam_books=exam_books)}
                     for s in _dirs(paper_dir)
                     if s.name not in SUBJECT_KINDS and (allowed is None or s.name in allowed)
                 ]
@@ -149,12 +162,21 @@ def series_keys(project: Project) -> list[str]:
                   if IDENT.fullmatch(p.stem) and not p.is_symlink() and p.resolve().parent == folder.resolve())
 
 
-def create_series(project: Project, exam: str, klass: str, paper: str, subject: str, language: str
-                  ) -> tuple[str, bool, str]:
+def create_series(
+    project: Project,
+    exam: str,
+    klass: str,
+    paper: str,
+    subject: str,
+    language: str,
+    *,
+    _catalog: dict[str, Any] | None = None,
+) -> tuple[str, bool, str]:
     """(series key, created, plain message). An existing series for the same subject is reused, never replaced."""
     if language not in LANGUAGES:
         raise SetupError("Choose a language.")
-    exam_entry = next((e for e in catalog(project)["exams"] if e["key"] == exam), None)
+    cat = _catalog if _catalog is not None else catalog(project)
+    exam_entry = next((e for e in cat["exams"] if e["key"] == exam), None)
     class_entry = next((c for c in (exam_entry or {}).get("classes", []) if c["key"] == klass), None)
     paper_entry = next((p for p in (class_entry or {}).get("papers", []) if p["key"] == paper), None)
     subject_entry = next((s for s in (paper_entry or {}).get("subjects", []) if s["key"] == subject), None)
@@ -388,6 +410,7 @@ def ensure_series_from_sources(
     language: str | None = None,
     *,
     populate_syllabus: bool = True,
+    _catalog: dict[str, Any] | None = None,
 ) -> tuple[str, bool, str]:
     """Find or automatically create a series from sources/, populated with official syllabus sub-topics.
 
@@ -397,7 +420,7 @@ def ensure_series_from_sources(
     from vlp.syllabus import syllabus_episodes_for_scope
 
     resolved_lang = language or _infer_language(subject)
-    key, created, msg = create_series(project, exam, klass, paper, subject, resolved_lang)
+    key, created, msg = create_series(project, exam, klass, paper, subject, resolved_lang, _catalog=_catalog)
     if created and populate_syllabus:
         init_error: str | None = None
         try:
@@ -432,11 +455,19 @@ def textbook_destination(series: Series) -> Path | None:
     return boards_root(series.sources_root) / book["board"] / book["class"] / book["medium"] / book["subject"]
 
 
-def _scope_language(project: Project, exam: str, subject: str) -> str:
-    try:
-        entry = next((e for e in catalog(project)["exams"] if e["key"] == exam), None)
-    except (OSError, ValueError):
-        entry = None
+def _scope_language(
+    project: Project,
+    exam: str,
+    subject: str,
+    *,
+    exams: list[dict[str, Any]] | None = None,
+) -> str:
+    if exams is None:
+        try:
+            exams = catalog(project)["exams"]
+        except (OSError, ValueError):
+            exams = []
+    entry = next((e for e in exams if e["key"] == exam), None)
     if entry and entry.get("language") in LANGUAGES:
         return str(entry["language"])
     return _infer_language(subject)
@@ -498,7 +529,8 @@ def discover_series_from_sources(project: Project) -> list[dict[str, Any]]:
     """
     results: list[dict[str, Any]] = []
     try:
-        exams = catalog(project)["exams"]
+        cat = catalog(project)
+        exams = cat["exams"]
     except (OSError, ValueError):
         return results
     for exam in exams:
@@ -510,7 +542,10 @@ def discover_series_from_sources(project: Project) -> list[dict[str, Any]]:
                         continue
                     try:
                         key, created, _ = ensure_series_from_sources(
-                            project, *scope, language=_scope_language(project, exam["key"], subject["key"])
+                            project,
+                            *scope,
+                            language=_scope_language(project, exam["key"], subject["key"], exams=exams),
+                            _catalog=cat,
                         )
                         init = initialize_series_for_preparation(project, key)
                         notes = list(init["notes"])

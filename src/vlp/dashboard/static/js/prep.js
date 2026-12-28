@@ -366,10 +366,12 @@ export function renderObjectiveDetail(data, handlers = {}) {
         jumpBtn.type = "button";
         jumpBtn.style.marginLeft = "8px";
         jumpBtn.addEventListener("click", () => {
-          const details = document.getElementById("prep-editor-details");
+          const details = document.getElementById("prep-advanced-editor");
           if (details && details.tagName === "DETAILS") details.open = true;
-          const target = details || document.getElementById("prep-editor-form");
+          const addBtn = document.getElementById("prep-add-mcq-btn");
+          const target = addBtn || details || document.getElementById("prep-edit-form");
           if (target) target.scrollIntoView({behavior: "smooth", block: "start"});
+          if (addBtn) addBtn.focus?.();
         });
         li.append(jumpBtn);
       }
@@ -434,66 +436,132 @@ export function renderObjectiveDetail(data, handlers = {}) {
     qCard.append(el("p", "No past-exam or practice questions mapped yet."));
   }
 
-  // Optional Advanced Content Editor (collapsed by default so automatic prep stays primary)
+  // Concept-aware Advanced Content Editor
   const advancedEditor = el("details", null, "stat-card prep-advanced-editor");
   advancedEditor.id = "prep-advanced-editor";
   const form = el("form", null, "prep-edit-form");
   form.id = "prep-edit-form";
-  form.append(el("p", "Optional override: edit any teaching field in plain text. Your edits are saved directly and preserved across re-preparation.", "prep-note"));
+  form.append(el("p", "Edit any teaching field, supporting material, or MCQ in plain text. Your edits are saved directly and preserved across re-preparation.", "prep-note"));
+
+  const supportSpec = data.supporting_material_spec || {
+    required: false,
+    key: "supporting_passage",
+    label: "Supporting material (optional)",
+    hint: "Attach any passage, problem statement, or reference text students must see first.",
+  };
+  const diagnostics = Array.isArray(data.field_diagnostics) ? data.field_diagnostics : [];
+  const diagByField = new Map();
+  for (const d of diagnostics) {
+    if (!d || !d.field) continue;
+    const list = diagByField.get(d.field) || [];
+    list.push(d);
+    diagByField.set(d.field, list);
+  }
+  const blockingMissingCount = (Array.isArray(data.missing_report) ? data.missing_report : []).filter(
+    item => typeof item === "object" && item && item.blocks_render === true
+  ).length;
+  const diagBlockingCount = diagnostics.filter(d => d && d.severity === "blocking").length;
+  const diagWarningCount = diagnostics.filter(d => d && d.severity === "warning").length;
 
   const lines = v => Array.isArray(v) ? v.join("\n") : (v || "");
-  const editableFields = [
+  const supportKey = supportSpec.key || "supporting_passage";
+  const existingSupportVal = tpl[supportKey] || tpl.dialogue || tpl.source_passage || tpl.passage || tpl.poem || tpl.advertisement || tpl.supporting_passage || "";
+
+  const editableFields = [];
+  if (supportSpec.required || existingSupportVal) {
+    editableFields.push({
+      key: supportKey,
+      label: supportSpec.label + (supportSpec.required ? " (required)" : ""),
+      value: existingSupportVal,
+      hint: supportSpec.hint || "",
+      rows: 5,
+      required: Boolean(supportSpec.required),
+    });
+  }
+  editableFields.push(
     {key: "concept.points", label: "Concept points (one per line)", value: lines(tpl.concept?.points), list: true},
     {key: "concept.explanation", label: "Concept explanation", value: tpl.concept?.explanation || ""},
     {key: "examples.items", label: "Worked examples (one per line)", value: lines(tpl.examples?.items), list: true},
     {key: "examples.explanation", label: "Examples explanation", value: tpl.examples?.explanation || ""},
     {key: "common_mistake.points", label: "Common mistake points (one per line)", value: lines(tpl.common_mistake?.points), list: true},
     {key: "common_mistake.explanation", label: "Common mistake explanation", value: tpl.common_mistake?.explanation || ""},
-  ];
-  if (Array.isArray(tpl.mcqs)) {
-    tpl.mcqs.forEach((mcq, idx) => {
-      const n = idx + 1;
-      const reading = mcq.supporting_passage || mcq.source_passage || mcq.passage || mcq.poem ||
-        mcq.dialogue || mcq.advertisement || tpl.passage || tpl.source_passage || tpl.poem || tpl.dialogue || tpl.advertisement;
-      if (reading) {
-        editableFields.push({
-          key: `mcqs[${n}].evidence_sentences`, label: `Question ${n} — Exact supporting lines, one per row (optional)`,
-          value: lines(mcq.evidence_sentences), list: true, reading: lines(reading),
-        });
-      }
-      const opts = Array.isArray(mcq?.options) ? mcq.options : [];
-      if (opts.length) {
-        editableFields.push({
-          key: `mcqs[${n}].options`,
-          label: `Question ${n} — Options (one per line, keep printed order)`,
-          value: lines(opts),
-          list: true,
-        });
-      }
-      editableFields.push(
-        {key: `mcqs[${n}].method`, label: `Question ${n} — Solving method`, value: mcq?.method || ""},
-        {key: `mcqs[${n}].why_right`, label: `Question ${n} — Why the answer is right`, value: mcq?.why_right || ""},
-      );
-      if (mcq && String(mcq.supporting_passage || "").trim()) {
-        editableFields.push({
-          key: `mcqs[${n}].evidence_quote`,
-          label: `Question ${n} — Supporting passage quote`,
-          value: mcq?.evidence_quote || "",
-        });
-      }
-      const ans = mcq?.answer;
-      const ansSet = new Set(Array.isArray(ans) ? ans : [ans]);
-      opts.forEach((_, oi) => {
-        const optNo = oi + 1;
-        if (ansSet.has(optNo)) return;
-        if (lookupFieldStatus(statuses, `mcqs.${idx}.why_wrong.${optNo}`) === "NOT_APPLICABLE") return;
-        editableFields.push({
-          key: `mcqs[${n}].why_wrong.${optNo}`,
-          label: `Question ${n} — Why option ${optNo} is wrong`,
-          value: mcq?.why_wrong?.[String(optNo)] || "",
-        });
+    {
+      key: "common_mistake.revision_tip",
+      label: "Positive revision tip (optional — shown on recap slide)",
+      value: tpl.common_mistake?.revision_tip || "",
+      hint: "State what students SHOULD do instead of repeating the mistake.",
+    },
+  );
+  const existingMcqs = Array.isArray(tpl.mcqs) ? tpl.mcqs : [];
+  existingMcqs.forEach((mcq, idx) => {
+    const n = idx + 1;
+    const reading = mcq.supporting_passage || mcq.source_passage || mcq.passage || mcq.poem ||
+      mcq.dialogue || mcq.advertisement || tpl.passage || tpl.source_passage || tpl.poem || tpl.dialogue || tpl.advertisement;
+    editableFields.push({
+      key: `mcqs[${n}].q`,
+      label: `Question ${n} — Question text`,
+      value: mcq?.q || "",
+      rows: 2,
+    });
+    if (reading) {
+      editableFields.push({
+        key: `mcqs[${n}].evidence_sentences`,
+        label: `Question ${n} — Exact supporting lines, one per row (optional)`,
+        value: lines(mcq.evidence_sentences),
+        list: true,
+        reading: lines(reading),
+      });
+    }
+    const opts = Array.isArray(mcq?.options) ? mcq.options : [];
+    editableFields.push({
+      key: `mcqs[${n}].options`,
+      label: `Question ${n} — Options (one per line, keep printed order)`,
+      value: lines(opts),
+      list: true,
+      rows: 4,
+    });
+    editableFields.push(
+      {key: `mcqs[${n}].method`, label: `Question ${n} — Solving method`, value: mcq?.method || ""},
+      {key: `mcqs[${n}].why_right`, label: `Question ${n} — Why the answer is right`, value: mcq?.why_right || ""},
+    );
+    if (mcq && String(mcq.supporting_passage || "").trim()) {
+      editableFields.push({
+        key: `mcqs[${n}].evidence_quote`,
+        label: `Question ${n} — Supporting passage quote`,
+        value: mcq?.evidence_quote || "",
+      });
+    }
+    const ans = mcq?.answer;
+    const ansSet = new Set(Array.isArray(ans) ? ans : [ans]);
+    opts.forEach((_, oi) => {
+      const optNo = oi + 1;
+      if (ansSet.has(optNo)) return;
+      if (lookupFieldStatus(statuses, `mcqs.${idx}.why_wrong.${optNo}`) === "NOT_APPLICABLE") return;
+      editableFields.push({
+        key: `mcqs[${n}].why_wrong.${optNo}`,
+        label: `Question ${n} — Why option ${optNo} is wrong`,
+        value: mcq?.why_wrong?.[String(optNo)] || "",
       });
     });
+  });
+
+  // Diagnostic summary strip inside the editor when issues exist
+  if (diagnostics.length) {
+    const diagStrip = el("div", null, "prep-diag-strip");
+    diagStrip.id = "prep-editor-diagnostics";
+    const summaryLine = [
+      diagBlockingCount ? `${diagBlockingCount} blocking` : "",
+      diagWarningCount ? `${diagWarningCount} quality warning(s)` : "",
+    ].filter(Boolean).join(" · ");
+    diagStrip.append(el("strong", `Pre-render checks: ${summaryLine}`));
+    const dList = el("ul", null, "prep-list");
+    for (const d of diagnostics) {
+      const li = el("li");
+      li.append(el("span", d.severity === "blocking" ? "Blocking" : "Warning", "pill pill-" + (d.severity === "blocking" ? "danger" : "warning")), " " + d.message);
+      dList.append(li);
+    }
+    diagStrip.append(dList);
+    form.append(diagStrip);
   }
 
   let needsAttentionCount = 0;
@@ -501,7 +569,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
   const listKeys = new Set(editableFields.filter(f => f.list).map(f => f.key));
   for (const field of editableFields) {
     const resolvedStatus = lookupFieldStatus(statuses, field.key) || (
-      field.reading || (field.value && field.value !== "MISSING") ? "DETERMINISTICALLY_PREPARED" : "MISSING"
+      field.reading || (field.value && field.value !== "MISSING") ? "DETERMINISTICALLY_PREPARED" : (field.required ? "MISSING" : "NEEDS_REVIEW")
     );
     if (resolvedStatus === "MISSING" || resolvedStatus === "NEEDS_REVIEW" || resolvedStatus === "CONFLICTING") {
       needsAttentionCount += 1;
@@ -515,21 +583,137 @@ export function renderObjectiveDetail(data, handlers = {}) {
     const ta = el("textarea", null, "prep-textarea");
     ta.id = inputId;
     ta.name = field.key;
-    ta.rows = 3;
+    ta.rows = field.rows || 3;
     ta.value = field.value === "MISSING" ? "" : String(field.value || "");
-    ta.placeholder = "Write teacher explanation here…";
+    ta.placeholder = field.hint || "Write teacher explanation here…";
     inputs.set(field.key, ta);
     group.append(head);
     if (field.reading) {
       group.append(el("p", field.reading, "prep-note"));
       ta.placeholder = "Copy exact lines from the reading above or leave empty for automatic matching.";
     }
+    const fieldDiags = diagByField.get(field.key) || [];
+    for (const fd of fieldDiags) {
+      const msg = el("p", (fd.severity === "blocking" ? "⚠ Blocking: " : "ℹ Quality: ") + fd.message, "prep-note");
+      msg.dataset.diagnosticCode = fd.code || "";
+      group.append(msg);
+    }
     group.append(ta);
     form.append(group);
   }
-  const summaryText = needsAttentionCount > 0
-    ? `Advanced Content Editor (optional — ${needsAttentionCount} field(s) need review)`
-    : "Advanced Content Editor (optional — all fields populated)";
+
+  // Inline MCQ builder: lets teachers add new MCQs directly (saved as NEEDS_REVIEW without official key)
+  const newMcqContainer = el("div", null, "prep-new-mcqs");
+  newMcqContainer.id = "prep-new-mcqs";
+  const newMcqDrafts = [];
+  let nextMcqNum = existingMcqs.length + 1;
+
+  const mcqBar = el("div", null, "prep-actions-row");
+  const addMcqBtn = el("button", "+ Add MCQ", "btn");
+  addMcqBtn.type = "button";
+  addMcqBtn.id = "prep-add-mcq-btn";
+  addMcqBtn.addEventListener("click", () => {
+    const n = nextMcqNum;
+    nextMcqNum += 1;
+    const card = el("div", null, "prep-field-card prep-new-mcq-card");
+    card.dataset.mcqNumber = String(n);
+    const hdr = el("div", null, "prep-field-head");
+    hdr.append(el("strong", `New Question ${n} (marked 'Needs teacher review' until checked against official key)`));
+    const removeBtn = el("button", "Remove", "btn btn-compact");
+    removeBtn.type = "button";
+    hdr.append(removeBtn);
+
+    const makeField = (labelText, rows, placeholder) => {
+      const wrap = el("div");
+      const l = el("label", labelText);
+      const t = el("textarea", null, "prep-textarea");
+      t.rows = rows;
+      t.placeholder = placeholder;
+      wrap.append(l, t);
+      return {wrap, ta: t};
+    };
+    const qF = makeField(`Question ${n} — Stem`, 2, "Enter the question text…");
+    const spF = makeField(
+      `Question ${n} — Supporting ${supportSpec.label} (optional if set above)`,
+      3,
+      "Paste the dialogue/passage/poem excerpt for this question if different from above…",
+    );
+    const optsF = makeField(`Question ${n} — Options (one per line, keep printed order)`, 4, "Option 1\nOption 2\nOption 3\nOption 4");
+    const ansWrap = el("div");
+    const ansLbl = el("label", `Question ${n} — Correct option number (1-4)`);
+    const ansSel = el("select", null, "select");
+    ansSel.add(new Option("Select answer…", ""));
+    for (let oi = 1; oi <= 4; oi += 1) ansSel.add(new Option(`Option ${oi}`, String(oi)));
+    ansWrap.append(ansLbl, ansSel);
+    const methodF = makeField(`Question ${n} — Solving method`, 2, "Step-by-step solving method…");
+    const whyRightF = makeField(`Question ${n} — Why the answer is right`, 2, "Explain why the correct option is right using source evidence…");
+    const whyWrongF = makeField(`Question ${n} — Why other options are wrong (optional, format: '2: reason' one per line)`, 3, "2: Reason option 2 is wrong\n3: Reason option 3 is wrong\n4: Reason option 4 is wrong");
+
+    card.append(hdr, qF.wrap, spF.wrap, optsF.wrap, ansWrap, methodF.wrap, whyRightF.wrap, whyWrongF.wrap);
+    newMcqContainer.append(card);
+    const entry = {n, card, q: qF.ta, sp: spF.ta, opts: optsF.ta, ans: ansSel, method: methodF.ta, whyRight: whyRightF.ta, whyWrong: whyWrongF.ta};
+    newMcqDrafts.push(entry);
+    removeBtn.addEventListener("click", () => {
+      const idx = newMcqDrafts.indexOf(entry);
+      if (idx >= 0) newMcqDrafts.splice(idx, 1);
+      card.remove();
+    });
+    qF.ta.focus?.();
+  });
+  mcqBar.append(addMcqBtn);
+  const draftMcqBtn = el("button", "Draft practice MCQ with AI", "btn");
+  draftMcqBtn.type = "button";
+  draftMcqBtn.id = "prep-draft-mcq-btn";
+  draftMcqBtn.addEventListener("click", () => {
+    const provEl = document.getElementById("prep-ai-provider");
+    const modelEl = document.getElementById("prep-ollama-model");
+    handlers.onDraftMcq?.({
+      provider: provEl?.value || "gemini",
+      model: modelEl?.value || "",
+    });
+  });
+  mcqBar.append(draftMcqBtn);
+  mcqBar.append(el("span", existingMcqs.length ? `${existingMcqs.length} existing question(s)` : "No MCQs yet — add one manually or click 'Draft practice MCQ with AI'.", "prep-note"));
+  form.append(mcqBar, newMcqContainer);
+
+  // Candidate source snippets (Phase 3): surface extracted textbook/syllabus context
+  const snippets = Array.isArray(data.candidate_snippets) ? data.candidate_snippets : [];
+  if (snippets.length) {
+    const snipDetails = el("details", null, "prep-candidate-snippets");
+    snipDetails.id = "prep-candidate-snippets";
+    snipDetails.append(el("summary", `Candidate source snippets (${snippets.length} found — click to inspect or draft)`, "prep-note"));
+    for (const sn of snippets) {
+      const sCard = el("div", null, "prep-field-card");
+      const meta = [sn.source_kind, sn.source_document, sn.pdf_page != null ? `p.${sn.pdf_page}` : ""].filter(Boolean).join(" · ");
+      const sHead = el("div", null, "prep-field-head");
+      sHead.append(el("strong", meta || "Source snippet"));
+      if (inputs.has(supportKey)) {
+        const useBtn = el("button", `Use as ${supportSpec.label} draft`, "btn btn-compact");
+        useBtn.type = "button";
+        useBtn.addEventListener("click", () => {
+          const targetTa = inputs.get(supportKey);
+          if (targetTa) {
+            targetTa.value = sn.text || "";
+            targetTa.focus?.();
+          }
+        });
+        sHead.append(useBtn);
+      }
+      sCard.append(sHead, el("p", sn.text || "", "prep-note"));
+      snipDetails.append(sCard);
+    }
+    form.append(snipDetails);
+  }
+
+  const totalIssues = needsAttentionCount + diagBlockingCount + (diagBlockingCount === 0 ? blockingMissingCount : 0);
+  const summaryText = totalIssues > 0
+    ? `Advanced Content Editor (${totalIssues} item(s) need attention${diagWarningCount ? `, ${diagWarningCount} warning(s)` : ""})`
+    : diagWarningCount > 0
+      ? `Advanced Content Editor (${diagWarningCount} quality warning(s))`
+      : "Advanced Content Editor (optional — all fields populated)";
+  if (diagBlockingCount > 0 || blockingMissingCount > 0) {
+    advancedEditor.open = true;
+  }
   advancedEditor.append(el("summary", summaryText, "prep-advanced-summary"), form);
 
   const saveOpts = el("div", null, "prep-actions-row");
@@ -563,6 +747,20 @@ export function renderObjectiveDetail(data, handlers = {}) {
         continue;
       }
       edits[k] = listKeys.has(k) ? trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : trimmed;
+    }
+    for (const d of newMcqDrafts) {
+      const prefix = `mcqs[${d.n}]`;
+      if (d.q.value.trim()) edits[`${prefix}.q`] = d.q.value.trim();
+      if (d.sp.value.trim()) edits[`${prefix}.supporting_passage`] = d.sp.value.trim();
+      const optList = d.opts.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (optList.length) edits[`${prefix}.options`] = optList;
+      if (d.ans.value) edits[`${prefix}.answer`] = Number(d.ans.value);
+      if (d.method.value.trim()) edits[`${prefix}.method`] = d.method.value.trim();
+      if (d.whyRight.value.trim()) edits[`${prefix}.why_right`] = d.whyRight.value.trim();
+      for (const row of d.whyWrong.value.split(/\r?\n/)) {
+        const m = /^\s*(\d+)\s*[:\-–]\s*(.+)$/.exec(row);
+        if (m && m[2].trim()) edits[`${prefix}.why_wrong.${m[1]}`] = m[2].trim();
+      }
     }
     handlers.onSaveEdits?.({
       edits,
@@ -805,6 +1003,41 @@ export async function showPrep(container, isCurrent, initialKey = "") {
           if (res.ok) renderDetail(updated);
         } catch (err) {
           feedback.textContent = `${label} drafting failed. Nothing was changed.`;
+        }
+      },
+      async onDraftMcq(choice) {
+        const provider = choice?.provider || "gemini";
+        const model = choice?.model || "";
+        const label = AI_PROVIDER_LABELS[provider] || "AI";
+        if (provider !== "ollama") {
+          const ok = window.confirm(
+            `Ask ${label} Free Tier to draft ONE original practice MCQ for this topic?\n` +
+            `It will be labeled as an AI practice draft and marked 'Needs teacher review' (never marked as an official past-paper question).`
+          );
+          if (!ok) return;
+        }
+        feedback.textContent = `Asking ${label} to draft a practice MCQ…`;
+        try {
+          const res = await fetch("/api/v2/prep/draft-mcq", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+            body: JSON.stringify({
+              series: data.series,
+              episode: data.episode_id,
+              provider,
+              model: model || undefined,
+              consent: provider !== "ollama",
+            }),
+          });
+          const updated = await res.json();
+          if (res.ok) {
+            feedback.textContent = updated.message || `${label} drafted a practice MCQ. Please review it carefully.`;
+            renderDetail(updated);
+          } else {
+            feedback.textContent = updated.error || `${label} could not draft a practice MCQ.`;
+          }
+        } catch (err) {
+          feedback.textContent = `${label} could not draft a practice MCQ.`;
         }
       },
       async onEvidenceDraft(choice) {

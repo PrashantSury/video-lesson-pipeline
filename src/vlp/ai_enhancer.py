@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -675,3 +676,252 @@ def recommend_pedagogy_and_visuals(
     if use_cache:
         _write_cache(cdir, ckey, result)
     return result
+
+
+def validate_practice_mcq_draft(
+    raw: Mapping[str, Any],
+    *,
+    require_supporting: bool = False,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Deterministically validate an AI-drafted practice MCQ before saving."""
+    from vlp.educational_qa import _BARE_WRONG_FILLERS, _CONTRADICTORY_RIGHT_HINTS, _OCR_NOISE_PATTERNS
+
+    errors: list[str] = []
+    q_text = str(raw.get("q") or "").strip()
+    if len(q_text) < 6:
+        errors.append("Question stem is missing or too short.")
+
+    raw_opts = raw.get("options")
+    opts = [str(o).strip() for o in raw_opts if str(o).strip()] if isinstance(raw_opts, list) else []
+    if len(opts) != 4:
+        errors.append("Draft MCQ must contain exactly 4 non-empty options.")
+    elif len({o.casefold() for o in opts}) < 4:
+        errors.append("Draft MCQ options must all be distinct.")
+
+    ans_raw = raw.get("answer")
+    ans: int | None = None
+    if isinstance(ans_raw, bool):
+        ans = None
+    elif isinstance(ans_raw, int) and 1 <= ans_raw <= max(len(opts), 1):
+        ans = ans_raw
+    elif isinstance(ans_raw, str) and ans_raw.strip().isdigit():
+        parsed_ans = int(ans_raw.strip())
+        if 1 <= parsed_ans <= max(len(opts), 1):
+            ans = parsed_ans
+    if ans is None:
+        errors.append("Draft MCQ answer must be an integer option number from 1 to 4.")
+
+    method = str(raw.get("method") or "").strip()
+    why_right = str(raw.get("why_right") or "").strip()
+    if len(method) < 6:
+        errors.append("Solving method is missing or too short.")
+    if len(why_right) < 6:
+        errors.append("Why-right explanation is missing or too short.")
+    elif any(h in why_right.lower() for h in _CONTRADICTORY_RIGHT_HINTS):
+        errors.append("Why-right explanation contradicts the selected answer.")
+
+    raw_ww = raw.get("why_wrong")
+    ww_map: dict[Any, Any] = raw_ww if isinstance(raw_ww, dict) else {}
+    clean_ww: dict[str, str] = {}
+    if ans is not None and len(opts) == 4:
+        for opt_no in range(1, 5):
+            if opt_no == ans:
+                continue
+            reason = str(ww_map.get(str(opt_no)) or ww_map.get(opt_no) or "").strip()
+            if len(reason) < 4 or reason.lower() in _BARE_WRONG_FILLERS:
+                errors.append(f"Missing meaningful why_wrong explanation for option {opt_no}.")
+            else:
+                clean_ww[str(opt_no)] = reason
+
+    supporting = str(raw.get("supporting_passage") or "").strip()
+    if require_supporting and len(supporting) < 12:
+        errors.append("Supporting dialogue/passage/poem text is required for this concept.")
+
+    combined = " ".join([q_text, *opts, method, why_right, *clean_ww.values(), supporting])
+    for pat, desc in _OCR_NOISE_PATTERNS:
+        if pat.search(combined):
+            errors.append(f"Draft contains {desc}.")
+            break
+
+    if errors or ans is None:
+        return None, errors
+
+    draft: dict[str, Any] = {
+        "q": q_text,
+        "options": opts,
+        "answer": ans,
+        "method": method,
+        "why_right": why_right,
+        "why_wrong": clean_ww,
+        "source": "ai_practice_draft",
+    }
+    if supporting:
+        draft["supporting_passage"] = supporting
+    return draft, []
+
+
+def draft_practice_mcq(
+    *,
+    objective_id: str,
+    objective_title: str,
+    subject: str,
+    language: str = "mr",
+    concept_family: str = "",
+    concept_summary: str = "",
+    supporting_text: str = "",
+    supporting_label: str = "",
+    require_supporting: bool = False,
+    existing_questions: list[str] | None = None,
+    candidate_context: str = "",
+    authoring_mode: str = "deterministic",
+    provider: str = "",
+    model: str | None = None,
+    external_consent: bool = False,
+    cache_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Draft ONE teacher-reviewable practice MCQ aligned to a syllabus objective.
+
+    Always labeled ``source='ai_practice_draft'`` and ``review_required=True``.
+    Never runs in ``deterministic`` mode and requires explicit consent for cloud providers.
+    """
+    mode = resolve_authoring_mode(authoring_mode, provider=provider)
+    cdir = _default_cache_dir(cache_dir)
+    if mode == "deterministic":
+        return {
+            "ok": False,
+            "provider": "none",
+            "model": "",
+            "mcq": None,
+            "errors": [],
+            "message": "Deterministic mode active: no AI calls made.",
+            "provenance": {"prompt_version": PROMPT_VERSION, "mode": "deterministic"},
+        }
+    if mode == "cloud_hybrid" and not external_consent:
+        return {
+            "ok": False,
+            "provider": provider or "",
+            "model": model or "",
+            "mcq": None,
+            "errors": [],
+            "message": "External cloud AI consent is required.",
+            "provenance": {"prompt_version": PROMPT_VERSION, "mode": mode, "blocked_reason": "consent_required"},
+        }
+    resolved_prov, resolved_model, err = _resolve_provider_and_model(mode, provider, model)
+    if err:
+        return {
+            "ok": False,
+            "provider": resolved_prov,
+            "model": resolved_model,
+            "mcq": None,
+            "errors": [],
+            "message": err,
+            "provenance": {"prompt_version": PROMPT_VERSION, "mode": mode, "blocked_reason": "provider_unavailable"},
+        }
+    quota = read_quota_status(cdir).get("providers", {}).get(resolved_prov, {})
+    if quota.get("exhausted"):
+        return {
+            "ok": False,
+            "provider": resolved_prov,
+            "model": resolved_model,
+            "mcq": None,
+            "errors": [],
+            "message": f"Daily free-tier quota cap reached for {resolved_prov}.",
+            "provenance": {"prompt_version": PROMPT_VERSION, "mode": mode, "blocked_reason": "quota_exhausted"},
+        }
+
+    lang_name = ollama_explainer._language_name(language)
+    avoid_block = ""
+    if existing_questions:
+        avoid_block = "Avoid repeating these existing questions:\n- " + "\n- ".join(existing_questions[:6]) + "\n"
+    support_block = ""
+    if supporting_text.strip():
+        support_block = f"Use this existing {supporting_label or 'supporting text'}:\n{supporting_text.strip()[:1200]}\n"
+    elif require_supporting:
+        support_block = (
+            f"Include a short original, age-appropriate {supporting_label or 'supporting passage'} "
+            "in the 'supporting_passage' field so students can solve the question from visible evidence.\n"
+        )
+    ctx_block = f"Textbook/syllabus reference context:\n{candidate_context.strip()[:900]}\n" if candidate_context.strip() else ""
+    concept_block = f"Concept notes:\n{concept_summary.strip()[:700]}\n" if concept_summary.strip() else ""
+
+    prompt = (
+        f"Create ONE original, accurate, grade-appropriate practice MCQ in {lang_name} "
+        f"for an educational video lesson.\n"
+        f"Subject: {subject}, Concept family: {concept_family or 'general'}.\n"
+        f"Objective: {objective_id} - {objective_title}.\n"
+        f"{concept_block}{ctx_block}{support_block}{avoid_block}"
+        "Rules:\n"
+        "- Do NOT claim this is an official past-exam question.\n"
+        "- Provide exactly 4 clear, distinct options.\n"
+        "- 'answer' must be an integer 1, 2, 3, or 4 matching the correct option.\n"
+        "- 'method' must explain how to solve it step by step.\n"
+        "- 'why_right' must explain why the correct option is right.\n"
+        "- 'why_wrong' must be an object with keys for the 3 wrong option numbers explaining why EACH is wrong.\n"
+        "- Return ONLY ONE valid JSON object with keys: q, options, answer, method, why_right, why_wrong"
+        + (", supporting_passage" if (require_supporting or supporting_text.strip()) else "")
+        + ". No markdown fences."
+    )
+
+    if mode == "local_hybrid":
+        raw_text, gen_err = ollama_explainer._generate(
+            ollama_explainer.resolve_base_url(),
+            resolved_model,
+            prompt,
+            ollama_explainer.GENERATE_TIMEOUT_S,
+        )
+        parsed = ollama_explainer.parse_model_json(raw_text) if not gen_err else None
+        call_ok = not gen_err and parsed is not None
+        call_err = gen_err or ("Local Ollama returned invalid JSON." if parsed is None else "")
+    else:
+        call_res = cloud_explainer.call_cloud_json(prompt, provider=resolved_prov, model=resolved_model or None)
+        call_ok = bool(call_res["ok"])
+        parsed = call_res["data"] if isinstance(call_res["data"], dict) else None
+        call_err = str(call_res.get("error") or "")
+
+    _record_quota_use(resolved_prov, cdir)
+    if not call_ok or parsed is None:
+        return {
+            "ok": False,
+            "provider": resolved_prov,
+            "model": resolved_model,
+            "mcq": None,
+            "errors": [],
+            "message": call_err or "Provider returned no valid practice MCQ JSON.",
+            "provenance": {"prompt_version": PROMPT_VERSION, "mode": mode, "provider": resolved_prov, "model": resolved_model},
+        }
+
+    needs_sup = require_supporting and not supporting_text.strip()
+    validated_mcq, val_errors = validate_practice_mcq_draft(parsed, require_supporting=needs_sup)
+    if validated_mcq is None:
+        return {
+            "ok": False,
+            "provider": resolved_prov,
+            "model": resolved_model,
+            "mcq": None,
+            "errors": val_errors,
+            "message": "AI draft failed quality validation: " + " ".join(val_errors),
+            "provenance": {"prompt_version": PROMPT_VERSION, "mode": mode, "provider": resolved_prov, "model": resolved_model},
+        }
+    if supporting_text.strip() and not validated_mcq.get("supporting_passage"):
+        validated_mcq["supporting_passage"] = supporting_text.strip()
+
+    provenance = {
+        "prompt_version": PROMPT_VERSION,
+        "mode": mode,
+        "provider": resolved_prov,
+        "model": resolved_model,
+        "objective_id": objective_id,
+        "source": "ai_practice_draft",
+        "review_required": True,
+        "generated_at": datetime.now(UTC).isoformat(),
+    }
+    validated_mcq["ai_drafted"] = provenance
+    return {
+        "ok": True,
+        "provider": resolved_prov,
+        "model": resolved_model,
+        "mcq": validated_mcq,
+        "errors": [],
+        "message": f"{resolved_prov.title()} drafted 1 practice MCQ. Marked 'Needs teacher review' — check before rendering.",
+        "provenance": provenance,
+    }
