@@ -117,6 +117,12 @@ def test_fallback_teacher_edits_and_save_to_bank(tmp_path: Path) -> None:
         "mcqs[1].q": "उंच या शब्दाचा विरुद्धार्थी शब्द कोणता?",
         "mcqs[1].options": ["लांब", "ठेंगणा", "रुंद", "मोठा"],
         "mcqs[1].answer": 2,
+        "mcqs[1].paper_ref": "teacher_practice",
+        "mcqs[1].answer_verification": {
+            "status": "human_verified",
+            "verified_by": "prashant",
+            "detail": "Human-verified in test",
+        },
         "mcqs[1].method": "अर्थ उलट करून पर्याय निवडा.",
         "mcqs[1].why_right": "उंच चा विरुद्धार्थी शब्द ठेंगणा आहे.",
         "mcqs[1].why_wrong": {"1": "लांब वेगळा अर्थ", "3": "रुंद वेगळा अर्थ", "4": "मोठा वेगळा अर्थ"},

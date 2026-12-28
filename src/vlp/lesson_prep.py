@@ -273,6 +273,41 @@ def _compute_missing_report(
                         "teacher_required": True,
                         "blocks_render": True,
                     })
+            has_paper_ref = not _is_missing_val(mcq.get("paper_ref"))
+            raw_qref = mcq.get("question_ref")
+            has_qref = isinstance(raw_qref, dict) and bool(str(raw_qref.get("key") or "").strip())
+            if not has_paper_ref and not has_qref:
+                report.append({
+                    "field": f"mcqs.{idx}.paper_ref",
+                    "status": "MISSING",
+                    "why_required": (
+                        "Source/paper reference (use 'ai_practice_draft' for AI practice questions "
+                        "or a past-paper ref / official question_ref)."
+                    ),
+                    "sources_searched": source_labels,
+                    "candidate_content": [],
+                    "teacher_required": True,
+                    "blocks_render": True,
+                })
+            from vlp.exam_lesson import _human_verified_evidence
+
+            av_verified = (
+                field_statuses.get(f"mcqs.{idx}.answer") == "VERIFIED"
+                or _human_verified_evidence(mcq) is not None
+            )
+            if not av_verified:
+                report.append({
+                    "field": f"mcqs.{idx}.answer_verification",
+                    "status": "NEEDS_REVIEW",
+                    "why_required": (
+                        "Answer must be verified against an official answer key or explicitly "
+                        "confirmed by a human reviewer ('Confirm answer (human)')."
+                    ),
+                    "sources_searched": source_labels,
+                    "candidate_content": [],
+                    "teacher_required": True,
+                    "blocks_render": True,
+                })
 
     # Optional missing sources are reported transparently but NEVER block rendering.
     for opt_kind in optional_missing_sources:
@@ -342,6 +377,23 @@ def _recompute_record_statuses(record: dict[str, Any]) -> dict[str, Any]:
                     field_statuses[fkey] = "MISSING"
                 elif field_statuses.get(fkey) in (None, "MISSING"):
                     field_statuses[fkey] = "TEACHER_SUPPLIED"
+            from vlp.exam_lesson import _human_verified_evidence
+
+            pr_key = f"mcqs.{idx}.paper_ref"
+            raw_qref = mcq.get("question_ref")
+            has_qref = isinstance(raw_qref, dict) and bool(str(raw_qref.get("key") or "").strip())
+            if not _is_missing_val(mcq.get("paper_ref")) or has_qref:
+                if field_statuses.get(pr_key) in (None, "MISSING"):
+                    field_statuses[pr_key] = "SOURCE_EXTRACTED" if has_qref else "TEACHER_SUPPLIED"
+            else:
+                field_statuses[pr_key] = "MISSING"
+            av_key = f"mcqs.{idx}.answer_verification"
+            if field_statuses.get(ans_key) == "VERIFIED":
+                field_statuses[av_key] = "VERIFIED"
+            elif _human_verified_evidence(mcq) is not None:
+                field_statuses[av_key] = "TEACHER_REVIEWED"
+            else:
+                field_statuses[av_key] = "NEEDS_REVIEW"
 
     record["field_statuses"] = field_statuses
     missing_report = _compute_missing_report(
@@ -656,6 +708,15 @@ def _preserve_teacher_mcqs(
                 if prev_statuses.get(pfkey) in PROTECTED_TEACHER_STATUSES and not _is_missing_val(pm.get(sub)):
                     cur_mcq[sub] = copy.deepcopy(pm[sub])
                     field_statuses[cfkey] = str(prev_statuses[pfkey])
+            if not _is_missing_val(pm.get("paper_ref")) and _is_missing_val(cur_mcq.get("paper_ref")):
+                cur_mcq["paper_ref"] = copy.deepcopy(pm["paper_ref"])
+            if (
+                not stem_changed
+                and not opts_changed
+                and not answer_changed
+                and isinstance(pm.get("answer_verification"), dict)
+            ):
+                cur_mcq["answer_verification"] = copy.deepcopy(pm["answer_verification"])
             raw_p_src = pm.get("supporting_passage_source")
             p_src: dict[str, Any] = raw_p_src if isinstance(raw_p_src, dict) else {}
             raw_c_src = cur_mcq.get("supporting_passage_source")
@@ -1123,11 +1184,19 @@ def _apply_edit_key(
                 mcq["answer"] = copy.deepcopy(value)
                 if _is_missing_val(value):
                     field_statuses[key] = "MISSING"
+                    mcq.pop("answer_verification", None)
                 elif field_statuses.get(key) == "VERIFIED" and old_ans == value:
                     field_statuses[key] = "VERIFIED"
                 else:
+                    if old_ans != value:
+                        mcq.pop("answer_verification", None)
                     # Teacher-entered answers keep teacher status (never auto-VERIFIED as an official key).
                     field_statuses[key] = status_label
+            elif parts[2] == "options" and len(parts) == 3:
+                if mcq.get("options") != value:
+                    mcq.pop("answer_verification", None)
+                mcq["options"] = copy.deepcopy(value)
+                field_statuses[key] = "MISSING" if _is_missing_val(value) else status_label
             elif len(parts) == 3:
                 mcq[parts[2]] = copy.deepcopy(value)
                 field_statuses[key] = "MISSING" if _is_missing_val(value) else status_label

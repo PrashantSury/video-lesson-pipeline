@@ -323,3 +323,79 @@ def test_bulk_draft_missing_explanations_consent_quota_and_isolation(monkeypatch
     assert res["quota_exhausted"] is True
     assert [i["status"] for i in res["items"]] == ["drafted", "error", "deferred_quota"]
 
+
+def test_lesson_prep_and_exam_lesson_share_render_eligible_contract() -> None:
+    from vlp.exam_lesson import _verify_syllabus_mcq_answer
+    from vlp.lesson_prep import _recompute_record_statuses
+
+    base_mcq = {
+        "q": "खालीलपैकी आंतरराष्ट्रीय संख्याचिन्हातील संख्या कोणती?",
+        "options": ["२५", "47", "९", "१२"],
+        "answer": 2,
+        "method": "इंग्रजी अंकांप्रमाणे दिसणारी संख्याचिन्हे म्हणजे आंतरराष्ट्रीय संख्याचिन्हे.",
+        "why_right": "पर्याय २ मधील '47' ही आंतरराष्ट्रीय संख्याचिन्हातील संख्या आहे.",
+        "why_wrong": {
+            "1": "देवनागरी अंक आहेत.",
+            "3": "देवनागरी अंक आहे.",
+            "4": "देवनागरी अंक आहेत.",
+        },
+    }
+    record = {
+        "template": {
+            "concept": {"heading": "H", "points": ["P"], "explanation": "E"},
+            "examples": {"heading": "H", "items": ["I"], "explanation": "E"},
+            "common_mistake": {"heading": "H", "points": ["M"], "explanation": "E"},
+            "mcqs": [dict(base_mcq)],
+        },
+        "field_statuses": {
+            "concept.heading": "TEACHER_SUPPLIED",
+            "concept.points": "TEACHER_SUPPLIED",
+            "concept.explanation": "TEACHER_SUPPLIED",
+            "examples.heading": "TEACHER_SUPPLIED",
+            "examples.items": "TEACHER_SUPPLIED",
+            "examples.explanation": "TEACHER_SUPPLIED",
+            "common_mistake.heading": "TEACHER_SUPPLIED",
+            "common_mistake.points": "TEACHER_SUPPLIED",
+            "common_mistake.explanation": "TEACHER_SUPPLIED",
+            "mcqs": "TEACHER_SUPPLIED",
+            "mcqs.0.q": "TEACHER_SUPPLIED",
+            "mcqs.0.options": "TEACHER_SUPPLIED",
+            "mcqs.0.answer": "TEACHER_SUPPLIED",
+            "mcqs.0.method": "TEACHER_SUPPLIED",
+            "mcqs.0.why_right": "TEACHER_SUPPLIED",
+            "mcqs.0.why_wrong.1": "TEACHER_SUPPLIED",
+            "mcqs.0.why_wrong.3": "TEACHER_SUPPLIED",
+            "mcqs.0.why_wrong.4": "TEACHER_SUPPLIED",
+        },
+        "sources_searched": [],
+        "extracted_items": [],
+        "optional_missing_sources": [],
+    }
+
+    # 1. Missing paper_ref + answer_verification => BOTH engines block.
+    _recompute_record_statuses(record)
+    assert record["render_eligible"] is False
+    assert "mcqs.0.paper_ref" in record["blocking_fields"]
+    assert "mcqs.0.answer_verification" in record["blocking_fields"]
+    _, ex_missing, ex_errors = _verify_syllabus_mcq_answer(
+        record["template"]["mcqs"][0], base_mcq["options"], 1, sources_root=None
+    )
+    assert ex_missing and ex_errors
+
+    # 2. Add paper_ref + explicit human_verified => BOTH engines pass.
+    record["template"]["mcqs"][0]["paper_ref"] = "ai_practice_draft"
+    record["template"]["mcqs"][0]["answer_verification"] = {
+        "status": "human_verified",
+        "verified_by": "Prashant",
+        "detail": "Human-verified in Lesson Prep",
+    }
+    _recompute_record_statuses(record)
+    assert record["render_eligible"] is True
+    assert record["blocking_fields"] == []
+    verification, ex_missing2, ex_errors2 = _verify_syllabus_mcq_answer(
+        record["template"]["mcqs"][0], base_mcq["options"], 1, sources_root=None
+    )
+    assert verification["status"] == "human_verified"
+    assert ex_missing2 == []
+    assert ex_errors2 == []
+

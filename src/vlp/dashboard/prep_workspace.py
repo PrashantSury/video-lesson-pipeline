@@ -619,7 +619,7 @@ _MCQ_FIELDS: frozenset[str] = frozenset({
     "q", "options", "answer", "method", "why_right", "why_wrong",
     "supporting_passage", "supporting_passage_source",
     "evidence_sentences", "evidence_quote",
-    "paper_ref", "question_ref",
+    "paper_ref", "question_ref", "answer_verification",
 })
 _TOP_LEVEL_SOURCE_FIELDS: frozenset[str] = frozenset({
     "passage", "source_passage", "poem", "dialogue", "advertisement", "supporting_passage",
@@ -843,6 +843,22 @@ def build_field_diagnostics(
                 "message": (
                     f"Question {n} has no paper_ref or question_ref "
                     "(use 'ai_practice_draft' for AI practice questions or paper ref like '2026-A Q12')."
+                ),
+            })
+        raw_av = m.get("answer_verification")
+        has_human_av = (
+            isinstance(raw_av, Mapping)
+            and str(raw_av.get("status") or "").strip().lower() == "human_verified"
+            and bool(str(raw_av.get("verified_by") or raw_av.get("reviewer") or "").strip())
+        )
+        if not has_qref and not has_human_av and ans_set:
+            diagnostics.append({
+                "field": f"mcqs[{n}].answer",
+                "severity": "blocking",
+                "code": "unverified_answer",
+                "message": (
+                    f"Question {n} answer lacks an official answer-key check or human verification. "
+                    "Click 'Confirm answer (human)' after checking it."
                 ),
             })
         why_right = str(m.get("why_right") or "").strip()

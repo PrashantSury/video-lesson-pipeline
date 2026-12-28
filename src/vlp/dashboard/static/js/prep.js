@@ -568,6 +568,25 @@ export function renderObjectiveDetail(data, handlers = {}) {
         value: mcq?.why_wrong?.[String(optNo)] || "",
       });
     });
+    const rawAv = mcq?.answer_verification;
+    const isHumanVerified = Boolean(
+      rawAv && typeof rawAv === "object"
+      && String(rawAv.status || "").toLowerCase() === "human_verified"
+      && String(rawAv.verified_by || rawAv.reviewer || "").trim()
+    );
+    const hasOfficialQref = Boolean(qref && typeof qref === "object" && qref.key);
+    editableFields.push({
+      key: `__verify_mcq_${idx}`,
+      verifyMcqIndex: idx,
+      verifyMcqNum: n,
+      verifyAnswer: ansStr,
+      isVerified: isHumanVerified || hasOfficialQref,
+      verifyLabel: hasOfficialQref
+        ? `Official key linked: ${qref.key} Q${qref.q}`
+        : isHumanVerified
+          ? `Human verified by ${rawAv.verified_by || rawAv.reviewer}`
+          : `Confirm answer (human) — Question ${n}`,
+    });
     editableFields.push({
       key: `__remove_mcq_${idx}`,
       removeMcqIndex: idx,
@@ -597,9 +616,48 @@ export function renderObjectiveDetail(data, handlers = {}) {
   let needsAttentionCount = 0;
   const inputs = new Map();
   const initialValues = new Map();
+  const reviewableDraftFields = [];
   const listKeys = new Set(editableFields.filter(f => f.list).map(f => f.key));
   const intKeys = new Set(editableFields.filter(f => f.isInt).map(f => f.key));
   for (const field of editableFields) {
+    if (field.verifyMcqIndex != null) {
+      const vRow = el("div", null, "prep-actions-row");
+      if (field.isVerified) {
+        vRow.append(el("span", field.verifyLabel, "pill pill-success"));
+      } else {
+        const vBtn = el("button", field.verifyLabel, "btn btn-compact");
+        vBtn.type = "button";
+        vBtn.dataset.verifyMcqIndex = String(field.verifyMcqIndex);
+        vBtn.addEventListener("click", () => {
+          const curAns = field.verifyAnswer || String(inputs.get(`mcqs[${field.verifyMcqNum}].answer`)?.value || "").trim();
+          if (!curAns) {
+            window.alert(`Select the correct option number for Question ${field.verifyMcqNum} first.`);
+            return;
+          }
+          const reviewer = window.prompt(
+            `Confirm you checked Question ${field.verifyMcqNum} and Option ${curAns} is correct.\nEnter your name to record human verification:`,
+            reviewerInput.value.trim() === "teacher" ? "" : reviewerInput.value.trim(),
+          );
+          const cleanName = String(reviewer || "").trim();
+          if (!cleanName) return;
+          handlers.onSaveEdits?.({
+            edits: {
+              [`mcqs[${field.verifyMcqNum}].answer_verification`]: {
+                status: "human_verified",
+                verified_by: cleanName,
+                detail: `Human-verified by ${cleanName} in Lesson Prep`,
+              },
+            },
+            reviewer: cleanName,
+            save_to_bank: false,
+            statusEl: saveStatus,
+          });
+        });
+        vRow.append(el("span", "Answer unverified — blocks video", "pill pill-warning"), vBtn);
+      }
+      form.append(vRow);
+      continue;
+    }
     if (field.removeMcqIndex != null) {
       const rmIdx = field.removeMcqIndex;
       const rmRow = el("div", null, "prep-actions-row");
@@ -624,6 +682,10 @@ export function renderObjectiveDetail(data, handlers = {}) {
     );
     if (resolvedStatus === "MISSING" || resolvedStatus === "NEEDS_REVIEW" || resolvedStatus === "CONFLICTING") {
       needsAttentionCount += 1;
+    }
+    const normInitCheck = field.value === "MISSING" ? "" : String(field.value || "").trim();
+    if (resolvedStatus === "NEEDS_REVIEW" && normInitCheck) {
+      reviewableDraftFields.push({key: field.key, value: normInitCheck});
     }
     const group = el("div", null, "prep-field-card");
     const head = el("div", null, "prep-field-head");
@@ -813,7 +875,45 @@ export function renderObjectiveDetail(data, handlers = {}) {
   saveBtn.type = "submit";
   saveBtn.id = "prep-save-edits";
 
+  const saveStatus = el("span", "", "prep-note");
+  saveStatus.id = "prep-save-status";
+  saveStatus.setAttribute("role", "status");
+
   saveOpts.append(bankLabel, reviewerInput, saveBtn);
+  if (reviewableDraftFields.length) {
+    const acceptBtn = el("button", `Mark ${reviewableDraftFields.length} draft(s) reviewed`, "btn");
+    acceptBtn.type = "button";
+    acceptBtn.id = "prep-accept-drafts";
+    acceptBtn.title = "Confirm you have read the non-empty 'Needs teacher review' fields above and mark them reviewed (never marks official answer-key VERIFIED).";
+    acceptBtn.addEventListener("click", () => {
+      const reviewer = reviewerInput.value.trim() || "teacher";
+      if (!window.confirm(
+        `Mark ${reviewableDraftFields.length} drafted field(s) as reviewed by '${reviewer}'?\n` +
+        `Only non-empty 'Needs teacher review' fields are updated. Empty/MISSING fields are unchanged.`
+      )) return;
+      const edits = {};
+      for (const item of reviewableDraftFields) {
+        const ctrl = inputs.get(item.key);
+        const cur = String(ctrl?.value || item.value).trim();
+        if (!cur) continue;
+        if (listKeys.has(item.key)) {
+          edits[item.key] = cur.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        } else if (intKeys.has(item.key) && /^\d+$/.test(cur)) {
+          edits[item.key] = Number(cur);
+        } else {
+          edits[item.key] = cur;
+        }
+      }
+      handlers.onSaveEdits?.({
+        edits,
+        reviewer,
+        save_to_bank: bankCheck.checked,
+        statusEl: saveStatus,
+      });
+    });
+    saveOpts.append(acceptBtn);
+  }
+  saveOpts.append(saveStatus);
   form.append(saveOpts);
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -853,6 +953,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
       edits,
       reviewer: reviewerInput.value.trim() || "teacher",
       save_to_bank: bankCheck.checked,
+      statusEl: saveStatus,
     });
   });
 
@@ -1254,17 +1355,31 @@ export async function showPrep(container, isCurrent, initialKey = "") {
           feedback.textContent = `${label} evidence drafting failed. Nothing was changed.`;
         }
       },
-      async onSaveEdits({edits, reviewer, save_to_bank}) {
-        if (!Object.keys(edits).length) { feedback.textContent = "Enter at least one field before saving."; return; }
-        feedback.textContent = "Saving teacher edits…";
+      async onSaveEdits({edits, reviewer, save_to_bank, statusEl}) {
+        const showSave = (msg, tone = "prep-note") => {
+          feedback.textContent = msg;
+          if (statusEl) {
+            statusEl.textContent = msg;
+            statusEl.className = tone;
+          }
+        };
+        if (!Object.keys(edits).length) {
+          showSave("No changes to save — edit a field or add an MCQ first.", "pill pill-warning");
+          return;
+        }
+        showSave("Saving teacher edits…");
         const res = await fetch("/api/v2/prep/edits", {
           method: "POST",
           headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
           body: JSON.stringify({series: data.series, episode: data.episode_id, edits, reviewer, save_to_bank}),
         });
         const updated = await res.json();
-        feedback.textContent = res.ok ? (save_to_bank ? "Edits saved and added to reusable teaching bank." : "Edits saved.") : (updated.error || "Save failed.");
-        if (res.ok) renderDetail(updated);
+        if (res.ok) {
+          showSave(save_to_bank ? "Edits saved and added to reusable teaching bank." : "Edits saved.", "pill pill-success");
+          renderDetail(updated);
+        } else {
+          showSave(updated.error || "Save failed.", "pill pill-danger");
+        }
       },
       async onBuild(teachingStyle) {
         feedback.textContent = "Building lesson preview…";

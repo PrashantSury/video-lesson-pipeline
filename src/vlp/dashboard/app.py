@@ -251,6 +251,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.send(403, "text/plain", b"Local host required")
                 return
             path = urlsplit(self.path).path
+            if path == "/favicon.ico":
+                self.send(204, "image/x-icon", b"")
+                return
             if path.startswith("/api/preview/"):
                 self.media(path)
                 return
