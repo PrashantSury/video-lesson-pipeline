@@ -30,7 +30,12 @@ from filelock import FileLock, Timeout
 from vlp import exam_lesson, image_mapping, textbook_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
-from vlp.dashboard.batches import batch_history, load_bulk_prep_status, prepare_series_batch
+from vlp.dashboard.batches import (
+    batch_history,
+    bulk_draft_missing_explanations,
+    load_bulk_prep_status,
+    prepare_series_batch,
+)
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
 from vlp.dashboard.inputs import resume_selection
 from vlp.dashboard.lesson_form import is_untouched_draft
@@ -614,6 +619,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/v2/prep/bulk":
                 self.post_v2_prep_bulk()
+                return
+            if post_path == "/api/v2/prep/bulk-draft":
+                self.post_v2_prep_bulk_draft()
                 return
             if post_path == "/api/studio/series/create":
                 self.post_studio_series_create()
@@ -1868,6 +1876,34 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 result = prepare_series_batch(project, series_key, force=force, resume=resume)
             except PrepWorkspaceError as exc:
                 self.json_reply(exc.status, {"error": exc.message})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_prep_bulk_draft(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            series_key = str(payload.get("series") or "").strip()
+            provider = str(payload.get("provider") or "ollama").strip().lower() or "ollama"
+            consent = payload.get("consent") is True
+            if provider != "ollama" and not consent:
+                self.json_reply(
+                    400,
+                    {"error": "User consent is required before sending series prompts to a cloud AI provider."},
+                )
+                return
+            raw_model = payload.get("model")
+            model = raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else None
+            try:
+                result = bulk_draft_missing_explanations(
+                    project,
+                    series_key,
+                    provider=provider,
+                    model=model,
+                    consent=consent,
+                )
+            except PrepWorkspaceError as exc:
+                self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
                 return
             self.json_reply(200, result)
 

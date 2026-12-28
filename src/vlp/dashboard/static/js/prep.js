@@ -965,8 +965,72 @@ export function bulkPrepPanel(seriesList = [], initialSeries = "") {
     }
   };
 
+  const draftProvSelect = el("select", null, "select");
+  draftProvSelect.id = "prep-bulk-ai-provider";
+  draftProvSelect.setAttribute("aria-label", "AI provider for bulk explanation drafting");
+  draftProvSelect.add(new Option("Google Gemini Free Tier (Cloud)", "gemini"));
+  draftProvSelect.add(new Option("Groq Free Tier (Cloud)", "groq"));
+  draftProvSelect.add(new Option("OpenRouter Free Tier (Cloud)", "openrouter"));
+  draftProvSelect.add(new Option("Local Ollama (Offline)", "ollama"));
+  const savedBulkProv = savedAiProvider();
+  if (savedBulkProv) draftProvSelect.value = savedBulkProv;
+
+  const draftAllBtn = el("button", "Draft missing explanations (all)", "btn");
+  draftAllBtn.type = "button";
+  draftAllBtn.id = "prep-bulk-draft-run";
+  draftAllBtn.title = "Opt-in: fills ONLY empty/MISSING explanations across the series. Never overwrites teacher text or fabricates answers.";
+  draftAllBtn.onclick = async () => {
+    const seriesKey = select.value;
+    if (!seriesKey) { statusMsg.textContent = "Choose a series first."; return; }
+    const prov = draftProvSelect.value || "ollama";
+    const label = AI_PROVIDER_LABELS[prov] || prov;
+    if (prov !== "ollama") {
+      const ok = window.confirm(
+        `Draft ONLY empty/MISSING explanations for every objective in '${seriesKey}' using ${label} Free Tier?\n` +
+        `Stops cleanly if the daily quota cap is hit. Never overwrites teacher text or fabricates answers. ` +
+        `All drafts stay marked 'Needs teacher review'.`
+      );
+      if (!ok) return;
+    }
+    runBtn.disabled = true;
+    draftAllBtn.disabled = true;
+    statusMsg.textContent = `Drafting missing explanations across '${seriesKey}' with ${label}…`;
+    try {
+      const res = await fetch("/api/v2/prep/bulk-draft", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+        body: JSON.stringify({series: seriesKey, provider: prov, consent: prov !== "ollama"}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Bulk AI drafting failed.");
+      statusMsg.textContent = data.message || `Drafted ${data.total_filled_fields} field(s) across ${data.drafted_objectives} objective(s).`;
+      const list = el("ul", null, "prep-bulk-items");
+      for (const item of (Array.isArray(data.items) ? data.items : [])) {
+        const li = el("li", null, "prep-bulk-item");
+        const tone = item.status === "drafted" ? "success"
+          : item.status === "up_to_date" ? "info"
+            : item.status === "deferred_quota" ? "warning"
+              : item.status === "skipped_protected" ? "muted" : "danger";
+        const detail = item.status === "drafted"
+          ? `Drafted ${item.filled_count} field(s) (Needs review)`
+          : item.status === "up_to_date" ? "Already complete"
+            : item.status === "skipped_protected" ? "Skipped (approved/published)"
+              : item.status === "deferred_quota" ? "Deferred (quota cap)"
+                : ("Failed: " + (item.error || "error"));
+        li.append(el("strong", (item.objective_id || item.episode_id) + " "), el("span", detail, "pill pill-" + tone));
+        list.append(li);
+      }
+      output.replaceChildren(list);
+    } catch (err) {
+      statusMsg.textContent = err.message || "Bulk AI drafting failed.";
+    } finally {
+      runBtn.disabled = false;
+      draftAllBtn.disabled = false;
+    }
+  };
+
   select.addEventListener("change", () => loadSaved(select.value));
-  controls.append(select, resumeLabel, runBtn);
+  controls.append(select, resumeLabel, runBtn, draftProvSelect, draftAllBtn);
   section.append(controls, statusMsg, output);
   if (select.value) void loadSaved(select.value);
   return section;

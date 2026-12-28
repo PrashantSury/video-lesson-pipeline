@@ -261,3 +261,65 @@ def test_web_research_snippets_and_consent_guard(tmp_path) -> None:
         run_web_research_for_objective(project, "demo-sci", "ep1", consent=False)
     assert exc.value.status == 400
 
+
+def test_bulk_draft_missing_explanations_consent_quota_and_isolation(monkeypatch, tmp_path) -> None:
+    from pathlib import Path
+
+    import pytest
+    import yaml
+
+    from vlp import ai_enhancer
+    from vlp.config import Project
+    from vlp.dashboard import prep_workspace
+    from vlp.dashboard.batches import bulk_draft_missing_explanations
+    from vlp.dashboard.prep_workspace import PrepWorkspaceError
+
+    (tmp_path / "config").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "content" / "series").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "output").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "config" / "style.yaml").write_text(yaml.safe_dump({"theme": "chai_hybrid"}), encoding="utf-8")
+    (tmp_path / "content" / "series" / "demo-all.yaml").write_text(
+        yaml.safe_dump({
+            "name": "demo-all",
+            "language": "en",
+            "sources": {"exam": "demo-exam", "class": "class-7", "paper": "paper-1", "subject": "science"},
+            "episodes": [
+                {"id": "ep1", "topic": "Topic 1"},
+                {"id": "ep2", "topic": "Topic 2"},
+                {"id": "ep3", "topic": "Topic 3"},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    project = Project.find(Path(tmp_path))
+
+    # Consent guard for cloud provider
+    with pytest.raises(PrepWorkspaceError) as exc:
+        bulk_draft_missing_explanations(project, "demo-all", provider="gemini", consent=False)
+    assert exc.value.status == 400
+
+    # Quota cap stops cleanly and marks remaining episodes deferred_quota; error is isolated
+    monkeypatch.setattr(prep_workspace, "_video_revision_status", lambda s, e: {"protected": False})
+    calls: list[str] = []
+
+    def fake_quota(_cache_dir):
+        return {"providers": {"gemini": {"exhausted": len(calls) >= 2}}}
+
+    def fake_fill(proj, sk, ep_id, *, provider, model=None, consent=False):
+        calls.append(ep_id)
+        if ep_id == "ep2":
+            raise PrepWorkspaceError("Transient provider error", status=503)
+        return {"filled_fields": ["concept.explanation", "common_mistake.revision_tip"]}
+
+    monkeypatch.setattr(ai_enhancer, "read_quota_status", fake_quota)
+    monkeypatch.setattr(prep_workspace, "fill_missing_explanations_with_cloud", fake_fill)
+
+    res = bulk_draft_missing_explanations(project, "demo-all", provider="gemini", consent=True)
+    assert res["ok"] is True
+    assert res["drafted_objectives"] == 1
+    assert res["total_filled_fields"] == 2
+    assert res["failed"] == 1
+    assert res["deferred_quota"] == 1
+    assert res["quota_exhausted"] is True
+    assert [i["status"] for i in res["items"]] == ["drafted", "error", "deferred_quota"]
+

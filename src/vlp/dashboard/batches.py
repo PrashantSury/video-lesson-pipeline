@@ -420,3 +420,186 @@ def prepare_series_batch(
     )
     _atomic_write_json(_bulk_prep_path(project, key), summary)
     return summary
+
+
+def bulk_draft_missing_explanations(
+    project: Project,
+    series_key: str,
+    *,
+    provider: str = "ollama",
+    model: str | None = None,
+    consent: bool = False,
+) -> dict[str, Any]:
+    """Opt-in bulk drafting of EMPTY/MISSING explanations across every objective in a series.
+
+    Reuses ``fill_missing_explanations_with_ollama`` / ``fill_missing_explanations_with_cloud``.
+    - Requires explicit consent=True for cloud providers.
+    - Respects daily free-tier quota caps: stops cleanly and marks remaining objectives
+      ``deferred_quota`` without ever switching to a paid model.
+    - Never overwrites teacher-written text, never fabricates MCQs/answers, never auto-renders.
+    - Marks every drafted field ``NEEDS_REVIEW``.
+    """
+    from vlp import ai_enhancer
+    from vlp.dashboard.prep_workspace import (
+        PrepWorkspaceError,
+        _video_revision_status,
+        fill_missing_explanations_with_cloud,
+        fill_missing_explanations_with_ollama,
+    )
+
+    prov = provider.strip().lower() or "ollama"
+    if prov not in {"ollama", "gemini", "groq", "openrouter"}:
+        raise PrepWorkspaceError(f"Unsupported AI provider '{prov}'.", status=400)
+    if prov != "ollama" and not consent:
+        raise PrepWorkspaceError(
+            "Explicit user consent is required before sending series prompts to a cloud AI provider.",
+            status=400,
+        )
+    key = series_key.strip()
+    if not key or not IDENT.fullmatch(key):
+        raise PrepWorkspaceError("Choose a valid series.", status=400)
+    try:
+        series = project.series(key)
+    except (ConfigError, OSError, ValueError) as exc:
+        raise PrepWorkspaceError(f"Series '{key}' was not found.", status=404) from exc
+
+    raw_episodes = series.data.get("episodes")
+    episodes = [ep for ep in raw_episodes if isinstance(ep, dict)] if isinstance(raw_episodes, list) else []
+    cache_dir = project.output_dir / ".cache" / "ai-enhancer"
+
+    items: list[dict[str, Any]] = []
+    drafted_objectives = 0
+    total_filled_fields = 0
+    up_to_date = 0
+    skipped_protected = 0
+    deferred_quota = 0
+    failed = 0
+    quota_exhausted = False
+
+    for ep in episodes:
+        ep_id = str(ep.get("id") or "").strip()
+        if not ep_id:
+            continue
+        obj_id = str(ep.get("syllabus_subtopic_id") or ep_id)
+        video_status = _video_revision_status(series, ep_id)
+        if video_status.get("protected"):
+            skipped_protected += 1
+            items.append({
+                "episode_id": ep_id,
+                "objective_id": obj_id,
+                "status": "skipped_protected",
+                "filled_count": 0,
+                "filled_fields": [],
+                "error": None,
+            })
+            continue
+        if quota_exhausted:
+            deferred_quota += 1
+            items.append({
+                "episode_id": ep_id,
+                "objective_id": obj_id,
+                "status": "deferred_quota",
+                "filled_count": 0,
+                "filled_fields": [],
+                "error": "Daily free-tier quota cap reached.",
+            })
+            continue
+        qstat = ai_enhancer.read_quota_status(cache_dir).get("providers", {}).get(prov, {})
+        if qstat.get("exhausted"):
+            quota_exhausted = True
+            deferred_quota += 1
+            items.append({
+                "episode_id": ep_id,
+                "objective_id": obj_id,
+                "status": "deferred_quota",
+                "filled_count": 0,
+                "filled_fields": [],
+                "error": "Daily free-tier quota cap reached.",
+            })
+            continue
+        try:
+            if prov == "ollama":
+                res = fill_missing_explanations_with_ollama(project, key, ep_id, model=model)
+            else:
+                res = fill_missing_explanations_with_cloud(
+                    project, key, ep_id, provider=prov, model=model, consent=True
+                )
+        except PrepWorkspaceError as exc:
+            msg = exc.message or "Drafting failed."
+            if "quota" in msg.lower():
+                quota_exhausted = True
+                deferred_quota += 1
+                items.append({
+                    "episode_id": ep_id,
+                    "objective_id": obj_id,
+                    "status": "deferred_quota",
+                    "filled_count": 0,
+                    "filled_fields": [],
+                    "error": msg,
+                })
+            else:
+                failed += 1
+                items.append({
+                    "episode_id": ep_id,
+                    "objective_id": obj_id,
+                    "status": "error",
+                    "filled_count": 0,
+                    "filled_fields": [],
+                    "error": msg,
+                })
+            continue
+        except Exception as exc:
+            failed += 1
+            items.append({
+                "episode_id": ep_id,
+                "objective_id": obj_id,
+                "status": "error",
+                "filled_count": 0,
+                "filled_fields": [],
+                "error": str(exc) or exc.__class__.__name__,
+            })
+            continue
+
+        filled = list(res.get("filled_fields") or [])
+        if filled:
+            drafted_objectives += 1
+            total_filled_fields += len(filled)
+            st = "drafted"
+        else:
+            up_to_date += 1
+            st = "up_to_date"
+        items.append({
+            "episode_id": ep_id,
+            "objective_id": obj_id,
+            "status": st,
+            "filled_count": len(filled),
+            "filled_fields": filled,
+            "error": None,
+        })
+
+    parts = [
+        f"Drafted {total_filled_fields} field(s) across {drafted_objectives} objective(s)",
+        f"{up_to_date} already complete",
+    ]
+    if skipped_protected:
+        parts.append(f"{skipped_protected} approved/published skipped")
+    if deferred_quota:
+        parts.append(f"{deferred_quota} deferred (quota cap)")
+    if failed:
+        parts.append(f"{failed} failed")
+    message = ", ".join(parts) + ". All drafts are marked 'Needs teacher review'."
+    return {
+        "ok": True,
+        "series": key,
+        "provider": prov,
+        "total_objectives": len(items),
+        "drafted_objectives": drafted_objectives,
+        "total_filled_fields": total_filled_fields,
+        "up_to_date": up_to_date,
+        "skipped_protected": skipped_protected,
+        "deferred_quota": deferred_quota,
+        "failed": failed,
+        "quota_exhausted": quota_exhausted,
+        "items": items,
+        "message": message,
+    }
