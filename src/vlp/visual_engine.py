@@ -84,7 +84,10 @@ def detect_node_version() -> tuple[int, int, int] | None:
     if not node:
         return None
     try:
-        out = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=5, check=False)
+        out = subprocess.run(
+            [node, "--version"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5, check=False,
+        )
         if out.returncode != 0:
             return None
         return parse_node_version(out.stdout.strip())
@@ -348,7 +351,10 @@ def _mux_chunk_with_audio(
         str(tmp_out),
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout, check=False,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         tmp_out.unlink(missing_ok=True)
         return False, f"ffmpeg mux failed: {exc}"
@@ -371,7 +377,7 @@ def render_hyperframes_chunk(
     language: str = "mr",
     width: int = 1920,
     height: int = 1080,
-    timeout: int = 180,
+    timeout: int = 300,
 ) -> tuple[bool, str]:
     """Render one chunk MP4 via HyperFrames CLI, muxed with chunk audio. Never raises."""
     cli = shutil.which("hyperframes")
@@ -396,7 +402,10 @@ def render_hyperframes_chunk(
         "--quiet",
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout, check=False,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"hyperframes render failed: {exc}"
     if proc.returncode != 0 or not raw_mp4.is_file() or raw_mp4.stat().st_size == 0:
@@ -464,7 +473,10 @@ def render_manim_chunk(
         str(scene_py), "VlpSlideScene",
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout, check=False,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"manim render failed: {exc}"
     if proc.returncode != 0:

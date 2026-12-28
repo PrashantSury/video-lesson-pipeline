@@ -522,7 +522,7 @@ export async function showStudio(container, options = {}) {
     const qaLabel = top?.qa_passed ? "PASS · Ready" : (top?.has_video ? "Check QA" : "Pending render");
     const qaTone = top?.qa_passed ? "is-pass" : (top?.has_video ? "is-warn" : "");
     const thumbUrl = ser && top && top.has_video
-      ? `/api/media/${encodeURIComponent(ser.series)}/${encodeURIComponent(top.episode)}/thumbnail.png`
+      ? (top.thumbnail_url || `/api/preview/${encodeURIComponent(ser.series)}/${encodeURIComponent(top.episode)}/thumbnail.png`)
       : "";
 
     return `
