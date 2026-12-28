@@ -11,6 +11,8 @@ import base64
 import binascii
 import logging
 import re
+import threading
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -555,12 +557,35 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
     )
 
     rec = recommend_teaching_style(subject=series_key, language=series.language)
+    job = get_studio_job_status(series_key, episode_id)
+    pipeline_running = bool(job is not None and job.get("status") == "running")
+    if pipeline_running and job is not None:
+        active_idx = max(1, min(len(steps), int(job.get("active_step") or 1))) - 1
+        for idx, step in enumerate(steps):
+            if idx < active_idx:
+                step["state"] = "done"
+            elif idx == active_idx:
+                step["state"] = "running"
+                if job.get("detail"):
+                    step["detail"] = str(job["detail"])
     return {
         "series": series_key,
         "episode": episode_id,
         "title": str(obj.get("title") or episode_id),
         "code": str(obj.get("objective_id") or episode_id),
-        "state": state,
+        "state": "running" if pipeline_running else state,
+        "pipeline_running": pipeline_running,
+        "pipeline_job": (
+            {
+                "status": job.get("status"),
+                "active_step": job.get("active_step"),
+                "detail": job.get("detail"),
+                "elapsed_s": job.get("elapsed_s", 0.0),
+                "error": job.get("error"),
+            }
+            if job is not None
+            else None
+        ),
         "has_video": has_video,
         "video_url": f"/api/preview/{series_key}/{episode_id}/final.mp4" if has_video else None,
         "thumbnail_url": f"/api/preview/{series_key}/{episode_id}/{thumb}" if thumb else None,
@@ -581,11 +606,146 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
     }
 
 
+_STUDIO_JOBS_LOCK = threading.Lock()
+_STUDIO_JOBS: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+def _set_studio_job(series_key: str, episode_id: str, **updates: Any) -> dict[str, Any]:
+    key = (series_key, episode_id)
+    with _STUDIO_JOBS_LOCK:
+        cur = dict(_STUDIO_JOBS.get(key) or {})
+        cur.update(updates)
+        _STUDIO_JOBS[key] = cur
+        return dict(cur)
+
+
+def get_studio_job_status(series_key: str, episode_id: str) -> dict[str, Any] | None:
+    """Return live progress for a background Studio topic pipeline job, if any."""
+    with _STUDIO_JOBS_LOCK:
+        raw = _STUDIO_JOBS.get((series_key, episode_id))
+        if raw is None:
+            return None
+        out = dict(raw)
+    started = float(out.get("started_at") or 0.0)
+    if out.get("status") == "running" and started > 0:
+        out["elapsed_s"] = round(max(0.0, time.monotonic() - started), 1)
+    return out
+
+
+def clear_studio_job_status(series_key: str, episode_id: str) -> None:
+    """Clear tracked background job state (used by tests and explicit resets)."""
+    with _STUDIO_JOBS_LOCK:
+        _STUDIO_JOBS.pop((series_key, episode_id), None)
+
+
+def start_studio_topic_pipeline(
+    project: Project,
+    payload: Mapping[str, Any],
+    *,
+    queue_render_fn: Callable[[str, str, str], tuple[str | None, str | None]] | None = None,
+) -> dict[str, Any]:
+    """Start the Studio topic pipeline in a background thread and return immediately (202)."""
+    series_key = str(payload.get("series") or "").strip()
+    episode_id = str(payload.get("episode") or "").strip()
+    if not IDENT.fullmatch(series_key) or not IDENT.fullmatch(episode_id):
+        raise StudioError("Choose a valid series and topic.", status=400)
+
+    mode = str(payload.get("mode") or "generate").strip().lower()
+    if mode not in {"generate", "regenerate"}:
+        raise StudioError("Mode must be 'generate' or 'regenerate'.", status=400)
+
+    existing = get_studio_job_status(series_key, episode_id)
+    if existing is not None and existing.get("status") == "running":
+        return {
+            "series": series_key,
+            "episode": episode_id,
+            "status": "running",
+            "already_running": True,
+            "active_step": int(existing.get("active_step") or 1),
+            "detail": str(existing.get("detail") or "Pipeline already running…"),
+            "elapsed_s": float(existing.get("elapsed_s") or 0.0),
+            **human_gate_flags(),
+        }
+
+    started = time.monotonic()
+    _set_studio_job(
+        series_key,
+        episode_id,
+        status="running",
+        active_step=1,
+        detail="Preparing lesson content & reading source PDFs (first scan is cached)…",
+        started_at=started,
+        elapsed_s=0.0,
+        error=None,
+    )
+
+    def _progress(step: int, detail: str) -> None:
+        _set_studio_job(series_key, episode_id, active_step=step, detail=detail)
+
+    def _worker() -> None:
+        try:
+            res = run_studio_topic_pipeline(
+                project,
+                payload,
+                queue_render_fn=queue_render_fn,
+                _progress_cb=_progress,
+            )
+            _set_studio_job(
+                series_key,
+                episode_id,
+                status="done",
+                active_step=5,
+                detail=str(res.get("overall_status") or "done"),
+                elapsed_s=round(max(0.0, time.monotonic() - started), 1),
+                result=res,
+            )
+        except Exception as exc:
+            _set_studio_job(
+                series_key,
+                episode_id,
+                status="error",
+                detail=str(exc),
+                error=str(exc),
+                elapsed_s=round(max(0.0, time.monotonic() - started), 1),
+            )
+
+    threading.Thread(
+        target=_worker,
+        name=f"studio-run-{series_key}-{episode_id}",
+        daemon=True,
+    ).start()
+
+    steps = _build_pipeline_steps(
+        prepared=False,
+        ollama_state="pending",
+        ollama_note="Waiting for source preparation",
+        rebuilt=False,
+        render_state="pending",
+        render_note="Waiting for lesson slides",
+        qa_state="pending",
+        qa_note="Runs automatically after video render",
+    )
+    if steps:
+        steps[0]["state"] = "running"
+        steps[0]["detail"] = "Preparing lesson content & reading source PDFs (first scan is cached)…"
+    return {
+        "series": series_key,
+        "episode": episode_id,
+        "status": "running",
+        "overall_status": "preparing",
+        "active_step": 1,
+        "detail": "Preparing lesson content & reading source PDFs (first scan is cached)…",
+        "steps": steps,
+        **human_gate_flags(),
+    }
+
+
 def run_studio_topic_pipeline(
     project: Project,
     payload: Mapping[str, Any],
     *,
     queue_render_fn: Callable[[str, str, str], tuple[str | None, str | None]] | None = None,
+    _progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Run the unified VLP pipeline for a topic (Prepare -> Ollama -> Rebuild -> Render)."""
     series_key = str(payload.get("series") or "").strip()
@@ -605,6 +765,8 @@ def run_studio_topic_pipeline(
     tts = str(payload.get("tts") or "").strip()
 
     # Step 1: Prepare lesson content from sources/
+    if _progress_cb is not None:
+        _progress_cb(1, "Preparing lesson content & checking cached source PDFs…")
     try:
         prepared = prepare_objective_workspace(project, series_key, episode_id, force=False)
     except PrepWorkspaceError as exc:
@@ -614,6 +776,8 @@ def run_studio_topic_pipeline(
     missing_count = int(summary.get("missing") or 0)
 
     # Step 2: Optional Ollama auto-fill for MISSING fields only
+    if _progress_cb is not None:
+        _progress_cb(2, "Checking/auto-filling missing explanations…")
     ollama_state = "done"
     ollama_note = "All explanations already filled"
     if missing_count > 0:
@@ -647,6 +811,8 @@ def run_studio_topic_pipeline(
             ollama_note = f"{missing_count} field(s) missing (Ollama auto-fill turned off)"
 
     # Step 3: Backup if regenerating, then unified rebuild
+    if _progress_cb is not None:
+        _progress_cb(3, "Selecting visuals & building slides…")
     backup_info: dict[str, Any] | None = None
     vid = prepared.get("video") or {}
     if mode == "regenerate" and (vid.get("video_exists") or vid.get("lesson_exists")):
@@ -671,6 +837,8 @@ def run_studio_topic_pipeline(
         rebuild_note = exc.message
 
     # Step 4: Eligibility & Render queue
+    if _progress_cb is not None:
+        _progress_cb(4, "Queueing voiceover & 1080p MP4 render…")
     try:
         elig = check_video_production_eligibility(project, series_key, episode_id)
     except PrepWorkspaceError as exc:

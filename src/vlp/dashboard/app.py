@@ -124,6 +124,7 @@ from vlp.dashboard.studio import (
     get_studio_topic_status,
     list_studio_series,
     run_studio_topic_pipeline,
+    start_studio_topic_pipeline,
 )
 from vlp.dashboard.themes import (
     ThemeError,
@@ -1968,12 +1969,16 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     except (OSError, sqlite3.Error, WorkflowError):
                         return None, "Workflow unavailable."
 
+            use_background = bool(payload.get("background", True))
             try:
-                result = run_studio_topic_pipeline(project, payload, queue_render_fn=queue_render)
+                if use_background:
+                    result = start_studio_topic_pipeline(project, payload, queue_render_fn=queue_render)
+                else:
+                    result = run_studio_topic_pipeline(project, payload, queue_render_fn=queue_render)
             except StudioError as exc:
                 self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
                 return
-            status_code = 202 if result.get("status") == "queued" else 200
+            status_code = 202 if result.get("status") in {"queued", "running"} else 200
             self.json_reply(status_code, result)
         def json_reply(self, status: int, payload: dict) -> None:
             self.send(status, "application/json", json.dumps(payload).encode())
