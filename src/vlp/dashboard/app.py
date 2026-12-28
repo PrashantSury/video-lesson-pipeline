@@ -229,8 +229,15 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             )
             if redirect:
                 self.send_header("Location", redirect)
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                import logging
+
+                logging.getLogger("vlp.dashboard").debug(
+                    "Client disconnected before response completed: %s", self.path
+                )
 
         def valid_host(self) -> bool:
             return self.headers.get_all("Host") == [f"127.0.0.1:{cast(HTTPServer, self.server).server_port}"]

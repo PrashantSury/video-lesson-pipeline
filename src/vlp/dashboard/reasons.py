@@ -268,8 +268,34 @@ def read_qa_problems(ep_dir: Path) -> list[str]:
     return qa_problems(report) if isinstance(report, dict) else []
 
 
+def read_review_errors(ep_dir: Path, *, limit: int = 3) -> list[str]:
+    """Extract bullet lines from ``## Errors`` in review.md so Batch shows the exact cause."""
+    try:
+        text = (ep_dir / "review.md").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    errors: list[str] = []
+    seen: set[str] = set()
+    in_errors = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            in_errors = stripped.lower().startswith("## errors")
+            continue
+        if in_errors and stripped.startswith("- "):
+            item = stripped[2:].strip()
+            if item and item.lower() != "none":
+                clipped = _clip(item, 180)
+                if clipped not in seen:
+                    seen.add(clipped)
+                    errors.append(clipped)
+                    if len(errors) >= limit:
+                        break
+    return errors
+
+
 def workflow_reason(code: str | None, episode: str, series: Series | None = None) -> str | None:
-    """Explain a batch (workflow) reason code, adding real QA values when available."""
+    """Explain a batch (workflow) reason code, adding real QA/review details when available."""
     message = explain_code(code, episode)
     if code and (
         code.startswith("TEXTBOOK_")
@@ -293,4 +319,8 @@ def workflow_reason(code: str | None, episode: str, series: Series | None = None
         problems = read_qa_problems(series.episode_dir(episode))
         if problems:
             message = " ".join(problems)
+    if code in {"OVERFLOW", "INVALID_OUTPUT"} and series is not None:
+        review_errors = read_review_errors(series.episode_dir(episode))
+        if review_errors:
+            message = f"{message} Exact cause: {'; '.join(review_errors)}"
     return message
