@@ -17,28 +17,32 @@ def test_auto_routes_by_subject_with_safe_fallback() -> None:
         "hyperframes": {"available": True, "unavailable_reason": ""},
         "manim": {"available": True, "unavailable_reason": ""},
     }
+    # Auto stays on the full Pillow+FFmpeg compositor until optional engines
+    # implement visual_asset_plan, diagrams, icons, and full stage layouts.
     mr = visual_engine.resolve_visual_engine("auto", subject="marathi", availability=all_ready)
-    assert mr["resolved"] == "hyperframes"
-    assert mr["fallback_used"] is False
+    assert mr["resolved"] == "pillow_ffmpeg"
+    assert mr["preferred"] == "hyperframes"
 
     math = visual_engine.resolve_visual_engine("auto", subject="mathematics", availability=all_ready)
-    assert math["resolved"] == "manim"
-    assert math["fallback_used"] is False
+    assert math["resolved"] == "pillow_ffmpeg"
+    assert math["preferred"] == "manim"
 
-    # Math falls back to hyperframes before pillow_ffmpeg when only manim is missing.
-    no_manim = {**all_ready, "manim": {"available": False, "unavailable_reason": "not installed"}}
-    math_hf = visual_engine.resolve_visual_engine("auto", subject="mathematics", availability=no_manim)
-    assert math_hf["resolved"] == "hyperframes"
-    assert math_hf["fallback_used"] is True
-    assert "not installed" in math_hf["fallback_reason"]
+    # Explicit opt-in still selects the requested engine when available.
+    opt_hf = visual_engine.resolve_visual_engine("hyperframes", subject="marathi", availability=all_ready)
+    assert opt_hf["resolved"] == "hyperframes"
+    assert opt_hf["fallback_used"] is False
 
-    # Everything optional missing falls back safely to pillow_ffmpeg.
+    opt_manim = visual_engine.resolve_visual_engine("manim", subject="mathematics", availability=all_ready)
+    assert opt_manim["resolved"] == "manim"
+    assert opt_manim["fallback_used"] is False
+
+    # Missing optional engine requested explicitly falls back safely to pillow_ffmpeg.
     pillow_only = {
         "pillow_ffmpeg": {"available": True, "unavailable_reason": ""},
         "hyperframes": {"available": False, "unavailable_reason": "Node.js >= 22.19.0 required (found 22.16.0)."},
         "manim": {"available": False, "unavailable_reason": "not installed"},
     }
-    mr_fb = visual_engine.resolve_visual_engine("auto", subject="marathi", availability=pillow_only)
+    mr_fb = visual_engine.resolve_visual_engine("hyperframes", subject="marathi", availability=pillow_only)
     assert mr_fb["resolved"] == "pillow_ffmpeg"
     assert mr_fb["fallback_used"] is True
     assert "22.19.0" in mr_fb["fallback_reason"]

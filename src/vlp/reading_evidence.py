@@ -5,6 +5,17 @@ import re
 import textwrap
 from typing import Any
 
+_POEM_HINT_RE = re.compile(
+    r"(पुढील\s+कविता|खालील\s+कविता|कविता\s+वाचून|कवितेवर\s+आधारित|कवितेतील|कवितेत\s+आल"
+    r"|read\s+the\s+following\s+poem|based\s+on\s+the\s+poem)",
+    re.I,
+)
+
+
+def looks_like_poem(text: str) -> bool:
+    """Detect when a reading text explicitly declares itself as a poem."""
+    return bool(text and _POEM_HINT_RE.search(text))
+
 
 def material(record: dict[str, Any]) -> tuple[str, str]:
     for key in ("supporting_passage", "passage", "poem", "dialogue", "advertisement", "source_passage", "source_material"):
@@ -12,7 +23,10 @@ def material(record: dict[str, Any]) -> tuple[str, str]:
         lines = value if isinstance(value, list) else [value]
         text = "\n".join(x.strip() for x in lines if isinstance(x, str) and x.strip() and x.strip().upper() != "MISSING")
         if text:
-            return ("passage" if key == "supporting_passage" else key), text
+            kind = "passage" if key == "supporting_passage" else key
+            if kind in {"passage", "source_passage"} and looks_like_poem(text):
+                kind = "poem"
+            return kind, text
     return "", ""
 
 

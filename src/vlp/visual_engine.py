@@ -226,16 +226,14 @@ def resolve_visual_engine(
     )
     preferred, rec_reason = preferred_engine_for_subject(subject, concept_family)
 
-    candidates: list[str]
-    if raw == ENGINE_AUTO:
-        if preferred == ENGINE_MANIM:
-            candidates = [ENGINE_MANIM, ENGINE_HYPERFRAMES, ENGINE_PILLOW]
-        elif preferred == ENGINE_HYPERFRAMES:
-            candidates = [ENGINE_HYPERFRAMES, ENGINE_PILLOW]
-        else:
-            candidates = [ENGINE_PILLOW]
-    else:
-        candidates = [raw, ENGINE_PILLOW] if raw != ENGINE_PILLOW else [ENGINE_PILLOW]
+    # Keep auto on the full ChaiCode Pillow+FFmpeg compositor until optional
+    # engines (HyperFrames / Manim) support visual_asset_plan, diagrams, icons,
+    # and full stage layouts. Explicit engine selection remains opt-in.
+    candidates: list[str] = (
+        [ENGINE_PILLOW]
+        if raw in {ENGINE_AUTO, ENGINE_PILLOW}
+        else [raw, ENGINE_PILLOW]
+    )
 
     fallback_notes: list[str] = []
     for cand in candidates:

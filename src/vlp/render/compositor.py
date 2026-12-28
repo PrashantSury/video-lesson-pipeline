@@ -128,7 +128,18 @@ class Compositor:
         self.book = FontBook(style, theme_name, self.report)
         self.theme: Theme = make_theme(theme_name, self.book, self.W, self.H)
         self.logo = logo
-        self.labels = lesson.data.get("labels", {})
+        self.labels = dict(lesson.data.get("labels") or {})
+        if not self.labels and str(lesson.data.get("language") or "").strip().lower() == "mr":
+            self.labels = {
+                "answer": "उत्तर",
+                "option": "पर्याय",
+                "tip": "टीप",
+                "next": "पुढे",
+                "kinds": {
+                    "hook": "ओळख", "steps": "उपघटक", "flow": "युक्ती",
+                    "mcq": "सराव प्रश्न", "practice": "सराव", "recap": "उजळणी", "text": "",
+                },
+            }
         self.ctx = Ctx(self.theme, self.labels)
         self.margin = int(style.get("text", {}).get("safe_margin", 40))
 
@@ -209,7 +220,7 @@ class Compositor:
 
     def _timer(self, fr: Image.Image, remaining: float, total: float, th: Theme | None = None) -> None:
         d = ImageDraw.Draw(fr)
-        cx, cy, r = self.W - 190, 230, 70
+        cx, cy, r = self.W - 140, 148, 58
         ts = (th or self.theme).timer_style()
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=ts["fill"], outline=ts["outline"], width=8)
         frac = max(0.0, min(1.0, remaining / total))

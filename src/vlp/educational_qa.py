@@ -698,6 +698,7 @@ _OCR_NOISE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\s+\d{1,2}\.\s+(?:पुढील|खालील)"), "embedded next-question leak inside slide text"),
     (re.compile(r"(?:[0-9][\u0966-\u096F]|[\u0966-\u096F][0-9])"), "mixed ASCII/Devanagari OCR digits"),
     (re.compile(r"[\u0966-\u096F0-9]+%\)"), "stray OCR percentage-bracket noise"),
+    (re.compile(r"\?\s+[\u0966-\u096F0-9]{2,}\s*$", re.MULTILINE), "trailing OCR number after question mark"),
 )
 MAX_MCQ_OPTION_CHARS = 110
 _CONTRADICTORY_RIGHT_HINTS: tuple[str, ...] = (
@@ -743,7 +744,7 @@ def _is_comprehension_lesson(meta: Mapping[str, Any], lesson: Mapping[str, Any])
 def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[Finding]:
     """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations,
     plus Step 2 checks for OCR noise, self-contradictory MCQ rationales, filler examples, and missing passages."""
-    from vlp.reading_evidence import negative, unexplained_negative
+    from vlp.reading_evidence import looks_like_poem, negative, unexplained_negative
 
     findings: list[Finding] = []
     slides = [s for s in (lesson.get("slides") or []) if isinstance(s, Mapping)]
@@ -804,6 +805,15 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                     f"Slide {sid} contains {desc}. Clean source text before rendering.",
                 ))
 
+        if str(sl.get("stage") or "") == "source_material" and str(sl.get("source_kind") or "") == "passage":
+            src_txt = str(sl.get("source_passage") or "")
+            if looks_like_poem(src_txt):
+                findings.append(Finding(
+                    "mislabelled_source_kind",
+                    "blocking",
+                    f"Slide {sid} is labelled 'passage' (उतारा) but its text declares a poem (कविता).",
+                ))
+
         # Step 2: Instruction-only filler example detection.
         if str(sl.get("stage") or sl.get("section_id") or "") == "examples":
             for item in sl.get("points") or sl.get("body") or []:
@@ -861,6 +871,29 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                     "Comprehension lesson does not include a visible source "
                     "passage/poem/dialogue/advertisement for evidence-based solving.",
                 ))
+
+        # Flag duplicate placeholder content repeated between examples and practice slides.
+        example_items = {
+            item.strip()
+            for sl in slides
+            if str(sl.get("stage") or sl.get("section_id") or "") == "examples"
+            for item in (sl.get("points") or sl.get("body") or [])
+            if isinstance(item, str) and item.strip()
+        }
+        if example_items:
+            for sl in slides:
+                if str(sl.get("stage") or sl.get("section_id") or "") == "practice" and sl.get("kind") != "mcq":
+                    prac_items = {
+                        item.strip()
+                        for item in (sl.get("points") or sl.get("body") or [])
+                        if isinstance(item, str) and item.strip()
+                    }
+                    if prac_items and prac_items == example_items:
+                        findings.append(Finding(
+                            "duplicate_examples_practice",
+                            "review",
+                            f"Practice slide {sl.get('id') or '?'} repeats the exact items from the examples slide.",
+                        ))
 
         # Step 2/A: Never present a raw common mistake verbatim as a recommended revision takeaway.
         mistake_points: set[str] = set()
