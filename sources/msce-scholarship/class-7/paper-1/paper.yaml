@@ -7,12 +7,4 @@ subjects:
     questions: ''
     marks: ''
     weight_percent: null
-  english:
-    questions: ''
-    marks: ''
-    weight_percent: null
-  intelligence:
-    questions: ''
-    marks: ''
-    weight_percent: null
 topics: {}

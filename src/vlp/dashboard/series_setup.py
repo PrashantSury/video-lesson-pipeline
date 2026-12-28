@@ -16,6 +16,7 @@ import yaml  # type: ignore[import-untyped]
 from vlp.boards import BoardError, boards_root, canonical_subject, read_exam_book_sources, slug
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.media import IDENT
+from vlp.source_destinations import SUBJECT_KINDS
 from vlp.textbook import Contents, TextbookError, cached_contents, match_syllabus, syllabus_text
 
 log = logging.getLogger(__name__)
@@ -122,9 +123,15 @@ def catalog(project: Project) -> dict[str, Any]:
         for class_dir in _dirs(exam_dir):
             papers = []
             for paper_dir in _dirs(class_dir):
-                subjects = [{"key": s.name, "label": nice(s.name),
-                             "books": expected_books(root, exam_dir.name, class_dir.name, s.name)}
-                            for s in _dirs(paper_dir)]
+                paper_meta = _yaml(paper_dir / "paper.yaml")
+                declared = paper_meta.get("subjects")
+                allowed = set(declared.keys()) if isinstance(declared, dict) and declared else None
+                subjects = [
+                    {"key": s.name, "label": nice(s.name),
+                     "books": expected_books(root, exam_dir.name, class_dir.name, s.name)}
+                    for s in _dirs(paper_dir)
+                    if s.name not in SUBJECT_KINDS and (allowed is None or s.name in allowed)
+                ]
                 if subjects:
                     papers.append({"key": paper_dir.name, "label": nice(paper_dir.name), "subjects": subjects})
             if papers:

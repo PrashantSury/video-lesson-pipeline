@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -23,6 +24,16 @@ STATUS = ("verification_status", "classification_status", "indexing_status")
 CHANNEL = ("source_authority", "ingestion_method")
 VIEWS = {"all", "visual", "missing", "review", "history", *SUBJECT_KINDS}
 ACTIVE = {"processing", "queued", "pending", "downloaded"}
+DEFAULT_PAGE_SIZE = 10
+_INVENTORY_TTL_SECONDS = 15.0
+_INVENTORY_CACHE: dict[tuple[Path, int, int], tuple[float, list[Row]]] = {}
+
+
+def _stat_mtime_ns(path: Path) -> int:
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return 0
 
 
 @lru_cache(maxsize=1024)
@@ -56,13 +67,13 @@ def _index(path: Path, stamp: int, size: int) -> dict[str, Row]:
     return result
 
 
-def indexed(root: Path, path: Path, digest: str) -> Row:
+def indexed(root: Path, path: Path, digest: str | None) -> Row:
     try:
         owner = index_home(root, path)
         file = validate_relative_path(root, owner.relative_to(root) / "index.json")
         stat = file.stat()
         doc = _index(file, stat.st_mtime_ns, stat.st_size).get(path.relative_to(owner).as_posix())
-        if doc and doc["digest"] == digest:
+        if doc and (digest is None or doc["digest"] == digest):
             return doc
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         pass
@@ -115,14 +126,15 @@ def _local(root: Path, taken: set[str]) -> list[Row]:
         else:
             continue
         try:
-            digest = fingerprint(validate_relative_path(root, rel))
+            if not validate_relative_path(root, rel).is_file():
+                continue
         except (ValueError, OSError):
             continue
         rows.append(
             dict(
                 source_id="local-" + sha256_bytes(rel.as_posix().encode()),
                 relative_path=rel.as_posix(),
-                sha256=digest,
+                sha256=None,
                 scopes=[scope],
                 original_filename=file.name,
                 resource_type=scope["resource_type"],
@@ -134,7 +146,7 @@ def _local(root: Path, taken: set[str]) -> list[Row]:
     return rows
 
 
-def _resource(root: Path, item: Row) -> Row:
+def _resource(root: Path, item: Row, *, verify_digest: bool = False) -> Row:
     path = item["relative_path"]
     digest = item["sha256"]
     doc: Row = {}
@@ -142,13 +154,27 @@ def _resource(root: Path, item: Row) -> Row:
     try:
         file = validate_relative_path(root, path)
         if file.suffix.lower() == ".pdf" and file.is_file():
-            state = "changed" if fingerprint(file) != digest else "pending"
-            if state == "pending":
+            if digest is None:
+                if verify_digest:
+                    digest = fingerprint(file)
+                doc = indexed(root, file, digest)
+                state = "ready" if doc else "pending"
+            elif verify_digest:
+                state = "changed" if fingerprint(file) != digest else "pending"
+                if state == "pending":
+                    doc = indexed(root, file, digest)
+                    if item.get("indexing_status") == "failed":
+                        state = "failed"
+                    elif doc:
+                        state = "ready"
+            else:
                 doc = indexed(root, file, digest)
                 if item.get("indexing_status") == "failed":
                     state = "failed"
                 elif doc:
                     state = "ready"
+                else:
+                    state = "pending"
     except (OSError, ValueError):
         state = "unavailable"
     classification = item["classification_status"]
@@ -188,14 +214,22 @@ def _resource(root: Path, item: Row) -> Row:
     )
 
 
-def inventory(project: Project) -> list[Row]:
+def inventory(project: Project, *, verify_digest: bool = False) -> list[Row]:
     root = project.root / "sources"
-    catalog = SourceCatalog(project.output_dir / "source-catalog.sqlite", root, create=False)
+    catalog_path = project.output_dir / "source-catalog.sqlite"
+    store_path = project.output_dir / "dashboard-sources.sqlite"
+    cache_key = (project.root.resolve(), _stat_mtime_ns(catalog_path), _stat_mtime_ns(store_path))
+    now = time.monotonic()
+    if not verify_digest:
+        cached = _INVENTORY_CACHE.get(cache_key)
+        if cached and (now - cached[0]) < _INVENTORY_TTL_SECONDS:
+            return cached[1]
+    catalog = SourceCatalog(catalog_path, root, create=False)
     items = catalog.query()
     items.extend(_local(root, {i["relative_path"] for i in items}))
-    records = {item["source_id"]: _resource(root, item) for item in items}
-    by_digest = {row["digest"]: row for row in records.values()}
-    for job in SourceStore(project.output_dir / "dashboard-sources.sqlite", create=False).list():
+    records = {item["source_id"]: _resource(root, item, verify_digest=verify_digest) for item in items}
+    by_digest = {row["digest"]: row for row in records.values() if row["digest"]}
+    for job in SourceStore(store_path, create=False).list():
         if job["status"] == "cancelled":
             continue
         info = public_source(job)
@@ -240,7 +274,10 @@ def inventory(project: Project) -> list[Row]:
             proposed=info["proposed_path"],
             editable=staged and job["status"] in ("uploaded", "failed"),
         )
-    return list(records.values())
+    result = list(records.values())
+    if not verify_digest:
+        _INVENTORY_CACHE[cache_key] = (now, result)
+    return result
 
 
 def _matches(options: list[Row], keys: tuple[str, ...], filters: Row) -> bool:
@@ -316,7 +353,7 @@ def activity(root: Path, records: list[Row]) -> tuple[list[Row], list[Row]]:
 def library(project: Project, query: dict[str, list[str]]) -> Row:
     params = {k: v[0] for k, v in query.items()}
     view = params.get("view", "all")
-    size = int(params.get("size", "20"))
+    size = int(params.get("size", str(DEFAULT_PAGE_SIZE)))
     page = int(params.get("page", "1"))
     sort = params.get("sort", "name")
     if not 1 <= size <= 100 or page < 1 or view not in VIEWS or sort not in ("name", "newest", "status", "kind"):
@@ -374,8 +411,27 @@ def library(project: Project, query: dict[str, list[str]]) -> Row:
     )
     page = min(page, max(1, (len(rows) + size - 1) // size))
     result = []
+    root = project.root / "sources"
     for row in rows[(page - 1) * size : page * size]:
-        result.append({**{k: v for k, v in row.items() if k not in {"assets", "digest"}}, "visuals": len(row["assets"])})
+        verified_row = row
+        if row.get("digest") is None and row.get("preview") and not row.get("job") and row.get("kind") != "fetch":
+            item = {
+                "source_id": row["id"],
+                "relative_path": row["path"],
+                "sha256": None,
+                "scopes": row["scopes"],
+                "original_filename": row["name"],
+                "resource_type": row["kind"],
+                "verification_status": row.get("verification_status", "unverified"),
+                "classification_status": row.get("classification_status", "classified"),
+                "indexing_status": row.get("indexing_status", "pending"),
+                "provenance": row.get("channels"),
+            }
+            verified_row = _resource(root, item, verify_digest=True)
+        result.append({
+            **{k: v for k, v in verified_row.items() if k not in {"assets", "digest"}},
+            "visuals": len(verified_row["assets"]),
+        })
     series = []
     for file in sorted((project.root / "content/series").glob("*.yaml")):
         try:
@@ -411,7 +467,7 @@ def preview(project: Project, query: dict[str, list[str]]) -> bytes:
     if not row or number < 1 or asset < 0:
         raise ValueError("Unknown resource")
     path = validate_relative_path(root, row["path"])
-    if path.suffix.lower() != ".pdf" or sha256_file(path) != row["digest"]:
+    if path.suffix.lower() != ".pdf" or (row["digest"] is not None and sha256_file(path) != row["digest"]):
         raise ValueError("Changed source")
     if asset:
         item = row["assets"][asset - 1]

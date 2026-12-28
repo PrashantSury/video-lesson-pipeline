@@ -163,7 +163,7 @@ export async function showLibrary(container, current = () => true) {
   const rows = node("div",null,"lib-results");
   const pager = node("div",null,"lib-bar lib-pages");
   let revision=0, timer, debounce;
-  let state = {view:"all",page:1,size:20,sort:"name",q:""};
+  let state = {view:"all",page:1,size:10,sort:"name",q:""};
   const update = changes => {state={...state,page:1,...changes}; return load();};
   const search = node("input",null,"select");
   search.type = "search";
