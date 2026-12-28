@@ -56,6 +56,7 @@ from vlp.dashboard.slide_quick_actions import (
     build_storyboard_preview,
     list_quick_actions_for_slide,
 )
+from vlp.educational_qa import check_lesson_structure_and_explanations
 
 DEFAULT_RENDERER_ID = "pillow_ffmpeg"
 DEFAULT_EDITOR_ACTOR = "owner"
@@ -132,7 +133,9 @@ def _lesson_id_of(lesson: Mapping[str, Any], lesson_path: Path) -> str:
 
 def _extract_raw_slides(lesson: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Return raw slide dicts in order for both legacy slides and V2 beats lessons."""
-    container_key = "slides" if isinstance(lesson.get("slides"), list) else "beats"
+    container_key = next(
+        (key for key in ("slides", "chunks", "beats", "scenes") if isinstance(lesson.get(key), list)), "slides"
+    )
     raw_items = lesson.get(container_key)
     if not isinstance(raw_items, list):
         return []
@@ -140,7 +143,7 @@ def _extract_raw_slides(lesson: Mapping[str, Any]) -> list[dict[str, Any]]:
     for item in raw_items:
         if isinstance(item, Mapping):
             inner = item.get("slide")
-            if isinstance(inner, Mapping):
+            if isinstance(inner, Mapping) and "kind" not in item:
                 out.append(dict(inner))
             else:
                 out.append(dict(item))
@@ -269,6 +272,51 @@ def _serialized(fn: Callable[_P, _R]) -> Callable[_P, _R]:
     return guarded
 
 
+def _editor_diagnostics(
+    lesson: Mapping[str, Any], raw_slides: Sequence[Mapping[str, Any]], views: Sequence[EditableSlideView]
+) -> dict[str, Any]:
+    """Run shared QA against the same ordered slides and identities the drawer displays."""
+    slides = []
+    for raw, view in zip(raw_slides, views, strict=True):
+        slide = {**raw, "id": view.slide_id, "kind": raw.get("kind") or view.kind}
+        if "say" not in slide and "narration" in slide:
+            narration = slide["narration"]
+            slide["say"] = narration if isinstance(narration, list) else [narration]
+        slides.append(slide)
+    findings = check_lesson_structure_and_explanations({**lesson, "slides": slides})
+    targets = {view.slide_id for view in views}
+    items: list[dict[str, Any]] = []
+    for finding in findings:
+        message = finding.message
+        slide_id = ""
+        for marker in ("Slide ", "MCQ ", "Practice slide "):
+            if message.startswith(marker):
+                candidate = message.removeprefix(marker).partition(" ")[0]
+                if candidate in targets:
+                    slide_id = candidate
+                break
+        action = "Review the lesson content before building or rendering."
+        if slide_id:
+            action = "Open the affected slide and correct the reported content."
+        elif finding.code == "missing_required_stage":
+            action = "Add the missing teaching stage in Lesson Prep before editing slides."
+        items.append({
+            "code": finding.code,
+            "severity": finding.severity,
+            "message": message,
+            "slide_id": slide_id,
+            "action": action,
+        })
+    blocking = [item for item in items if item["severity"] == "blocking"]
+    review = [item for item in items if item["severity"] == "review"]
+    return {
+        "status": "blocked" if blocking else ("needs_review" if review else "ready"),
+        "blocking_count": len(blocking),
+        "review_count": len(review),
+        "items": items,
+    }
+
+
 @_serialized
 def load_lesson_editor_payload(
     lesson_path: str | Path,
@@ -309,6 +357,7 @@ def load_lesson_editor_payload(
         "theme": theme,
         "slide_count": len(slide_entries),
         "slides": slide_entries,
+        "diagnostics": _editor_diagnostics(lesson, raw_slides, views),
         "storyboard": storyboard,
         "edit_ledger": {
             "ledger_path": str(resolved_ledger_path),

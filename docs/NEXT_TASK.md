@@ -1,5 +1,18 @@
 # VLP — Current Direction & Next Tasks
 
+## 0A. Latest verified continuation (28 Dec 2026 — `main` `74eca85`)
+- `fix/contact-sheet-bugs` has been merged into `main`; the worktree was clean at the start of this slice.
+- Shared editor diagnostics now consume `educational_qa.check_lesson_structure_and_explanations()` through
+  `dashboard/sprint17_workflow.load_lesson_editor_payload()`. The editor payload exposes blocking/review counts,
+  actionable messages and slide targets; the UI can open an affected slide. No approval, signoff or upload behavior changed.
+- Follow-up verification on 28 Dec covered legacy slides, wrapped chunks, beats and scenes. The editor uses
+  its own canonical slide IDs for shared QA and suppresses unresolved navigation targets. Default-template
+  tests isolate subject configuration from local teacher templates. Production template priority is unchanged.
+- Full tracked working-copy snapshot yielded 2,714 passed and 25 skipped. Ruff, mypy (166 files), JS syntax,
+  doctor and a Node simulated-DOM navigation probe passed. Browser layout remains unverified.
+- **Next action:** extend the same shared diagnostics contract to missing-content repair actions and dynamic editor
+  fields, then run a synthetic dialogue/MCQ repair flow through save, rebuild, render and QA.
+
 Last updated: 2026-12-26 (branch `main`, HEAD `3b07f4d`, unstaged local edit preserved in `content/series/class4-scholarship-marathi.yaml`)
 
 ## 0. Controlling Execution Checkpoint (26 Dec 2026 — `main` `3b07f4d`)

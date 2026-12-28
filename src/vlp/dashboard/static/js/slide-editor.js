@@ -72,13 +72,16 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
   statusBar.setAttribute("role", "status");
   statusBar.setAttribute("aria-live", "polite");
 
+  const diagnosticsBox = node("section", null, "slide-editor-diagnostics");
+  diagnosticsBox.setAttribute("aria-label", "Lesson quality diagnostics");
+
   const body = node("div", null, "slide-editor-layout");
   const listCol = node("nav", null, "slide-editor-list");
   listCol.setAttribute("aria-label", "Lesson slides");
   const formCol = node("div", null, "slide-editor-form");
   body.append(listCol, formCol);
 
-  modal.append(header, statusBar, body);
+  modal.append(header, statusBar, diagnosticsBox, body);
   modal.onclose = () => modal.remove();
   document.body.append(modal);
   if (typeof modal.showModal === "function") modal.showModal();
@@ -91,6 +94,38 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
   function setStatus(text, isError = false) {
     statusBar.textContent = text;
     statusBar.setAttribute("role", isError ? "alert" : "status");
+  }
+
+  function renderDiagnostics() {
+    diagnosticsBox.replaceChildren();
+    const diagnostics = lessonPayload?.diagnostics || {};
+    const items = Array.isArray(diagnostics.items) ? diagnostics.items : [];
+    diagnosticsBox.append(node("h3", "Quality diagnostics"));
+    if (!items.length) {
+      diagnosticsBox.append(node("p", "No deterministic educational blockers or review items found."));
+      return;
+    }
+    const summary = `${diagnostics.blocking_count || 0} blocking · ${diagnostics.review_count || 0} needs review`;
+    diagnosticsBox.append(node("p", summary, "slide-editor-diagnostics-summary"));
+    const list = node("ul", null, "slide-editor-diagnostics-list");
+    for (const item of items) {
+      const li = node("li");
+      li.append(node("strong", `${item.severity || "review"}: ${item.code || "diagnostic"}`));
+      li.append(node("p", item.message || "Review this diagnostic."));
+      li.append(node("small", item.action || "Review the lesson content."));
+      if (item.slide_id && lessonPayload.slides?.some(s => s.slide_id === item.slide_id)) {
+        const openBtn = node("button", "Open affected slide", "btn");
+        openBtn.type = "button";
+        openBtn.addEventListener("click", () => {
+          activeSlideId = item.slide_id;
+          renderSlideList();
+          renderSlideForm();
+        });
+        li.append(openBtn);
+      }
+      list.append(li);
+    }
+    diagnosticsBox.append(list);
   }
 
   function renderSlideForm() {
@@ -375,6 +410,7 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
       lessonPayload = await jsonGet("/api/v2/editor/lesson?" + qp.toString());
       subtitle.textContent = `${lessonPayload.slide_count || 0} slides · Theme: ${lessonPayload.theme || "chai_hybrid"}`;
       activeSlideId = preserveSlideId || lessonPayload.slides?.[0]?.slide_id || null;
+      renderDiagnostics();
       renderSlideList();
       renderSlideForm();
       if (keepStatus) setStatus(keepStatus);

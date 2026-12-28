@@ -1,5 +1,22 @@
 # Dashboard handover
 
+## 28 Dec 2026 — shared editor diagnostics
+
+The Slide Editor now consumes the existing deterministic educational validator through
+`dashboard/sprint17_workflow.load_lesson_editor_payload()`. The `/api/v2/editor/lesson`
+response includes `diagnostics.status`, blocking/review counts, messages, resolution guidance
+and an optional affected `slide_id`; the UI renders a quality-diagnostics panel and can open a
+targeted slide. This is additive and does not enable approval, signoff or upload.
+
+Regression coverage checks second-slide navigation targets and corrected content on reload across
+slides, wrapped chunks, beats and scenes. Both new and existing lesson files use the same read-only
+diagnostic projection. No CLI, renderer, series-specific rule, approval or migration change was needed.
+The packaged-default test now isolates project configuration from private templates.
+
+Full suite in a tracked working-copy snapshot passed (2,714 passed, 25 skipped). Ruff, mypy, doctor,
+JS syntax and a Node simulated-DOM click probe passed. Browser layout remains unverified.
+The QA message prefix supplies optional navigation targets, so keep target tests aligned with wording.
+
 [Planner Concept B (B.1–B.6)](../planner-redesign/PROGRESS.md) is **complete** and pushed to `main` (`d1fd6db..a14eff8`). 70 focused pytest cases, all 10 Node DOM suites, Ruff, and mypy (107 files) pass. Owner manual browser checks remain open for additional widths, dark mode, zoom and assistive technology. No API or approval changes.
 
 ## Batch History

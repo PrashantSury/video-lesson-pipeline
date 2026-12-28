@@ -275,6 +275,40 @@ def test_load_v2_beats_lesson_editor_payload(tmp_path: Path) -> None:
     _assert_no_cli_commands(payload)
 
 
+@pytest.mark.parametrize("container", ["slides", "beats", "chunks", "scenes"])
+def test_editor_targets_second_slide_and_rechecks_repairs(tmp_path: Path, container: str) -> None:
+    path = tmp_path / "lesson.json"
+    second = {"slide_id": "second", "kind": "concept", "explanation": "MISSING"}
+    items = [{"id": "first", "kind": "hook"}, second]
+    lesson = {"lesson_id": "probe", container: [{"slide": s} for s in items] if container == "chunks" else items}
+    path.write_text(json.dumps(lesson), encoding="utf-8")
+    payload = load_lesson_editor_payload(path)
+    report = payload["diagnostics"]
+    assert report["status"] == "blocked"
+    assert report["items"][0]["slide_id"] == payload["slides"][1]["slide_id"] == "second"
+    assert json.loads(path.read_text(encoding="utf-8")) == lesson
+    second["explanation"] = "Each value increases by two."
+    path.write_text(json.dumps(lesson), encoding="utf-8")
+    assert load_lesson_editor_payload(path)["diagnostics"]["status"] == "ready"
+
+
+def test_editor_payload_exposes_shared_quality_diagnostics(tmp_path: Path) -> None:
+    lesson_path = tmp_path / "incomplete.json"
+    lesson_path.write_text(json.dumps({
+        "lesson_id": "msce-c4-marathi-ep01",
+        "title": "संवाद आकलन",
+        "meta": {"lesson_mode": "syllabus_concept", "concept_family": "comprehension_dialogue"},
+        "slides": [{"id": "hook", "kind": "hook", "title": "ओळख", "say": ["सुरुवात"]}],
+    }, ensure_ascii=False), encoding="utf-8")
+
+    payload = load_lesson_editor_payload(lesson_path)
+
+    assert payload["diagnostics"]["status"] == "blocked"
+    assert payload["diagnostics"]["blocking_count"] >= 1
+    assert any(item["code"] == "missing_required_stage" for item in payload["diagnostics"]["items"])
+    assert any(item["code"] == "missing_source_passage" for item in payload["diagnostics"]["items"])
+
+
 def test_http_get_editor_lesson_by_path_and_by_lesson_id(live_dashboard) -> None:
     port = live_dashboard["port"]
     code1, data1 = _http_get_json(
