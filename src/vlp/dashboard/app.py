@@ -256,12 +256,23 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             now = time.time()
             try:
                 if path == "/api/planner":
+                    from vlp.dashboard.cache import get_cached
+
                     page = PlannerPage.parse(query)
-                    discover_series_from_sources(project)
-                    self.send(
-                        200, "application/json",
-                        json.dumps(Plan(project, query.get("series", [""])[0]).snapshot(page)).encode(),
+                    s_key = query.get("series", [""])[0]
+                    force_refresh = query.get("refresh", [""])[0] == "1"
+
+                    def _load_planner() -> dict[str, Any]:
+                        discover_series_from_sources(project)
+                        return Plan(project, s_key).snapshot(page)
+
+                    payload_obj = get_cached(
+                        f"planner:{s_key}:{page}",
+                        _load_planner,
+                        ttl=15.0,
+                        force=force_refresh,
                     )
+                    self.send(200, "application/json", json.dumps(payload_obj).encode())
                     return
                 if path == "/api/batches":
                     filters = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
@@ -308,7 +319,13 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     }).encode())
                     return
                 if path == "/api/setup/catalog":
-                    self.send(200, "application/json", json.dumps(catalog(project)).encode())
+                    from vlp.dashboard.cache import get_cached
+
+                    self.send(
+                        200,
+                        "application/json",
+                        json.dumps(get_cached("setup:catalog", lambda: catalog(project), ttl=30.0)).encode(),
+                    )
                     return
                 if path in ("/api/setup/chapters", "/api/setup/files"):
                     key = query.get("series", [""])[0]
@@ -2419,6 +2436,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         plan = Plan(project, fields.get("series", [""])[0])
                         run_id = plan.change({k: v[0] for k, v in fields.items()})
                     if not run_id:
+                        from vlp.dashboard.cache import invalidate_cache
+
+                        invalidate_cache()
                         if planner_api:
                             fresh = Plan(project, plan.key).snapshot(page)
                             self.send(200, "application/json", json.dumps({

@@ -159,8 +159,10 @@ def _topic_missing_count(series: Series, episode_id: str) -> int:
     if tpl_path is None:
         return 0
     try:
-        raw = yaml.safe_load(tpl_path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+        from vlp.config import load_yaml
+
+        raw = load_yaml(tpl_path)
+    except (ConfigError, OSError, yaml.YAMLError):
         return 0
     if not isinstance(raw, Mapping):
         return 0
