@@ -754,6 +754,7 @@ def validate_practice_mcq_draft(
         "why_right": why_right,
         "why_wrong": clean_ww,
         "source": "ai_practice_draft",
+        "paper_ref": "ai_practice_draft",
     }
     if supporting:
         draft["supporting_passage"] = supporting

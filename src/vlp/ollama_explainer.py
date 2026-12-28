@@ -300,9 +300,13 @@ def find_missing_explanations(lesson_data: dict[str, Any]) -> list[dict[str, Any
                 slots.append({"field": f"{sec}.{lkey}", "section": sec, "key": lkey, "is_list": True})
             if is_missing(data.get("explanation")):
                 slots.append({"field": f"{sec}.explanation", "section": sec, "key": "explanation"})
+            if sec == "common_mistake" and is_missing(data.get("revision_tip")):
+                slots.append({"field": "common_mistake.revision_tip", "section": sec, "key": "revision_tip"})
         elif data is None and sec in ("concept", "common_mistake"):
             slots.append({"field": f"{sec}.{lkey}", "section": sec, "key": lkey, "is_list": True})
             slots.append({"field": f"{sec}.explanation", "section": sec, "key": "explanation"})
+            if sec == "common_mistake":
+                slots.append({"field": "common_mistake.revision_tip", "section": sec, "key": "revision_tip"})
     mcqs = tpl.get("mcqs")
     if isinstance(mcqs, list):
         for idx, mcq in enumerate(mcqs):

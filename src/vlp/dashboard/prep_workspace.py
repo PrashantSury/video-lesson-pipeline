@@ -619,6 +619,7 @@ _MCQ_FIELDS: frozenset[str] = frozenset({
     "q", "options", "answer", "method", "why_right", "why_wrong",
     "supporting_passage", "supporting_passage_source",
     "evidence_sentences", "evidence_quote",
+    "paper_ref", "question_ref",
 })
 _TOP_LEVEL_SOURCE_FIELDS: frozenset[str] = frozenset({
     "passage", "source_passage", "poem", "dialogue", "advertisement", "supporting_passage",
@@ -831,6 +832,18 @@ def build_field_diagnostics(
                 "severity": "blocking",
                 "code": "missing_answer",
                 "message": f"Question {n} has no selected answer option.",
+            })
+        has_paper_ref = not _is_missing_value(m.get("paper_ref"))
+        has_qref = isinstance(m.get("question_ref"), Mapping) and bool(m["question_ref"].get("key"))
+        if not has_paper_ref and not has_qref:
+            diagnostics.append({
+                "field": f"mcqs[{n}].paper_ref",
+                "severity": "blocking",
+                "code": "missing_paper_ref",
+                "message": (
+                    f"Question {n} has no paper_ref or question_ref "
+                    "(use 'ai_practice_draft' for AI practice questions or paper ref like '2026-A Q12')."
+                ),
             })
         why_right = str(m.get("why_right") or "").strip()
         if (

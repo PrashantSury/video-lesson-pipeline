@@ -525,6 +525,26 @@ export function renderObjectiveDetail(data, handlers = {}) {
       list: true,
       rows: 4,
     });
+    const ansVal = mcq?.answer;
+    const ansStr = (ansVal != null && String(ansVal).toUpperCase() !== "MISSING") ? String(ansVal) : "";
+    editableFields.push({
+      key: `mcqs[${n}].answer`,
+      label: `Question ${n} — Correct option number`,
+      value: ansStr,
+      selectOptions: Array.from({length: Math.max(opts.length, 4)}, (_, i) => String(i + 1)),
+      isInt: true,
+    });
+    const qref = mcq?.question_ref;
+    const qrefHint = (qref && typeof qref === "object" && qref.key)
+      ? `Linked official answer key: ${qref.key} Q${qref.q}`
+      : "Use 'ai_practice_draft' for AI-drafted practice questions or a past-paper ref (e.g. 2026-A Q12).";
+    editableFields.push({
+      key: `mcqs[${n}].paper_ref`,
+      label: `Question ${n} — Source / paper reference`,
+      value: mcq?.paper_ref || "",
+      hint: qrefHint,
+      rows: 1,
+    });
     editableFields.push(
       {key: `mcqs[${n}].method`, label: `Question ${n} — Solving method`, value: mcq?.method || ""},
       {key: `mcqs[${n}].why_right`, label: `Question ${n} — Why the answer is right`, value: mcq?.why_right || ""},
@@ -547,6 +567,11 @@ export function renderObjectiveDetail(data, handlers = {}) {
         label: `Question ${n} — Why option ${optNo} is wrong`,
         value: mcq?.why_wrong?.[String(optNo)] || "",
       });
+    });
+    editableFields.push({
+      key: `__remove_mcq_${idx}`,
+      removeMcqIndex: idx,
+      label: `Remove Question ${n}`,
     });
   });
 
@@ -571,8 +596,29 @@ export function renderObjectiveDetail(data, handlers = {}) {
 
   let needsAttentionCount = 0;
   const inputs = new Map();
+  const initialValues = new Map();
   const listKeys = new Set(editableFields.filter(f => f.list).map(f => f.key));
+  const intKeys = new Set(editableFields.filter(f => f.isInt).map(f => f.key));
   for (const field of editableFields) {
+    if (field.removeMcqIndex != null) {
+      const rmIdx = field.removeMcqIndex;
+      const rmRow = el("div", null, "prep-actions-row");
+      const rmBtn = el("button", field.label, "btn btn-compact");
+      rmBtn.type = "button";
+      rmBtn.dataset.removeMcqIndex = String(rmIdx);
+      rmBtn.addEventListener("click", () => {
+        if (!window.confirm(`Remove Question ${rmIdx + 1} from this lesson?`)) return;
+        const remaining = existingMcqs.filter((_, i) => i !== rmIdx);
+        handlers.onSaveEdits?.({
+          edits: {mcqs: remaining},
+          reviewer: reviewerInput.value.trim() || "teacher",
+          save_to_bank: false,
+        });
+      });
+      rmRow.append(rmBtn);
+      form.append(rmRow);
+      continue;
+    }
     const resolvedStatus = lookupFieldStatus(statuses, field.key) || (
       field.reading || (field.value && field.value !== "MISSING") ? "DETERMINISTICALLY_PREPARED" : (field.required ? "MISSING" : "NEEDS_REVIEW")
     );
@@ -585,17 +631,31 @@ export function renderObjectiveDetail(data, handlers = {}) {
     const inputId = "prep-field-" + field.key.replace(/[^a-zA-Z0-9_-]/g, "_");
     lbl.htmlFor = inputId;
     head.append(lbl, statusBadge(resolvedStatus));
-    const ta = el("textarea", null, "prep-textarea");
-    ta.id = inputId;
-    ta.name = field.key;
-    ta.rows = field.rows || 3;
-    ta.value = field.value === "MISSING" ? "" : String(field.value || "");
-    ta.placeholder = field.hint || "Write teacher explanation here…";
-    inputs.set(field.key, ta);
+    const normInit = field.value === "MISSING" ? "" : String(field.value || "").trim();
+    let control;
+    if (Array.isArray(field.selectOptions)) {
+      const sel = el("select", null, "select");
+      sel.id = inputId;
+      sel.name = field.key;
+      sel.add(new Option("Select answer…", ""));
+      for (const opt of field.selectOptions) sel.add(new Option(`Option ${opt}`, opt));
+      sel.value = normInit;
+      control = sel;
+    } else {
+      const ta = el("textarea", null, "prep-textarea");
+      ta.id = inputId;
+      ta.name = field.key;
+      ta.rows = field.rows || 3;
+      ta.value = field.value === "MISSING" ? "" : String(field.value || "");
+      ta.placeholder = field.hint || "Write teacher explanation here…";
+      control = ta;
+    }
+    inputs.set(field.key, control);
+    initialValues.set(field.key, normInit);
     group.append(head);
     if (field.reading) {
       group.append(el("p", field.reading, "prep-note"));
-      ta.placeholder = "Copy exact lines from the reading above or leave empty for automatic matching.";
+      control.placeholder = "Copy exact lines from the reading above or leave empty for automatic matching.";
     }
     const fieldDiags = diagByField.get(field.key) || [];
     for (const fd of fieldDiags) {
@@ -603,7 +663,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
       msg.dataset.diagnosticCode = fd.code || "";
       group.append(msg);
     }
-    group.append(ta);
+    group.append(control);
     form.append(group);
   }
 
@@ -758,15 +818,22 @@ export function renderObjectiveDetail(data, handlers = {}) {
   form.addEventListener("submit", event => {
     event.preventDefault();
     const edits = {};
-    for (const [k, ta] of inputs.entries()) {
-      const trimmed = ta.value.trim();
-      const prevRaw = editableFields.find(f => f.key === k)?.value;
-      const hadPrev = Boolean(prevRaw && String(prevRaw).trim() && String(prevRaw).trim().toUpperCase() !== "MISSING");
+    for (const [k, ctrl] of inputs.entries()) {
+      const trimmed = String(ctrl.value || "").trim();
+      const initVal = initialValues.get(k) || "";
+      // Only send modified fields so untouched AI drafts keep their 'Needs teacher review' badge.
+      if (trimmed === initVal) continue;
       if (!trimmed) {
-        if (hadPrev) edits[k] = listKeys.has(k) ? [] : "";
+        if (initVal) edits[k] = listKeys.has(k) ? [] : "";
         continue;
       }
-      edits[k] = listKeys.has(k) ? trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : trimmed;
+      if (listKeys.has(k)) {
+        edits[k] = trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      } else if (intKeys.has(k) && /^\d+$/.test(trimmed)) {
+        edits[k] = Number(trimmed);
+      } else {
+        edits[k] = trimmed;
+      }
     }
     for (const d of newMcqDrafts) {
       const prefix = `mcqs[${d.n}]`;
