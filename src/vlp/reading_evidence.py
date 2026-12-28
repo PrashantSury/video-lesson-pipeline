@@ -10,11 +10,58 @@ _POEM_HINT_RE = re.compile(
     r"|read\s+the\s+following\s+poem|based\s+on\s+the\s+poem)",
     re.I,
 )
+_DIALOGUE_HINT_RE = re.compile(
+    r"(पुढील\s+संवाद|खालील\s+संवाद|संवाद\s+वाचून|संवादावर\s+आधारित"
+    r"|read\s+the\s+following\s+dialogue|based\s+on\s+the\s+dialogue)",
+    re.I,
+)
+_SPEAKER_LINE_RE = re.compile(r"^[\u0900-\u097FA-Za-z][^:\n]{0,28}\s*:\s+\S+")
+_AD_HINT_RE = re.compile(
+    r"(पुढील\s+जाहिरात|खालील\s+जाहिरात|जाहिरात\s+वाचून|जाहिरातीवर\s+आधारित"
+    r"|read\s+the\s+following\s+advertisement|based\s+on\s+the\s+advertisement)",
+    re.I,
+)
+_AD_CUE_RE = re.compile(r"(संपर्क|किंमत|सवलत|ऑफर|पत्ता|दूरध्वनी|मो\.?\s*क्र|प्रवेश\s+सुरू|discount|contact|offer)", re.I)
+_BOILERPLATE_LINE_RE = re.compile(
+    r"^\s*(?:प्रश्[\u200d\u200c]?न\s*क्र\.?\s*\d*"
+    r"|\d+\s*(?:ते|to|-|–)\s*\d+\s*साठी\s*सूचना.*"
+    r"|सूचना\s*:.*"
+    r"|Q\.?\s*(?:No\.?\s*)?\d+\s*(?:to|-|–)\s*\d+.*)$",
+    re.I,
+)
 
 
 def looks_like_poem(text: str) -> bool:
     """Detect when a reading text explicitly declares itself as a poem."""
     return bool(text and _POEM_HINT_RE.search(text))
+
+
+def looks_like_dialogue(text: str) -> bool:
+    """Detect dialogue by explicit instruction or multiple speaker:line turns."""
+    if not text:
+        return False
+    if _DIALOGUE_HINT_RE.search(text):
+        return True
+    speaker_lines = sum(1 for ln in text.splitlines() if _SPEAKER_LINE_RE.match(ln.strip()))
+    return speaker_lines >= 2
+
+
+def looks_like_advertisement(text: str) -> bool:
+    """Detect advertisement by explicit instruction or multiple ad cues."""
+    if not text:
+        return False
+    if _AD_HINT_RE.search(text):
+        return True
+    return len(_AD_CUE_RE.findall(text)) >= 2
+
+
+def strip_exam_boilerplate(lines: list[str]) -> list[str]:
+    """Drop leading exam header/instruction lines when actual reading lines follow."""
+    idx = 0
+    while idx < len(lines) and _BOILERPLATE_LINE_RE.match(lines[idx].strip()):
+        idx += 1
+    cleaned = lines[idx:]
+    return cleaned if cleaned else lines
 
 
 def material(record: dict[str, Any]) -> tuple[str, str]:
@@ -24,8 +71,13 @@ def material(record: dict[str, Any]) -> tuple[str, str]:
         text = "\n".join(x.strip() for x in lines if isinstance(x, str) and x.strip() and x.strip().upper() != "MISSING")
         if text:
             kind = "passage" if key == "supporting_passage" else key
-            if kind in {"passage", "source_passage"} and looks_like_poem(text):
-                kind = "poem"
+            if kind in {"passage", "source_passage"}:
+                if looks_like_poem(text):
+                    kind = "poem"
+                elif looks_like_advertisement(text):
+                    kind = "advertisement"
+                elif looks_like_dialogue(text):
+                    kind = "dialogue"
             return kind, text
     return "", ""
 

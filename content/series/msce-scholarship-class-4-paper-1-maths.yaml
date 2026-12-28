@@ -1,4 +1,3 @@
-# Created from the Planner (New series). Lessons are added from the Planner.
 name: msce-scholarship-class-4-paper-1-maths
 language: mr
 audience: Class 4 students preparing for MSCE Scholarship (Std 4 PSE / Std 7 UPS;
@@ -12,4 +11,374 @@ sources:
   class: class-4
   paper: paper-1
   subject: maths
-episodes: []
+episodes:
+- id: st-1-1
+  syllabus_objective_id: '1.1'
+  unit: संख्याज्ञान
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.1 आंतरराष्ट्रीय संख्याचिन्हे वाचन व लेखन
+  subtopic: आंतरराष्ट्रीय संख्याचिन्हे वाचन व लेखन
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-2
+  syllabus_objective_id: '1.2'
+  unit: संख्याज्ञान
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.2 पाच अंकांपर्यंतच्या संख्यांचे वाचन व लेखन
+  subtopic: पाच अंकांपर्यंतच्या संख्यांचे वाचन व लेखन
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-3
+  syllabus_objective_id: '1.3'
+  unit: संख्याज्ञान
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.3 अंकांची दर्शनी किंमत, स्थानिक किंमत, विस्तारित मांडणी
+  subtopic: अंकांची दर्शनी किंमत, स्थानिक किंमत, विस्तारित मांडणी
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-4
+  syllabus_objective_id: '1.4'
+  unit: संख्याज्ञान
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.4 मोठ्यात मोठी व लहानात लहान संख्या
+  subtopic: मोठ्यात मोठी व लहानात लहान संख्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-5
+  syllabus_objective_id: '1.5'
+  unit: संख्याज्ञान
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.5 संख्यांचा चढता क्रम व उतरता क्रम, तुलना
+  subtopic: संख्यांचा चढता क्रम व उतरता क्रम, तुलना
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-6
+  syllabus_objective_id: '1.6'
+  unit: संख्याज्ञान
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.6 1 ते 100 संख्यावर आधारित प्रश्न.
+  subtopic: 1 ते 100 संख्यावर आधारित प्रश्न.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-7
+  syllabus_objective_id: '1.7'
+  unit: संख्याज्ञान
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.7 सम, विषम संख्या
+  subtopic: सम, विषम संख्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-8
+  syllabus_objective_id: '1.8'
+  unit: संख्याज्ञान
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.8 1 ते 100 मधील मूळ, संयुक्त, त्रिकोणी व चौरस संख्या
+  subtopic: 1 ते 100 मधील मूळ, संयुक्त, त्रिकोणी व चौरस संख्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-2-1
+  syllabus_objective_id: '2.1'
+  unit: संख्यांवरील क्रिया
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.1 बेरीज (पाच अंकी संख्यापर्यंत) हातच्याची बेरीज, शाब्दिक उदाहरणे.
+  subtopic: बेरीज (पाच अंकी संख्यापर्यंत) हातच्याची बेरीज, शाब्दिक उदाहरणे.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-2-2
+  syllabus_objective_id: '2.2'
+  unit: संख्यांवरील क्रिया
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.2 वजाबाकी (पाच अंकी संख्यापर्यंत) हातच्याची वजाबाकी, शाब्दिक उदाहरणे.
+  subtopic: वजाबाकी (पाच अंकी संख्यापर्यंत) हातच्याची वजाबाकी, शाब्दिक उदाहरणे.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-2-3
+  syllabus_objective_id: '2.3'
+  unit: संख्यांवरील क्रिया
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.3 गुणाकार (तीन अंकी गुणिले दोन अंकी संख्यापर्यंत) शाब्दिक उदाहरणे.
+  subtopic: गुणाकार (तीन अंकी गुणिले दोन अंकी संख्यापर्यंत) शाब्दिक उदाहरणे.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-2-4
+  syllabus_objective_id: '2.4'
+  unit: संख्यांवरील क्रिया
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.4 भागाकार (तीन अंकी भागिले दोन अंकी संख्यापर्यंत) शाब्दिक उदाहरणे.
+  subtopic: भागाकार (तीन अंकी भागिले दोन अंकी संख्यापर्यंत) शाब्दिक उदाहरणे.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-3-1
+  syllabus_objective_id: '3.1'
+  unit: अपूर्णांक
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.1 अपूर्णांकाचे अर्थ, वाचन व लेखन.
+  subtopic: अपूर्णांकाचे अर्थ, वाचन व लेखन.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-3-2
+  syllabus_objective_id: '3.2'
+  unit: अपूर्णांक
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.2 व्यवहारी अपूर्णांक - समच्छेद अपूर्णांक, भिन्नच्छेद अपूर्णांक, अपूर्णांकाचा
+    लहानमोठेपणा, चढता उतरता क्रम.
+  subtopic: व्यवहारी अपूर्णांक - समच्छेद अपूर्णांक, भिन्नच्छेद अपूर्णांक, अपूर्णांकाचा
+    लहानमोठेपणा, चढता उतरता क्रम.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-3-3
+  syllabus_objective_id: '3.3'
+  unit: अपूर्णांक
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.3 अंशाधिक, छेदाधिक व पूर्णांकयुक्त अपूर्णांक, तुलना व परस्पर रुपांतर.
+  subtopic: अंशाधिक, छेदाधिक व पूर्णांकयुक्त अपूर्णांक, तुलना व परस्पर रुपांतर.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-1
+  syllabus_objective_id: '4.1'
+  unit: मापन / महत्त्वमापन
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.1 लांबी, वस्तुमान, धारकता एककाचे परस्पर रुपांतर, बेरीज, वजाबाकी व शाब्दिक
+    उदाहरणे
+  subtopic: लांबी, वस्तुमान, धारकता एककाचे परस्पर रुपांतर, बेरीज, वजाबाकी व शाब्दिक
+    उदाहरणे
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-2
+  syllabus_objective_id: '4.2'
+  unit: मापन / महत्त्वमापन
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: '4.2 कालमापन : घड्याळ (मध्यान्हपूर्व, माध्यान्होत्तर) तास, मिनिटे परस्पर
+    रुपांतर'
+  subtopic: 'कालमापन : घड्याळ (मध्यान्हपूर्व, माध्यान्होत्तर) तास, मिनिटे परस्पर रुपांतर'
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-3
+  syllabus_objective_id: '4.3'
+  unit: मापन / महत्त्वमापन
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.3 दिनदर्शिका
+  subtopic: दिनदर्शिका
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-4
+  syllabus_objective_id: '4.4'
+  unit: मापन / महत्त्वमापन
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.4 कागदमापन
+  subtopic: कागदमापन
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-5
+  syllabus_objective_id: '4.5'
+  unit: मापन / महत्त्वमापन
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.5 नाणी - नोटा (रुपये-पैसे) परस्पर रुपांतर, मूलभूत क्रियांवर आधारित शाब्दिक
+    उदाहरणे.
+  subtopic: नाणी - नोटा (रुपये-पैसे) परस्पर रुपांतर, मूलभूत क्रियांवर आधारित शाब्दिक
+    उदाहरणे.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-5-1
+  syllabus_objective_id: '5.1'
+  unit: आकृतिबंध
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.1 भौमितिक आकार
+  subtopic: भौमितिक आकार
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-5-2
+  syllabus_objective_id: '5.2'
+  unit: आकृतिबंध
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.2 संख्या
+  subtopic: संख्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-5-3
+  syllabus_objective_id: '5.3'
+  unit: आकृतिबंध
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.3 विविध मुक्तहस्त आकृत्या
+  subtopic: विविध मुक्तहस्त आकृत्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-1
+  syllabus_objective_id: '6.1'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.1 कोन व त्यांचे प्रकार (काटकोन, लघुकोन, विशालकोन)
+  subtopic: कोन व त्यांचे प्रकार (काटकोन, लघुकोन, विशालकोन)
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-2
+  syllabus_objective_id: '6.2'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.2 सममिती
+  subtopic: सममिती
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-3
+  syllabus_objective_id: '6.3'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: '6.3 शिरोबिंदू, बाजू : त्रिकोण, चौरस, आयत'
+  subtopic: 'शिरोबिंदू, बाजू : त्रिकोण, चौरस, आयत'
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-4
+  syllabus_objective_id: '6.4'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: '6.4 वर्तुळ : त्रिज्या, जीवा, व्यास, केंद्र, कड (परीघ), अंतर्भाग, बाह्यभाग'
+  subtopic: 'वर्तुळ : त्रिज्या, जीवा, व्यास, केंद्र, कड (परीघ), अंतर्भाग, बाह्यभाग'
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-5
+  syllabus_objective_id: '6.5'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.5 परिमिती - त्रिकोण, आयत, चौरस
+  subtopic: परिमिती - त्रिकोण, आयत, चौरस
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-6
+  syllabus_objective_id: '6.6'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.6 क्षेत्रफळ - आयत, चौरस
+  subtopic: क्षेत्रफळ - आयत, चौरस
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-7
+  syllabus_objective_id: '6.7'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.7 त्रिमिती वस्तू व घडणी
+  subtopic: त्रिमिती वस्तू व घडणी
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-8
+  syllabus_objective_id: '6.8'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.8 दंडगोल, शंकू व गोल (कडा व कोपरे)
+  subtopic: दंडगोल, शंकू व गोल (कडा व कोपरे)
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-9
+  syllabus_objective_id: '6.9'
+  unit: भूमिती
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.9 इष्टिकाचिती व घन (कडा, शिरोबिंदू, पृष्ठे)
+  subtopic: इष्टिकाचिती व घन (कडा, शिरोबिंदू, पृष्ठे)
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-7-1
+  syllabus_objective_id: '7.1'
+  unit: चित्रालेख
+  unit_weight: 6.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.1 चित्ररूप माहितीचे आकलन
+  subtopic: चित्ररूप माहितीचे आकलन
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
+  syllabus_verification_status: verified_local_source

@@ -107,3 +107,77 @@ def test_compositor_defaults_to_marathi_labels_when_missing(monkeypatch: object)
     comp = Compositor(lesson, style, "chai")
     assert comp.labels["answer"] == "उत्तर"
     assert comp.labels["option"] == "पर्याय"
+
+
+def test_material_detects_dialogue_and_advertisement_and_strips_boilerplate() -> None:
+    dlg = {"supporting_passage": "प्रश्‍न क्र. 12\nआई: कुठे गेला होतास?\nराजू: बागेत खेळायला."}
+    kind, _ = reading_evidence.material(dlg)
+    assert kind == "dialogue"
+
+    ad = {"supporting_passage": "पुस्तक प्रदर्शन!\nसवलत: २०% सूट\nसंपर्क: ९८७६५४३२१०"}
+    kind_ad, _ = reading_evidence.material(ad)
+    assert kind_ad == "advertisement"
+
+    cleaned = reading_evidence.strip_exam_boilerplate([
+        "प्रश्‍न क्र.",
+        "18 ते 20 साठी सूचना : पुढील कविता वाचून उत्तरे निवडा.",
+        "झुकझुक जाई कोकणची राणी",
+        "डौलानं धावते घाटवळणांनी।।",
+    ])
+    assert cleaned == ["झुकझुक जाई कोकणची राणी", "डौलानं धावते घाटवळणांनी।।"]
+
+
+def test_qa_catches_english_ui_leak_and_weak_why_wrong() -> None:
+    lesson = {
+        "language": "mr",
+        "meta": {"lesson_mode": "syllabus_concept"},
+        "slides": [
+            {
+                "id": "s04-mcq-1",
+                "stage": "mcq",
+                "kind": "mcq",
+                "language": "mr",
+                "q": "कोकणची राणी कोणाला म्हटले आहे?",
+                "options": ["गाडी", "बाग", "मुलगी", "रेल्वे"],
+                "answer": 4,
+                "method": "कवितेतील ओळ शोधा.",
+                "why_right": "रेल्वे योग्य उत्तर आहे.",
+                "why_wrong": {
+                    "1": "हे चुकीचे आहे.",
+                    "2": "याचा संदर्भ जुळत नाही आणि अर्थ नाही.",
+                    "3": "याचा संदर्भ जुळत नाही आणि अर्थ नाही.",
+                },
+                "why_steps": [{"cue": "ans", "kind": "right", "text": "Answer: Option (4) रेल्वे"}],
+            }
+        ],
+    }
+    codes = {f.code for f in educational_qa.check_lesson_structure_and_explanations(lesson)}
+    assert "english_ui_leak" in codes
+    assert "weak_wrong_rationale" in codes
+
+
+def test_exam_lesson_uses_custom_string_practice_items() -> None:
+    from vlp import exam_lesson
+
+    tpl = {
+        "concept": {"heading": "संकल्पना", "points": ["कवितेतील अर्थ समजून घ्या."], "explanation": "स्पष्टीकरण."},
+        "examples": {"heading": "उदाहरणे", "items": ["झुकझुक → रेल्वे"], "explanation": "जोडी."},
+        "common_mistake": {"heading": "चूक", "points": ["घाई करू नका."], "explanation": "तपासा."},
+        "practice": {
+            "heading": "स्वतंत्र सराव — स्वतः तपासा",
+            "items": ["कवितेतील फळे मोजा.", "मुख्य कल्पना लिहा."],
+            "explanation": "स्वतः विचार करा.",
+        },
+        "mcqs": [],
+    }
+    lesson = exam_lesson.build_syllabus_concept_lesson(
+        tpl,
+        syllabus_row={"id": "1.2", "objective": "कविता", "unit_weight": 24.0},
+        source_inventory=[],
+        language="mr",
+        subject="marathi",
+    )
+    prac = next(s for s in lesson["slides"] if s.get("id") == "s05-practice")
+    assert prac["heading"] == "स्वतंत्र सराव — स्वतः तपासा"
+    assert prac["points"] == ["कवितेतील फळे मोजा.", "मुख्य कल्पना लिहा."]
+

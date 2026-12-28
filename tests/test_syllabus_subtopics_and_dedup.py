@@ -38,6 +38,36 @@ def test_msce_class4_marathi_has_all_28_official_subtopics_and_weights() -> None
     assert st_2_2["textbook_role"] == "examples_only"
 
 
+def test_msce_class4_maths_has_all_33_official_subtopics_and_weights() -> None:
+    rows = syllabus.official_syllabus_rows("msce-scholarship", "class-4", "paper-1", "maths")
+    assert len(rows) == 33
+
+    ids = [r["id"] for r in rows]
+    assert len(ids) == len(set(ids)), "Every Maths syllabus sub-topic must appear exactly once"
+
+    unit_weights = {r["topic"]: r["unit_weight"] for r in rows}
+    assert unit_weights == {
+        "संख्याज्ञान": 16.0,
+        "संख्यांवरील क्रिया": 20.0,
+        "अपूर्णांक": 12.0,
+        "मापन / महत्त्वमापन": 20.0,
+        "आकृतिबंध": 8.0,
+        "भूमिती": 18.0,
+        "चित्रालेख": 6.0,
+    }
+    assert sum(unit_weights.values()) == 100.0
+
+    geom_ids = [r["id"] for r in rows if r["topic"] == "भूमिती"]
+    assert geom_ids == [f"6.{i}" for i in range(1, 10)]
+
+    episodes = syllabus.syllabus_episodes_for_scope("msce-scholarship", "class-4", "paper-1", "maths")
+    assert len(episodes) == 33
+    assert all(ep["textbook_role"] == "examples_only" for ep in episodes)
+    st_3_1 = next(ep for ep in episodes if ep["syllabus_objective_id"] == "3.1")
+    assert st_3_1["id"] == "st-3-1"
+    assert "अपूर्णांक" in st_3_1["subtopic"]
+
+
 def test_syllabus_episodes_for_scope_creates_one_video_per_subtopic() -> None:
     episodes = syllabus.syllabus_episodes_for_scope("msce-scholarship", "class-4", "paper-1", "marathi")
     assert len(episodes) == 28

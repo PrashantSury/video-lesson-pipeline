@@ -701,6 +701,16 @@ _OCR_NOISE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\?\s+[\u0966-\u096F0-9]{2,}\s*$", re.MULTILINE), "trailing OCR number after question mark"),
 )
 MAX_MCQ_OPTION_CHARS = 110
+_ENGLISH_UI_LEAK_RE = re.compile(
+    r"\b(?:Answer\s*:\s*Option|Why\s+Option\s*\(\d+\)\s*Is\s+Wrong|Solving\s+Method"
+    r"|Common\s+Mistake|Independent\s+Practice|Quick\s+Revision)\b",
+    re.I,
+)
+_BARE_WRONG_FILLERS: frozenset[str] = frozenset({
+    "चुकीचे आहे", "चुकीचे आहे.", "चुकीचा आहे", "चुकीचा आहे.",
+    "हे चुकीचे आहे", "हे चुकीचे आहे.", "अयोग्य आहे", "अयोग्य आहे.",
+    "wrong", "incorrect", "this is wrong", "this is incorrect",
+})
 _CONTRADICTORY_RIGHT_HINTS: tuple[str, ...] = (
     "चुकीचा आहे",
     "चुकीचे आहे",
@@ -770,12 +780,32 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                 ))
         why_wrong = sl.get("why_wrong")
         if isinstance(why_wrong, Mapping):
+            seen_ww: dict[str, list[str]] = {}
             for opt_k, opt_v in why_wrong.items():
-                if not str(opt_v or "").strip() or str(opt_v).strip().upper() == "MISSING":
+                ww_clean = str(opt_v or "").strip()
+                if not ww_clean or ww_clean.upper() == "MISSING":
                     findings.append(Finding(
                         "missing_explanation",
                         "blocking",
                         f"Slide {sid} has MISSING why_wrong explanation for option {opt_k}.",
+                    ))
+                    continue
+                if ww_clean.lower() in _BARE_WRONG_FILLERS:
+                    findings.append(Finding(
+                        "weak_wrong_rationale",
+                        "review",
+                        f"Slide {sid} option {opt_k} why_wrong is a bare filler with no reason: '{ww_clean}'.",
+                    ))
+                norm_ww = " ".join(ww_clean.lower().split())
+                if len(norm_ww) >= 12:
+                    seen_ww.setdefault(norm_ww, []).append(str(opt_k))
+            for norm_ww, keys in seen_ww.items():
+                if len(keys) >= 2:
+                    findings.append(Finding(
+                        "weak_wrong_rationale",
+                        "review",
+                        f"Slide {sid} repeats the identical why_wrong rationale for options {', '.join(keys)}: "
+                        f"'{norm_ww[:80]}'.",
                     ))
         for line in sl.get("say") or []:
             if isinstance(line, str) and "MISSING" in line.upper().split():
@@ -797,6 +827,14 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                 text_blobs.extend(str(item) for item in lval if isinstance(item, str) and item.strip())
         text_blobs.extend(str(step.get("text") or "") for step in sl.get("why_steps") or [] if isinstance(step, dict))
         combined_text = " \n ".join(text_blobs)
+        # Slice 2: Flag English UI label leaks on Marathi/Hindi slides.
+        slide_lang = str(sl.get("language") or lesson.get("language") or "").strip().lower()
+        if slide_lang in {"mr", "hi"} and _ENGLISH_UI_LEAK_RE.search(combined_text):
+            findings.append(Finding(
+                "english_ui_leak",
+                "review",
+                f"Slide {sid} ({slide_lang}) contains untranslated English UI label text.",
+            ))
         for pat, desc in _OCR_NOISE_PATTERNS:
             if pat.search(combined_text):
                 findings.append(Finding(

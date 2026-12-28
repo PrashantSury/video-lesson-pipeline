@@ -1834,7 +1834,7 @@ def build_syllabus_concept_lesson(
     complexity = str(template.get("concept_complexity") or syllabus_row.get("concept_complexity") or "medium")
     raw_depth = template.get("depth_profile") or syllabus_row.get("depth_profile")
     depth_profile = str(raw_depth) if raw_depth else None
-    from vlp.reading_evidence import excerpts, material, negative, reading_lines
+    from vlp.reading_evidence import excerpts, material, negative, reading_lines, strip_exam_boilerplate
 
     main_source = material(template)
     sources = {material(q) for group in ("mcqs", "practice") for q in template.get(group) or [] if isinstance(q, dict)}
@@ -2092,7 +2092,7 @@ def build_syllabus_concept_lesson(
         if not raw_source_text:
             raw_source_kind, raw_source_text = main_source
         if raw_source_text and raw_source_text != previous_source:
-            src_lines = reading_lines(raw_source_kind, raw_source_text)
+            src_lines = strip_exam_boilerplate(reading_lines(raw_source_kind, raw_source_text))
             chunk_size = 6 if raw_source_kind == "poem" else 4
             src_chunks = [src_lines[i : i + chunk_size] for i in range(0, len(src_lines), chunk_size)] or [src_lines]
             _labels = _source_kind_labels_mr if language == "mr" else _source_kind_labels_en
@@ -2364,10 +2364,27 @@ def build_syllabus_concept_lesson(
 
     # Stage 5: Independent student-attempt practice (only from verified existing content, never fabricated)
     if not transfer and style_obj.include_practice and not ex_miss and ex_items:
-        practice_items = [str(it).strip() for it in ex_items[:2] if str(it).strip() and str(it).strip() != "MISSING"]
+        raw_prac_block = template.get("practice")
+        custom_prac_items: list[str] = []
+        custom_prac_heading = ""
+        custom_prac_lead = ""
+        if isinstance(raw_prac_block, dict):
+            custom_prac_heading = str(raw_prac_block.get("heading") or "").strip()
+            custom_prac_lead = str(raw_prac_block.get("explanation") or "").strip()
+            raw_p_list = raw_prac_block.get("items")
+            if isinstance(raw_p_list, list):
+                custom_prac_items = [
+                    str(it).strip() for it in raw_p_list
+                    if isinstance(it, str) and str(it).strip() and str(it).strip().upper() != "MISSING"
+                ]
+        practice_items = (
+            custom_prac_items[:3]
+            if custom_prac_items
+            else [str(it).strip() for it in ex_items[:2] if str(it).strip() and str(it).strip() != "MISSING"]
+        )
         if practice_items:
-            p_heading = "स्वतंत्र सराव" if language == "mr" else "Independent Practice"
-            p_lead = leads.get("practice") or (
+            p_heading = custom_prac_heading or ("स्वतंत्र सराव" if language == "mr" else "Independent Practice")
+            p_lead = custom_prac_lead or leads.get("practice") or (
                 "आता या प्रश्नांचा स्वतः विचार करून प्रयत्न करा."
                 if language == "mr" else "Now try these on your own during the pause."
             )

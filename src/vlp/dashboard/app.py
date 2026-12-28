@@ -597,6 +597,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             if post_path == "/api/studio/topics/run":
                 self.post_studio_topic_run()
                 return
+            if post_path == "/api/syllabus/parse":
+                self.post_syllabus_parse()
+                return
+            if post_path == "/api/syllabus/save":
+                self.post_syllabus_save()
+                return
             # Drain bounded bodies before early denials so Windows can deliver the HTTP status.
             try:
                 body_limit = 96 * 1024 if post_path == "/api/planner" else (
@@ -1809,6 +1815,85 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.json_reply(exc.status, {"error": exc.message})
                 return
             self.json_reply(200, result)
+
+        def post_syllabus_parse(self) -> None:
+            import base64
+
+            from vlp.syllabus_import import parse_syllabus_bytes
+
+            payload = self._read_source_json(max_bytes=22 * 1024 * 1024)
+            if payload is None:
+                return
+            filename = str(payload.get("filename") or "syllabus").strip()
+            raw_b64 = payload.get("content_base64")
+            raw_text = payload.get("content_text")
+            try:
+                if isinstance(raw_b64, str) and raw_b64:
+                    data = base64.b64decode(raw_b64, validate=True)
+                elif isinstance(raw_text, str):
+                    data = raw_text.encode("utf-8")
+                else:
+                    raise ValueError("Upload a syllabus file (PDF, Excel .xlsx, CSV, JSON, or TXT).")
+                result = parse_syllabus_bytes(filename, data)
+            except (ValueError, OSError) as exc:
+                self.json_reply(400, {"error": str(exc)})
+                return
+            self.json_reply(200, result)
+
+        def post_syllabus_save(self) -> None:
+            from vlp.dashboard.cache import invalidate_cache
+            from vlp.dashboard.series_setup import (
+                SetupError,
+                ensure_series_from_sources,
+                sync_series_syllabus_episodes,
+            )
+            from vlp.lesson import LessonError
+            from vlp.syllabus import save_syllabus_json
+
+            payload = self._read_source_json(max_bytes=4 * 1024 * 1024)
+            if payload is None:
+                return
+            exam = str(payload.get("exam") or "").strip()
+            klass = str(payload.get("class") or "").strip()
+            paper = str(payload.get("paper") or "").strip()
+            subject = str(payload.get("subject") or "").strip()
+            language = str(payload.get("language") or "").strip() or None
+            spec = payload.get("spec")
+            if not all((exam, klass, paper, subject)):
+                self.json_reply(400, {"error": "Select exam, class, paper, and subject first."})
+                return
+            if not isinstance(spec, dict):
+                self.json_reply(400, {"error": "Missing syllabus specification."})
+                return
+            sources_root = (project.root / "sources").resolve()
+            syl_path = (sources_root / exam / klass / paper / subject / "syllabus" / "syllabus.json").resolve()
+            if not syl_path.is_relative_to(sources_root):
+                self.json_reply(400, {"error": "Invalid syllabus scope path."})
+                return
+            try:
+                saved = save_syllabus_json(syl_path, spec)
+                series_key = str(payload.get("series_key") or "").strip()
+                notes: list[str] = []
+                if not series_key:
+                    series_key, _created, _msg = ensure_series_from_sources(
+                        project, exam, klass, paper, subject, language=language, populate_syllabus=True
+                    )
+                if series_key:
+                    notes = sync_series_syllabus_episodes(project, series_key)
+            except (LessonError, SetupError, OSError, ValueError) as exc:
+                self.json_reply(400, {"error": str(exc)})
+                return
+            invalidate_cache()
+            total_subtopics = sum(len(u.get("subtopics") or []) for u in saved.get("units") or [])
+            self.json_reply(200, {
+                "ok": True,
+                "series": series_key,
+                "syllabus_path": str(syl_path.relative_to(project.root)),
+                "unit_count": len(saved.get("units") or []),
+                "subtopic_count": total_subtopics,
+                "notes": notes,
+                "message": f"Saved syllabus ({total_subtopics} sub-topics) and synced {series_key}.",
+            })
 
         def post_studio_series_create(self) -> None:
             from vlp.dashboard.cache import invalidate_cache

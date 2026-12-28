@@ -115,7 +115,130 @@ export function newSeriesPanel(onCreated) {
     });
     const textbooks = el("div", null, "planner-new-books-box");
     textbooks.append(el("strong", "Textbooks for this subject"), books);
-    box.append(examLabel, classLabel, paperLabel, subjectLabel, languageLabel, textbooks, create);
+
+    // Optional format-agnostic syllabus upload (PDF / Excel .xlsx / CSV / JSON / TXT)
+    const sylBox = el("div", null, "planner-syllabus-import");
+    sylBox.append(el("strong", "Official syllabus (optional — PDF, Excel .xlsx, CSV, JSON, TXT)"));
+    const sylInput = document.createElement("input");
+    sylInput.type = "file";
+    sylInput.id = "planner-syllabus-file";
+    sylInput.accept = ".pdf,.xlsx,.csv,.json,.txt,.md";
+    const sylParseBtn = el("button", "Parse syllabus", "btn");
+    sylParseBtn.type = "button";
+    sylParseBtn.id = "planner-syllabus-parse";
+    const sylStatus = el("p", "", "planner-setup-status");
+    const sylPreview = el("div", null, "planner-syllabus-preview");
+    let parsedSyllabus = null;
+
+    function renderSyllabusPreview() {
+      sylPreview.replaceChildren();
+      if (!parsedSyllabus || !Array.isArray(parsedSyllabus.units)) return;
+      const totalW = parsedSyllabus.units.reduce((acc, u) => acc + (Number(u.weight) || 0), 0);
+      const count = parsedSyllabus.units.reduce((acc, u) => acc + (u.subtopics?.length || 0), 0);
+      const summary = el(
+        "p",
+        `Units: ${parsedSyllabus.units.length} · Sub-topics: ${count} · Total weight: ${Math.round(totalW * 100) / 100}%`,
+        "planner-setup-status",
+      );
+      sylPreview.append(summary);
+      for (const warn of parsedSyllabus.warnings || []) {
+        const wp = el("p", warn, "planner-setup-problem");
+        wp.setAttribute("role", "alert");
+        sylPreview.append(wp);
+      }
+      const list = el("ul", null, "planner-chapter-list");
+      parsedSyllabus.units.forEach((u, ui) => {
+        const li = el("li", null, "planner-chapter");
+        const titleIn = document.createElement("input");
+        titleIn.type = "text";
+        titleIn.value = u.title || "";
+        titleIn.setAttribute("aria-label", `Unit ${ui + 1} title`);
+        titleIn.addEventListener("input", () => { u.title = titleIn.value; });
+        const weightIn = document.createElement("input");
+        weightIn.type = "number";
+        weightIn.step = "0.5";
+        weightIn.style.width = "72px";
+        weightIn.value = String(u.weight ?? 0);
+        weightIn.setAttribute("aria-label", `Unit ${ui + 1} weight`);
+        weightIn.addEventListener("input", () => {
+          u.weight = Number(weightIn.value) || 0;
+          const tw = parsedSyllabus.units.reduce((acc, x) => acc + (Number(x.weight) || 0), 0);
+          summary.textContent = `Units: ${parsedSyllabus.units.length} · Sub-topics: ${count} · Total weight: ${Math.round(tw * 100) / 100}%`;
+        });
+        const subsArea = document.createElement("textarea");
+        subsArea.rows = Math.min(6, Math.max(2, (u.subtopics || []).length));
+        subsArea.style.width = "100%";
+        subsArea.value = (u.subtopics || []).map(st => st.title).join("\n");
+        subsArea.addEventListener("input", () => {
+          u.subtopics = subsArea.value.split("\n").map(t => t.trim()).filter(Boolean)
+            .map((title, si) => ({id: `${u.id || ui + 1}.${si + 1}`, title}));
+        });
+        li.append(titleIn, document.createTextNode(" Weight %: "), weightIn, subsArea);
+        list.append(li);
+      });
+      if (parsedSyllabus.units.length) {
+        const saveBtn = el("button", "Save syllabus & create/sync series", "btn btn-primary");
+        saveBtn.type = "button";
+        saveBtn.id = "planner-syllabus-save";
+        saveBtn.addEventListener("click", async () => {
+          saveBtn.disabled = true;
+          sylStatus.textContent = "Saving syllabus and syncing lessons…";
+          try {
+            const res = await fetch("/api/syllabus/save", {
+              method: "POST",
+              headers: {"Content-Type": "application/json", "X-VLP-CSRF": csrfToken()},
+              body: JSON.stringify({
+                token: csrfToken(),
+                exam: exam.value,
+                class: klass.value,
+                paper: paper.value,
+                subject: subject.value,
+                language: language.value,
+                spec: {source: parsedSyllabus.source_name || "syllabus.json", units: parsedSyllabus.units},
+              }),
+            }).then(json);
+            sylStatus.textContent = res.message;
+            onCreated(res.series, res);
+          } catch (err) {
+            sylStatus.textContent = err.message;
+            sylStatus.setAttribute("role", "alert");
+            saveBtn.disabled = false;
+          }
+        });
+        sylPreview.append(list, saveBtn);
+      }
+    }
+
+    sylParseBtn.addEventListener("click", async () => {
+      const file = sylInput.files?.[0];
+      if (!file) {
+        sylStatus.textContent = "Choose a syllabus file first.";
+        return;
+      }
+      sylParseBtn.disabled = true;
+      sylStatus.textContent = `Parsing ${file.name}…`;
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+        const b64 = btoa(binary);
+        parsedSyllabus = await fetch("/api/syllabus/parse", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-VLP-CSRF": csrfToken()},
+          body: JSON.stringify({token: csrfToken(), filename: file.name, content_base64: b64}),
+        }).then(json);
+        sylStatus.textContent = `Parsed ${parsedSyllabus.row_count} sub-topics from ${parsedSyllabus.source_name}. Review below before saving.`;
+        renderSyllabusPreview();
+      } catch (err) {
+        sylStatus.textContent = err.message;
+        sylStatus.setAttribute("role", "alert");
+      } finally {
+        sylParseBtn.disabled = false;
+      }
+    });
+    sylBox.append(sylInput, sylParseBtn, sylStatus, sylPreview);
+
+    box.append(examLabel, classLabel, paperLabel, subjectLabel, languageLabel, textbooks, sylBox, create);
   }).catch(error => {
     status.textContent = error.message;
     status.setAttribute("role", "alert");

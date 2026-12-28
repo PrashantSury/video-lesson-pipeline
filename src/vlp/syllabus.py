@@ -131,6 +131,94 @@ OFFICIAL_SYLLABI: dict[tuple[str, str, str, str], dict[str, Any]] = {
             },
         ],
     },
+    ("msce-scholarship", "class-4", "paper-1", "maths"): {
+        "source": "pse-std4-marathi-medium-maths-syllabus.pdf",
+        "subject_weight": 100.0,
+        "units": [
+            {
+                "id": "1",
+                "title": "संख्याज्ञान",
+                "weight": 16.0,
+                "subtopics": [
+                    ("1.1", "आंतरराष्ट्रीय संख्याचिन्हे वाचन व लेखन"),
+                    ("1.2", "पाच अंकांपर्यंतच्या संख्यांचे वाचन व लेखन"),
+                    ("1.3", "अंकांची दर्शनी किंमत, स्थानिक किंमत, विस्तारित मांडणी"),
+                    ("1.4", "मोठ्यात मोठी व लहानात लहान संख्या"),
+                    ("1.5", "संख्यांचा चढता क्रम व उतरता क्रम, तुलना"),
+                    ("1.6", "1 ते 100 संख्यावर आधारित प्रश्न."),
+                    ("1.7", "सम, विषम संख्या"),
+                    ("1.8", "1 ते 100 मधील मूळ, संयुक्त, त्रिकोणी व चौरस संख्या"),
+                ],
+            },
+            {
+                "id": "2",
+                "title": "संख्यांवरील क्रिया",
+                "weight": 20.0,
+                "subtopics": [
+                    ("2.1", "बेरीज (पाच अंकी संख्यापर्यंत) हातच्याची बेरीज, शाब्दिक उदाहरणे."),
+                    ("2.2", "वजाबाकी (पाच अंकी संख्यापर्यंत) हातच्याची वजाबाकी, शाब्दिक उदाहरणे."),
+                    ("2.3", "गुणाकार (तीन अंकी गुणिले दोन अंकी संख्यापर्यंत) शाब्दिक उदाहरणे."),
+                    ("2.4", "भागाकार (तीन अंकी भागिले दोन अंकी संख्यापर्यंत) शाब्दिक उदाहरणे."),
+                ],
+            },
+            {
+                "id": "3",
+                "title": "अपूर्णांक",
+                "weight": 12.0,
+                "subtopics": [
+                    ("3.1", "अपूर्णांकाचे अर्थ, वाचन व लेखन."),
+                    ("3.2", "व्यवहारी अपूर्णांक - समच्छेद अपूर्णांक, भिन्नच्छेद अपूर्णांक, अपूर्णांकाचा लहानमोठेपणा, चढता उतरता क्रम."),
+                    ("3.3", "अंशाधिक, छेदाधिक व पूर्णांकयुक्त अपूर्णांक, तुलना व परस्पर रुपांतर."),
+                ],
+            },
+            {
+                "id": "4",
+                "title": "मापन / महत्त्वमापन",
+                "weight": 20.0,
+                "subtopics": [
+                    ("4.1", "लांबी, वस्तुमान, धारकता एककाचे परस्पर रुपांतर, बेरीज, वजाबाकी व शाब्दिक उदाहरणे"),
+                    ("4.2", "कालमापन : घड्याळ (मध्यान्हपूर्व, माध्यान्होत्तर) तास, मिनिटे परस्पर रुपांतर"),
+                    ("4.3", "दिनदर्शिका"),
+                    ("4.4", "कागदमापन"),
+                    ("4.5", "नाणी - नोटा (रुपये-पैसे) परस्पर रुपांतर, मूलभूत क्रियांवर आधारित शाब्दिक उदाहरणे."),
+                ],
+            },
+            {
+                "id": "5",
+                "title": "आकृतिबंध",
+                "weight": 8.0,
+                "subtopics": [
+                    ("5.1", "भौमितिक आकार"),
+                    ("5.2", "संख्या"),
+                    ("5.3", "विविध मुक्तहस्त आकृत्या"),
+                ],
+            },
+            {
+                "id": "6",
+                "title": "भूमिती",
+                "weight": 18.0,
+                "subtopics": [
+                    ("6.1", "कोन व त्यांचे प्रकार (काटकोन, लघुकोन, विशालकोन)"),
+                    ("6.2", "सममिती"),
+                    ("6.3", "शिरोबिंदू, बाजू : त्रिकोण, चौरस, आयत"),
+                    ("6.4", "वर्तुळ : त्रिज्या, जीवा, व्यास, केंद्र, कड (परीघ), अंतर्भाग, बाह्यभाग"),
+                    ("6.5", "परिमिती - त्रिकोण, आयत, चौरस"),
+                    ("6.6", "क्षेत्रफळ - आयत, चौरस"),
+                    ("6.7", "त्रिमिती वस्तू व घडणी"),
+                    ("6.8", "दंडगोल, शंकू व गोल (कडा व कोपरे)"),
+                    ("6.9", "इष्टिकाचिती व घन (कडा, शिरोबिंदू, पृष्ठे)"),
+                ],
+            },
+            {
+                "id": "7",
+                "title": "चित्रालेख",
+                "weight": 6.0,
+                "subtopics": [
+                    ("7.1", "चित्ररूप माहितीचे आकलन"),
+                ],
+            },
+        ],
+    },
 }
 
 
@@ -183,6 +271,118 @@ def _rows_from_registered_syllabus(spec: dict[str, Any], *, local_source_present
     return rows
 
 
+def normalize_syllabus_spec(raw: dict[str, Any], *, default_source: str = "syllabus.json") -> dict[str, Any]:
+    """Validate and normalize a syllabus JSON spec with units, weights, and subtopics."""
+    if not isinstance(raw, dict):
+        raise LessonError("Syllabus JSON must be an object.")
+    raw_units = raw.get("units")
+    if not isinstance(raw_units, list) or not raw_units:
+        raise LessonError("Syllabus JSON must contain a non-empty 'units' list.")
+    units: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for u_idx, unit in enumerate(raw_units, 1):
+        if not isinstance(unit, dict):
+            continue
+        u_title = str(unit.get("title") or unit.get("topic") or "").strip()
+        if not u_title:
+            raise LessonError(f"Unit #{u_idx} is missing a title.")
+        u_id = str(unit.get("id") or u_idx).strip()
+        try:
+            u_weight = float(unit.get("weight") or 0.0)
+        except (TypeError, ValueError) as exc:
+            raise LessonError(f"Unit '{u_title}' has an invalid weight.") from exc
+        raw_subs = unit.get("subtopics")
+        subs: list[tuple[str, str] | tuple[str, str, float | None]] = []
+        if isinstance(raw_subs, list) and raw_subs:
+            for s_idx, item in enumerate(raw_subs, 1):
+                if isinstance(item, dict):
+                    st_id = str(item.get("id") or f"{u_id}.{s_idx}").strip()
+                    st_title = str(item.get("title") or item.get("subtopic") or item.get("objective") or "").strip()
+                    st_w_raw = item.get("weight")
+                    st_w: float | None = float(str(st_w_raw)) if st_w_raw not in (None, "") else None
+                elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                    st_id = str(item[0]).strip()
+                    st_title = str(item[1]).strip()
+                    st_w = float(item[2]) if len(item) >= 3 and item[2] not in (None, "") else None
+                elif isinstance(item, str) and item.strip():
+                    st_id = f"{u_id}.{s_idx}"
+                    st_title = item.strip()
+                    st_w = None
+                else:
+                    continue
+                if not st_title:
+                    continue
+                if st_id in seen_ids:
+                    st_id = f"{u_id}.{s_idx}"
+                seen_ids.add(st_id)
+                subs.append((st_id, st_title, st_w) if st_w is not None else (st_id, st_title))
+        else:
+            st_id = u_id
+            seen_ids.add(st_id)
+            subs.append((st_id, u_title))
+        if subs:
+            entry: dict[str, Any] = {"id": u_id, "title": u_title, "weight": u_weight, "subtopics": subs}
+            if unit.get("official_title"):
+                entry["official_title"] = str(unit["official_title"]).strip()
+            units.append(entry)
+    if not units:
+        raise LessonError("Syllabus JSON has no usable units or subtopics.")
+    return {
+        "schema_version": int(raw.get("schema_version") or 1),
+        "source": str(raw.get("source") or default_source).strip() or default_source,
+        "subject_weight": float(raw.get("subject_weight") or 100.0),
+        "units": units,
+    }
+
+
+def load_syllabus_json(path: Path) -> list[Row]:
+    """Load official syllabus rows from a per-scope syllabus.json file."""
+    data = read_json(path)
+    spec = normalize_syllabus_spec(data, default_source=path.name)
+    rows = _rows_from_registered_syllabus(spec, local_source_present=True)
+    for r in rows:
+        r["discovered_from_sources"] = True
+        r["local_source_present"] = True
+        r["verification_status"] = "verified_local_source"
+    return rows
+
+
+def save_syllabus_json(path: Path, raw_spec: dict[str, Any]) -> dict[str, Any]:
+    """Validate and atomically write a normalized per-scope syllabus.json file."""
+    import json
+
+    spec = normalize_syllabus_spec(raw_spec, default_source=str(raw_spec.get("source") or path.name))
+    # Serialize subtopics cleanly as objects for readability and future editing.
+    serial_units: list[dict[str, Any]] = []
+    for unit in spec["units"]:
+        serial_subs: list[dict[str, Any]] = []
+        for item in unit["subtopics"]:
+            sub_obj: dict[str, Any] = {"id": item[0], "title": item[1]}
+            if len(item) >= 3 and item[2] is not None:
+                sub_obj["weight"] = item[2]
+            serial_subs.append(sub_obj)
+        u_obj: dict[str, Any] = {
+            "id": unit["id"],
+            "title": unit["title"],
+            "weight": unit["weight"],
+            "subtopics": serial_subs,
+        }
+        if unit.get("official_title"):
+            u_obj["official_title"] = unit["official_title"]
+        serial_units.append(u_obj)
+    payload = {
+        "schema_version": spec["schema_version"],
+        "source": spec["source"],
+        "subject_weight": spec["subject_weight"],
+        "units": serial_units,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return payload
+
+
 def official_syllabus_rows(
     exam: str,
     klass: str,
@@ -192,10 +392,10 @@ def official_syllabus_rows(
 ) -> list[Row]:
     """Read official syllabus sub-topics from sources/.../syllabus/ or the registered catalog.
 
-    Exam-agnostic: checks local structured files (.txt, .md, .json) in the subject's syllabus/
-    folder first, then falls back to OFFICIAL_SYLLABI when the local syllabus is a scanned PDF.
-    Distinguishes registered catalog objectives ('registered_only') from objectives backed by an
-    actual local official syllabus file ('verified_local_source').
+    Exam-agnostic: checks local structured files (syllabus.json / *.json, *.txt, *.md) in the
+    subject's syllabus/ folder first, then falls back to OFFICIAL_SYLLABI when the local syllabus
+    is a scanned PDF. Distinguishes registered catalog objectives ('registered_only') from
+    objectives backed by an actual local official syllabus file ('verified_local_source').
     """
     subject_dir = (
         sources_root / exam / klass / paper / subject
@@ -204,6 +404,20 @@ def official_syllabus_rows(
     )
     if subject_dir is not None and (subject_dir / "syllabus").is_dir():
         syl_dir = subject_dir / "syllabus"
+        json_candidates: list[Path] = []
+        primary = syl_dir / "syllabus.json"
+        if primary.is_file() and not primary.is_symlink():
+            json_candidates.append(primary)
+        for p in sorted(syl_dir.glob("*.json")):
+            if p != primary and p.is_file() and not p.is_symlink():
+                json_candidates.append(p)
+        for candidate in json_candidates:
+            try:
+                loaded = load_syllabus_json(candidate)
+            except (OSError, ValueError, LessonError):
+                continue
+            if loaded:
+                return loaded
         for ext in ("*.txt", "*.md"):
             for candidate in sorted(syl_dir.glob(ext)):
                 if candidate.name.lower() == "readme.md":

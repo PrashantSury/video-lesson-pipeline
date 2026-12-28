@@ -1,0 +1,147 @@
+"""Tests for universal per-scope syllabus.json and multi-format syllabus import."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from pathlib import Path
+
+import yaml
+
+from vlp import syllabus
+from vlp.config import Project
+from vlp.dashboard.series_setup import sync_series_syllabus_episodes
+from vlp.syllabus_import import parse_syllabus_bytes
+
+
+def _make_minimal_xlsx(rows: list[list[str]]) -> bytes:
+    """Create a valid minimal .xlsx workbook in memory using Python stdlib only."""
+    buf = io.BytesIO()
+    shared: list[str] = []
+    shared_idx: dict[str, int] = {}
+
+    def intern(text: str) -> int:
+        if text not in shared_idx:
+            shared_idx[text] = len(shared)
+            shared.append(text)
+        return shared_idx[text]
+
+    sheet_rows_xml: list[str] = []
+    for r_i, row in enumerate(rows, 1):
+        cells_xml: list[str] = []
+        for c_i, val in enumerate(row):
+            col = chr(ord("A") + c_i)
+            s_i = intern(val)
+            cells_xml.append(f'<c r="{col}{r_i}" t="s"><v>{s_i}</v></c>')
+        sheet_rows_xml.append(f'<row r="{r_i}">{"".join(cells_xml)}</row>')
+
+    si_xml = "".join(f"<si><t>{s}</t></si>" for s in shared)
+    shared_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f"{si_xml}</sst>"
+    )
+    sheet_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetData>{"".join(sheet_rows_xml)}</sheetData></worksheet>'
+    )
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("xl/sharedStrings.xml", shared_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+    return buf.getvalue()
+
+
+def test_parse_csv_with_marathi_headers_and_weight_warning() -> None:
+    csv_text = "घटक,उपघटक,भारांश\nइतिहास,प्राचीन भारत,40\n,आधुनिक भारत,\nभूगोल,भारताच्या नद्या,30\n"
+    res = parse_syllabus_bytes("gk.csv", csv_text.encode("utf-8"))
+    assert res["format"] == "csv"
+    assert res["unit_count"] == 2
+    assert res["row_count"] == 3
+    assert res["weight_total"] == 70.0
+    assert any("70.0%" in w for w in res["warnings"])
+    assert res["needs_review"] is True
+
+
+def test_parse_xlsx_stdlib_reader() -> None:
+    xlsx = _make_minimal_xlsx([
+        ["Unit", "Subtopic", "Weight"],
+        ["Science", "Light and Shadow", "50"],
+        ["Science", "Sound", ""],
+        ["Civics", "Panchayat", "50"],
+    ])
+    res = parse_syllabus_bytes("aissee-gk.xlsx", xlsx)
+    assert res["format"] == "xlsx"
+    assert res["unit_count"] == 2
+    assert res["row_count"] == 3
+    assert res["weight_total"] == 100.0
+    assert res["warnings"] == []
+
+
+def test_parse_json_roundtrip_and_sync_without_official_registry(tmp_path: Path) -> None:
+    spec = {
+        "source": "aissee-gk.csv",
+        "units": [
+            {
+                "id": "1",
+                "title": "Indian History",
+                "weight": 50.0,
+                "subtopics": [
+                    {"id": "1.1", "title": "Freedom Movement"},
+                    {"id": "1.2", "title": "Great Leaders"},
+                ],
+            },
+            {
+                "id": "2",
+                "title": "Geography",
+                "weight": 50.0,
+                "subtopics": [
+                    {"id": "2.1", "title": "Rivers of India"},
+                ],
+            },
+        ],
+    }
+    parsed = parse_syllabus_bytes("aissee-gk.json", json.dumps(spec).encode("utf-8"))
+    assert parsed["unit_count"] == 2
+    assert parsed["row_count"] == 3
+
+    syl_path = tmp_path / "sources" / "aissee" / "class-5" / "single" / "gk" / "syllabus" / "syllabus.json"
+    syllabus.save_syllabus_json(syl_path, spec)
+
+    rows = syllabus.official_syllabus_rows("aissee", "class-5", "single", "gk", sources_root=tmp_path / "sources")
+    assert len(rows) == 3
+    assert all(r["verification_status"] == "verified_local_source" for r in rows)
+
+    series_dir = tmp_path / "content" / "series"
+    series_dir.mkdir(parents=True)
+    series_path = series_dir / "aissee-c5-gk.yaml"
+    series_path.write_text(
+        yaml.safe_dump(
+            {
+                "name": "aissee-c5-gk",
+                "language": "en",
+                "sources": {"exam": "aissee", "class": "class-5", "paper": "single", "subject": "gk"},
+                "episodes": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    notes = sync_series_syllabus_episodes(Project(tmp_path), "aissee-c5-gk")
+    assert any("Added 3 syllabus sub-topic lesson(s)." in n for n in notes)
+    updated = yaml.safe_load(series_path.read_text(encoding="utf-8"))
+    assert [e["id"] for e in updated["episodes"]] == ["st-1-1", "st-1-2", "st-2-1"]
+
+
+def test_parse_scanned_pdf_warns_without_fabricating() -> None:
+    import fitz  # type: ignore[import-untyped]
+
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "1 | Page")
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    res = parse_syllabus_bytes("scanned.pdf", pdf_bytes)
+    assert res["units"] == []
+    assert any("scanned/image-only" in w for w in res["warnings"])
