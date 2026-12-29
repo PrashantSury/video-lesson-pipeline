@@ -449,7 +449,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.send(200, "application/json", json.dumps(quota_snapshot(project)).encode())
                     return
                 if path == "/api/voices":
-                    from vlp.voice_presets import list_voice_presets
+                    from vlp.audio.voice_presets import list_voice_presets
 
                     lang = query.get("lang", ["mr"])[0].strip() or "mr"
                     series_key = query.get("series", [""])[0].strip()
@@ -471,7 +471,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     )
                     return
                 if path.startswith("/api/voices/preview/"):
-                    from vlp.voice_presets import render_voice_preview_mp3
+                    from vlp.audio.voice_presets import render_voice_preview_mp3
 
                     pid = unquote(path.removeprefix("/api/voices/preview/")).strip()
                     try:
@@ -1644,7 +1644,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
         def post_voices_series(self) -> None:
             import yaml  # type: ignore[import-untyped]
 
-            from vlp.voice_presets import apply_voice_preset, get_voice_preset
+            from vlp.audio.voice_presets import apply_voice_preset, get_voice_preset
 
             payload = self._read_source_json()
             if payload is None:

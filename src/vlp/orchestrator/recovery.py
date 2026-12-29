@@ -7,13 +7,13 @@ from dataclasses import dataclass
 from traceback import walk_tb
 from typing import Literal
 
+from vlp.audio.tts import TTSError
 from vlp.config import ConfigError
 from vlp.lesson import LessonError
 from vlp.manifest import StateError
 from vlp.script.contract import ProviderFailure
 from vlp.script.template import FigurePending, KeyReviewRequired
 from vlp.textbook_lesson import TextbookLessonError
-from vlp.tts import TTSError
 
 Action = Literal["park", "fail", "cancel", "reconcile", "retry", "wait", "fallback", "repair", "chunk"]
 SETUP = {"AUTH_REQUIRED", "NOT_CONFIGURED", "MODEL_MISSING", "BINARY_MISSING", "UNSUPPORTED", "UNREACHABLE"}

@@ -220,7 +220,7 @@ def render_voice_preview_mp3(preset_id: str, cache_dir: Path | None = None) -> b
                 return data
     import edge_tts
 
-    from vlp.tts import marathi_tts_readable
+    from vlp.audio.tts import marathi_tts_readable
 
     text = marathi_tts_readable(preset["sample_text"], preset["voice"])
 

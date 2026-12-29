@@ -52,7 +52,7 @@ def normalize_marathi_spoken_context(text: str, *, subject: str = "") -> str:
     """
     if not text:
         return text
-    from vlp.marathi_numbers import spell_ordinals
+    from vlp.audio.marathi_numbers import spell_ordinals
 
     out = spell_ordinals(text)
     out = _OPTION_ABBR_RE.sub("पर्याय क्रमांक ", out)

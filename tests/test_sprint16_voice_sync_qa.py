@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from vlp import voice_sync_qa as vsq
-from vlp.voice_sync_qa import (
+from vlp.audio import voice_sync_qa as vsq
+from vlp.audio.voice_sync_qa import (
     AudioAnalysisError,
     AudioTrackMetrics,
     ComparativePilotCase,

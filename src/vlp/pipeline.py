@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp import __version__, chunks, publish, qa
+from vlp.audio.speech import apply_voice_cfg
 from vlp.config import DEFAULT_THEME, ConfigError, Series
 from vlp.figure_marks import resolve_marks
 from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
@@ -21,7 +22,6 @@ from vlp.research.run import agent_request, research_paths, run_research
 from vlp.review import figure_items, review
 from vlp.script import visuals
 from vlp.script.providers import LESSON_SPEC, PLAN_SPEC, get_provider
-from vlp.speech import apply_voice_cfg
 from vlp.util import atomic_write_json, atomic_write_text, log, now_iso, read_json, sha256_file, sha256_json
 
 
@@ -687,12 +687,12 @@ class Pipeline:
 
         import numpy as np
 
-        from vlp.audio import build_timeline, produce_audio
+        from vlp.audio.audio import build_timeline, produce_audio
+        from vlp.audio.tts import SR, TTS, read_wav, write_wav
         from vlp.image_mapping import check_current
         from vlp.render.compositor import Compositor
         from vlp.render.text import FontBook, RenderReport
         from vlp.render.thumbnail import render_thumbnail
-        from vlp.tts import SR, TTS, read_wav, write_wav
 
         t_start = time.monotonic()
         plan = self._plan(ep_id)
@@ -755,7 +755,7 @@ class Pipeline:
         )
         ticks = None
         if any(i.id not in customs for i in infos):
-            from vlp.audio import tick_sounds
+            from vlp.audio.audio import tick_sounds
 
             ticks = tick_sounds(timeline, len(voice))
         records_by_idx: dict[int, dict[str, Any]] = {}

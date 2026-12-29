@@ -1,4 +1,4 @@
-from vlp.tts import marathi_tts_readable
+from vlp.audio.tts import marathi_tts_readable
 
 
 def test_ulat_gets_pause_before_arth_and_astat():

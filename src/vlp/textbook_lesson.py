@@ -17,8 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from vlp.audio.marathi_numbers import number_words, spell_digits
 from vlp.config import Series
-from vlp.marathi_numbers import number_words, spell_digits
 from vlp.textbook import (
     Chapter,
     OcrUnavailable,

@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from vlp.audio.voice_sync_qa import evaluate_voiced_g1b
 from vlp.educational_qa import check_g1a_numeric_consistency, check_lesson_structure_and_explanations
 from vlp.lesson import Lesson, Speech
 from vlp.timeline_cues import (
@@ -21,7 +22,6 @@ from vlp.timeline_cues import (
     validate_scene_timeline,
 )
 from vlp.util import read_json
-from vlp.voice_sync_qa import evaluate_voiced_g1b
 
 _SRT_BLOCK_RE = re.compile(
     r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*\n(.*?)(?=\n\s*\n|\Z)",

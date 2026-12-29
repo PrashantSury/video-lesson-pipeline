@@ -26,10 +26,10 @@ from typing import Any
 from PIL import Image
 
 from vlp import __version__
+from vlp.audio.tts import SR
 from vlp.lesson import LessonError
 from vlp.render.compositor import audio_args, encode_args
 from vlp.render.theme import theme_shows_progress
-from vlp.tts import SR
 from vlp.util import atomic_write_json, now_iso, read_json, sha256_file, sha256_json
 
 LAYOUT_REVISION = 2  # word-level timing and evidence cards change rendered pixels

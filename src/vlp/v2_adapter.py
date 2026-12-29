@@ -16,10 +16,10 @@ import logging
 import re
 from typing import Any
 
+from vlp.audio.marathi_numbers import spell_digits
 from vlp.depth_profiles import DEFAULT_DEPTH_PROFILE, normalize_depth_profile
 from vlp.exam_outline import Outline, order_generated_options
 from vlp.lesson import PEDAGOGY_STAGES
-from vlp.marathi_numbers import spell_digits
 from vlp.sprint14_pipeline import ObjectiveOutcome, run_objective
 from vlp.teaching import classify as classify_slide
 

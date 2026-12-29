@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from vlp.audio import build_timeline
+from vlp.audio.audio import build_timeline
+from vlp.audio.speech import MarathiSpokenNormalizer, resolve
+from vlp.audio.tts import TTS, Voice
 from vlp.chunks import hash_context
 from vlp.config import DEFAULT_STYLE, deep_merge
 from vlp.lesson import Lesson
-from vlp.speech import MarathiSpokenNormalizer, resolve
-from vlp.tts import TTS, Voice
 
 
 def test_prashant_call_examples_normalized():

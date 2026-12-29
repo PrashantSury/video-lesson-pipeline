@@ -5,11 +5,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from vlp.audio import build_timeline
+from vlp.audio.audio import build_timeline
+from vlp.audio.speech import Transliterator, apply_voice_cfg, leftover_latin, resolve
+from vlp.audio.tts import SR, TTS, Provider, Voice, voice_for
 from vlp.config import DEFAULT_STYLE, deep_merge
 from vlp.lesson import Lesson, LessonError, Speech, parse_say, validate
-from vlp.speech import Transliterator, apply_voice_cfg, leftover_latin, resolve
-from vlp.tts import SR, TTS, Provider, Voice, voice_for
 
 STYLE = DEFAULT_STYLE
 VOICES = STYLE["voices"]
@@ -108,14 +108,14 @@ class Recorder(Provider):
     calls: list[tuple[str, str, str]] = []
 
     def synth(self, text, voice, out_wav):
-        from vlp.tts import write_wav
+        from vlp.audio.tts import write_wav
 
         Recorder.calls.append((text, voice.rate, voice.pitch))
         write_wav(out_wav, np.full(int(0.5 * SR), 0.1, np.float32))
 
 
 def tts_with_recorder(tmp_path):
-    from vlp import tts as tts_mod
+    from vlp.audio import tts as tts_mod
 
     tts_mod.PROVIDERS["rec"] = Recorder
     Recorder.calls = []

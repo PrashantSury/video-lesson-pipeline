@@ -1021,7 +1021,7 @@ def evaluate_voiced_g1b(
     checks.append(_check_entry("listening_review", "REVIEW_REQUIRED",
                                "Teacher listening review is still required; automated checks never replace it."))
     payload = {
-        "schema": "vlp.voice_sync_qa.voiced_g1b.v1",
+        "schema": "vlp.audio.voice_sync_qa.voiced_g1b.v1",
         "status": status,
         "case_id": case_id,
         "subject": subject,
@@ -1290,7 +1290,7 @@ def evaluate_comparative_pilot(
         status = BLOCKED
     else:
         status = PASS
-    digest = _canonical_digest({"schema": "vlp.voice_sync_qa.comparative_pilot.v1", "status": status,
+    digest = _canonical_digest({"schema": "vlp.audio.voice_sync_qa.comparative_pilot.v1", "status": status,
                                 "cases": outcomes, "missing": missing})
     return ComparativePilotSummary(status, outcomes, len(outcomes), passed, failed, blocked, covered, missing, digest,
                                    strategies)

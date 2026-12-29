@@ -11,6 +11,7 @@ from PIL import Image
 
 from textbook_fixtures import make_book
 from vlp import exam_lesson, qa
+from vlp.audio.tts import Voice
 from vlp.config import Project
 from vlp.dashboard.planner import Plan
 from vlp.dashboard.series_setup import create_series, textbook_chapters
@@ -19,7 +20,6 @@ from vlp.lesson import Lesson, validate
 from vlp.orchestrator.graph import perform, reconcile
 from vlp.pipeline import Pipeline
 from vlp.textbook_lesson import TextbookLessonError
-from vlp.tts import Voice
 
 REPO_SOURCES = Path(__file__).resolve().parent.parent / "sources"
 

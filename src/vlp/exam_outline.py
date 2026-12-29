@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp import answer_keys
+from vlp.audio.marathi_numbers import number_words
 from vlp.exam_profiles import (
     QUESTION_TYPE_TITLES_MR,
     SECTION_TITLES,
@@ -29,7 +30,6 @@ from vlp.exam_profiles import (
     SubjectProfile,
     sections_for,
 )
-from vlp.marathi_numbers import number_words
 from vlp.textbook import squash
 from vlp.textbook_lesson import ChapterText, clean_chapter
 

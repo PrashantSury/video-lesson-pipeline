@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from vlp import tts
+from vlp.audio import tts
 from vlp.render.compositor import _word_time, resolve_sync_words
 from vlp.render.layouts import Element
 

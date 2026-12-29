@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp import answer_keys, exam_outline, image_mapping, textbook, textbook_lesson, v2_adapter
+from vlp.audio.marathi_numbers import number_words, spell_digits
 from vlp.config import ConfigError, Series
 from vlp.exam_outline import (
     STATUS_CODES,
@@ -36,7 +37,6 @@ from vlp.exam_profiles import (
 )
 from vlp.lesson import Lesson, LessonError
 from vlp.lesson import validate as validate_lesson
-from vlp.marathi_numbers import number_words, spell_digits
 from vlp.textbook_lesson import TextbookLessonError
 from vlp.util import sha256_file
 
@@ -249,7 +249,7 @@ def _spoken(text: str, language: str, subject: str = "") -> str:
     if not cleaned:
         return ""
     if language == "mr":
-        from vlp.speech import normalize_marathi_spoken_context
+        from vlp.audio.speech import normalize_marathi_spoken_context
 
         cleaned = normalize_marathi_spoken_context(cleaned, subject=subject)
         cleaned = spell_digits(cleaned)

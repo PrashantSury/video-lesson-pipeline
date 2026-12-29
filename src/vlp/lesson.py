@@ -332,7 +332,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
 
     With `style` given, also checks that every English word spoken by a transliterating voice has a
     spoken form (lesson `translit`, style `translit.<lang>.words` or the built-in map)."""
-    from vlp.speech import leftover_latin, resolve
+    from vlp.audio.speech import leftover_latin, resolve
 
     words = lesson.data.get("translit") or {}
     spoken_mr = lesson.data.get("spoken_mr") or {}

@@ -11,7 +11,7 @@ import yaml
 
 from textbook_fixtures import make_book
 from vlp import exam_lesson, publish, qa
-from vlp.audio import TTS, build_timeline
+from vlp.audio.audio import TTS, build_timeline
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.generation_worker import process

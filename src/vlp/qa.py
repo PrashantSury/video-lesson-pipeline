@@ -10,11 +10,11 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp import figure_quality
-from vlp.audio import integrated_loudness
+from vlp.audio.audio import integrated_loudness
+from vlp.audio.speech import leftover_latin, resolve
 from vlp.lesson import DIGITS, QUESTION_KINDS, Lesson, Pause, Speech
 from vlp.publish import limit_errors, tag_len, utf8_len
 from vlp.render.text import FontBook
-from vlp.speech import leftover_latin, resolve
 
 THUMB_MAX = 2 * 1024 * 1024
 
@@ -116,7 +116,7 @@ def _slide_display_text(slide: dict[str, Any]) -> str:
 
 def pronunciation_report(ep_dir: Path, lesson: Lesson) -> dict[str, Any]:
     """Run voice_sync_qa.check_pronunciation per slide: spoken narration vs displayed slide text."""
-    from vlp.voice_sync_qa import check_pronunciation
+    from vlp.audio.voice_sync_qa import check_pronunciation
 
     tl_path = Path(ep_dir) / "work" / "timeline.json"
     try:

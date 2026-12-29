@@ -178,9 +178,9 @@ def test_unchanged_render_is_skipped_and_force_redoes_everything(pipe: Pipeline)
 def test_workspace_audio_reuses_unchanged_speech(pipe: Pipeline, monkeypatch):
     import numpy as np
 
+    from vlp.audio.tts import SR, EdgeProvider, write_wav
     from vlp.dashboard.planner import Plan
     from vlp.orchestrator.graph import reconcile
-    from vlp.tts import SR, EdgeProvider, write_wav
 
     calls = []
 

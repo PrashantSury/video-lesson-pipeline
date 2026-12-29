@@ -113,7 +113,7 @@ def extract_digit_numbers(text: str) -> list[str]:
 
 
 def _marathi_vocabulary() -> tuple[dict[str, int], dict[str, int]]:
-    from vlp.marathi_numbers import _HUNDREDS, _UNDER_100
+    from vlp.audio.marathi_numbers import _HUNDREDS, _UNDER_100
 
     units = {word: value for value, word in enumerate(_UNDER_100)}
     units.update({"छ्यानऊ": 96, "शहाणव": 96, "शून्या": 0})

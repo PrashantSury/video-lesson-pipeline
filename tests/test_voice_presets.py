@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from vlp.voice_presets import apply_voice_preset, get_voice_preset, list_voice_presets
+from vlp.audio.voice_presets import apply_voice_preset, get_voice_preset, list_voice_presets
 
 
 def test_list_voice_presets_covers_marathi_english_hindi() -> None:

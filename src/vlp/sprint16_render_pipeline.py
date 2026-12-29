@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from vlp.audio.voice_sync_qa import VoicedG1bReport, evaluate_voiced_g1b
 from vlp.pedagogy_plan import PedagogyBeat
 from vlp.process_memory import peak_rss_kb
 from vlp.renderer_benchmark import (
@@ -45,7 +46,6 @@ from vlp.timeline_cues import (
     validate_scene_timeline,
 )
 from vlp.util import sha256_file, sha256_json
-from vlp.voice_sync_qa import VoicedG1bReport, evaluate_voiced_g1b
 
 SPRINT16_PIPELINE_SCHEMA_VERSION = 1
 
