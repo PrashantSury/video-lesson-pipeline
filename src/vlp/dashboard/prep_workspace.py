@@ -1396,7 +1396,7 @@ def list_prep_catalog(
     def _compute() -> dict[str, Any]:
         return _list_prep_catalog_uncached(project, exam=exam, subject=subject)
 
-    return get_cached(cache_key, _compute, force=force_refresh)
+    return get_cached(cache_key, _compute, force=force_refresh, root=project.root)
 
 
 def _list_prep_catalog_uncached(

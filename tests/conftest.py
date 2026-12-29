@@ -186,3 +186,18 @@ def visual(project):
         png=figures.asset(lesson, d["name"]),
         out=series.episode_dir("ex01"),
     )
+
+
+@pytest.fixture
+def unprepared_marathi_project(tmp_path: Path) -> Project:
+    """A syllabus series with no local teacher corrections, templates or prepared drafts."""
+    (tmp_path / "config").mkdir()
+    series = tmp_path / "content/series"
+    series.mkdir(parents=True)
+    shutil.copy(REPO / "content/series/class4-scholarship-marathi.yaml", series)
+    for config in (REPO / "sources/msce-scholarship").rglob("*.yaml"):
+        if config.name in {"exam.yaml", "class.yaml", "paper.yaml"}:
+            target = tmp_path / config.relative_to(REPO)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(config, target)
+    return Project(tmp_path)

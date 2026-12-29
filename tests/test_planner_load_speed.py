@@ -21,7 +21,12 @@ SERIES = "class4-scholarship-marathi"
 def _project(tmp_path: Path) -> Project:
     (tmp_path / "config").mkdir()
     (tmp_path / "content" / "series").mkdir(parents=True)
-    shutil.copytree(REPO / "sources", tmp_path / "sources")
+    # Local PDFs and keys must not change the evidence available in a fixture.
+    for config in (REPO / "sources" / "msce-scholarship").rglob("*.yaml"):
+        if config.name in {"exam.yaml", "class.yaml", "paper.yaml"}:
+            target = tmp_path / config.relative_to(REPO)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(config, target)
     for name in (SERIES, "msce-scholarship-class-4-paper-1-maths"):
         src = REPO / "content" / "series" / f"{name}.yaml"
         if src.is_file():
@@ -47,7 +52,17 @@ def test_yaml_cache_returns_fresh_copies_and_sees_file_changes(tmp_path: Path) -
 def test_planner_repeat_load_does_not_reparse_or_rehash(tmp_path: Path, monkeypatch) -> None:
     project = _project(tmp_path)
     monkeypatch.setenv("VLP_SOURCE_PAGE_CACHE", str(tmp_path / "page-cache"))
-    first = _load(project, SERIES)
+    import pymupdf
+
+    maths_key = "msce-scholarship-class-4-paper-1-maths"
+    for key in (SERIES, maths_key):
+        papers = project.series(key).subject_dir / "previous-papers"
+        papers.mkdir(parents=True, exist_ok=True)
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((72, 72), key)
+            doc.embfile_add("fixture.txt", key.encode() * 6000)
+            doc.save(papers / "sample.pdf", expand=255)
+        assert (papers / "sample.pdf").stat().st_size > 100_000
 
     parses = {"n": 0}
     real_load = yaml.safe_load
@@ -67,6 +82,11 @@ def test_planner_repeat_load_does_not_reparse_or_rehash(tmp_path: Path, monkeypa
         return real_sha(*args, **kwargs)
 
     monkeypatch.setattr(source_pages.hashlib, "sha256", counting_sha)
+    # First access to a distinct subject is a cold load.
+    first = _load(project, SERIES)
+    _load(project, maths_key)
+    assert hashes["n"] >= 1, "fixture must exercise PDF hashing before measuring reuse"
+    hashes["n"] = parses["n"] = 0
     second = _load(project, SERIES)
     maths = _load(project, "msce-scholarship-class-4-paper-1-maths")
 

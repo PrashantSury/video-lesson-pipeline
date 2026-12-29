@@ -786,7 +786,7 @@ const sorts = {position: "Production position", topic: "Topic", episode: "Lesson
 const pageKey = series => "planner-list." + series;
 const expandedBySeries = new Map();
 
-export async function showPlanner(container, preferredSeries = "", isCurrent = () => true, resetSeries = false) {
+export async function showPlanner(container, preferredSeries = "", isCurrent = () => true, resetSeries = false, choice = null) {
   const loadId = ++requestId;
   const query = new URLSearchParams(location.search);
   const series = resetSeries ? "" : preferredSeries || selectedSeries || query.get("series") || saved("planner-series");
@@ -795,9 +795,12 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
   container.replaceChildren(loading);
   try {
     const state = listState(pageKey(series), sorts);
-    const response = await fetch("/api/planner?" + new URLSearchParams({series, ...state}));
+    const response = await fetch("/api/planner?" + new URLSearchParams({series, ...state, ...(choice?.refresh ? {refresh: "1"} : {})}));
     const data = await responseData(response);
     if (loadId !== requestId || !container.isConnected || !isCurrent()) return;
+    if (choice?.series && choice.series !== data.series) {
+      return showPlanner(container, choice.series, isCurrent);
+    }
     selectedSeries = data.series;
     save("planner-series", data.series);
     renderPlanner(container, data, loadId, isCurrent, state, resetSeries);

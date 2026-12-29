@@ -2827,6 +2827,7 @@ def syllabus_source_inventory(
     *,
     verified_refs: dict[str, Any] | None = None,
     scan_pdfs: bool = True,
+    shared_reads: dict[Any, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Source list for one sub-topic: available files, candidate page matches, and verified evidence.
 
@@ -2842,6 +2843,8 @@ def syllabus_source_inventory(
     cache_root = series.project.root
     verified_map = verified_refs if isinstance(verified_refs, dict) else {}
 
+    reads = shared_reads if shared_reads is not None else {}
+
     def scan_pages(paths: list[Path]) -> tuple[str, list[int]]:
         if not terms:
             return "MISSING", []
@@ -2850,7 +2853,13 @@ def syllabus_source_inventory(
         for path in paths:
             if path.suffix.lower() != ".pdf" or not path.is_file():
                 continue
-            pages = pdf_page_texts(path, cache_root) if scan_pdfs else pdf_page_texts(path, cache_root, cache_only=True)
+            key = (path, scan_pdfs)
+            if key not in reads:
+                reads[key] = (
+                    pdf_page_texts(path, cache_root) if scan_pdfs
+                    else pdf_page_texts(path, cache_root, cache_only=True)
+                )
+            pages = reads[key]
             hits = find_pages(pages, terms)
             if hits:
                 all_hits.extend(hits)
@@ -2858,6 +2867,12 @@ def syllabus_source_inventory(
         return ("; ".join(found) if found else "MISSING"), all_hits
 
     def files(folder: Path, suffixes: tuple[str, ...]) -> list[str]:
+        key = (folder, suffixes)
+        if key not in reads:
+            reads[key] = list_files(folder, suffixes)
+        return list(reads[key])
+
+    def list_files(folder: Path, suffixes: tuple[str, ...]) -> list[str]:
         if not folder.is_dir() or folder.is_symlink():
             return []
         return sorted(
@@ -3165,7 +3180,9 @@ _PART_LABELS = {
 }
 
 
-def syllabus_dashboard_status(series: Series, episode: str, *, scan_pdfs: bool = True) -> dict[str, Any] | None:
+def syllabus_dashboard_status(
+    series: Series, episode: str, *, scan_pdfs: bool = True, shared_reads: dict[Any, Any] | None = None
+) -> dict[str, Any] | None:
     """Read-only syllabus sub-topic status for the Dashboard. Writes nothing and generates nothing.
 
     Shows the source files with pages, which sources and lesson parts are MISSING, the one default
@@ -3178,10 +3195,13 @@ def syllabus_dashboard_status(series: Series, episode: str, *, scan_pdfs: bool =
     from vlp import syllabus as syllabus_mod
 
     objective = str(ep.get("syllabus_objective_id") or "")
-    try:
-        rows = syllabus_mod.curriculum(series)
-    except Exception:
-        rows = []
+    reads = shared_reads if shared_reads is not None else {}
+    if "curriculum" not in reads:
+        try:
+            reads["curriculum"] = syllabus_mod.curriculum(series)
+        except Exception:
+            reads["curriculum"] = []
+    rows = reads["curriculum"]
     row = next((r for r in rows if str(r.get("id")) == objective), None) or {
         "id": objective, "topic": str(ep.get("unit") or ""),
         "objective": str(ep.get("subtopic") or ep.get("topic") or episode),
@@ -3244,7 +3264,7 @@ def syllabus_dashboard_status(series: Series, episode: str, *, scan_pdfs: bool =
         template, _ = apply_default_template(template, default_template)
         verified_refs = template.get("verified_sources") if isinstance(template.get("verified_sources"), dict) else None
         inventory = syllabus_source_inventory(
-            series, row, template_path, verified_refs=verified_refs, scan_pdfs=scan_pdfs
+            series, row, template_path, verified_refs=verified_refs, scan_pdfs=scan_pdfs, shared_reads=reads
         )
         apply_default_template_to_sources(inventory, default_template)
         src_cfg = series.data.get("sources")

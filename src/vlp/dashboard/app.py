@@ -91,6 +91,7 @@ from vlp.dashboard.snapshot import (
     IDENT,
     batch_view,
     board_snapshot,
+    episode_index,
     event_snapshot,
     health_snapshot,
     preview,
@@ -285,6 +286,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             now = time.time()
             try:
+                if path == "/api/episode-index":
+                    self.json_reply(200, episode_index(project, recorded=query.get("view") == ["board"]))
+                    return
                 if path == "/api/planner":
                     from vlp.dashboard.cache import get_cached
 
@@ -299,6 +303,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     payload_obj = get_cached(
                         f"planner:{project.root}:{s_key}:{page}",
                         _load_planner,
+                        root=project.root,
                         ttl=60.0,
                         force=force_refresh,
                     )
@@ -574,7 +579,14 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.send(200, "application/json", json.dumps(event_snapshot(project, run_id, limit)).encode())
                     return
                 if path == "/api/snapshot":
-                    self.send(200, "application/json", json.dumps(board_snapshot(project)).encode())
+                    if query.get("view") == ["board"]:
+                        from vlp.dashboard.cache import get_cached
+
+                        data = get_cached(f"board:{project.root}", lambda: board_snapshot(project),
+                                          root=project.root, force=query.get("refresh") == ["1"])
+                    else:
+                        data = board_snapshot(project)
+                    self.send(200, "application/json", json.dumps(data).encode())
                     return
                 if path == "/ui":
                     self.send(303, "text/plain", b"", redirect="/ui/")

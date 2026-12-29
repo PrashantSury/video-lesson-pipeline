@@ -171,10 +171,14 @@ def pdf_page_texts(
 
 
 def find_pages(texts: list[str], terms: tuple[str, ...]) -> list[int]:
+    # OCR may insert shaping controls inside conjuncts. Normalize only the
+    # candidate lookup, keeping the original evidence and word boundaries.
+    joiners = str.maketrans("", "", "\u200c\u200d")
+    needles = {term.translate(joiners) for term in terms} - {""}
     found: list[int] = []
     for number, text in enumerate(texts, 1):
-        flat = " ".join(text.split()) + " "
-        if any(term in flat for term in terms):
+        flat = " ".join(text.translate(joiners).split()) + " "
+        if any(term in flat for term in needles):
             found.append(number)
     return found
 

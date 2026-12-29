@@ -69,8 +69,8 @@ def test_existing_class4_series_lists_28_subtopics_without_duplicate(tmp_path: P
     assert not any("सरावन" in str(e.get("topic")) for e in data["episodes"])
 
 
-def test_generation_builds_syllabus_lesson_and_blocks_render_when_missing(tmp_path: Path) -> None:
-    project = _project(tmp_path, with_series=True)
+def test_generation_builds_syllabus_lesson_and_blocks_render_when_missing(unprepared_marathi_project: Project) -> None:
+    project = unprepared_marathi_project
     series = project.series("class4-scholarship-marathi")
     result = build_exam_lesson(series, "st-2-2")
     assert result["syllabus_objective_id"] == "2.2"

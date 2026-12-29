@@ -317,7 +317,7 @@ def list_studio_series(
             **human_gate_flags(),
         }
 
-    return get_cached(cache_key, _compute, force=force_refresh)
+    return get_cached(cache_key, _compute, force=force_refresh, root=project.root)
 
 
 def create_studio_series(project: Project, payload: Mapping[str, Any]) -> dict[str, Any]:

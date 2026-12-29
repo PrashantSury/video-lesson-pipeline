@@ -334,6 +334,7 @@ class Plan:
         self.textbooks: dict[str, dict[str, Any] | None] = {}
         self.exam_info: dict[str, dict[str, Any]] = {}
         series_textbook: bool | None = None  # looked up once, only when a lesson needs it
+        shared_reads: dict[Any, Any] = {}
         for e in self.ids:
             ep = states.get(e)
             run = ""
@@ -558,7 +559,7 @@ class Plan:
                     ex["image_warning"] = "Check the saved images and their source files."
             if is_syllabus_subtopic:
                 try:
-                    status = exam_lesson.syllabus_dashboard_status(s, e, scan_pdfs=False)
+                    status = exam_lesson.syllabus_dashboard_status(s, e, scan_pdfs=False, shared_reads=shared_reads)
                 except (OSError, ValueError, KeyError, TypeError):
                     status = None
                 if status is not None:

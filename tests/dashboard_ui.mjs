@@ -28,7 +28,7 @@ const ties = [
 assert.deepEqual(boardPage(ties,{query:"",series:"",stage:"",sort:"topic",desc:false,page:1,size:10}).items
   .map(ep=>ep.series+"/"+ep.id),["alpha/ex1","alpha/ex2","zeta/ex1"]);
 
-const window = new Window({url:"http://127.0.0.1/ui/", settings:{
+const window = new Window({url:"http://127.0.0.1/ui/#board", settings:{
   disableJavaScriptFileLoading:true, disableCSSFileLoading:true, disableIframePageLoading:true,
   disableJavaScriptEvaluation:true
 }});
@@ -123,11 +123,15 @@ let plannerData = {
       recap_heading:"",recap_points:[]}}],
   recent_runs:[]
 };
+let releaseBoard;
+const firstBoard = new Promise(resolve => { releaseBoard = resolve; });
 globalThis.fetch = async (url, options = {}) => {
+  if (url.startsWith("/api/snapshot?view=board")) await firstBoard;
   paths.push(url);
   let data;
   let status = 200;
-  if (url === "/api/snapshot") data = {episodes:episodes.slice(0, 360).map((ep,i)=>({...ep,preview:i%12===9}))};
+  if (url.startsWith("/api/episode-index?")) data = {episodes};
+  else if (url === "/api/snapshot" || url.startsWith("/api/snapshot?view=board")) data = {episodes:episodes.slice(0, 360).map((ep,i)=>({...ep,preview:i%12===9}))};
   else if (url.startsWith("/api/qa/")) data = {checks:[], review:[], warnings:[], status:"missing", layout:"unknown"};
   else if (url.startsWith("/api/chunks/")) data = {slides:[0,17].map(start => ({
     start, duration:17, status:"cached", flags:[], title:"Slide "+start
@@ -330,6 +334,14 @@ globalThis.fetch = async (url, options = {}) => {
 await import("../src/vlp/dashboard/static/js/app.js");
 document.dispatchEvent(new Event("DOMContentLoaded"));console.log("Initialised");
 await tick();
+const previewSelector = 'select[aria-label="Choose a series while details load"]';
+assert($(previewSelector));
+change(previewSelector, "math");
+assert.equal($$("#view-container li").length, 600);
+releaseBoard();
+await tick();
+assert.equal($("#series-filter").value, "math");
+change("#series-filter", "");
 assert.equal($$("tbody tr").length,25);
 assert($$(".pill").some(pill => pill.textContent === "Needs review"));
 change("#series-filter","math");
@@ -391,11 +403,43 @@ assert($(".quota-view"));
 key("5");
 await tick();
 assert($(".health-view"));
-key("6");
-await tick();
+key("7");
+for (let i = 0; i < 200 && !$(".planner-view"); i++) await tick();
 assert($(".planner-view"));
 assert(!$(".planner-view .planner-sources-box"));
 assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource library");
+
+if (process.argv.includes("--loading-only")) {
+  const originalFetch = globalThis.fetch;
+  let releaseStudio;
+  const studio = new Promise(resolve => { releaseStudio = resolve; });
+  let releaseIndex;
+  const delayedIndex = new Promise(resolve => { releaseIndex = resolve; });
+  globalThis.fetch = async (url, options) => {
+    if (url.startsWith("/api/studio/series")) {
+      await studio;
+      const data = {series: ["language", "math"].map(series => ({series, title: series, topics: []}))};
+      return {ok:true, json:async()=>data, text:async()=>JSON.stringify(data)};
+    }
+    if (url === "/api/episode-index?view=board") await delayedIndex;
+    return originalFetch(url, options);
+  };
+  document.querySelector('[data-view="studio"]').click();
+  for (let i = 0; i < 200 && !$(previewSelector); i++) await tick();
+  change(previewSelector, "math");
+  releaseStudio();
+  await tick();
+  assert.equal($(".bento-series-card.is-selected").dataset.series, "math");
+  key("1");
+  await tick();
+  assert($("table"));
+  releaseIndex();
+  await tick();
+  assert(!$(previewSelector));
+  assert($("table"));
+  console.log("Dashboard loading checks passed");
+  process.exit(0);
+}
 
 // Simulate two backend pages. A remount must recover state without hidden DOM inputs.
 {
@@ -428,7 +472,8 @@ assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource l
   globalThis.fetch = async (url, options) => url.includes("series=missing") ? missing : fetchPlanner(url, options);
   await showPlanner(host, "missing");
   assert.match($(".planner-message").textContent, /previous series is unavailable/);
-  assert(!$(".planner-actions .btn-primary").disabled);
+  assert.equal($(".planner-actions .btn-primary").textContent, "Select lessons to generate");
+  assert($(".planner-actions .btn-primary").disabled);
   globalThis.fetch = fetchPlanner;
   plannerData = {...original, rows:[]};
   await showPlanner(host, "example");
@@ -1394,7 +1439,7 @@ assert.equal(bootTheme({saved: "light", forcedColors: true}), "high-contrast");
 console.log("Theme icon toggle, persistence, OS default and automatic high contrast passed");
 
 // Sprint 10.2I Examination Resource Library (#sources) UI checks
-key("7");
+key("8");
 await tick();
 await tick();
 assert.equal(location.hash, "#sources");
@@ -1430,13 +1475,13 @@ assert.match(libraryActions.at(-1).url, /\/api\/sources\/process\/.*\/retry$/);
 console.log("Examination Resource Library tabs, 15 filters, preview modal, reclassify and retry passed");
 
 // Sprint 17 Slide Editor drawer & Curriculum Coverage panel UI checks
-key("6");
+key("7");
 await tick();
 await tick();
 plannerData.rows[0].lesson_exists = true;
 key("1");
 await tick();
-key("6");
+key("7");
 await tick();
 await tick();
 const covPanel = $(".planner-coverage-panel");

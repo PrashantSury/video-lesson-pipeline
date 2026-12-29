@@ -155,6 +155,14 @@ def test_planner_http_start(project, monkeypatch):
             token = re.search(r'<meta name="csrf-token" content="([^"]+)"', shell).group(1)
             assert 'data-view="planner"' in shell and 'href="/plan"' not in shell
 
+            conn.request("GET", "/api/episode-index?view=planner")
+            preview = json.loads(conn.getresponse().read())
+            assert len([row for row in preview["episodes"] if row["series"] == "example"]) == 3
+            conn.request("GET", "/api/episode-index?view=board")
+            assert "episodes" in json.loads(conn.getresponse().read())
+            conn.request("GET", "/api/snapshot?view=board")
+            assert "episodes" in json.loads(conn.getresponse().read())
+
             conn.request("GET", "/api/planner?series=example")
             initial = json.loads(conn.getresponse().read())
             assert initial["available_count"] == 3

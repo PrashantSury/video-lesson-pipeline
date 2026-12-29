@@ -69,3 +69,11 @@ def test_pdf_page_texts_caches_when_ocr_succeeds(
     texts = source_pages.pdf_page_texts(pdf, tmp_path, ocr_lang="mar")
     assert "खालील वाक्यातील" in texts[0]
     assert len(list(cache_dir.glob("*.json"))) == 1
+
+
+def test_candidate_matching_ignores_joiners_without_merging_words() -> None:
+    pages = ["\u0935\u093f\u0930\u0942\u0926\u094d\u200c\u0927 \u0905\u0930\u094d\u0925", "a\u200db", "a b"]
+    assert source_pages.find_pages(pages, source_pages.SUBTOPIC_PAGE_TERMS["2.2"]) == [1]
+    assert source_pages.find_pages(pages, ("ab",)) == [2]
+    assert source_pages.find_pages(pages, ("\u200c",)) == []
+    assert "\u200c" in pages[0]

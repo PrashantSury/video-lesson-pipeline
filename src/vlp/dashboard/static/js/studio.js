@@ -114,7 +114,8 @@ export async function showStudio(container, options = {}) {
       state.languages = data.languages;
     }
     if (!preserveSelection || !state.seriesList.some(s => s.series === state.selectedSeriesKey)) {
-      state.selectedSeriesKey = state.seriesList[0]?.series || "";
+      const chosen = state.seriesList.find(s => s.series === options.choice?.series);
+      state.selectedSeriesKey = chosen?.series || state.seriesList[0]?.series || "";
     }
     const ser = currentSeries();
     if (ser) {
@@ -1221,7 +1222,7 @@ export async function showStudio(container, options = {}) {
   async function loadInitial() {
     container.innerHTML = '<div class="studio-shell"><div class="studio-body"><div class="studio-banner">Loading VLP Lesson Studio…</div></div></div>';
     try {
-      await refreshSeries(false);
+      await refreshSeries(false, !!options.choice?.refresh);
     } catch (err) {
       if (!isActive()) return;
       const msg = esc(err?.message || "Could not load series from the local server.");
