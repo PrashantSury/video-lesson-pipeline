@@ -104,3 +104,7 @@ The browser fixture substitutes generated images for private material. Phone dim
 
 - **Marathi TTS literal pronunciation:** Resolved via `builtin:mr-spoken` spoken-form normalization inside `speech.resolve()` (slides keep textbook spelling; TTS receives natural spoken Marathi).
 - **Sprint 16–17 disconnected modules:** Resolved by wiring `timeline_cues`, G1a/G1b QA checks, the Planner **Edit slides** drawer + **Curriculum coverage** panel, and targeted dirty-chunk re-rendering (`/api/v2/editor/rerender`) into production.
+
+## Source review qualification
+
+The local browser benchmark exceeded cold and warm targets. Unmapped text, paraphrases and multi-page evidence still require inspection. See [measurements and limitations](../SOURCE_REVIEW.md).

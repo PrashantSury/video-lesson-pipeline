@@ -205,3 +205,7 @@ The owner requested implementation following the exercise. The initial review th
 - **`review` (human signoff required)**: `disputed_or_missing_answer`, `poem_stanza_issue`, and `ocr_low_confidence`.
 - **`info`**: `duration_exception` (e.g. `short_complete`).
 Passing `educational_qa` never replaces human-only `signoff`, `approve`, figure verification, or answer verification gates.
+
+## Source review rollout candidate
+
+Proposed for qualification only. Start in shadow mode, preserve teacher sign-off and require measured accuracy before increasing automation. See [configuration and rationale](../SOURCE_REVIEW.md).

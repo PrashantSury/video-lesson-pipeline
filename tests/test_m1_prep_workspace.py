@@ -337,6 +337,22 @@ def test_dashboard_http_prep_endpoints_and_guards(tmp_path: Path) -> None:
         assert code == 200
         assert prep["episode_id"] == "st-2-2"
 
+        code, invalid = req("POST", "/api/v2/prep/review", {"series": "../invalid", "episode": "st-2-2"})
+        assert code == 400 and invalid["error"]
+        lesson_path = project.series("class4-marathi").lesson_path("st-2-2")
+        lesson_path.parent.mkdir(parents=True, exist_ok=True)
+        original = lesson_path.read_bytes() if lesson_path.exists() else None
+        lesson_path.write_text(json.dumps({"slides": [{"id": "x", "kind": "text", "body": ["Fact"]}]}))
+        try:
+            code, report = req("POST", "/api/v2/prep/review", {"series": "class4-marathi", "episode": "st-2-2"})
+            assert code == 200 and report["decision"] == "review"
+            assert report["findings"][0]["slide"] == "x"
+        finally:
+            if original is None:
+                lesson_path.unlink()
+            else:
+                lesson_path.write_bytes(original)
+
         # Blocked objective cannot enter video production
         code, blocked = req("POST", "/api/v2/prep/produce", {"series": "class4-marathi", "episode": "st-2-2"})
         assert code == 409

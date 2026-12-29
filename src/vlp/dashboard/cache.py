@@ -12,10 +12,13 @@ import threading
 import time
 from collections.abc import Callable
 from typing import Any
+from weakref import WeakValueDictionary
 
 DEFAULT_TTL_S = 60.0
 
 _lock = threading.RLock()
+_epoch = 0
+_loaders: WeakValueDictionary[str, threading.RLock] = WeakValueDictionary()
 _entries: dict[str, tuple[float, Any]] = {}
 
 
@@ -27,21 +30,31 @@ def get_cached(
     force: bool = False,
 ) -> dict[str, Any]:
     """Return a deep copy of a cached dict payload, recomputing on miss, expiry, or force."""
-    now = time.monotonic()
-    if not force:
-        with _lock:
-            hit = _entries.get(key)
-            if hit is not None and (now - hit[0]) < ttl:
-                return copy.deepcopy(hit[1])
-    value = loader()
+    # Serialize misses for the same view without holding the global lock during I/O.
+    # Studio loads the prep catalog recursively. Distinct keys need independent locks.
     with _lock:
-        _entries[key] = (time.monotonic(), copy.deepcopy(value))
-    return value
+        loading = _loaders.setdefault(key, threading.RLock())
+    with loading:
+        with _lock:
+            epoch = _epoch
+            hit = _entries.get(key)
+        if not force and hit is not None and time.monotonic() - hit[0] < ttl:
+            return copy.deepcopy(hit[1])
+        value = loader()
+        snapshot = copy.deepcopy(value)
+        with _lock:
+            if epoch == _epoch:
+                if len(_entries) >= 128 and key not in _entries:
+                    del _entries[next(iter(_entries))]
+                _entries[key] = (time.monotonic(), snapshot)
+        return value
 
 
 def invalidate_cache(prefix: str = "") -> int:
     """Drop all cached entries, or only those whose key starts with `prefix`."""
+    global _epoch
     with _lock:
+        _epoch += 1
         if not prefix:
             removed = len(_entries)
             _entries.clear()

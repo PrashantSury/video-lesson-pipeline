@@ -222,10 +222,8 @@ def human_review_summary(project: Project, key: str, episode: str) -> dict[str, 
         blocked.append("Silent preview is preview-only and cannot be approved or uploaded")
     if details["review"]:
         blocked.append("Open human review items remain")
-    for name in ("captions.srt", "thumbnail.png", "thumbnail.jpg"):
-        if name not in media and name != "captions.srt":
-            blocked.append("Thumbnail is unavailable")
-            break
+    if not {"thumbnail.png", "thumbnail.jpg"}.intersection(media):
+        blocked.append("Thumbnail is unavailable")
     next_steps = []
     if qa is None or qa["status"] in {"missing", "invalid", "stale", "failed"}:
         next_steps.append("Check the saved quality report. On the Planner, select the lesson and press Make videos "

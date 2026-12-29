@@ -83,3 +83,25 @@ export function setupNavigation(open, current) {
   document.querySelector("#keys").onclick = () => document.querySelector("#shortcuts").showModal();
   restore();
 }
+
+const IST = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true,
+});
+
+const IST_WITH_YEAR = new Intl.DateTimeFormat("en-IN", {
+  ...IST.resolvedOptions(), year: "numeric",
+});
+
+// Every time on the Planner is shown in India Standard Time. Accepts ISO text or epoch seconds.
+export function istTime(value, withYear = false) {
+  if (value == null || value === "" || typeof value === "boolean") return "";
+  const date = typeof value === "number" ? new Date(value * 1000) : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return "";
+  return (withYear ? IST_WITH_YEAR : IST).format(date).replace(/\b(am|pm)\b/, part => part.toUpperCase()) + " IST";
+}
+
+export function batchRun(key) {
+  if (key?.startsWith("history/") && ident.test(key.slice(8))) return key;
+  const run = key || saved("batch-run");
+  return !run || ident.test(run) ? run : "!";
+}

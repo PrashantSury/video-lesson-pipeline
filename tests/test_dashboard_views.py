@@ -162,3 +162,11 @@ def test_human_review_http_is_read_only(project):
                 assert store.path.read_bytes() == before
         finally:
             server.shutdown()
+
+
+def test_single_thumbnail_is_sufficient_for_review(project):
+    folder = rendered(project)
+    (folder / "thumbnail.png").write_bytes(b"fixture")
+    report = human_review_summary(project, "example", "ex01")
+    assert report and "Thumbnail is unavailable" not in report["blocked"]
+    assert not report["ready"]

@@ -128,6 +128,8 @@ def chunk_hash(info: ChunkInfo, ctx: dict[str, Any], first: bool, last: bool) ->
     """Hash of everything that decides this slide's video and length. First/last matter: the first chunk
     carries the lead-in and the last one the tail. Position only counts for themes that draw a progress bar."""
     where = {"pos": info.index} if ctx.get("progress") else {}
+    if info.slide.get("why_steps"):
+        where["answer_banner_revision"] = 1
     return sha256_json({"ctx": ctx, "slide": info.slide, "first": first, "last": last, **where})
 
 

@@ -226,3 +226,7 @@ Windows Task Scheduler registration and missed-run behavior remain to be verifie
 - Implemented structured evidence drafting (`src/vlp/evidence_drafter.py`, `draft_evidence_for_objective` in `prep_workspace.py`, `POST /api/v2/prep/evidence-draft` in `app.py`, `evidence_draft` provenance in `exam_lesson.py`), Lesson Prep UI (`prep.js` `#prep-evidence-draft`, `.prep-evidence-box`, editable `mcqs[n].evidence_quote`, `base.css`, `tests/test_evidence_draft_ui.mjs`), and re-prepare preservation (`lesson_prep.py`). All drafts stay `NEEDS_REVIEW`.
 - Fixed three slide quality/correctness gaps: `review.evidence_items()` now surfaces `provenance.evidence_draft`, `evidence_review`, and undersized `evidence_readability` in review output; `layouts._truncate_single_line()` prevents silent mid-sentence truncation on wide-evidence wrong-option `why_steps` labels; and `Compositor.build_slide()` now validates overflow and glyphs across all `why_steps` variants, not only variant 0 (`tests/test_slide_evidence_quality.py`).
 - Remaining: real official Q15 crop and Marathi voiced preview (ignored PDFs live on the owner's machine) and D6-gated HyperFrames benchmark comparison. See [passage evidence scenes](../vlp-2.0/21-passage-evidence-scenes.md) and [NEXT_TASK](../NEXT_TASK.md).
+
+## Source review batches A–E
+
+Local implementation and verification are recorded in [Source review](../SOURCE_REVIEW.md). All 193 final targeted tests passed. Production rollout remains in shadow mode.

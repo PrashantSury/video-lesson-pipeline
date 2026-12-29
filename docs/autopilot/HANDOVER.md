@@ -381,3 +381,7 @@ Documentation validation passed for 23 files, 66 local links, balanced code fenc
 ## Update format
 
 Keep the latest resume point at the top. For each milestone record date, revision, task ID, changed paths, actual commands and outcomes, unresolved issues, any live checks skipped and the first next action. Update PROGRESS.md in the same change. Never copy secrets or source content here.
+
+## Source review on feature/source-review
+
+See the [runtime wiring, test evidence and rollback notes](../SOURCE_REVIEW.md). Keep human gates and qualify the open performance and accuracy targets before expanding enforcement.

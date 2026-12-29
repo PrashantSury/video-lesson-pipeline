@@ -334,6 +334,20 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
     res["pronunciation"] = pron
     for d in pron.get("defects") or []:
         warnings.append({"check": "pronunciation", "detail": f"slide {d['slide']}: {d['message']}"})
+    from vlp.source_review import mode
+
+    policy = mode()
+    if policy == "enforce" and meta.get("captions") != "captions.srt":
+        chk("delivery_integrity", False, "Generated caption track missing")
+    if policy != "off" and meta.get("captions") == "captions.srt":
+        issues = delivery_issues(ep_dir, lesson, style, dur)
+        if policy == "enforce":
+            issues.extend(encoded_media_issues(ep_dir))
+            chk("delivery_integrity", not issues, issues)
+            chk("voice_verified", v2_qa["g1b_voice_sync"]["status"] == "PASS" and pron["status"] == "PASS",
+                [v2_qa["g1b_voice_sync"]["status"], pron["status"]])
+        else:
+            warnings.extend({"check": "delivery_integrity", "detail": issue} for issue in issues)
     res["_warnings"] = warnings
     res["_pass"] = ok
     return res
@@ -429,3 +443,87 @@ def gate_imported(ep_dir: Path, meta: dict[str, Any], style: dict[str, Any]) -> 
     res["_info"] = {"imported": True}
     res["_pass"] = ok
     return res
+
+
+def delivery_issues(out: Path, lesson: Lesson, style: dict[str, Any], duration: float) -> list[str]:
+    """Compare the actual subtitle track and speech plan with the lesson and movie length."""
+    from vlp.publish import captions_srt
+
+    problems: list[str] = []
+    try:
+        timeline = json.loads((out / "work/timeline.json").read_text(encoding="utf-8"))
+        if captions_srt(timeline).strip() != (out / "captions.srt").read_text(encoding="utf-8").strip():
+            problems.append("Captions differ from the rendered timeline")
+        if abs(timeline["total"] - duration) > 0.5:
+            problems.append("Timeline duration differs from final.mp4")
+        previous = 0.0
+        for index, (slide, row) in enumerate(zip(lesson.slides, timeline["slides"], strict=True), 1):
+            if row.get("custom"):
+                problems.append(f"Slide {index}: inspect replacement clip manually")
+                continue
+            expected = [resolve(it.lang, it.text, style, lesson.data.get("translit") or {},
+                                base_lang=lesson.language, lesson_spoken=lesson.data.get("spoken_mr") or {})
+                        for it in lesson.items(slide) if isinstance(it, Speech)]
+            if expected != [(seg["lang"], seg["text"]) for seg in row["segs"]]:
+                problems.append(f"Slide {index}: narration differs from lesson")
+            for seg in row["segs"]:
+                if not previous <= seg["t0"] < seg["t1"] <= duration + 0.1:
+                    problems.append(f"Slide {index}: narration timing outside video or overlapping")
+                previous = seg["t1"]
+    except (KeyError, ValueError, TypeError, OSError, AttributeError, OverflowError):
+        problems.append("Timeline or captions missing, incomplete or unreadable")
+    return problems
+
+
+def encoded_media_issues(out: Path) -> list[str]:
+    """Compare decoded audio and representative slide frames with the approved render inputs."""
+    import numpy as np
+    from PIL import ImageChops, ImageStat
+
+    from vlp import chunks
+    from vlp.util import sha256_file
+
+    def audio(path: Path) -> Any:
+        result = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "8000",
+             "-t", "3600", "-f", "f32le", "-"], capture_output=True, timeout=120, check=True,
+        )
+        return np.frombuffer(result.stdout, dtype="<f4")
+
+    issues: list[str] = []
+    try:
+        video = out / "final.mp4"
+        manifest = chunks.load_manifest(out / "chunks")
+        stitched = manifest["stitched"]
+        rows = manifest["chunks"]
+        if (not rows or stitched["video_sha256"] != sha256_file(video)
+                or stitched["chunk_hashes"] != [row["hash"] for row in rows]):
+            return ["Stitched video or chunk selection has changed"]
+        expected, actual = audio(out / "work/final.wav"), audio(video)
+        if abs(len(expected) - len(actual)) > 800 or not len(expected) or len(expected) >= 3600 * 8000:
+            return ["Encoded audio duration could not be verified"]
+        timeline = json.loads((out / "work/timeline.json").read_text(encoding="utf-8"))
+        for i, (row, timing) in enumerate(zip(rows, timeline["slides"], strict=True)):
+            name = row["file"]
+            if Path(name).name != name or not name.endswith(".mp4") or (out / "chunks" / name).is_symlink():
+                return ["Invalid chunk path"]
+            start, end = (0.0 if i == 0 else timing["start"]), timing["end"]
+            if abs(start - row["start"]) > .01 or abs(end - row["end"]) > .01 or not 0 <= start < end:
+                return ["Slide boundaries differ from the rendered timeline"]
+            for segment in timing["segs"]:
+                a, b = round(segment["t0"] * 8000), round(segment["t1"] * 8000)
+                x, y = expected[a:b], actual[a:b]
+                if (len(x) != len(y) or not x.size or float(x @ x) < 1e-6
+                        or not float(x @ y) >= .95 * float(np.linalg.norm(x) * np.linalg.norm(y))
+                        or float(y @ y) < 1e-6):
+                    issues.append(f"{row['id']}: encoded speech differs from the mix or is silent")
+                    break
+            when = max(start, end - min(.6, (end - start) / 2))
+            frame = chunks.extract_frame(video, when)
+            original = chunks.extract_frame(out / "chunks" / name, when - start)
+            diff = ImageChops.difference(frame, original).convert("L")
+            if ImageStat.Stat(diff).rms[0] > 8:
+                issues.append(f"{row['id']}: encoded frame differs from source chunk")
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        issues.append("Could not verify encoded audio and video. Rebuild the affected lesson.")
+    return issues

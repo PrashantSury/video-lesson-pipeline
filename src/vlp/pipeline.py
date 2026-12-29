@@ -72,6 +72,17 @@ class Pipeline:
                 return
             ep.rollback("scripted", "lesson file changed")
             ep.data["hashes"]["lesson"] = current
+        if ep.at_least("reviewed") and ep.state != "uploaded":
+            from vlp import source_review
+
+            previous = ep.data["hashes"].get("source_review")
+            if previous is not None or source_review.mode() == "enforce":
+                root = self.series.sources_root
+                current_sources = source_review.fingerprint(source_review.inputs(lesson, root), root)
+                if previous != current_sources or (
+                    source_review.mode() == "enforce" and ep.data["hashes"].get("review_mode") != "enforce"
+                ):
+                    ep.rollback("scripted", "review sources or verification policy changed")
         if ep.at_least("reviewed") and ep.state != "uploaded" and (lesson.data.get("meta") or {}).get("syllabus"):
             from vlp import syllabus
 
@@ -536,7 +547,23 @@ class Pipeline:
     def review(self, ep_id: str) -> dict[str, Any]:
         lesson = self.lesson(ep_id)
         style, theme = self.style_for(lesson), self.theme(lesson)
-        result = review(lesson, style, self.series.sources_root, theme, self.project.root, series=self.series.data)
+        from vlp import source_review
+        from vlp.review import _item
+
+        root = self.series.sources_root
+        policy = source_review.mode()
+        digest = source_review.fingerprint(source_review.inputs(lesson, root), root)
+        result = review(lesson, style, root, theme, self.project.root, series=self.series.data)
+        audit = None
+        if not result.errors and policy != "off":
+            cache = None if self.dry_run else self.project.root / "output" / ".cache" / "ai-enhancer"
+            audit = source_review.audit(lesson, root, cache)
+            if audit["sources"] != digest:
+                raise StateError("Evidence changed during review. Repeat review.")
+            if policy == "enforce" and audit["findings"]:
+                detail = f"{len(audit['findings'])} source or teaching exceptions. See source-review.json"
+                result.items.append(_item("source_review", "source-review", detail,
+                                          [digest, lesson.data, audit["findings"]]))
         if (lesson.data.get("meta") or {}).get("syllabus"):
             from vlp.syllabus import current, curriculum
 
@@ -552,10 +579,28 @@ class Pipeline:
             self.sync(ep)
             if not ep.at_least("scripted"):
                 raise StateError(f"{ep_id} is '{ep.state}'; run `vlp script {ep_id}` first")
+            if self.lesson(ep_id).sha256() != lesson.sha256() or (
+                source_review.fingerprint(source_review.inputs(lesson, root), root) != digest
+            ):
+                raise StateError("Lesson or evidence changed during review. Repeat review.")
             ep.set_review_items(result.items)
+            if audit is not None and not self.dry_run:
+                audit["errors"] = result.errors
+                if result.errors:
+                    audit["decision"] = "blocked"
+                atomic_write_json(out / "source-review.json", audit)
+                history = out / "review-history"
+                history.mkdir(exist_ok=True)
+                atomic_write_json(history / f"{sha256_json(audit)}.json", audit)
+            if not result.errors and not self.dry_run:
+                ep.data["hashes"].update(source_review=digest, review_mode=policy)
+                if ep.state == "approved" and ep.open_review_items():
+                    ep.rollback("reviewed", "new unresolved review items")
             if not self.dry_run:
                 lines = [f"# Review: {ep_id}", ""]
                 lines += ["## Errors (fix the lesson)", *(f"- {e}" for e in result.errors or ["none"]), ""]
+                if audit:
+                    lines += [f"## Source checks ({policy})", f"{len(audit['findings'])} exceptions in source-review.json", ""]
                 if note:
                     lines += ["## Source note", note, ""]
                 if result.warnings:
