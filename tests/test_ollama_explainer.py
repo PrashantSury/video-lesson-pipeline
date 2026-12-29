@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from test_m1_prep_workspace import _make_project
-from vlp import ollama_explainer
+from vlp.ai import ollama_explainer
 from vlp.config import Project
 from vlp.dashboard.app import create_server
 from vlp.lesson_prep import prepared_objective_path
@@ -296,7 +296,7 @@ def test_dashboard_fill_when_ollama_down(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_recommend_model_skips_coder_and_catalog_marks_installed() -> None:
-    from vlp.ollama_explainer import list_model_catalog, recommend_model
+    from vlp.ai.ollama_explainer import list_model_catalog, recommend_model
 
     assert recommend_model(["qwen2.5-coder:14b", "gemma3:12b"]) == "gemma3:12b"
     assert recommend_model(["qwen2.5-coder:14b", "llama3.2:1b"]) == "llama3.2:1b"
@@ -310,7 +310,7 @@ def test_recommend_model_skips_coder_and_catalog_marks_installed() -> None:
 
 
 def test_pull_endpoint_requires_consent_and_allowlist(tmp_path: Path) -> None:
-    from vlp.ollama_explainer import pull_ollama_model
+    from vlp.ai.ollama_explainer import pull_ollama_model
 
     rejected = pull_ollama_model("random-unvetted:latest")
     assert rejected["ok"] is False

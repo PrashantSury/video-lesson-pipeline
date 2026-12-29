@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 import yaml
 
-from vlp import cloud_explainer, evidence_drafter, lesson_prep, ollama_explainer
+from vlp import lesson_prep
+from vlp.ai import cloud_explainer, evidence_drafter, ollama_explainer
 from vlp.config import Project
 from vlp.util import sha256_file
 

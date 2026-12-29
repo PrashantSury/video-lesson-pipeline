@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
-from vlp import cloud_explainer
+from vlp.ai import cloud_explainer
 from vlp.config import Project
 
 

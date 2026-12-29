@@ -110,7 +110,7 @@ def test_extract_candidate_snippets_ranks_and_deduplicates() -> None:
 
 
 def test_validate_practice_mcq_draft_accepts_complete_and_rejects_bad_drafts() -> None:
-    from vlp.ai_enhancer import validate_practice_mcq_draft
+    from vlp.ai.ai_enhancer import validate_practice_mcq_draft
 
     good = {
         "q": "४५,२३१ ही संख्या अक्षरांत कशी लिहावी?",
@@ -142,7 +142,7 @@ def test_validate_practice_mcq_draft_accepts_complete_and_rejects_bad_drafts() -
 
 
 def test_draft_practice_mcq_enforces_consent_and_marks_review_required(monkeypatch, tmp_path) -> None:
-    from vlp import ai_enhancer, cloud_explainer
+    from vlp.ai import ai_enhancer, cloud_explainer
 
     no_consent = ai_enhancer.draft_practice_mcq(
         objective_id="1.2",
@@ -268,7 +268,7 @@ def test_bulk_draft_missing_explanations_consent_quota_and_isolation(monkeypatch
     import pytest
     import yaml
 
-    from vlp import ai_enhancer
+    from vlp.ai import ai_enhancer
     from vlp.config import Project
     from vlp.dashboard import prep_workspace
     from vlp.dashboard.batches import bulk_draft_missing_explanations

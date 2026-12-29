@@ -1908,7 +1908,7 @@ def _copy_drafted_fields(
     source_tpl: Mapping[str, Any], target: dict[str, Any], fields: list[str]
 ) -> list[str]:
     """Copy drafted explanation values into another template, only where the target is still missing."""
-    from vlp.ollama_explainer import _is_missing_list, is_missing
+    from vlp.ai.ollama_explainer import _is_missing_list, is_missing
 
     copied: list[str] = []
     inner = target.get("template")
@@ -1994,7 +1994,8 @@ def fill_missing_explanations_with_cloud(
     Requires explicit consent=True. Never overwrites teacher-written text, backs up before
     writing, marks drafted fields NEEDS_REVIEW, and keeps approve/signoff disabled.
     """
-    from vlp import ai_enhancer, lesson_prep
+    from vlp import lesson_prep
+    from vlp.ai import ai_enhancer
 
     if not consent:
         raise PrepWorkspaceError(
@@ -2103,7 +2104,8 @@ def draft_practice_mcq_for_objective(
     Requires consent=True for cloud providers. Never marks the draft VERIFIED;
     every drafted field stays NEEDS_REVIEW until a teacher reviews it.
     """
-    from vlp import ai_enhancer, lesson_prep
+    from vlp import lesson_prep
+    from vlp.ai import ai_enhancer
 
     prov = provider.strip().lower() or "ollama"
     if prov != "ollama" and not consent:
@@ -2306,7 +2308,8 @@ def draft_evidence_for_objective(
     Only MCQs with a VERIFIED official answer and no teacher-supplied evidence_quote
     are eligible. Drafted quotes stay NEEDS_REVIEW and never verify crops.
     """
-    from vlp import cloud_explainer, evidence_drafter, lesson_prep
+    from vlp import lesson_prep
+    from vlp.ai import cloud_explainer, evidence_drafter
 
     pid = provider.strip().lower()
     if pid in cloud_explainer.CLOUD_PROVIDERS and not consent:
@@ -2416,7 +2419,8 @@ def fill_missing_explanations_with_ollama(
     Teacher-written text is never overwritten. Drafted fields are marked 'Needs teacher review',
     so they still block video rendering until the teacher checks them. Approve/signoff stay disabled.
     """
-    from vlp import ai_enhancer, lesson_prep, ollama_explainer
+    from vlp import lesson_prep
+    from vlp.ai import ai_enhancer, ollama_explainer
 
     series, _ = _resolve_series_and_episode(project, series_key, episode_id)
     video_status = _video_revision_status(series, episode_id)

@@ -439,7 +439,7 @@ def bulk_draft_missing_explanations(
     - Never overwrites teacher-written text, never fabricates MCQs/answers, never auto-renders.
     - Marks every drafted field ``NEEDS_REVIEW``.
     """
-    from vlp import ai_enhancer
+    from vlp.ai import ai_enhancer
     from vlp.dashboard.prep_workspace import (
         PrepWorkspaceError,
         _video_revision_status,

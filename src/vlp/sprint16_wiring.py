@@ -324,7 +324,7 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
         "findings": struct_finding_dicts,
     }
 
-    from vlp.ai_enhancer import advisory_educational_qa_findings
+    from vlp.ai.ai_enhancer import advisory_educational_qa_findings
 
     advisory_qa = advisory_educational_qa_findings(
         lesson.data,

@@ -25,7 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from vlp import cloud_explainer, ollama_explainer
+from vlp.ai import cloud_explainer, ollama_explainer
 from vlp.util import atomic_write_json
 
 PROMPT_VERSION = "vlp-ai-enhancer-v2-evidence"

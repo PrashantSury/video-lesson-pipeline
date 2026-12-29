@@ -26,7 +26,8 @@ import urllib.error
 from pathlib import Path
 from typing import Any
 
-from vlp import cloud_explainer, figures, ollama_explainer, passage_evidence
+from vlp import figures, passage_evidence
+from vlp.ai import cloud_explainer, ollama_explainer
 from vlp.lesson import LessonError
 from vlp.pdf_lines import normalize
 from vlp.util import atomic_write_json, read_json, sha256_file, sha256_json

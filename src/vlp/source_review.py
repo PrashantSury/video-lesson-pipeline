@@ -203,7 +203,7 @@ def audit(lesson: Lesson, root: Path, cache: Path | None = None) -> Row:
             if seq != list(range(seq[0], seq[0] + len(seq))):
                 findings.append({"slide": sid, "message": "Check printed question and option order", "source": location})
         if cache and os.getenv("VLP_REVIEW_OLLAMA") == "1":
-            from vlp.ai_enhancer import review_against_page
+            from vlp.ai.ai_enhancer import review_against_page
 
             if attempts >= 12:
                 findings.append({"slide": sid, "message": "Local review budget reached"})

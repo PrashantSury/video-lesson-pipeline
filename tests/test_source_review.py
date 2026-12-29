@@ -4,7 +4,8 @@ from threading import Event
 
 import pytest
 
-from vlp import ai_enhancer, answer_keys, source_review
+from vlp import answer_keys, source_review
+from vlp.ai import ai_enhancer
 from vlp.cli import main
 from vlp.dashboard.cache import get_cached, invalidate_cache
 from vlp.lesson import Lesson

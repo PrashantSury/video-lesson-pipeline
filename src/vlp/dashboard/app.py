@@ -1604,14 +1604,14 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             self.json_reply(200, result)
 
         def get_ollama_status(self) -> None:
-            from vlp.ollama_explainer import check_ollama_status
+            from vlp.ai.ollama_explainer import check_ollama_status
 
             self.json_reply(200, check_ollama_status())
 
         def get_ai_status(self) -> None:
-            from vlp.ai_enhancer import enhancement_status
-            from vlp.cloud_explainer import cloud_ai_status
-            from vlp.ollama_explainer import check_ollama_status
+            from vlp.ai.ai_enhancer import enhancement_status
+            from vlp.ai.cloud_explainer import cloud_ai_status
+            from vlp.ai.ollama_explainer import check_ollama_status
 
             self.json_reply(
                 200,
@@ -1623,7 +1623,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             )
 
         def get_v2_capabilities(self) -> None:
-            from vlp.ai_enhancer import enhancement_status
+            from vlp.ai.ai_enhancer import enhancement_status
             from vlp.dashboard.prep_workspace import UPGRADE_MODES
             from vlp.teaching_styles import DEFERRED_CAPABILITIES, list_teaching_styles
             from vlp.visual_asset_router import REUSABLE_ASSET_LIBRARY_STATUS
@@ -1765,7 +1765,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             self.json_reply(200, result)
 
         def post_v2_prep_evidence_draft(self) -> None:
-            from vlp import cloud_explainer
+            from vlp.ai import cloud_explainer
             from vlp.dashboard.prep_workspace import draft_evidence_for_objective
 
             payload = self._read_source_json()
@@ -1799,7 +1799,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             self.json_reply(200, result)
 
         def post_ollama_pull(self) -> None:
-            from vlp.ollama_explainer import pull_ollama_model
+            from vlp.ai.ollama_explainer import pull_ollama_model
 
             payload = self._read_source_json()
             if payload is None:

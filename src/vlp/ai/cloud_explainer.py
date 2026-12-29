@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from vlp import ollama_explainer
+from vlp.ai import ollama_explainer
 
 CLOUD_TIMEOUT_S = 60.0
 CLOUD_MAX_RETRIES = 1

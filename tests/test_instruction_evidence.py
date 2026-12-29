@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from vlp import ai_enhancer, chunks, exam_lesson, ollama_explainer
+from vlp import chunks, exam_lesson
+from vlp.ai import ai_enhancer, ollama_explainer
 from vlp.config import Project
 from vlp.educational_qa import check_lesson_structure_and_explanations
 from vlp.lesson import Lesson

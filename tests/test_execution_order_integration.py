@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from vlp import ai_enhancer, educational_qa, exam_lesson, qa, visual_asset_router
+from vlp import educational_qa, exam_lesson, qa, visual_asset_router
+from vlp.ai import ai_enhancer
 
 
 def _base_syllabus_lesson(**meta_extra: Any) -> dict[str, Any]:
@@ -307,7 +308,7 @@ def test_educational_qa_blocks_missing_passage_and_raw_mistake_revision() -> Non
 
 
 def test_openrouter_free_tier_guard_and_multi_engine_recommendations(tmp_path: Path, monkeypatch: Any) -> None:
-    from vlp import cloud_explainer
+    from vlp.ai import cloud_explainer
 
     # 1. Free-only model slug guard rejects paid models.
     assert cloud_explainer.is_free_openrouter_model("openrouter/free") is True
