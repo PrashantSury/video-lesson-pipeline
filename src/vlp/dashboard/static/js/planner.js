@@ -2089,6 +2089,9 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     setup.append(tplBox);
   }
   lessons.append(queue, add);
+  // Voice & Generate now live inside the confirm modal + sticky bottom bar.
+  // Keep `start` in the DOM (hidden) so `start.requestSubmit()` continues to open the modal.
+  start.hidden = true;
   settings.className = "planner-production-dock";
   settings.append(start, generationForm);
   monitor.append(generationJobs, recent, approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
