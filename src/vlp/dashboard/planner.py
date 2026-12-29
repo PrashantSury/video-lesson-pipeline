@@ -62,8 +62,8 @@ class PlannerPage:
             raise PageError("Duplicate planner parameter.")
         values = {name: query[name][0] for name in names if name in query}
         page, size = values.get("page", "0"), values.get("size", "10")
-        if not re.fullmatch(r"[0-9]{1,9}", page) or size not in ("10", "25", "50", "100"):
-            raise PageError("Use a non-negative page and a size of 10, 25, 50 or 100.")
+        if not re.fullmatch(r"[0-9]{1,9}", page) or size not in ("5", "10", "25", "50", "100"):
+            raise PageError("Use a non-negative page and a size of 5, 10, 25, 50 or 100.")
         sort, direction = values.get("sort", "position"), values.get("direction", "asc")
         if sort not in ("position", "topic", "episode", "status") or direction not in ("asc", "desc"):
             raise PageError("Invalid planner sort or direction.")
@@ -674,9 +674,14 @@ class Plan:
         notes: list[str] = []
         syllabus_status = (self.exam_info.get(e) or {}).get("syllabus_lesson")
         if isinstance(syllabus_status, dict) and not i["lesson_exists"]:
-            notes.append(f"{e} has no lesson yet. Press Build syllabus lesson on its row.")
             if syllabus_status.get("missing_part_labels"):
-                notes.append("Missing: " + ", ".join(syllabus_status["missing_part_labels"]) + ".")
+                problems.append(
+                    f"{e} has no lesson yet and is missing: "
+                    + ", ".join(syllabus_status["missing_part_labels"])
+                    + ". Open Lesson Prep to fill the missing fields, then press Build syllabus lesson."
+                )
+            else:
+                notes.append(f"{e} has no lesson yet. Press Build syllabus lesson on its row.")
         elif not i["lesson_exists"]:
             if not i["template_exists"] and i["textbook_ready"]:
                 notes.append(f"{e} has no lesson yet. It will be built from the textbook when you select it "

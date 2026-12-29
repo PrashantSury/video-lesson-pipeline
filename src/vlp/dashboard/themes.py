@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import re
+from pathlib import Path
 from threading import Lock
 from typing import Any
 
@@ -28,6 +29,7 @@ from vlp.util import atomic_write_json, atomic_write_text
 IDENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 _PREVIEW_CACHE: dict[tuple[str, str], bytes] = {}
 _PREVIEW_LOCK = Lock()
+PREVIEW_SIZE = (480, 270)
 
 
 class ThemeError(Exception):
@@ -55,8 +57,13 @@ def list_themes() -> list[dict[str, Any]]:
     return out
 
 
-def render_theme_preview(theme_name: str, scene: str = "hook") -> bytes:
-    """Render (and cache in memory) a PNG preview of `scene` in `theme_name`."""
+def render_theme_preview(
+    theme_name: str,
+    scene: str = "hook",
+    *,
+    cache_dir: Path | None = None,
+) -> bytes:
+    """Render (and cache in memory + optional disk dir) a crisp 480x270 PNG preview."""
     try:
         valid = check_theme(theme_name, "preview")
     except UnknownThemeError as exc:
@@ -67,13 +74,46 @@ def render_theme_preview(theme_name: str, scene: str = "hook") -> bytes:
         cached = _PREVIEW_CACHE.get(key)
         if cached is not None:
             return cached
+    disk_path: Path | None = None
+    if cache_dir is not None:
+        disk_path = cache_dir / f"{valid}_{scene_name}_{PREVIEW_SIZE[0]}x{PREVIEW_SIZE[1]}.png"
+        if disk_path.is_file() and not disk_path.is_symlink():
+            try:
+                data = disk_path.read_bytes()
+                if data:
+                    with _PREVIEW_LOCK:
+                        _PREVIEW_CACHE[key] = data
+                    return data
+            except OSError:
+                pass
+    from PIL import Image
+
     image = render_scene(valid, scene_name)
+    if image.size != PREVIEW_SIZE:
+        image = image.resize(PREVIEW_SIZE, Image.Resampling.LANCZOS)
     buf = io.BytesIO()
-    image.save(buf, format="PNG")
+    image.save(buf, format="PNG", compress_level=3)
     data = buf.getvalue()
     with _PREVIEW_LOCK:
         _PREVIEW_CACHE[key] = data
+    if disk_path is not None:
+        try:
+            disk_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = disk_path.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(disk_path)
+        except OSError:
+            pass
     return data
+
+
+def warm_theme_previews(cache_dir: Path, scene: str = "hook") -> None:
+    """Pre-warm all theme preview thumbnails in the background (safe to ignore errors)."""
+    for name in theme_names():
+        try:
+            render_theme_preview(name, scene, cache_dir=cache_dir)
+        except (ThemeError, OSError, ValueError):
+            continue
 
 
 def _effective_source(lesson_theme: str | None, series_theme: str | None, style_theme: str | None) -> str:

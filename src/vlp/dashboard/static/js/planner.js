@@ -13,6 +13,33 @@ const el = (tag, text, cls) => {
   return node;
 };
 
+function statusPill(text) {
+  const label = String(text || "Planned");
+  const low = label.toLowerCase();
+  const tone = /ready|approved|uploaded|complete|verified|rendered/.test(low) && !/needs|missing|not/.test(low)
+    ? "success"
+    : /fail|block|conflict|error/.test(low)
+      ? "danger"
+      : /needs|draft|missing|review|pending|paused|wait/.test(low)
+        ? "warning"
+        : /running|working|queued/.test(low)
+          ? "info"
+          : "muted";
+  return el("span", label, "pill pill-" + tone);
+}
+
+function openInPrepBtn(series, episode, label = "Open in Lesson Prep") {
+  const btn = el("button", label, "btn btn-compact planner-open-prep");
+  btn.type = "button";
+  btn.setAttribute("aria-label", `${label} for ${episode}`);
+  btn.addEventListener("click", () => {
+    if (series && episode) {
+      location.hash = "#prep/" + encodeURIComponent(series) + "/" + encodeURIComponent(episode);
+    }
+  });
+  return btn;
+}
+
 const STAGE_LABEL = {
   reconcile: "Checking lesson content", script: "Preparing exam-focused lesson", validate: "Checking lesson content",
   review: "Preparing narration", render: "Making video", qa: "Checking video quality", preview: "Ready for review",
@@ -804,7 +831,7 @@ export function groupedVideosPanel(data, actions = {}) {
   if (!grouped || !(grouped.syllabus_topics || []).length) return null;
   const panel = el("details", null, "card planner-grouped-videos");
   panel.id = "planner-grouped-videos";
-  panel.open = true;
+  panel.open = false;
   const labels = [grouped.exam_label, grouped.class_label, grouped.paper_label, grouped.subject_label].filter(Boolean);
   const topics = grouped.syllabus_topics || [];
   const count = topics.reduce((n, unit) => n + (unit.subtopics || []).length, 0);
@@ -822,7 +849,7 @@ export function groupedVideosPanel(data, actions = {}) {
       item.append(el("strong", st.id + " " + st.objective),
         el("span", " · " + (st.stage || "Uncovered") + " · " + (videos.length ? videos.join(", ") : "No video yet")));
       for (const v of st.videos || []) {
-        if (v.syllabus_lesson) item.append(syllabusLessonBox(v, actions));
+        if (v.syllabus_lesson) item.append(syllabusLessonBox(v, actions, data.series));
       }
       list.append(item);
     }
@@ -882,37 +909,20 @@ function syllabusActionStatus(episode, text, role = "status") {
 }
 
 // One syllabus sub-topic: build its lesson, see sources and pages, see what is MISSING, make the video when allowed.
-function syllabusLessonBox(video, actions) {
+function syllabusLessonBox(video, actions, series = "") {
   const info = video.syllabus_lesson;
   const box = el("div", null, "planner-syllabus-lesson");
   box.dataset.episode = video.episode;
-  box.append(el("p", "Lesson: " + (info.lesson_built ? "built" : "not built yet")
-    + " · Teacher explanations: " + (info.teacher_template || "MISSING"), "planner-syllabus-lesson-state"));
-  const table = el("table", null, "planner-syllabus-sources");
-  const head = document.createElement("tr");
-  for (const label of ["Source", "Status", "File", "Page"]) head.append(el("th", label));
-  const thead = document.createElement("thead");
-  thead.append(head);
-  table.append(thead);
-  const body = document.createElement("tbody");
-  for (const s of info.sources || []) {
-    const tr = document.createElement("tr");
-    tr.dataset.status = s.status;
-    tr.append(el("td", SYLLABUS_SOURCE_LABEL[s.kind] || s.kind), el("td", s.status), el("td", s.file),
-      el("td", s.page + (s.from_default_template && s.status !== "MISSING" ? " (from default template)" : "")));
-    body.append(tr);
-  }
-  table.append(body);
-  box.append(table);
   const missingSources = info.missing_sources || [];
-  box.append(el("p", "Missing sources: " + (missingSources.length
-    ? missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", ") : "none"), "planner-syllabus-missing-sources"));
   const missingParts = info.missing_part_labels || [];
-  box.append(el("p", "Missing lesson parts: " + (missingParts.length ? missingParts.join("; ") : "none"),
-    "planner-syllabus-missing-parts"));
-  box.append(el("p", "Default template used for missing parts: " + (info.default_template || "-"),
-    "planner-syllabus-default"));
+  const summaryParts = [
+    "Lesson: " + (info.lesson_built ? "built" : "not built yet"),
+    "Teacher explanations: " + (info.teacher_template || "MISSING"),
+    missingParts.length ? missingParts.length + " part(s) missing" : "all parts present",
+  ];
+  box.append(el("p", summaryParts.join(" · "), "planner-syllabus-lesson-state"));
   const buttons = el("div", null, "planner-syllabus-actions");
+  if (series) buttons.append(openInPrepBtn(series, video.episode));
   const build = el("button", info.build_label || "Build syllabus lesson", "btn planner-syllabus-build");
   build.type = "button";
   build.disabled = !info.can_build;
@@ -938,7 +948,7 @@ function syllabusLessonBox(video, actions) {
     }
     if (info.render_blocked && info.lesson_built) {
       note += (note ? " " : "")
-        + "Add the missing teacher explanations to the teacher template, then press Rebuild syllabus lesson.";
+        + "Add the missing teacher explanations in Lesson Prep, then press Rebuild syllabus lesson.";
     }
   }
   box.append(el("small", note, "planner-syllabus-video-note"));
@@ -947,6 +957,32 @@ function syllabusLessonBox(video, actions) {
   actionStatus.setAttribute("role", "status");
   actionStatus.setAttribute("aria-live", "polite");
   box.append(actionStatus);
+  // Tuck the raw source/status/page table behind a collapsed toggle so rows stay clean.
+  const details = el("details", null, "planner-syllabus-details");
+  details.append(el("summary", "Source details" + (missingSources.length ? ` (${missingSources.length} missing)` : "")));
+  const table = el("table", null, "planner-syllabus-sources");
+  const head = document.createElement("tr");
+  for (const label of ["Source", "Status", "File", "Page"]) head.append(el("th", label));
+  const thead = document.createElement("thead");
+  thead.append(head);
+  table.append(thead);
+  const body = document.createElement("tbody");
+  for (const s of info.sources || []) {
+    const tr = document.createElement("tr");
+    tr.dataset.status = s.status;
+    tr.append(el("td", SYLLABUS_SOURCE_LABEL[s.kind] || s.kind), el("td", s.status), el("td", s.file),
+      el("td", s.page + (s.from_default_template && s.status !== "MISSING" ? " (from default template)" : "")));
+    body.append(tr);
+  }
+  table.append(body);
+  details.append(table);
+  details.append(el("p", "Missing sources: " + (missingSources.length
+    ? missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", ") : "none"), "planner-syllabus-missing-sources"));
+  details.append(el("p", "Missing lesson parts: " + (missingParts.length ? missingParts.join("; ") : "none"),
+    "planner-syllabus-missing-parts"));
+  details.append(el("p", "Default template used for missing parts: " + (info.default_template || "-"),
+    "planner-syllabus-default"));
+  box.append(details);
   return box;
 }
 
@@ -1020,6 +1056,63 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
     empty.hidden = !!frames.childElementCount;
   }
   drawFrames("");
+  const voiceBox = el("fieldset");
+  voiceBox.append(el("legend", "Narration voice"));
+  const voiceRow = el("div", null, "planner-actions-row");
+  const voiceSelect = el("select", null, "select");
+  voiceSelect.id = "planner-modal-voice-preset";
+  voiceSelect.setAttribute("aria-label", "Narration voice preset");
+  voiceSelect.add(new Option("Loading voices…", ""));
+  const previewVoiceBtn = el("button", "▶ Preview", "btn btn-compact");
+  previewVoiceBtn.type = "button";
+  const voiceMsg = el("small", "", "planner-summary");
+  const audioPlayer = document.createElement("audio");
+  audioPlayer.preload = "none";
+  voiceRow.append(voiceSelect, previewVoiceBtn);
+  voiceBox.append(voiceRow, voiceMsg);
+
+  fetch("/api/voices?series=" + encodeURIComponent(series || "")).then(r => r.json()).then(payload => {
+    const presets = Array.isArray(payload.presets) ? payload.presets : [];
+    voiceSelect.replaceChildren();
+    for (const p of presets) {
+      voiceSelect.add(new Option(`${p.label} — ${p.description}`, p.id));
+    }
+    const remembered = saved("planner-voice-preset." + series, "") || payload.selected || (presets[0]?.id || "");
+    if (remembered && presets.some(p => p.id === remembered)) voiceSelect.value = remembered;
+    voiceMsg.textContent = presets.length ? `${presets.length} voice options available. Selection is saved for this series.` : "";
+  }).catch(() => {
+    voiceSelect.replaceChildren(new Option("Default voice", ""));
+    voiceMsg.textContent = "Could not load voice presets.";
+  });
+
+  voiceSelect.addEventListener("change", async () => {
+    const pid = voiceSelect.value;
+    if (!pid || !series) return;
+    save("planner-voice-preset." + series, pid);
+    voiceMsg.textContent = "Saving voice for this series…";
+    try {
+      const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
+      const res = await fetch("/api/voices/series", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-VLP-Token": token},
+        body: JSON.stringify({series, preset: pid}),
+      });
+      voiceMsg.textContent = res.ok ? "Voice saved for this series." : "Could not save voice.";
+    } catch {
+      voiceMsg.textContent = "Could not save voice.";
+    }
+  });
+
+  previewVoiceBtn.addEventListener("click", () => {
+    const pid = voiceSelect.value;
+    if (!pid) return;
+    voiceMsg.textContent = "Playing voice sample…";
+    audioPlayer.src = "/api/voices/preview/" + encodeURIComponent(pid);
+    audioPlayer.play().catch(() => {
+      voiceMsg.textContent = "Voice preview needs internet (Edge TTS).";
+    });
+  });
+
   const themes = el("fieldset");
   const options = el("div", null, "video-themes");
   const hint = el("p", "Loading themes…");
@@ -1032,7 +1125,7 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   back.type = confirm.type = "button";
   actions.append(back, confirm);
   const content = el("div", null, "video-options");
-  content.append(el("h3", "Draft slide previews"), frames, empty, offPageNote, themes);
+  content.append(el("h3", "Draft slide previews"), frames, empty, offPageNote, voiceBox, themes);
   const opener = drawer?.opener || document.activeElement;
   if (drawer) {
     const {row, details, voice, home} = drawer;
@@ -1151,9 +1244,10 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
 
 // Keep the existing forms mounted so navigation never discards an edit.
 function guidedWorkspace(view, data, panels, initial, review) {
-  const names = ["Select Series", "Choose Lessons", "Themes & Preview", "Confirm", "Monitor"];
+  // Streamlined 2-tab workspace: "Plan & Generate" (series switcher + lessons + inline theme/voice)
+  // and "Queue & Status" (live jobs + recent runs + approval/publish). Zero Back/Next bouncing.
   const nav = el("nav", null, "planner-steps");
-  nav.setAttribute("aria-label", "Planner workflow");
+  nav.setAttribute("aria-label", "Planner views");
   const guide = el("section", null, "planner-guide");
   const heading = el("h2");
   heading.tabIndex = -1;
@@ -1161,11 +1255,13 @@ function guidedWorkspace(view, data, panels, initial, review) {
   hint.setAttribute("role", "status");
   guide.append(heading, hint);
   const context = el("div", null, "planner-context");
-  const change = el("button", "Change series", "btn");
   const activeMeta = (Array.isArray(data.series_catalog) ? data.series_catalog : []).find(item => item.key === data.series);
   const pathParts = activeMeta ? [activeMeta.exam, activeMeta.level, activeMeta.paper, activeMeta.subject].filter(Boolean) : [];
   const contextLabel = el("strong", data.series || "No series selected");
   if (pathParts.length) contextLabel.title = pathParts.join(" / ");
+  const change = el("button", "Switch series / Add PDF", "btn btn-compact");
+  change.type = "button";
+  change.setAttribute("aria-expanded", "false");
   context.append(contextLabel, change);
   const side = el("aside", null, "planner-context-card");
   const total = el("strong");
@@ -1174,24 +1270,37 @@ function guidedWorkspace(view, data, panels, initial, review) {
   side.append(total, pageSummary, ids);
   const bar = el("div", null, "planner-actions");
   const status = el("span");
-  const back = el("button", "Back", "btn");
+  const queueBtn = el("button", "Queue & Status", "btn");
+  queueBtn.type = "button";
   const next = el("button", null, "btn btn-primary");
-  bar.append(status, back, next);
-  let step = initial;
-  let previous = 2;
+  next.type = "button";
+  bar.append(status, queueBtn, next);
+
+  let mode = initial === 5 ? "queue" : "plan";
+  let showSetup = !data.series || initial === 1;
+  let confirmingNow = false;
   let selected = [];
   let empty = false;
   let visibleCount = 0;
   let totalCount = Number(data.total_count) || 0;
-  const buttons = names.map((name, index) => {
-    const button = el("button");
-    button.append(el("b", String(index + 1)), el("span", name));
-    button.addEventListener("click", () => go(index + 1));
-    nav.append(button);
-    return button;
-  });
+
+  const planTab = el("button");
+  planTab.type = "button";
+  planTab.append(el("b", "1"), el("span", "Plan & Generate"));
+  planTab.addEventListener("click", () => switchMode("plan"));
+
+  const queueTab = el("button");
+  queueTab.type = "button";
+  queueTab.append(el("b", "2"), el("span", "Queue & Status"));
+  queueTab.addEventListener("click", () => switchMode("queue"));
+  nav.append(planTab, queueTab);
+
+  const [setupPanel, lessonsPanel, settingsPanel, , monitorPanel] = panels;
   const content = el("div", null, "planner-content");
-  for (const panel of panels) if (panel) content.append(panel);
+  if (setupPanel) content.append(setupPanel);
+  if (lessonsPanel) content.append(lessonsPanel);
+  if (settingsPanel) content.append(settingsPanel);
+  if (monitorPanel) content.append(monitorPanel);
   const layout = el("div", null, "planner-layout");
   layout.append(content, side);
   const topbarSlot = document.getElementById("topbar-center");
@@ -1205,64 +1314,82 @@ function guidedWorkspace(view, data, panels, initial, review) {
   function draw() {
     const count = selected.length;
     const valid = !!data.series;
-    const labels = ["Choose a series", empty ? "No lessons found" : "Choose lessons",
-      "Set up production", "Confirm videos", "Monitor production"];
-    const hints = [
-      valid ? "Check the series and its resources before choosing lessons." : "Create a series to start planning.",
-      empty ? "Reset the filters or add lessons below." : count
-        ? "Review the selected IDs or continue to choose a voice and theme."
-        : "Select lessons in production order. Uploaded lessons are excluded.",
-      "Choose a voice, then review themes and draft placements. Use the separate form for lessons or slide plans.",
-      "Check the previews and theme before starting a batch.",
-      "Open a batch for details. Human review is required before publishing.",
-    ];
-    heading.textContent = labels[step - 1];
-    hint.textContent = hints[step - 1];
-    buttons.forEach((button, index) => {
-      const n = index + 1;
-      button.disabled = (!valid && n > 1) || (!count && (n === 3 || n === 4)) || (n === 4 && step !== 3 && step !== 4);
-      if (n === step) button.setAttribute("aria-current", "step");
-      else button.removeAttribute("aria-current");
-      const done = n < step && (n === 1 ? valid : n === 2 ? count > 0 : n === 3 && step === 4);
-      button.classList.toggle("is-complete", done);
-      button.children[0].textContent = done ? "✓" : String(n);
-      button.setAttribute("aria-label", (done ? "Completed, " : "") + n + ". " + names[index]);
-    });
-    panels.forEach((panel, index) => {
-      if (panel) panel.hidden = index + 1 !== (step === 4 ? 3 : step);
-    });
-    change.hidden = step === 1;
+    const inPlan = mode === "plan";
+    if (confirmingNow) {
+      heading.textContent = "Confirm videos";
+      hint.textContent = "Preview themes and confirm before starting the batch.";
+    } else if (inPlan) {
+      heading.textContent = !valid ? "Choose a series" : empty ? "No lessons found" : "Plan & generate lessons";
+      hint.textContent = !valid
+        ? "Select or create a series to start planning."
+        : empty
+          ? "Reset filters or open Lesson Prep to add lessons."
+          : count
+            ? `${count} selected — tweak voice/theme below or click Generate.`
+            : "Select lessons below to generate, or open any lesson in Lesson Prep.";
+    } else {
+      heading.textContent = "Queue & status";
+      hint.textContent = "Track active runs, inspect exact error causes, and review finished videos.";
+    }
+
+    planTab.disabled = false;
+    queueTab.disabled = !valid;
+    if (inPlan) {
+      planTab.setAttribute("aria-current", "step");
+      queueTab.removeAttribute("aria-current");
+    } else {
+      queueTab.setAttribute("aria-current", "step");
+      planTab.removeAttribute("aria-current");
+    }
+    planTab.classList.toggle("is-complete", !inPlan && valid);
+    planTab.children[0].textContent = (!inPlan && valid) ? "✓" : "1";
+
+    if (setupPanel) setupPanel.hidden = !(inPlan && (!valid || showSetup));
+    if (lessonsPanel) lessonsPanel.hidden = !(inPlan && valid);
+    if (settingsPanel) settingsPanel.hidden = !(inPlan && valid && count > 0);
+    if (monitorPanel) monitorPanel.hidden = inPlan;
+
+    change.hidden = !inPlan || !valid;
+    change.textContent = showSetup ? "Hide series switcher" : "Switch series / Add PDF";
+    change.setAttribute("aria-expanded", String(showSetup));
+
     const summary = count + " selected";
-    total.textContent = step === 1 ? "Series overview" : summary;
-    pageSummary.textContent = step === 2
+    total.textContent = valid ? (inPlan ? summary : "Series overview") : "Series required";
+    pageSummary.textContent = inPlan
       ? (empty ? "No matching lessons on this page." : `Showing ${visibleCount} of ${totalCount} matching lessons.`)
       : pathParts.join(" · ");
     ids.textContent = count
       ? selected.slice(0, 12).join(", ") + (count > 12 ? ` … (+${count - 12} more)` : "")
-      : "Select lessons to see their IDs here.";
-    if (step === 1) ids.textContent = valid ? data.available_count + " available of " + data.total_count : "No lessons yet";
-    status.textContent = step === 1 ? data.series || "Series required" : summary;
-    back.hidden = step === 1;
-    next.disabled = !valid || (step === 2 && !count);
-    next.textContent = ["Continue to lessons", count ? "Continue to themes & preview" : "Select lessons to continue",
-      "Review & confirm videos", "Edit settings", "Choose lessons"][step - 1];
+      : valid ? `${data.available_count} available of ${data.total_count}` : "No lessons yet";
+    status.textContent = valid ? (inPlan ? summary : data.series) : "Series required";
+
+    queueBtn.hidden = !inPlan || !valid;
+    next.disabled = inPlan && (!valid || !count);
+    next.textContent = inPlan
+      ? (count ? `Generate ${count} selected` : "Select lessons to generate")
+      : "Back to Plan & Generate";
   }
 
-  function go(target) {
-    if (buttons[target - 1].disabled) return;
-    if (target === 4) {
-      review();
-      return;
-    }
-    if (target === 5 && step !== 5) previous = step;
-    step = target;
+  function switchMode(target) {
+    if (target === "queue" && !data.series) return;
+    mode = target;
     draw();
     heading.focus({preventScroll: true});
     view.scrollIntoView?.({block: "start"});
   }
-  change.onclick = () => go(1);
-  back.onclick = () => go(step === 5 ? previous : step - 1);
-  next.onclick = () => go(step === 5 ? 2 : step === 4 ? 3 : step + 1);
+
+  change.onclick = () => {
+    showSetup = !showSetup;
+    draw();
+  };
+  queueBtn.onclick = () => switchMode("queue");
+  next.onclick = () => {
+    if (mode === "queue") {
+      switchMode("plan");
+    } else if (selected.length > 0) {
+      review();
+    }
+  };
   draw();
   return {
     side,
@@ -1274,11 +1401,10 @@ function guidedWorkspace(view, data, panels, initial, review) {
       draw();
     },
     confirming(dialog) {
-      const origin = step;
-      step = 4;
+      confirmingNow = true;
       draw();
       dialog.addEventListener("close", () => {
-        step = origin;
+        confirmingNow = false;
         draw();
       }, {once: true});
     },
@@ -1647,7 +1773,16 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
       if (!event.target.closest("button, a, input, label, select, textarea, details, form") &&
           !selectCell.contains(event.target)) open.click();
     });
-    lesson.append(open, details);
+    const inlineBar = el("div", null, "planner-inline-actions");
+    const rowInspect = el("button", "Inspect", "btn btn-compact planner-inspect");
+    rowInspect.type = "button";
+    rowInspect.setAttribute("aria-label", "Inspect " + row.episode);
+    rowInspect.addEventListener("click", () => renderInspector(row));
+    inlineBar.append(open, rowInspect);
+    if (data.series) {
+      inlineBar.append(openInPrepBtn(data.series, row.episode, "Open in Prep"));
+    }
+    lesson.append(inlineBar, details);
     const rowActions = el("div", null, "planner-row-actions");
     let formRow = null;
     if (row.form) {
@@ -1680,6 +1815,14 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     check.setAttribute("aria-label", "Check lesson " + row.episode);
     check.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
     rowActions.append(check);
+    const inspectBtn = el("button", "Inspect", "btn btn-compact planner-inspect");
+    inspectBtn.type = "button";
+    inspectBtn.setAttribute("aria-label", "Inspect " + row.episode);
+    inspectBtn.addEventListener("click", () => renderInspector(row));
+    rowActions.append(inspectBtn);
+    if (data.series) {
+      rowActions.append(openInPrepBtn(data.series, row.episode, "Open in Prep"));
+    }
     if (row.lesson_exists && row.state !== "uploaded") {
       const editSlides = el("button", "Edit slides", "btn planner-edit-slides");
       editSlides.type = "button";
@@ -1783,7 +1926,8 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     }
     tools.append(rowActions);
     details.append(tools);
-    const state = el("td", row.display_status || row.status, "planner-state");
+    const state = el("td", null, "planner-state");
+    state.append(statusPill(row.display_status || row.status));
     if (row.run_id || row.continue_run) {
       state.append(document.createElement("br"));
       const batch = el("a", "Open batch", "planner-open-batch");
@@ -1925,27 +2069,123 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   checkResult.setAttribute("aria-live", "polite");
   checkResult.hidden = true;
   const syllabus = syllabusPanel(data);
-  const groupedVideos = groupedVideosPanel(data, {
-    build: async (episode, action) => {
-      syllabusActionStatus(episode, action === "rebuild"
-        ? "Rebuilding the syllabus lesson…" : "Building the syllabus lesson…");
-      await startGeneration([episode], "textbook", action);
-      syllabusActionStatus(episode, generationStatus.textContent,
-        generationStatus.getAttribute("role") === "alert" ? "alert" : "status");
-    },
-    makeVideo: episode => change({
-      action: "run_selected", episodes: JSON.stringify([episode]), voice: voice.value,
-    }, episode),
-  });
+  const files = (data.grouped_videos || {}).source_files || data.source_files || {};
+  if ((files.textbooks || []).length || (files.exam_files || []).length) {
+    const srcDetails = el("details", null, "planner-grouped-sources");
+    srcDetails.append(el("summary", "Source files"));
+    const fileList = el("ul");
+    for (const book of files.textbooks || []) {
+      fileList.append(el("li", "Textbook · " + book.label + ((book.files || []).length ? ": " + book.files.join(", ") : " (not on this PC yet)")));
+    }
+    for (const f of files.exam_files || []) fileList.append(el("li", f.kind + " · " + f.name));
+    srcDetails.append(fileList);
+    setup.append(srcDetails);
+  }
+  const tplInfo = data.default_missing_template;
+  if (tplInfo && tplInfo.content) {
+    const tplBox = el("details", null, "planner-default-template");
+    tplBox.id = "planner-default-template";
+    tplBox.append(el("summary", "Default template for anything missing"));
+    tplBox.append(el("p", "File: " + tplInfo.path, "planner-default-template-note"));
+    tplBox.append(el("pre", JSON.stringify(tplInfo.content, null, 2), "planner-default-template-json"));
+    setup.append(tplBox);
+  }
   lessons.append(queue, add);
+  // Voice & Generate now live inside the confirm modal + sticky bottom bar.
+  // Keep `start` in the DOM (hidden) so `start.requestSubmit()` continues to open the modal.
+  start.hidden = true;
+  settings.className = "planner-production-dock";
   settings.append(start, generationForm);
   monitor.append(generationJobs, recent, approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
   const initial = legacy && ident.test(legacy) ? 5 : openLessons || resetSeries ? 1 : 2;
   if (resetSeries) message.textContent = "The previous series is unavailable. Check the series before continuing.";
   workspace = guidedWorkspace(view, data, [setup, lessons, settings, null, monitor], initial,
     () => start.requestSubmit());
-  // Full width under the lesson table, so each sub-topic's sources, missing parts and buttons are readable.
-  if (groupedVideos) lessons.append(groupedVideos);
+  // Option C: Single syllabus-mapped Production order table + live right-side Lesson Inspector
+  // (replaces the duplicate "Videos by syllabus" list while preserving every action & detail).
+  const inspector = el("section", null, "planner-inspector");
+  inspector.id = "planner-inspector";
+  function renderInspector(row) {
+    inspector.replaceChildren();
+    if (!row) {
+      inspector.append(el("strong", "Lesson Inspector"), el("p", "Click 'Inspect' on any lesson row to view blockers, sources, and quick actions.", "planner-summary"));
+      return;
+    }
+    const syl = row.syllabus_lesson || null;
+    const missingParts = Array.isArray(syl?.missing_part_labels) ? syl.missing_part_labels : [];
+    const missingSources = Array.isArray(syl?.missing_sources) ? syl.missing_sources : [];
+    const head = el("div", null, "planner-inspector-head");
+    head.append(el("strong", row.episode + " · " + (row.topic || "")));
+    inspector.append(head);
+    const statusText = row.display_status || row.status || "planned";
+    const statusLine = el("p", null, "planner-summary");
+    statusLine.append(statusPill(statusText));
+    if (row.unit) statusLine.append(document.createTextNode(` · ${row.unit}`));
+    inspector.append(statusLine);
+    if (missingParts.length) {
+      const box = el("div", null, "planner-inspector-blockers");
+      box.append(el("strong", `Blockers (${missingParts.length})`));
+      const ul = el("ul");
+      for (const p of missingParts) ul.append(el("li", String(p)));
+      box.append(ul);
+      inspector.append(box);
+    } else if (syl) {
+      inspector.append(el("p", "No missing syllabus parts.", "planner-summary"));
+    }
+    const act = el("div", null, "planner-inspector-actions");
+    if (data.series) {
+      act.append(openInPrepBtn(data.series, row.episode, "Open in Lesson Prep"));
+    }
+    const chk = el("button", "Check lesson", "btn btn-compact");
+    chk.type = "button";
+    chk.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
+    act.append(chk);
+    if (syl && syl.can_build) {
+      const bld = el("button", syl.build_label || "Build syllabus lesson", "btn btn-compact");
+      bld.type = "button";
+      bld.addEventListener("click", () => startGeneration([row.episode], "textbook", syl.build_action || "script"));
+      act.append(bld);
+    }
+    if (syl && syl.can_make_video && row.can_run !== false) {
+      const mk = el("button", "Make video", "btn btn-compact btn-primary");
+      mk.type = "button";
+      mk.addEventListener("click", () => change({
+        action: "run_selected", episodes: JSON.stringify([row.episode]), voice: voice.value,
+      }, row.episode));
+      act.append(mk);
+    }
+    if (row.lesson_exists && row.state !== "uploaded") {
+      const ed = el("button", "Edit slides", "btn btn-compact");
+      ed.type = "button";
+      ed.addEventListener("click", () => openSlideEditorDrawer({series: data.series, episode: row.episode}));
+      act.append(ed);
+    }
+    inspector.append(act);
+    if (syl && Array.isArray(syl.sources) && syl.sources.length) {
+      const srcDet = el("details", null, "planner-syllabus-details");
+      srcDet.append(el("summary", "Source details" + (missingSources.length ? ` (${missingSources.length} missing)` : "")));
+      const tbl = el("table", null, "planner-syllabus-sources");
+      const htr = document.createElement("tr");
+      for (const lbl of ["Source", "Status", "File"]) htr.append(el("th", lbl));
+      const thd = document.createElement("thead");
+      thd.append(htr);
+      tbl.append(thd);
+      const tb = document.createElement("tbody");
+      for (const s of syl.sources) {
+        const tr = document.createElement("tr");
+        tr.dataset.status = s.status;
+        tr.append(el("td", SYLLABUS_SOURCE_LABEL[s.kind] || s.kind), el("td", s.status), el("td", s.file));
+        tb.append(tr);
+      }
+      tbl.append(tb);
+      srcDet.append(tbl);
+      inspector.append(srcDet);
+    } else if (missingSources.length) {
+      inspector.append(el("small", "Missing sources: " + missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", "), "planner-summary"));
+    }
+  }
+  renderInspector(data.rows?.[0] || null);
+  workspace.side.append(inspector);
   if (syllabus) workspace.side.append(syllabus);
   workspace.side.append(createCoveragePanel());
   view.querySelector(".planner-guide").append(message, checkResult, generationStatus);
@@ -2182,7 +2422,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
         renderPlanner(container, result.plan, nextViewId, isCurrent, state);
         const status = container.querySelector(".planner-message");
         status.textContent = result.result?.message || (result.result ? "Checked." : "Queue updated.");
-        showResult(container.querySelector(".planner-check-result"), result.result);
+        showResult(container.querySelector(".planner-check-result"), result.result, data.series);
       } else if (result.run_id) {
         await showPlanner(container, data.series, isCurrent);
         const status = container.querySelector(".planner-message");
@@ -2265,7 +2505,7 @@ export async function workspaceFields(files, episode) {
   return {action: "import_workspace", episode, lesson: await lessons[0].text(), figures: JSON.stringify(figures)};
 }
 
-export function showResult(box, result) {
+export function showResult(box, result, series = "") {
   if (!box) return;
   box.replaceChildren();
   box.hidden = !result || (!result.problems && !result.missing && !result.warnings);
@@ -2288,6 +2528,9 @@ export function showResult(box, result) {
     box.append(list);
   }
   for (const note of result.notes || []) box.append(el("p", note));
+  if (series && result.episode && result.ok === false) {
+    box.append(openInPrepBtn(series, result.episode, "Open in Lesson Prep to fix"));
+  }
 }
 
 export function lessonForm(row, onSave, onCancel) {
