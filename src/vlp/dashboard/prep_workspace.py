@@ -706,7 +706,7 @@ def build_field_diagnostics(
     field_statuses: Mapping[str, str],
 ) -> list[dict[str, Any]]:
     """Pre-render deterministic accuracy & quality diagnostics reusing educational_qa rules."""
-    from vlp.educational_qa import (
+    from vlp.qa.educational_qa import (
         _BARE_WRONG_FILLERS,
         _CONTRADICTORY_RIGHT_HINTS,
         _FILLER_EXAMPLE_PHRASES,

@@ -8,7 +8,7 @@ import json
 import pytest
 
 from vlp import exam_reconciliation as er
-from vlp import quality_regression_matrix as qm
+from vlp.qa import quality_regression_matrix as qm
 
 # ---------------------------------------------------------------------------------------------
 # F1 helpers

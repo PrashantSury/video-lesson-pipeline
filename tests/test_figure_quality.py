@@ -29,9 +29,9 @@ def test_estimate():
 def test_advisory(visual, monkeypatch):
     from PIL import Image
 
-    from vlp import qa
     from vlp.lesson import Lesson
-    from vlp.review import review
+    from vlp.qa import qa
+    from vlp.qa.review import review
     from vlp.util import atomic_write_json, read_json
 
     v = visual

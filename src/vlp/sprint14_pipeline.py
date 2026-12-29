@@ -34,15 +34,15 @@ from pathlib import Path
 from typing import Any
 
 from vlp.depth_profiles import DEFAULT_DEPTH_PROFILE, DepthProfileError, get_depth_profile, normalize_depth_profile
-from vlp.educational_qa import (
+from vlp.objective_ledger import ObjectiveLedger
+from vlp.pedagogy_plan import PedagogyPlan
+from vlp.qa.educational_qa import (
     GateResult,
     check_g1a_numeric_consistency,
     check_g1b_actual_audio,
     check_provenance_consistency,
     evaluate_educational_qa,
 )
-from vlp.objective_ledger import ObjectiveLedger
-from vlp.pedagogy_plan import PedagogyPlan
 from vlp.source_mode import SourceResolution, resolve_source_mode
 from vlp.subject_strategies import plan_objective
 from vlp.subject_strategies.base import SYLLABUS_UNIT_KINDS
@@ -124,7 +124,7 @@ class ObjectiveOutcome:
 
 
 def _script_text(lesson: Mapping[str, Any]) -> str | None:
-    from vlp.educational_qa import _narration_texts
+    from vlp.qa.educational_qa import _narration_texts
 
     lang = str(lesson.get("language", "mr"))
     text = " ".join(

@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from vlp.educational_qa import (
+from vlp.lesson import Lesson, validate
+from vlp.qa.educational_qa import (
     check_g1a_numeric_consistency,
     check_g1b_actual_audio,
     check_numeric_consistency,
@@ -16,7 +17,6 @@ from vlp.educational_qa import (
     parse_marathi_spoken_numbers,
     parse_spoken_numbers,
 )
-from vlp.lesson import Lesson, validate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -311,7 +311,7 @@ def test_unrelated_non_numeric_speech_is_not_verified():
 
 
 def test_reversed_operands_cannot_pass_audio():
-    from vlp.educational_qa import check_g1b_actual_audio
+    from vlp.qa.educational_qa import check_g1b_actual_audio
 
     result = check_g1b_actual_audio(script_text="Subtract two from five", audio_transcript="Subtract five from two")
     assert result.status == "FAIL"

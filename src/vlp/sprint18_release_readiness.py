@@ -29,7 +29,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from vlp.exam_reconciliation import ExamReconciliationReport, validate_reconciliation_report
-from vlp.production_readiness import (
+from vlp.qa.production_readiness import (
     HUMAN_GATES,
     BackupVerificationResult,
     SecurityAuditReport,
@@ -37,7 +37,7 @@ from vlp.production_readiness import (
     contains_unredacted_secret,
     redact_secrets,
 )
-from vlp.quality_regression_matrix import REAL_EVIDENCE_KINDS, QualityRegressionMatrix
+from vlp.qa.quality_regression_matrix import REAL_EVIDENCE_KINDS, QualityRegressionMatrix
 
 RELEASE_PACKET_SCHEMA_VERSION = 1
 

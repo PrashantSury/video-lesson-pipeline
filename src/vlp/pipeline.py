@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from vlp import __version__, chunks, publish, qa
+from vlp import __version__, chunks, publish
 from vlp.audio.speech import apply_voice_cfg
 from vlp.config import DEFAULT_THEME, ConfigError, Series
 from vlp.figures.figure_marks import resolve_marks
@@ -16,10 +16,11 @@ from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video
 from vlp.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
 from vlp.publish import limit_errors
+from vlp.qa import qa
+from vlp.qa.review import figure_items, review
 from vlp.render.theme import check_theme, resolve_theme
 from vlp.research.local import indexed_excerpts
 from vlp.research.run import agent_request, research_paths, run_research
-from vlp.review import figure_items, review
 from vlp.script import visuals
 from vlp.script.providers import LESSON_SPEC, PLAN_SPEC, get_provider
 from vlp.util import atomic_write_json, atomic_write_text, log, now_iso, read_json, sha256_file, sha256_json
@@ -548,7 +549,7 @@ class Pipeline:
         lesson = self.lesson(ep_id)
         style, theme = self.style_for(lesson), self.theme(lesson)
         from vlp import source_review
-        from vlp.review import _item
+        from vlp.qa.review import _item
 
         root = self.series.sources_root
         policy = source_review.mode()

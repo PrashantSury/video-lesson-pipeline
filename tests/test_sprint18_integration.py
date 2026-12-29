@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 
 from vlp import exam_reconciliation as er
-from vlp import production_readiness as pr
-from vlp import quality_regression_matrix as qm
 from vlp import sprint18_release_readiness as rr
+from vlp.qa import production_readiness as pr
+from vlp.qa import quality_regression_matrix as qm
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GATES = qm.GATE_IDS

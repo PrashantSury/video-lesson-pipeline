@@ -259,7 +259,7 @@ def test_cli_import_and_mark_uploaded(project, upload_dir, capsys):
 
 # ---------------------------------------------------------------- review fixes: captions QA and upload-file tampering
 def test_srt_end_is_the_latest_cue_end_not_the_last_cue(tmp_path):
-    from vlp.qa import _srt_end
+    from vlp.qa.qa import _srt_end
 
     srt = tmp_path / "c.srt"
     srt.write_text("1\n00:00:00,000 --> 00:01:40,000\nlate\n\n2\n00:00:00,000 --> 00:00:02,000\nlast in file\n", encoding="utf-8")

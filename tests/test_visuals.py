@@ -206,7 +206,7 @@ def test_manual(visual, lesson_data):
 
 def test_figure_review(verified, lesson_data):
     from vlp.lesson import Lesson
-    from vlp.review import review
+    from vlp.qa.review import review
 
     v = verified
     lesson_data["slides"][1].update(id="read", figure="piece.png")
@@ -245,7 +245,7 @@ def test_figure_review(verified, lesson_data):
 def test_figure_sync(verified, lesson_data):
     from vlp.manifest import EpisodeState
     from vlp.pipeline import Pipeline
-    from vlp.review import figure_items
+    from vlp.qa.review import figure_items
     from vlp.util import atomic_write_json
 
     v = verified

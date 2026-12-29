@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from vlp import production_readiness as pr
+from vlp.qa import production_readiness as pr
 
 # ---------------------------------------------------------------------------------------------------
 # helpers

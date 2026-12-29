@@ -8,7 +8,7 @@ from PIL import Image
 from vlp.cli import main
 from vlp.manifest import StateError
 from vlp.pipeline import Pipeline
-from vlp.qa import probe
+from vlp.qa.qa import probe
 
 pytestmark = pytest.mark.skipif(
     not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="ffmpeg and ffprobe are required"

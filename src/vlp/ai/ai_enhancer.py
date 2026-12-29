@@ -684,7 +684,7 @@ def validate_practice_mcq_draft(
     require_supporting: bool = False,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     """Deterministically validate an AI-drafted practice MCQ before saving."""
-    from vlp.educational_qa import _BARE_WRONG_FILLERS, _CONTRADICTORY_RIGHT_HINTS, _OCR_NOISE_PATTERNS
+    from vlp.qa.educational_qa import _BARE_WRONG_FILLERS, _CONTRADICTORY_RIGHT_HINTS, _OCR_NOISE_PATTERNS
 
     errors: list[str] = []
     q_text = str(raw.get("q") or "").strip()

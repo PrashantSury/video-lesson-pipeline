@@ -901,7 +901,7 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         field_statuses[f"mcqs.{idx}.q"] = "SOURCE_EXTRACTED"
         # A verified answer that points past the extracted options means the printed option
         # list was not fully read; also flag overly long or OCR-noisy options for teacher review.
-        from vlp.educational_qa import _OCR_NOISE_PATTERNS, MAX_MCQ_OPTION_CHARS
+        from vlp.qa.educational_qa import _OCR_NOISE_PATTERNS, MAX_MCQ_OPTION_CHARS
 
         opts_need_review = any(isinstance(a, int) and not 1 <= a <= len(opts) for a in ans_set) or any(
             len(str(o or "").strip()) > MAX_MCQ_OPTION_CHARS

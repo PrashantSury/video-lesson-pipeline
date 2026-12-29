@@ -2541,7 +2541,7 @@ def build_syllabus_concept_lesson(
         concept_family=resolved_concept_family,
     )
 
-    from vlp.educational_qa import check_lesson_structure_and_explanations
+    from vlp.qa.educational_qa import check_lesson_structure_and_explanations
     from vlp.subject_strategies import resolve_strategy
 
     found_kinds = {
@@ -3139,7 +3139,7 @@ def render_block_reason(lesson_data: dict[str, Any]) -> str | None:
         return None
     missing = [str(m) for m in (meta.get("missing_explanations") or [])]
     answer_errors = [str(e) for e in (meta.get("answer_verification_errors") or [])]
-    from vlp.educational_qa import check_lesson_structure_and_explanations
+    from vlp.qa.educational_qa import check_lesson_structure_and_explanations
 
     blockers = [f.message for f in check_lesson_structure_and_explanations(lesson_data) if f.severity == "blocking"]
     if meta.get("render_blocked") or missing or answer_errors or blockers:

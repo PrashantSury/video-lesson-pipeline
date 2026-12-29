@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from vlp.dashboard.publish import PublishStore, binding, eligibility, retry_episodes
 from vlp.dashboard.publish_worker import process
-from vlp.educational_qa import evaluate_educational_qa
 from vlp.manifest import StateStore
+from vlp.qa.educational_qa import evaluate_educational_qa
 
 pytest_plugins = ["test_dashboard_publish"]
 

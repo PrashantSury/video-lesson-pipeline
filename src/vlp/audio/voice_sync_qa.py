@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from vlp.educational_qa import find_spoken_numbers, normalize_number
+from vlp.qa.educational_qa import find_spoken_numbers, normalize_number
 
 Status = Literal["PASS", "FAIL", "BLOCKED"]
 PASS: Status = "PASS"

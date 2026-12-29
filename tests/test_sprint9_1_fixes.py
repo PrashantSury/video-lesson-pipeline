@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from textbook_fixtures import make_book
-from vlp import exam_lesson, qa
+from vlp import exam_lesson
 from vlp.audio.tts import Voice
 from vlp.config import Project
 from vlp.dashboard.planner import Plan
@@ -19,6 +19,7 @@ from vlp.exam_outline import Chapter, build_outline, validate_outline
 from vlp.lesson import Lesson, validate
 from vlp.orchestrator.graph import perform, reconcile
 from vlp.pipeline import Pipeline
+from vlp.qa import qa
 from vlp.textbook_lesson import TextbookLessonError
 
 REPO_SOURCES = Path(__file__).resolve().parent.parent / "sources"

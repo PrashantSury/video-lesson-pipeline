@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 from textbook_fixtures import make_book
-from vlp import exam_lesson, publish, qa
+from vlp import exam_lesson, publish
 from vlp.audio.audio import TTS, build_timeline
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
@@ -20,6 +20,7 @@ from vlp.dashboard.series_setup import create_series, textbook_chapters
 from vlp.lesson import Lesson, Pause, Speech, accepted_answers, validate
 from vlp.orchestrator.graph import perform, reconcile
 from vlp.pipeline import Pipeline
+from vlp.qa import qa
 from vlp.render.compositor import Compositor
 from vlp.textbook_lesson import TextbookLessonError
 

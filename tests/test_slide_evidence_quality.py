@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from vlp import review as review_mod
 from vlp.config import DEFAULT_STYLE
 from vlp.lesson import Lesson
+from vlp.qa import review as review_mod
 from vlp.render.compositor import Compositor
 from vlp.render.layouts import _truncate_single_line
 from vlp.render.text import FontBook

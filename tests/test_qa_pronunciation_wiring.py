@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from vlp import qa
 from vlp.audio import voice_sync_qa
+from vlp.qa import qa
 
 
 def test_gate_calls_check_pronunciation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

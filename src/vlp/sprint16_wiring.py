@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from vlp.audio.voice_sync_qa import evaluate_voiced_g1b
-from vlp.educational_qa import check_g1a_numeric_consistency, check_lesson_structure_and_explanations
 from vlp.lesson import Lesson, Speech
+from vlp.qa.educational_qa import check_g1a_numeric_consistency, check_lesson_structure_and_explanations
 from vlp.timeline_cues import (
     TIMELINE_SCHEMA_VERSION,
     TimelineCueError,
