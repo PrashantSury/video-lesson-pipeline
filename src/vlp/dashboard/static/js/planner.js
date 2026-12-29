@@ -2010,18 +2010,27 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   checkResult.setAttribute("aria-live", "polite");
   checkResult.hidden = true;
   const syllabus = syllabusPanel(data);
-  const groupedVideos = groupedVideosPanel(data, {
-    build: async (episode, action) => {
-      syllabusActionStatus(episode, action === "rebuild"
-        ? "Rebuilding the syllabus lesson…" : "Building the syllabus lesson…");
-      await startGeneration([episode], "textbook", action);
-      syllabusActionStatus(episode, generationStatus.textContent,
-        generationStatus.getAttribute("role") === "alert" ? "alert" : "status");
-    },
-    makeVideo: episode => change({
-      action: "run_selected", episodes: JSON.stringify([episode]), voice: voice.value,
-    }, episode),
-  });
+  const files = (data.grouped_videos || {}).source_files || data.source_files || {};
+  if ((files.textbooks || []).length || (files.exam_files || []).length) {
+    const srcDetails = el("details", null, "planner-grouped-sources");
+    srcDetails.append(el("summary", "Source files"));
+    const fileList = el("ul");
+    for (const book of files.textbooks || []) {
+      fileList.append(el("li", "Textbook · " + book.label + ((book.files || []).length ? ": " + book.files.join(", ") : " (not on this PC yet)")));
+    }
+    for (const f of files.exam_files || []) fileList.append(el("li", f.kind + " · " + f.name));
+    srcDetails.append(fileList);
+    setup.append(srcDetails);
+  }
+  const tplInfo = data.default_missing_template;
+  if (tplInfo && tplInfo.content) {
+    const tplBox = el("details", null, "planner-default-template");
+    tplBox.id = "planner-default-template";
+    tplBox.append(el("summary", "Default template for anything missing"));
+    tplBox.append(el("p", "File: " + tplInfo.path, "planner-default-template-note"));
+    tplBox.append(el("pre", JSON.stringify(tplInfo.content, null, 2), "planner-default-template-json"));
+    setup.append(tplBox);
+  }
   lessons.append(queue, add);
   settings.append(start, generationForm);
   monitor.append(generationJobs, recent, approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
@@ -2029,9 +2038,8 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   if (resetSeries) message.textContent = "The previous series is unavailable. Check the series before continuing.";
   workspace = guidedWorkspace(view, data, [setup, lessons, settings, null, monitor], initial,
     () => start.requestSubmit());
-  // Full width under the lesson table, so each sub-topic's sources, missing parts and buttons are readable.
-  if (groupedVideos) lessons.append(groupedVideos);
-  // Option C: Instant right-side Lesson Inspector (zero extra API calls)
+  // Option C: Single syllabus-mapped Production order table + live right-side Lesson Inspector
+  // (replaces the duplicate "Videos by syllabus" list while preserving every action & detail).
   const inspector = el("section", null, "planner-inspector");
   inspector.id = "planner-inspector";
   function renderInspector(row) {
@@ -2066,6 +2074,20 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     chk.type = "button";
     chk.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
     act.append(chk);
+    if (syl && syl.can_build) {
+      const bld = el("button", syl.build_label || "Build syllabus lesson", "btn btn-compact");
+      bld.type = "button";
+      bld.addEventListener("click", () => startGeneration([row.episode], "textbook", syl.build_action || "script"));
+      act.append(bld);
+    }
+    if (syl && syl.can_make_video && row.can_run !== false) {
+      const mk = el("button", "Make video", "btn btn-compact btn-primary");
+      mk.type = "button";
+      mk.addEventListener("click", () => change({
+        action: "run_selected", episodes: JSON.stringify([row.episode]), voice: voice.value,
+      }, row.episode));
+      act.append(mk);
+    }
     if (row.lesson_exists && row.state !== "uploaded") {
       const ed = el("button", "Edit slides", "btn btn-compact");
       ed.type = "button";
@@ -2073,7 +2095,26 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
       act.append(ed);
     }
     inspector.append(act);
-    if (missingSources.length) {
+    if (syl && Array.isArray(syl.sources) && syl.sources.length) {
+      const srcDet = el("details", null, "planner-syllabus-details");
+      srcDet.append(el("summary", "Source details" + (missingSources.length ? ` (${missingSources.length} missing)` : "")));
+      const tbl = el("table", null, "planner-syllabus-sources");
+      const htr = document.createElement("tr");
+      for (const lbl of ["Source", "Status", "File"]) htr.append(el("th", lbl));
+      const thd = document.createElement("thead");
+      thd.append(htr);
+      tbl.append(thd);
+      const tb = document.createElement("tbody");
+      for (const s of syl.sources) {
+        const tr = document.createElement("tr");
+        tr.dataset.status = s.status;
+        tr.append(el("td", SYLLABUS_SOURCE_LABEL[s.kind] || s.kind), el("td", s.status), el("td", s.file));
+        tb.append(tr);
+      }
+      tbl.append(tb);
+      srcDet.append(tbl);
+      inspector.append(srcDet);
+    } else if (missingSources.length) {
       inspector.append(el("small", "Missing sources: " + missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", "), "planner-summary"));
     }
   }
