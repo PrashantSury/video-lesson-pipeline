@@ -1055,6 +1055,63 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
     empty.hidden = !!frames.childElementCount;
   }
   drawFrames("");
+  const voiceBox = el("fieldset");
+  voiceBox.append(el("legend", "Narration voice"));
+  const voiceRow = el("div", null, "planner-actions-row");
+  const voiceSelect = el("select", null, "select");
+  voiceSelect.id = "planner-modal-voice-preset";
+  voiceSelect.setAttribute("aria-label", "Narration voice preset");
+  voiceSelect.add(new Option("Loading voices…", ""));
+  const previewVoiceBtn = el("button", "▶ Preview", "btn btn-compact");
+  previewVoiceBtn.type = "button";
+  const voiceMsg = el("small", "", "planner-summary");
+  const audioPlayer = document.createElement("audio");
+  audioPlayer.preload = "none";
+  voiceRow.append(voiceSelect, previewVoiceBtn);
+  voiceBox.append(voiceRow, voiceMsg);
+
+  fetch("/api/voices?series=" + encodeURIComponent(series || "")).then(r => r.json()).then(payload => {
+    const presets = Array.isArray(payload.presets) ? payload.presets : [];
+    voiceSelect.replaceChildren();
+    for (const p of presets) {
+      voiceSelect.add(new Option(`${p.label} — ${p.description}`, p.id));
+    }
+    const remembered = saved("planner-voice-preset." + series, "") || payload.selected || (presets[0]?.id || "");
+    if (remembered && presets.some(p => p.id === remembered)) voiceSelect.value = remembered;
+    voiceMsg.textContent = presets.length ? `${presets.length} voice options available. Selection is saved for this series.` : "";
+  }).catch(() => {
+    voiceSelect.replaceChildren(new Option("Default voice", ""));
+    voiceMsg.textContent = "Could not load voice presets.";
+  });
+
+  voiceSelect.addEventListener("change", async () => {
+    const pid = voiceSelect.value;
+    if (!pid || !series) return;
+    save("planner-voice-preset." + series, pid);
+    voiceMsg.textContent = "Saving voice for this series…";
+    try {
+      const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
+      const res = await fetch("/api/voices/series", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-VLP-Token": token},
+        body: JSON.stringify({series, preset: pid}),
+      });
+      voiceMsg.textContent = res.ok ? "Voice saved for this series." : "Could not save voice.";
+    } catch {
+      voiceMsg.textContent = "Could not save voice.";
+    }
+  });
+
+  previewVoiceBtn.addEventListener("click", () => {
+    const pid = voiceSelect.value;
+    if (!pid) return;
+    voiceMsg.textContent = "Playing voice sample…";
+    audioPlayer.src = "/api/voices/preview/" + encodeURIComponent(pid);
+    audioPlayer.play().catch(() => {
+      voiceMsg.textContent = "Voice preview needs internet (Edge TTS).";
+    });
+  });
+
   const themes = el("fieldset");
   const options = el("div", null, "video-themes");
   const hint = el("p", "Loading themes…");
@@ -1067,7 +1124,7 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   back.type = confirm.type = "button";
   actions.append(back, confirm);
   const content = el("div", null, "video-options");
-  content.append(el("h3", "Draft slide previews"), frames, empty, offPageNote, themes);
+  content.append(el("h3", "Draft slide previews"), frames, empty, offPageNote, voiceBox, themes);
   const opener = drawer?.opener || document.activeElement;
   if (drawer) {
     const {row, details, voice, home} = drawer;

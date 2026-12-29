@@ -444,6 +444,42 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 if path == "/api/quota":
                     self.send(200, "application/json", json.dumps(quota_snapshot(project)).encode())
                     return
+                if path == "/api/voices":
+                    from vlp.voice_presets import list_voice_presets
+
+                    lang = query.get("lang", ["mr"])[0].strip() or "mr"
+                    series_key = query.get("series", [""])[0].strip()
+                    selected_id = ""
+                    if series_key and IDENT.fullmatch(series_key):
+                        try:
+                            s = project.series(series_key)
+                            lang = s.language or lang
+                            selected_id = str(s.data.get("voice_preset") or "")
+                        except (ConfigError, OSError, ValueError):
+                            pass
+                    presets = list_voice_presets(lang)
+                    if not selected_id and presets:
+                        selected_id = presets[0]["id"]
+                    self.send(
+                        200,
+                        "application/json",
+                        json.dumps({"lang": lang, "selected": selected_id, "presets": presets}).encode(),
+                    )
+                    return
+                if path.startswith("/api/voices/preview/"):
+                    from vlp.voice_presets import render_voice_preview_mp3
+
+                    pid = unquote(path.removeprefix("/api/voices/preview/")).strip()
+                    try:
+                        mp3 = render_voice_preview_mp3(
+                            pid, cache_dir=project.output_dir / ".cache" / "voice-previews"
+                        )
+                        self.send(200, "audio/mpeg", mp3, cache_control="public, max-age=86400")
+                    except ValueError as exc:
+                        self.send(404, "application/json", json.dumps({"error": str(exc)}).encode())
+                    except Exception as exc:
+                        self.send(503, "application/json", json.dumps({"error": f"Voice preview unavailable: {exc}"}).encode())
+                    return
                 if path == "/api/themes":
                     series_key = query.get("series", [""])[0].strip()
                     try:
@@ -614,6 +650,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/ollama/pull":
                 self.post_ollama_pull()
+                return
+            if post_path == "/api/voices/series":
+                self.post_voices_series()
                 return
             if post_path == "/api/v2/prep/cloud-fill":
                 self.post_v2_prep_cloud_fill()
@@ -1584,6 +1623,46 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     "deferred_capabilities": dict(DEFERRED_CAPABILITIES),
                 },
             )
+
+        def post_voices_series(self) -> None:
+            import yaml  # type: ignore[import-untyped]
+
+            from vlp.voice_presets import apply_voice_preset, get_voice_preset
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            series_key = str(payload.get("series") or "").strip()
+            preset_id = str(payload.get("preset") or "").strip()
+            if not IDENT.fullmatch(series_key):
+                self.json_reply(400, {"error": "Invalid series identifier."})
+                return
+            preset = get_voice_preset(preset_id)
+            if preset is None:
+                self.json_reply(404, {"error": f"Unknown voice preset '{preset_id}'."})
+                return
+            series_path = project.root / "content" / "series" / f"{series_key}.yaml"
+            if series_path.is_symlink() or not series_path.is_file():
+                self.json_reply(404, {"error": "Series not found."})
+                return
+            try:
+                raw = yaml.safe_load(series_path.read_text(encoding="utf-8")) or {}
+                if not isinstance(raw, dict):
+                    raw = {}
+                lang = str(raw.get("language") or preset.get("lang") or "mr")
+                raw["voice_preset"] = preset["id"]
+                raw_style = raw.get("style")
+                style_dict: dict[str, Any] = dict(raw_style) if isinstance(raw_style, dict) else {}
+                raw["style"] = apply_voice_preset(style_dict, lang, preset["id"])
+                series_path.write_text(
+                    yaml.safe_dump(raw, sort_keys=False, allow_unicode=True),
+                    encoding="utf-8",
+                    newline="\n",
+                )
+            except (OSError, ValueError, yaml.YAMLError) as exc:
+                self.json_reply(500, {"error": f"Could not save voice preset: {exc}"})
+                return
+            self.json_reply(200, {"ok": True, "series": series_key, "preset": preset["id"], "label": preset["label"]})
 
         def post_v2_prep_cloud_fill(self) -> None:
             from vlp.dashboard.prep_workspace import fill_missing_explanations_with_cloud
