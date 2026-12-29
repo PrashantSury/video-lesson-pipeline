@@ -1186,9 +1186,10 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
 
 // Keep the existing forms mounted so navigation never discards an edit.
 function guidedWorkspace(view, data, panels, initial, review) {
-  const names = ["Select Series", "Choose Lessons", "Themes & Preview", "Confirm", "Monitor"];
+  // Streamlined 2-tab workspace: "Plan & Generate" (series switcher + lessons + inline theme/voice)
+  // and "Queue & Status" (live jobs + recent runs + approval/publish). Zero Back/Next bouncing.
   const nav = el("nav", null, "planner-steps");
-  nav.setAttribute("aria-label", "Planner workflow");
+  nav.setAttribute("aria-label", "Planner views");
   const guide = el("section", null, "planner-guide");
   const heading = el("h2");
   heading.tabIndex = -1;
@@ -1196,11 +1197,13 @@ function guidedWorkspace(view, data, panels, initial, review) {
   hint.setAttribute("role", "status");
   guide.append(heading, hint);
   const context = el("div", null, "planner-context");
-  const change = el("button", "Change series", "btn");
   const activeMeta = (Array.isArray(data.series_catalog) ? data.series_catalog : []).find(item => item.key === data.series);
   const pathParts = activeMeta ? [activeMeta.exam, activeMeta.level, activeMeta.paper, activeMeta.subject].filter(Boolean) : [];
   const contextLabel = el("strong", data.series || "No series selected");
   if (pathParts.length) contextLabel.title = pathParts.join(" / ");
+  const change = el("button", "Switch series / Add PDF", "btn btn-compact");
+  change.type = "button";
+  change.setAttribute("aria-expanded", "false");
   context.append(contextLabel, change);
   const side = el("aside", null, "planner-context-card");
   const total = el("strong");
@@ -1209,24 +1212,37 @@ function guidedWorkspace(view, data, panels, initial, review) {
   side.append(total, pageSummary, ids);
   const bar = el("div", null, "planner-actions");
   const status = el("span");
-  const back = el("button", "Back", "btn");
+  const queueBtn = el("button", "Queue & Status", "btn");
+  queueBtn.type = "button";
   const next = el("button", null, "btn btn-primary");
-  bar.append(status, back, next);
-  let step = initial;
-  let previous = 2;
+  next.type = "button";
+  bar.append(status, queueBtn, next);
+
+  let mode = initial === 5 ? "queue" : "plan";
+  let showSetup = !data.series || initial === 1;
+  let confirmingNow = false;
   let selected = [];
   let empty = false;
   let visibleCount = 0;
   let totalCount = Number(data.total_count) || 0;
-  const buttons = names.map((name, index) => {
-    const button = el("button");
-    button.append(el("b", String(index + 1)), el("span", name));
-    button.addEventListener("click", () => go(index + 1));
-    nav.append(button);
-    return button;
-  });
+
+  const planTab = el("button");
+  planTab.type = "button";
+  planTab.append(el("b", "1"), el("span", "Plan & Generate"));
+  planTab.addEventListener("click", () => switchMode("plan"));
+
+  const queueTab = el("button");
+  queueTab.type = "button";
+  queueTab.append(el("b", "2"), el("span", "Queue & Status"));
+  queueTab.addEventListener("click", () => switchMode("queue"));
+  nav.append(planTab, queueTab);
+
+  const [setupPanel, lessonsPanel, settingsPanel, , monitorPanel] = panels;
   const content = el("div", null, "planner-content");
-  for (const panel of panels) if (panel) content.append(panel);
+  if (setupPanel) content.append(setupPanel);
+  if (lessonsPanel) content.append(lessonsPanel);
+  if (settingsPanel) content.append(settingsPanel);
+  if (monitorPanel) content.append(monitorPanel);
   const layout = el("div", null, "planner-layout");
   layout.append(content, side);
   const topbarSlot = document.getElementById("topbar-center");
@@ -1240,64 +1256,82 @@ function guidedWorkspace(view, data, panels, initial, review) {
   function draw() {
     const count = selected.length;
     const valid = !!data.series;
-    const labels = ["Choose a series", empty ? "No lessons found" : "Choose lessons",
-      "Set up production", "Confirm videos", "Monitor production"];
-    const hints = [
-      valid ? "Check the series and its resources before choosing lessons." : "Create a series to start planning.",
-      empty ? "Reset the filters or add lessons below." : count
-        ? "Review the selected IDs or continue to choose a voice and theme."
-        : "Select lessons in production order. Uploaded lessons are excluded.",
-      "Choose a voice, then review themes and draft placements. Use the separate form for lessons or slide plans.",
-      "Check the previews and theme before starting a batch.",
-      "Open a batch for details. Human review is required before publishing.",
-    ];
-    heading.textContent = labels[step - 1];
-    hint.textContent = hints[step - 1];
-    buttons.forEach((button, index) => {
-      const n = index + 1;
-      button.disabled = (!valid && n > 1) || (!count && (n === 3 || n === 4)) || (n === 4 && step !== 3 && step !== 4);
-      if (n === step) button.setAttribute("aria-current", "step");
-      else button.removeAttribute("aria-current");
-      const done = n < step && (n === 1 ? valid : n === 2 ? count > 0 : n === 3 && step === 4);
-      button.classList.toggle("is-complete", done);
-      button.children[0].textContent = done ? "✓" : String(n);
-      button.setAttribute("aria-label", (done ? "Completed, " : "") + n + ". " + names[index]);
-    });
-    panels.forEach((panel, index) => {
-      if (panel) panel.hidden = index + 1 !== (step === 4 ? 3 : step);
-    });
-    change.hidden = step === 1;
+    const inPlan = mode === "plan";
+    if (confirmingNow) {
+      heading.textContent = "Confirm videos";
+      hint.textContent = "Preview themes and confirm before starting the batch.";
+    } else if (inPlan) {
+      heading.textContent = !valid ? "Choose a series" : empty ? "No lessons found" : "Plan & generate lessons";
+      hint.textContent = !valid
+        ? "Select or create a series to start planning."
+        : empty
+          ? "Reset filters or open Lesson Prep to add lessons."
+          : count
+            ? `${count} selected — tweak voice/theme below or click Generate.`
+            : "Select lessons below to generate, or open any lesson in Lesson Prep.";
+    } else {
+      heading.textContent = "Queue & status";
+      hint.textContent = "Track active runs, inspect exact error causes, and review finished videos.";
+    }
+
+    planTab.disabled = false;
+    queueTab.disabled = !valid;
+    if (inPlan) {
+      planTab.setAttribute("aria-current", "step");
+      queueTab.removeAttribute("aria-current");
+    } else {
+      queueTab.setAttribute("aria-current", "step");
+      planTab.removeAttribute("aria-current");
+    }
+    planTab.classList.toggle("is-complete", !inPlan && valid);
+    planTab.children[0].textContent = (!inPlan && valid) ? "✓" : "1";
+
+    if (setupPanel) setupPanel.hidden = !(inPlan && (!valid || showSetup));
+    if (lessonsPanel) lessonsPanel.hidden = !(inPlan && valid);
+    if (settingsPanel) settingsPanel.hidden = !(inPlan && valid && count > 0);
+    if (monitorPanel) monitorPanel.hidden = inPlan;
+
+    change.hidden = !inPlan || !valid;
+    change.textContent = showSetup ? "Hide series switcher" : "Switch series / Add PDF";
+    change.setAttribute("aria-expanded", String(showSetup));
+
     const summary = count + " selected";
-    total.textContent = step === 1 ? "Series overview" : summary;
-    pageSummary.textContent = step === 2
+    total.textContent = valid ? (inPlan ? summary : "Series overview") : "Series required";
+    pageSummary.textContent = inPlan
       ? (empty ? "No matching lessons on this page." : `Showing ${visibleCount} of ${totalCount} matching lessons.`)
       : pathParts.join(" · ");
     ids.textContent = count
       ? selected.slice(0, 12).join(", ") + (count > 12 ? ` … (+${count - 12} more)` : "")
-      : "Select lessons to see their IDs here.";
-    if (step === 1) ids.textContent = valid ? data.available_count + " available of " + data.total_count : "No lessons yet";
-    status.textContent = step === 1 ? data.series || "Series required" : summary;
-    back.hidden = step === 1;
-    next.disabled = !valid || (step === 2 && !count);
-    next.textContent = ["Continue to lessons", count ? "Continue to themes & preview" : "Select lessons to continue",
-      "Review & confirm videos", "Edit settings", "Choose lessons"][step - 1];
+      : valid ? `${data.available_count} available of ${data.total_count}` : "No lessons yet";
+    status.textContent = valid ? (inPlan ? summary : data.series) : "Series required";
+
+    queueBtn.hidden = !inPlan || !valid;
+    next.disabled = inPlan && (!valid || !count);
+    next.textContent = inPlan
+      ? (count ? `Generate ${count} selected` : "Select lessons to generate")
+      : "Back to Plan & Generate";
   }
 
-  function go(target) {
-    if (buttons[target - 1].disabled) return;
-    if (target === 4) {
-      review();
-      return;
-    }
-    if (target === 5 && step !== 5) previous = step;
-    step = target;
+  function switchMode(target) {
+    if (target === "queue" && !data.series) return;
+    mode = target;
     draw();
     heading.focus({preventScroll: true});
     view.scrollIntoView?.({block: "start"});
   }
-  change.onclick = () => go(1);
-  back.onclick = () => go(step === 5 ? previous : step - 1);
-  next.onclick = () => go(step === 5 ? 2 : step === 4 ? 3 : step + 1);
+
+  change.onclick = () => {
+    showSetup = !showSetup;
+    draw();
+  };
+  queueBtn.onclick = () => switchMode("queue");
+  next.onclick = () => {
+    if (mode === "queue") {
+      switchMode("plan");
+    } else if (selected.length > 0) {
+      review();
+    }
+  };
   draw();
   return {
     side,
@@ -1309,11 +1343,10 @@ function guidedWorkspace(view, data, panels, initial, review) {
       draw();
     },
     confirming(dialog) {
-      const origin = step;
-      step = 4;
+      confirmingNow = true;
       draw();
       dialog.addEventListener("close", () => {
-        step = origin;
+        confirmingNow = false;
         draw();
       }, {once: true});
     },
