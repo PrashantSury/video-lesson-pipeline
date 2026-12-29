@@ -1715,7 +1715,16 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
       if (!event.target.closest("button, a, input, label, select, textarea, details, form") &&
           !selectCell.contains(event.target)) open.click();
     });
-    lesson.append(open, details);
+    const inlineBar = el("div", null, "planner-inline-actions");
+    const rowInspect = el("button", "Inspect", "btn btn-compact planner-inspect");
+    rowInspect.type = "button";
+    rowInspect.setAttribute("aria-label", "Inspect " + row.episode);
+    rowInspect.addEventListener("click", () => renderInspector(row));
+    inlineBar.append(open, rowInspect);
+    if (data.series) {
+      inlineBar.append(openInPrepBtn(data.series, row.episode, "Open in Prep"));
+    }
+    lesson.append(inlineBar, details);
     const rowActions = el("div", null, "planner-row-actions");
     let formRow = null;
     if (row.form) {
