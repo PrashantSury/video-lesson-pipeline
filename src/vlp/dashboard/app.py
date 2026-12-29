@@ -295,7 +295,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     payload_obj = get_cached(
                         f"planner:{s_key}:{page}",
                         _load_planner,
-                        ttl=15.0,
+                        ttl=60.0,
                         force=force_refresh,
                     )
                     self.send(200, "application/json", json.dumps(payload_obj).encode())

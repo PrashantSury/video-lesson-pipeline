@@ -1748,6 +1748,11 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     check.setAttribute("aria-label", "Check lesson " + row.episode);
     check.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
     rowActions.append(check);
+    const inspectBtn = el("button", "Inspect", "btn btn-compact planner-inspect");
+    inspectBtn.type = "button";
+    inspectBtn.setAttribute("aria-label", "Inspect " + row.episode);
+    inspectBtn.addEventListener("click", () => renderInspector(row));
+    rowActions.append(inspectBtn);
     if (data.series) {
       rowActions.append(openInPrepBtn(data.series, row.episode, "Open in Prep"));
     }
@@ -2017,6 +2022,54 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     () => start.requestSubmit());
   // Full width under the lesson table, so each sub-topic's sources, missing parts and buttons are readable.
   if (groupedVideos) lessons.append(groupedVideos);
+  // Option C: Instant right-side Lesson Inspector (zero extra API calls)
+  const inspector = el("section", null, "planner-inspector");
+  inspector.id = "planner-inspector";
+  function renderInspector(row) {
+    inspector.replaceChildren();
+    if (!row) {
+      inspector.append(el("strong", "Lesson Inspector"), el("p", "Click 'Inspect' on any lesson row to view blockers, sources, and quick actions.", "planner-summary"));
+      return;
+    }
+    const syl = row.syllabus_lesson || null;
+    const missingParts = Array.isArray(syl?.missing_part_labels) ? syl.missing_part_labels : [];
+    const missingSources = Array.isArray(syl?.missing_sources) ? syl.missing_sources : [];
+    const head = el("div", null, "planner-inspector-head");
+    head.append(el("strong", row.episode + " · " + (row.topic || "")));
+    inspector.append(head);
+    const statusText = row.display_status || row.status || "planned";
+    inspector.append(el("p", `Status: ${statusText}` + (row.unit ? ` · ${row.unit}` : ""), "planner-summary"));
+    if (missingParts.length) {
+      const box = el("div", null, "planner-inspector-blockers");
+      box.append(el("strong", `Blockers (${missingParts.length})`));
+      const ul = el("ul");
+      for (const p of missingParts) ul.append(el("li", String(p)));
+      box.append(ul);
+      inspector.append(box);
+    } else if (syl) {
+      inspector.append(el("p", "No missing syllabus parts.", "planner-summary"));
+    }
+    const act = el("div", null, "planner-inspector-actions");
+    if (data.series) {
+      act.append(openInPrepBtn(data.series, row.episode, "Open in Lesson Prep"));
+    }
+    const chk = el("button", "Check lesson", "btn btn-compact");
+    chk.type = "button";
+    chk.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
+    act.append(chk);
+    if (row.lesson_exists && row.state !== "uploaded") {
+      const ed = el("button", "Edit slides", "btn btn-compact");
+      ed.type = "button";
+      ed.addEventListener("click", () => openSlideEditorDrawer({series: data.series, episode: row.episode}));
+      act.append(ed);
+    }
+    inspector.append(act);
+    if (missingSources.length) {
+      inspector.append(el("small", "Missing sources: " + missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", "), "planner-summary"));
+    }
+  }
+  renderInspector(data.rows?.[0] || null);
+  workspace.side.append(inspector);
   if (syllabus) workspace.side.append(syllabus);
   workspace.side.append(createCoveragePanel());
   view.querySelector(".planner-guide").append(message, checkResult, generationStatus);
