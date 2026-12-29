@@ -10,7 +10,7 @@ function write(key, value) {
   save(key, JSON.stringify(value));
 }
 
-export const sizes = [10, 25, 50, 100];
+export const sizes = [5, 10, 25, 50, 100];
 
 export function listState(key, sorts) {
   const value = read(key) || {};

@@ -62,8 +62,8 @@ class PlannerPage:
             raise PageError("Duplicate planner parameter.")
         values = {name: query[name][0] for name in names if name in query}
         page, size = values.get("page", "0"), values.get("size", "10")
-        if not re.fullmatch(r"[0-9]{1,9}", page) or size not in ("10", "25", "50", "100"):
-            raise PageError("Use a non-negative page and a size of 10, 25, 50 or 100.")
+        if not re.fullmatch(r"[0-9]{1,9}", page) or size not in ("5", "10", "25", "50", "100"):
+            raise PageError("Use a non-negative page and a size of 5, 10, 25, 50 or 100.")
         sort, direction = values.get("sort", "position"), values.get("direction", "asc")
         if sort not in ("position", "topic", "episode", "status") or direction not in ("asc", "desc"):
             raise PageError("Invalid planner sort or direction.")
