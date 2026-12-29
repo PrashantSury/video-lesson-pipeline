@@ -677,6 +677,10 @@ kbd { border: 1px solid var(--border-strong); padding: 2px 5px; border-radius: 4
   .planner-production-dock > form:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
 .planner-view table.dense-table td, .planner-view table.dense-table th { padding-block: 8px; }
+.planner-view table.dense-table td.planner-state { text-align: center; }
+.planner-view .planner-state .pill, .planner-inspector .pill {
+  display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.25;
+}
 .planner-actions { bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
 .planner-view :focus { scroll-margin-block: 90px 125px; }
 .planner-view :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
