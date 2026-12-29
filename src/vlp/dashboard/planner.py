@@ -674,9 +674,14 @@ class Plan:
         notes: list[str] = []
         syllabus_status = (self.exam_info.get(e) or {}).get("syllabus_lesson")
         if isinstance(syllabus_status, dict) and not i["lesson_exists"]:
-            notes.append(f"{e} has no lesson yet. Press Build syllabus lesson on its row.")
             if syllabus_status.get("missing_part_labels"):
-                notes.append("Missing: " + ", ".join(syllabus_status["missing_part_labels"]) + ".")
+                problems.append(
+                    f"{e} has no lesson yet and is missing: "
+                    + ", ".join(syllabus_status["missing_part_labels"])
+                    + ". Open Lesson Prep to fill the missing fields, then press Build syllabus lesson."
+                )
+            else:
+                notes.append(f"{e} has no lesson yet. Press Build syllabus lesson on its row.")
         elif not i["lesson_exists"]:
             if not i["template_exists"] and i["textbook_ready"]:
                 notes.append(f"{e} has no lesson yet. It will be built from the textbook when you select it "

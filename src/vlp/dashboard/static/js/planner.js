@@ -11,6 +11,18 @@ const el = (tag, text, cls) => {
   return node;
 };
 
+function openInPrepBtn(series, episode, label = "Open in Lesson Prep") {
+  const btn = el("button", label, "btn btn-compact planner-open-prep");
+  btn.type = "button";
+  btn.setAttribute("aria-label", `${label} for ${episode}`);
+  btn.addEventListener("click", () => {
+    if (series && episode) {
+      location.hash = "#prep/" + encodeURIComponent(series) + "/" + encodeURIComponent(episode);
+    }
+  });
+  return btn;
+}
+
 const STAGE_LABEL = {
   reconcile: "Checking lesson content", script: "Preparing exam-focused lesson", validate: "Checking lesson content",
   review: "Preparing narration", render: "Making video", qa: "Checking video quality", preview: "Ready for review",
@@ -818,7 +830,7 @@ export function groupedVideosPanel(data, actions = {}) {
   if (!grouped || !(grouped.syllabus_topics || []).length) return null;
   const panel = el("details", null, "card planner-grouped-videos");
   panel.id = "planner-grouped-videos";
-  panel.open = true;
+  panel.open = false;
   const labels = [grouped.exam_label, grouped.class_label, grouped.paper_label, grouped.subject_label].filter(Boolean);
   const topics = grouped.syllabus_topics || [];
   const count = topics.reduce((n, unit) => n + (unit.subtopics || []).length, 0);
@@ -836,7 +848,7 @@ export function groupedVideosPanel(data, actions = {}) {
       item.append(el("strong", st.id + " " + st.objective),
         el("span", " · " + (st.stage || "Uncovered") + " · " + (videos.length ? videos.join(", ") : "No video yet")));
       for (const v of st.videos || []) {
-        if (v.syllabus_lesson) item.append(syllabusLessonBox(v, actions));
+        if (v.syllabus_lesson) item.append(syllabusLessonBox(v, actions, data.series));
       }
       list.append(item);
     }
@@ -896,37 +908,20 @@ function syllabusActionStatus(episode, text, role = "status") {
 }
 
 // One syllabus sub-topic: build its lesson, see sources and pages, see what is MISSING, make the video when allowed.
-function syllabusLessonBox(video, actions) {
+function syllabusLessonBox(video, actions, series = "") {
   const info = video.syllabus_lesson;
   const box = el("div", null, "planner-syllabus-lesson");
   box.dataset.episode = video.episode;
-  box.append(el("p", "Lesson: " + (info.lesson_built ? "built" : "not built yet")
-    + " · Teacher explanations: " + (info.teacher_template || "MISSING"), "planner-syllabus-lesson-state"));
-  const table = el("table", null, "planner-syllabus-sources");
-  const head = document.createElement("tr");
-  for (const label of ["Source", "Status", "File", "Page"]) head.append(el("th", label));
-  const thead = document.createElement("thead");
-  thead.append(head);
-  table.append(thead);
-  const body = document.createElement("tbody");
-  for (const s of info.sources || []) {
-    const tr = document.createElement("tr");
-    tr.dataset.status = s.status;
-    tr.append(el("td", SYLLABUS_SOURCE_LABEL[s.kind] || s.kind), el("td", s.status), el("td", s.file),
-      el("td", s.page + (s.from_default_template && s.status !== "MISSING" ? " (from default template)" : "")));
-    body.append(tr);
-  }
-  table.append(body);
-  box.append(table);
   const missingSources = info.missing_sources || [];
-  box.append(el("p", "Missing sources: " + (missingSources.length
-    ? missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", ") : "none"), "planner-syllabus-missing-sources"));
   const missingParts = info.missing_part_labels || [];
-  box.append(el("p", "Missing lesson parts: " + (missingParts.length ? missingParts.join("; ") : "none"),
-    "planner-syllabus-missing-parts"));
-  box.append(el("p", "Default template used for missing parts: " + (info.default_template || "-"),
-    "planner-syllabus-default"));
+  const summaryParts = [
+    "Lesson: " + (info.lesson_built ? "built" : "not built yet"),
+    "Teacher explanations: " + (info.teacher_template || "MISSING"),
+    missingParts.length ? missingParts.length + " part(s) missing" : "all parts present",
+  ];
+  box.append(el("p", summaryParts.join(" · "), "planner-syllabus-lesson-state"));
   const buttons = el("div", null, "planner-syllabus-actions");
+  if (series) buttons.append(openInPrepBtn(series, video.episode));
   const build = el("button", info.build_label || "Build syllabus lesson", "btn planner-syllabus-build");
   build.type = "button";
   build.disabled = !info.can_build;
@@ -952,7 +947,7 @@ function syllabusLessonBox(video, actions) {
     }
     if (info.render_blocked && info.lesson_built) {
       note += (note ? " " : "")
-        + "Add the missing teacher explanations to the teacher template, then press Rebuild syllabus lesson.";
+        + "Add the missing teacher explanations in Lesson Prep, then press Rebuild syllabus lesson.";
     }
   }
   box.append(el("small", note, "planner-syllabus-video-note"));
@@ -961,6 +956,32 @@ function syllabusLessonBox(video, actions) {
   actionStatus.setAttribute("role", "status");
   actionStatus.setAttribute("aria-live", "polite");
   box.append(actionStatus);
+  // Tuck the raw source/status/page table behind a collapsed toggle so rows stay clean.
+  const details = el("details", null, "planner-syllabus-details");
+  details.append(el("summary", "Source details" + (missingSources.length ? ` (${missingSources.length} missing)` : "")));
+  const table = el("table", null, "planner-syllabus-sources");
+  const head = document.createElement("tr");
+  for (const label of ["Source", "Status", "File", "Page"]) head.append(el("th", label));
+  const thead = document.createElement("thead");
+  thead.append(head);
+  table.append(thead);
+  const body = document.createElement("tbody");
+  for (const s of info.sources || []) {
+    const tr = document.createElement("tr");
+    tr.dataset.status = s.status;
+    tr.append(el("td", SYLLABUS_SOURCE_LABEL[s.kind] || s.kind), el("td", s.status), el("td", s.file),
+      el("td", s.page + (s.from_default_template && s.status !== "MISSING" ? " (from default template)" : "")));
+    body.append(tr);
+  }
+  table.append(body);
+  details.append(table);
+  details.append(el("p", "Missing sources: " + (missingSources.length
+    ? missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", ") : "none"), "planner-syllabus-missing-sources"));
+  details.append(el("p", "Missing lesson parts: " + (missingParts.length ? missingParts.join("; ") : "none"),
+    "planner-syllabus-missing-parts"));
+  details.append(el("p", "Default template used for missing parts: " + (info.default_template || "-"),
+    "planner-syllabus-default"));
+  box.append(details);
   return box;
 }
 
@@ -1694,6 +1715,9 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     check.setAttribute("aria-label", "Check lesson " + row.episode);
     check.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
     rowActions.append(check);
+    if (data.series) {
+      rowActions.append(openInPrepBtn(data.series, row.episode, "Open in Prep"));
+    }
     if (row.lesson_exists && row.state !== "uploaded") {
       const editSlides = el("button", "Edit slides", "btn planner-edit-slides");
       editSlides.type = "button";
@@ -2196,7 +2220,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
         renderPlanner(container, result.plan, nextViewId, isCurrent, state);
         const status = container.querySelector(".planner-message");
         status.textContent = result.result?.message || (result.result ? "Checked." : "Queue updated.");
-        showResult(container.querySelector(".planner-check-result"), result.result);
+        showResult(container.querySelector(".planner-check-result"), result.result, data.series);
       } else if (result.run_id) {
         await showPlanner(container, data.series, isCurrent);
         const status = container.querySelector(".planner-message");
@@ -2279,7 +2303,7 @@ export async function workspaceFields(files, episode) {
   return {action: "import_workspace", episode, lesson: await lessons[0].text(), figures: JSON.stringify(figures)};
 }
 
-export function showResult(box, result) {
+export function showResult(box, result, series = "") {
   if (!box) return;
   box.replaceChildren();
   box.hidden = !result || (!result.problems && !result.missing && !result.warnings);
@@ -2302,6 +2326,9 @@ export function showResult(box, result) {
     box.append(list);
   }
   for (const note of result.notes || []) box.append(el("p", note));
+  if (series && result.episode && result.ok === false) {
+    box.append(openInPrepBtn(series, result.episode, "Open in Lesson Prep to fix"));
+  }
 }
 
 export function lessonForm(row, onSave, onCancel) {

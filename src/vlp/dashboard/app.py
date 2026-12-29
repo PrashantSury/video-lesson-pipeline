@@ -138,6 +138,7 @@ from vlp.dashboard.themes import (
     series_themes_snapshot,
     set_lesson_theme,
     set_series_theme,
+    warm_theme_previews,
 )
 from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
@@ -214,11 +215,20 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
         def log_message(self, *_args: object) -> None:
             pass
 
-        def send(self, status: int, kind: str, data: bytes, redirect: str = "", *, ui: bool = False) -> None:
+        def send(
+            self,
+            status: int,
+            kind: str,
+            data: bytes,
+            redirect: str = "",
+            *,
+            ui: bool = False,
+            cache_control: str = "no-store",
+        ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache_control)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header(
                 "Content-Security-Policy",
@@ -450,8 +460,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     name = unquote(path.removeprefix("/api/themes/preview/")).strip()
                     scene = query.get("scene", ["hook"])[0].strip() or "hook"
                     try:
-                        png = render_theme_preview(name, scene)
-                        self.send(200, "image/png", png)
+                        png = render_theme_preview(
+                            name, scene, cache_dir=project.output_dir / ".cache" / "theme-previews"
+                        )
+                        self.send(200, "image/png", png, cache_control="public, max-age=86400")
                     except ThemeError as exc:
                         self.send(exc.status, "application/json", json.dumps({"error": exc.message}).encode())
                     return
@@ -2617,6 +2629,12 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
 
 
 def serve(project: Project, run_id: str, port: int, timezone: str, *, enable_publish: bool = False) -> int:
+    threading.Thread(
+        target=warm_theme_previews,
+        args=(project.output_dir / ".cache" / "theme-previews",),
+        daemon=True,
+        name="vlp-warm-themes",
+    ).start()
     with create_server(project, run_id, port, ZoneInfo(timezone), enable_publish=enable_publish) as server:
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
         if enable_publish:
