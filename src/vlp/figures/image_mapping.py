@@ -7,8 +7,8 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from vlp import figures, verification
 from vlp.config import Series
+from vlp.figures import figures, verification
 from vlp.lesson import FIGURE_NAME, Lesson, LessonError
 from vlp.util import atomic_write_json, read_json, sha256_file, sha256_json
 

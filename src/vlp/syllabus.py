@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp.config import Series
-from vlp.figures import safe_path
+from vlp.figures.figures import safe_path
 from vlp.lesson import SLIDE_ID, Lesson, LessonError
 from vlp.manifest import EpisodeState
 from vlp.textbook import open_pdf, page_text

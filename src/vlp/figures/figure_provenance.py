@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp import __version__
-from vlp.figures import crop_hash, safe_path
+from vlp.figures.figures import crop_hash, safe_path
 from vlp.pdf_lines import Line
 from vlp.util import read_json
 

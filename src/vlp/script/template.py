@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
-from vlp import answer_keys, figures, teaching
+from vlp import answer_keys, teaching
+from vlp.figures import figures
 from vlp.lesson import FIGURE_NAME, SLIDE_ID, LessonError
 
 

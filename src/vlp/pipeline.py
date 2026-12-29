@@ -11,7 +11,7 @@ from typing import Any
 from vlp import __version__, chunks, publish, qa
 from vlp.audio.speech import apply_voice_cfg
 from vlp.config import DEFAULT_THEME, ConfigError, Series
-from vlp.figure_marks import resolve_marks
+from vlp.figures.figure_marks import resolve_marks
 from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
 from vlp.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
@@ -399,7 +399,7 @@ class Pipeline:
         if plan_only or not path.is_file() or name != "manual":
             brief = self._brief(ep_id, research_ref)
             if structured:
-                from vlp.figures import proposals, safe_path
+                from vlp.figures.figures import proposals, safe_path
 
                 brief["template_path"] = safe_path(self.series.subject_dir, f"templates/{ep_id}.json")
                 brief["sources_root"] = self.series.sources_root
@@ -428,10 +428,10 @@ class Pipeline:
                 markdown = result.get("markdown")
                 if not isinstance(markdown, str) or not markdown.strip():
                     raise LessonError(f"{name} returned an empty or invalid slide plan")
-                from vlp.figures import save_plan
+                from vlp.figures.figures import save_plan
 
                 if model and not structured:
-                    from vlp.figures import plan_ids
+                    from vlp.figures.figures import plan_ids
 
                     plan_ids(markdown, required=True)
                 if initial != snapshot():
@@ -489,7 +489,7 @@ class Pipeline:
             return (f"{path} is a draft scaffold. Fill it in (see AGENTS.md, 'Lesson format'), remove "
                     "meta.status, then run `vlp script` again.")
         if name == "manual":
-            from vlp.figures import proposals
+            from vlp.figures.figures import proposals
 
             proposals(path, self.series.sources_root).validate_against_lesson(lesson)
             self._validate_script(lesson)
@@ -650,7 +650,7 @@ class Pipeline:
             else:
                 slide_ctx = {**ctx, "figure": lesson.figure_digest(info.slide)} if "figure" in info.slide else ctx
                 if info.slide.get("figure_layout") == "evidence":
-                    from vlp import figure_quality
+                    from vlp.figures import figure_quality
 
                     evidence_layouts[info.id] = sha256_json([3, figure_quality.evidence(lesson, info.slide)])
                     slide_ctx = {**slide_ctx, "evidence_layout": evidence_layouts[info.id]}
@@ -689,7 +689,7 @@ class Pipeline:
 
         from vlp.audio.audio import build_timeline, produce_audio
         from vlp.audio.tts import SR, TTS, read_wav, write_wav
-        from vlp.image_mapping import check_current
+        from vlp.figures.image_mapping import check_current
         from vlp.render.compositor import Compositor
         from vlp.render.text import FontBook, RenderReport
         from vlp.render.thumbnail import render_thumbnail

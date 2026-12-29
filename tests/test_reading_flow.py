@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from vlp import figures
 from vlp.cli import main
 from vlp.config import Project
+from vlp.figures import figures
 from vlp.util import atomic_write_json, read_json
 
 pdf = pytest.importorskip("pymupdf")
@@ -181,7 +181,7 @@ def test_offline_demo(tmp_path):
     assert slides[3]["cues"]["roots"] == slides[3]["cues"]["r3"]
     assert slides[4]["timers"][0][1] <= slides[4]["cues"]["ans"]
     assert slides[5]["timers"][0][1] <= slides[5]["cues"]["ans"]
-    from vlp.figure_marks import resolve_marks
+    from vlp.figures.figure_marks import resolve_marks
     from vlp.render.figure_layout import Rect
     from vlp.render.layouts import figure_elements
     from vlp.render.theme import Theme
@@ -220,7 +220,7 @@ def test_legacy_lesson(project):
 
 
 def test_long_pdf_evidence_reveals_wide_only_at_answer(visual, tmp_path):
-    from vlp import figure_quality
+    from vlp.figures import figure_quality
     from vlp.lesson import Lesson
     from vlp.render.compositor import Compositor
     from vlp.render.figure_layout import figure_layout

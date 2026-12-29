@@ -7,13 +7,13 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageOps
 
-from vlp import figures
 from vlp.config import Series
-from vlp.crop import encode
+from vlp.figures import figures
+from vlp.figures.crop import encode
+from vlp.figures.verification import inspect
 from vlp.lesson import LessonError
 from vlp.render.text import FontBook, RenderReport, wrap
 from vlp.util import atomic_write_bytes
-from vlp.verification import inspect
 
 
 def overlay(image: Image.Image, lines: list[dict[str, Any]], book: FontBook) -> Image.Image:

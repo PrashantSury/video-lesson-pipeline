@@ -18,9 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp import figure_quality, figures, publish, verification
 from vlp import lesson as lesson_mod
+from vlp import publish
 from vlp.answer_keys import check_slide
+from vlp.figures import figure_quality, figures, verification
 from vlp.lesson import Lesson
 from vlp.qa import lesson_glyph_problems
 from vlp.render.text import FontBook

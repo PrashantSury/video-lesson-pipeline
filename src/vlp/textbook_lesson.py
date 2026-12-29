@@ -116,13 +116,13 @@ def read_status(series: Series, episode: str) -> dict[str, Any] | None:
 
 # ---------------------------------------------------------------- paths
 def template_path(series: Series, episode: str) -> Path:
-    from vlp.figures import safe_path
+    from vlp.figures.figures import safe_path
 
     return safe_path(series.subject_dir, f"templates/{episode}.json")
 
 
 def source_text_path(series: Series, episode: str) -> Path:
-    from vlp.figures import safe_path
+    from vlp.figures.figures import safe_path
 
     return safe_path(series.subject_dir, f"templates/{episode}.source.txt")
 

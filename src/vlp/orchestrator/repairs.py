@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 from vlp import answer_keys, chunks
-from vlp.figures import safe_path
+from vlp.figures.figures import safe_path
 from vlp.lesson import Lesson, LessonError
 from vlp.script.hybrid import check_keys
 from vlp.script.template import Question, parse_records

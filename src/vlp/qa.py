@@ -9,9 +9,9 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from vlp import figure_quality
 from vlp.audio.audio import integrated_loudness
 from vlp.audio.speech import leftover_latin, resolve
+from vlp.figures import figure_quality
 from vlp.lesson import DIGITS, QUESTION_KINDS, Lesson, Pause, Speech
 from vlp.publish import limit_errors, tag_len, utf8_len
 from vlp.render.text import FontBook

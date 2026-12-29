@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from vlp import figures, verification
+from vlp.figures import figures, verification
 from vlp.lesson import Lesson, LessonError
 
 

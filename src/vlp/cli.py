@@ -171,7 +171,7 @@ def build_parser() -> argparse.ArgumentParser:
     listing = actions.add_parser("list", help="show preparation status")
     sheet = actions.add_parser("preview", help="build contact sheet of proposed figures")
     sheet.add_argument("--lines", action="store_true")
-    from vlp.verification import RIGHTS
+    from vlp.figures.verification import RIGHTS
 
     verify = actions.add_parser("verify", help="human-only crop and rights verification")
     reject = actions.add_parser("reject", help="human-only rejection of a crop")
@@ -414,21 +414,21 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             except (ValueError, OSError, answer_keys.AnswerKeyError) as exc:
                 raise ConfigError(str(exc)) from exc
         if args.sources_cmd == "figures" and args.figure_action in ("verify", "reject"):
-            from vlp.verification import decide
+            from vlp.figures.verification import decide
 
             decide(project.series(args.series), args)
             return 0
         if args.sources_cmd == "figures" and args.figure_action == "preview":
-            from vlp.figure_preview import preview
+            from vlp.figures.figure_preview import preview
 
             preview(project.series(args.series), args.episode, lines=args.lines, dry_run=args.dry_run)
             return 0
         if args.sources_cmd == "figures" or (args.sources_cmd == "crop" and args.batch):
-            from vlp.crop import batch
+            from vlp.figures.crop import batch
 
             return batch(project.series(args.series), args)
         if args.sources_cmd in ("crop", "page-image"):
-            from vlp.crop import page_image, prepare
+            from vlp.figures.crop import page_image, prepare
 
             action = page_image if args.sources_cmd == "page-image" else prepare
             path = action(project.series(args.series), args)
@@ -598,7 +598,7 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             elif args.cmd == "qa":
                 res = pipe.qa(e)
                 print(f"{e}: QA {'PASS' if res['_pass'] else 'FAIL'}")
-                from vlp.figure_quality import describe
+                from vlp.figures.figure_quality import describe
 
                 for row in res.get("_warnings", []):
                     if isinstance(row, dict) and "slide" in row and "figure" in row:

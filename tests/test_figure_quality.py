@@ -1,7 +1,7 @@
 import pytest
 
 from vlp.config import DEFAULT_STYLE
-from vlp.figure_quality import measure
+from vlp.figures.figure_quality import measure
 
 
 @pytest.mark.parametrize(
@@ -90,7 +90,7 @@ def test_advisory(visual, monkeypatch):
 
 
 def test_wide_evidence_selection_is_adaptive():
-    from vlp.figure_quality import evidence_placement
+    from vlp.figures.figure_quality import evidence_placement
     from vlp.render.figure_layout import figure_layout
     from vlp.render.theme import Theme
 

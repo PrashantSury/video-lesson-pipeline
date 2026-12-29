@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from vlp import answer_keys, exam_outline, image_mapping, textbook, textbook_lesson, v2_adapter
+from vlp import answer_keys, exam_outline, textbook, textbook_lesson, v2_adapter
 from vlp.audio.marathi_numbers import number_words, spell_digits
 from vlp.config import ConfigError, Series
 from vlp.exam_outline import (
@@ -35,6 +35,7 @@ from vlp.exam_profiles import (
     load_subject_profile,
     sections_for,
 )
+from vlp.figures import image_mapping
 from vlp.lesson import Lesson, LessonError
 from vlp.lesson import validate as validate_lesson
 from vlp.textbook_lesson import TextbookLessonError
@@ -3081,7 +3082,7 @@ def build_syllabus_episode_lesson(
         if prepared_record.get("stale_bank_items"):
             lesson["meta"]["stale_bank_items"] = list(prepared_record["stale_bank_items"])
             lesson["meta"]["render_blocked"] = True
-    from vlp import figures
+    from vlp.figures import figures
     from vlp.passage_evidence import prepare_slide_crop
 
     requests = [slide.get("provenance", {}).get("evidence_crop_request") for slide in lesson["slides"]]

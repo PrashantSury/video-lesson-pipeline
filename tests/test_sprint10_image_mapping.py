@@ -5,7 +5,7 @@ from copy import deepcopy
 import pytest
 from PIL import Image
 
-from vlp import image_mapping as mapping
+from vlp.figures import image_mapping as mapping
 from vlp.lesson import Lesson, LessonError
 from vlp.util import atomic_write_json, read_json, sha256_json
 
@@ -170,7 +170,7 @@ def test_replaced_document_requires_review_even_if_target_survives():
 def test_real_directive_and_draft_preview(project):
     from argparse import Namespace
 
-    from vlp import crop, figures
+    from vlp.figures import crop, figures
     from vlp.util import sha256_file
 
     pdf = pytest.importorskip("pymupdf")

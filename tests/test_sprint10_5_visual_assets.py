@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from vlp import image_mapping
+from vlp.figures import image_mapping
 from vlp.lesson import Lesson
 from vlp.render.compositor import Compositor
 from vlp.render.gallery import DEFAULT_STYLE, RenderReport, _timing

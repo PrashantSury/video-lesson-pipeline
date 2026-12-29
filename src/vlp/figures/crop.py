@@ -12,9 +12,9 @@ from typing import Any
 from filelock import FileLock
 from PIL import Image, ImageOps
 
-from vlp import figures
 from vlp.config import Series
-from vlp.figure_provenance import complete, line_records
+from vlp.figures import figures
+from vlp.figures.figure_provenance import complete, line_records
 from vlp.lesson import LessonError
 from vlp.pdf_lines import check_size, damaged, extent, lines_for, select
 from vlp.util import atomic_write_bytes, atomic_write_json, read_json, sha256_bytes, sha256_file, sha256_json
@@ -331,7 +331,7 @@ def batch(series: Series, args: Namespace) -> int:
     for d in items:
         ident = d["id"]
         try:
-            from vlp.verification import inspect
+            from vlp.figures.verification import inspect
 
             evidence = inspect(lesson, root, d)
             state = evidence.state

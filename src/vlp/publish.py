@@ -10,12 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from vlp import figures
-from vlp.figure_quality import evidence
+from vlp.figures import figures
+from vlp.figures.figure_quality import evidence
+from vlp.figures.verification import valid_provenance
 from vlp.lesson import Lesson, LessonError
 from vlp.script.visuals import reference
 from vlp.util import atomic_write_text, sha256_file, utf8_len
-from vlp.verification import valid_provenance
 
 TITLE_MAX_CHARS = 100
 DESCRIPTION_MAX_BYTES = 5000

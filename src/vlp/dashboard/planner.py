@@ -550,7 +550,7 @@ class Plan:
                     "next_action": str(tb["label"]),
                 }
             if lesson_exists and not lesson_error and isinstance(meta, dict) and meta.get("generated_by") == "exam_prep":
-                from vlp.image_mapping import panel
+                from vlp.figures.image_mapping import panel
 
                 try:
                     ex.update(panel(s, e, lesson_data))

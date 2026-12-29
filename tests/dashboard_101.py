@@ -12,10 +12,10 @@ from zoneinfo import ZoneInfo
 import yaml
 from PIL import Image, ImageDraw
 
-from vlp import image_mapping
 from vlp.config import Project
 from vlp.dashboard.app import create_server
 from vlp.dashboard.planner import Plan
+from vlp.figures import image_mapping
 from vlp.orchestrator.checkpoints import WorkflowStore
 
 snapshot = Plan.snapshot

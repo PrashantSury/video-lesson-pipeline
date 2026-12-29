@@ -12,8 +12,8 @@ from typing import Any
 
 from filelock import FileLock
 
-from vlp import figures
 from vlp.config import Series
+from vlp.figures import figures
 from vlp.lesson import LessonError
 from vlp.util import atomic_write_json, sha256_bytes
 

@@ -7,8 +7,8 @@ from typing import Any
 
 from PIL import Image
 
-from vlp import crop, figure_quality, figures, verification
 from vlp.config import Series
+from vlp.figures import crop, figure_quality, figures, verification
 from vlp.lesson import LessonError
 from vlp.pdf_lines import normalize
 from vlp.render.text import FontBook

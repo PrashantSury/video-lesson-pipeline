@@ -134,7 +134,7 @@ def template_blockers(series: Series, episode: str, topic: str = "", *, lesson_c
     lesson_checks=False (slide plan only) checks just the template file; answer keys and spoken
     digits matter only when the lesson itself is built.
     """
-    from vlp.figures import safe_path
+    from vlp.figures.figures import safe_path
     from vlp.script.template import Question, parse_records, resolve_answer
     from vlp.util import read_json
 

@@ -22,8 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp import image_mapping
 from vlp.config import Series
+from vlp.figures import image_mapping
 from vlp.lesson import Lesson, LessonError
 from vlp.util import atomic_write_json, read_json, sha256_file, sha256_json
 

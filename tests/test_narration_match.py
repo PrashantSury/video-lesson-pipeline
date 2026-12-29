@@ -1,4 +1,4 @@
-from vlp.figure_quality import mismatch
+from vlp.figures.figure_quality import mismatch
 from vlp.lesson import Speech, parse_say
 
 

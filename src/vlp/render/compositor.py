@@ -17,7 +17,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from vlp.figure_marks import resolve_marks
+from vlp.figures.figure_marks import resolve_marks
 from vlp.lesson import Lesson, LessonError
 from vlp.render.figure_layout import Placement, figure_layout
 from vlp.render.layouts import Ctx, Element, build, figure_elements
@@ -331,7 +331,7 @@ class Compositor:
         evidence = slide.get("figure_layout") == "evidence"
         wide = False
         if evidence:
-            from vlp import figure_quality
+            from vlp.figures import figure_quality
 
             placement, wide, _ = figure_quality.evidence_placement(
                 figure_quality.evidence(self.lesson, slide), (self.W, self.H), theme, figure.size, self.style["qa"],

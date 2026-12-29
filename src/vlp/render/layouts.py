@@ -14,7 +14,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from vlp.figure_marks import Mark
+from vlp.figures.figure_marks import Mark
 from vlp.render import shapes
 from vlp.render.figure_layout import CAPTION_HEIGHT, FOOTER_SPACE, Rect, fit_caption
 from vlp.render.text import draw_markup, fit, markup_width

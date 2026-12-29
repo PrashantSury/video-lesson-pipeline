@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-from vlp import figures, verification
+from vlp.figures import figures, verification
 from vlp.lesson import LessonError
 from vlp.util import read_json
 
@@ -38,7 +38,7 @@ def test_batch(visual, capsys):
 
 
 def test_preview(visual):
-    from vlp.figure_preview import preview
+    from vlp.figures.figure_preview import preview
 
     v = visual
     name = "\u092e\u0930\u093e\u0920\u0940.pdf"
@@ -298,7 +298,7 @@ def test_review_snapshot(verified, lesson_data, monkeypatch):
 def test_number_margin(visual):
     from PIL import Image
 
-    from vlp.figure_preview import overlay
+    from vlp.figures.figure_preview import overlay
     from vlp.render.text import FontBook
 
     thumb = Image.new("RGB", (200, 60), "white")

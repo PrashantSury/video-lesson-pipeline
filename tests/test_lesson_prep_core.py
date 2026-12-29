@@ -508,7 +508,7 @@ def test_automatic_location_evidence_rejects_repeated_and_negative_answers() -> 
 
 
 def test_preparation_crops_evidence_and_leaves_verification_pending(tmp_path: Path) -> None:
-    from vlp import figures
+    from vlp.figures import figures
     from vlp.passage_evidence import directive_for_quote, prepare_slide_crop, select_direct_quote
     from vlp.util import sha256_file
 

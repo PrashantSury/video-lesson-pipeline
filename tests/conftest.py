@@ -138,8 +138,8 @@ def fake_media(path: str, mimetype: str, resumable: bool) -> str:
 def visual(project):
     from types import SimpleNamespace
 
-    from vlp import figures
     from vlp.cli import main
+    from vlp.figures import figures
 
     pdf = pytest.importorskip("pymupdf")
     series = project.series("example")

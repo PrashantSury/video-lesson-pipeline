@@ -26,7 +26,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from vlp import image_mapping
+from vlp.figures import image_mapping
 from vlp.render.icons import ICON_KEYS, resolve_slide_icons
 from vlp.teaching_styles import DEFERRED_CAPABILITIES
 from vlp.visual_assets import VisualAssetError, asset_record_from_crop_metadata, classify_fallback

@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from filelock import FileLock, Timeout
 
-from vlp import exam_lesson, image_mapping, textbook_lesson
+from vlp import exam_lesson, textbook_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.batches import (
@@ -140,6 +140,7 @@ from vlp.dashboard.themes import (
     set_series_theme,
     warm_theme_previews,
 )
+from vlp.figures import image_mapping
 from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 from vlp.source_catalog import CatalogConflict, ProvenanceInput, ScopeSpec, SourceCatalog

@@ -6,8 +6,9 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from vlp import answer_keys, figures
+from vlp import answer_keys
 from vlp.educational_qa import check_lesson_structure_and_explanations, check_numeric_consistency
+from vlp.figures import figures
 from vlp.lesson import Lesson, Speech
 from vlp.pdf_lines import normalize
 from vlp.teaching_styles import resolve_teaching_style
