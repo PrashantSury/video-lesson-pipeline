@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from vlp import answer_keys
 from vlp.script.template import parse_questions, resolve_answer
+from vlp.sources import answer_keys
 
 ROW = json.loads((Path(__file__).parent / "fixtures/template_questions.json").read_text("utf-8"))[0]
 QUESTION = parse_questions([dict(ROW, proposed_answer=1)])[0]

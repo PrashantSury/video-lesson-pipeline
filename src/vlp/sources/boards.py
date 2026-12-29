@@ -37,7 +37,7 @@ from urllib.parse import unquote, urljoin, urlparse
 import yaml
 
 from vlp.config import ConfigError
-from vlp.fetch import host_allowed
+from vlp.sources.fetch import host_allowed
 from vlp.util import (
     atomic_write_bytes,
     atomic_write_json,
@@ -500,7 +500,7 @@ class LiveFetcher:
     through the same guarded :class:`vlp.fetch.Fetcher` (allowed hosts, redirect check, robots.txt, ``--delay``)."""
 
     def __init__(self, guarded: Any):
-        from vlp import fetch as F
+        from vlp.sources import fetch as F
 
         self._guarded, self._transport_error = guarded, F.TransportError
 
@@ -524,7 +524,7 @@ def make_live_fetcher(allowed_domains: Iterable[str], delay: float = 1.0, client
     Content-Length and a hard size cap checked. Transport failures become :class:`BoardError`. ``client`` is for tests.
     The result is callable (GET -> bytes) and has ``.post(url, body, headers)`` for catalogs that need a form POST.
     ``timeout`` is generous because some state sites (ebalbharati.in) take 30+ s to answer."""
-    from vlp import fetch as F
+    from vlp.sources import fetch as F
 
     src = F.Source(id="boards", publisher="board", authority="textbook_board",
                    allowed_domains=tuple(allowed_domains), adapter="html_links", document_types=("books",), entries=())
@@ -780,7 +780,7 @@ def _process_item(root: Path, rdir: Path, state: RunState, it: RunItem, fetch: F
 # ---------------------------------------------------------------- indexing
 def build_board_index(subject_dir: Path, *, ocr: bool = False, ocr_lang: str = "eng") -> dict[str, Any]:
     """Use the same extraction and checkpoint format for flat board books."""
-    from vlp.sources import build_index
+    from vlp.sources.sources import build_index
 
     return build_index(subject_dir, ocr=ocr, ocr_lang=ocr_lang, flat=True)
 
@@ -996,4 +996,4 @@ __all__ = [
 ]
 
 
-from vlp import boards_ebalbharati as _boards_ebalbharati  # noqa: E402,F401  (registers the eBalbharati adapter)
+from vlp.sources import boards_ebalbharati as _boards_ebalbharati  # noqa: E402,F401  (registers the eBalbharati adapter)

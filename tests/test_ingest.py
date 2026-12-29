@@ -9,8 +9,8 @@ import pytest
 import yaml
 
 from vlp.cli import main
-from vlp.ingest import KnownTree, classify, infer_paper, say
-from vlp.sources import init_tree
+from vlp.sources.ingest import KnownTree, classify, infer_paper, say
+from vlp.sources.sources import init_tree
 
 pymupdf = pytest.importorskip("pymupdf")
 FONT = Path(__file__).resolve().parents[1] / "src/vlp/assets/fonts/Mukta-Regular.ttf"
@@ -216,8 +216,8 @@ def test_inbox_readme_is_tracked_and_drops_are_ignored():
 
 
 def test_invalid_pdf_rejected_and_combined_paper_routed_via_catalog(project, inbox):
-    from vlp.ingest import ingest, inspect_source
-    from vlp.source_catalog import SourceCatalog
+    from vlp.sources.ingest import ingest, inspect_source
+    from vlp.sources.source_catalog import SourceCatalog
 
     root = project.root / "sources"
     (root / "msce-scholarship/exam.yaml").parent.mkdir(parents=True, exist_ok=True)
@@ -288,8 +288,8 @@ def test_invalid_pdf_rejected_and_combined_paper_routed_via_catalog(project, inb
 
 
 def test_ingest_board_textbook_and_cross_channel_duplicate(project, inbox):
-    from vlp.ingest import ingest
-    from vlp.source_catalog import SourceCatalog
+    from vlp.sources.ingest import ingest
+    from vlp.sources.source_catalog import SourceCatalog
 
     root = project.root / "sources"
     (root / "msce-scholarship").mkdir(parents=True, exist_ok=True)

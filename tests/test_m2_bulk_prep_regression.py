@@ -15,9 +15,10 @@ from typing import Any
 import pytest
 import yaml
 
-from vlp import lesson_prep, source_intelligence, syllabus
+from vlp import lesson_prep
 from vlp.config import Project, Series
 from vlp.dashboard.batches import load_bulk_prep_status, prepare_series_batch
+from vlp.sources import source_intelligence, syllabus
 
 REPO = Path(__file__).resolve().parents[1]
 SERIES = "class4-scholarship-marathi"

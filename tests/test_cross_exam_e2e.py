@@ -17,15 +17,15 @@ import pytest
 import yaml
 
 from test_dashboard_sources import dashboard, request, token_for  # noqa: F401
-from vlp import answer_links
-from vlp import fetch as F
 from vlp.dashboard.library import library
 from vlp.exam_registry import load_level
-from vlp.ingest import ingest
-from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
-from vlp.source_destinations import board_book, resolve_destination
-from vlp.source_migration import apply_migration
-from vlp.sources import build_index
+from vlp.sources import answer_links
+from vlp.sources import fetch as F
+from vlp.sources.ingest import ingest
+from vlp.sources.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+from vlp.sources.source_destinations import board_book, resolve_destination
+from vlp.sources.source_migration import apply_migration
+from vlp.sources.sources import build_index
 from vlp.util import read_json
 
 

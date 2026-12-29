@@ -69,12 +69,12 @@ follow_imports = "skip"
 follow_imports_for_stubs = true
 
 [[tool.mypy.overrides]]
-module = ["vlp.config", "vlp.sources"]
+module = ["vlp.config", "vlp.sources.sources"]
 disable_error_code = ["import-untyped"] # The runtime YAML dependency does not ship typing stubs.
 
 [[tool.mypy.overrides]]
 module = [
-    "vlp.boards", "vlp.cli", "vlp.fetch", "vlp.ingest", "vlp.lesson", "vlp.pipeline",
+    "vlp.sources.boards", "vlp.cli", "vlp.sources.fetch", "vlp.sources.ingest", "vlp.lesson", "vlp.pipeline",
     "vlp.render.layouts", "vlp.render.shapes", "vlp.render.thumbnail",
     "vlp.script.providers", "vlp.delivery.upload",
 ]

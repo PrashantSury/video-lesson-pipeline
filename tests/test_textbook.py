@@ -5,8 +5,8 @@ import json
 import pytest
 
 from textbook_fixtures import make_book
-from vlp import textbook
-from vlp.textbook import (
+from vlp.sources import textbook
+from vlp.sources.textbook import (
     Chapter,
     cached_contents,
     damage,

@@ -43,7 +43,7 @@ from vlp.qa.educational_qa import (
     check_provenance_consistency,
     evaluate_educational_qa,
 )
-from vlp.source_mode import SourceResolution, resolve_source_mode
+from vlp.sources.source_mode import SourceResolution, resolve_source_mode
 from vlp.subject_strategies import plan_objective
 from vlp.subject_strategies.base import SYLLABUS_UNIT_KINDS
 

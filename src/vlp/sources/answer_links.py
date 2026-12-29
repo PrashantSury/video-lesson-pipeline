@@ -11,9 +11,9 @@ from typing import Any
 
 from filelock import FileLock
 
-from vlp import answer_keys
-from vlp.source_catalog import SourceCatalog
-from vlp.source_destinations import validate_relative_path
+from vlp.sources import answer_keys
+from vlp.sources.source_catalog import SourceCatalog
+from vlp.sources.source_destinations import validate_relative_path
 from vlp.util import atomic_write_json, now_iso, read_json, sha256_file
 
 PAPERS = {"previous-papers": "answer-keys", "practice-papers": "practice-answers"}

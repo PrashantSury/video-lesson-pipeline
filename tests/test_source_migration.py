@@ -11,9 +11,9 @@ import yaml
 
 from vlp.cli import main
 from vlp.dashboard.library import library
-from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
-from vlp.source_migration import apply_migration, plan_migration, rollback_migration
-from vlp.sources import build_index
+from vlp.sources.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+from vlp.sources.source_migration import apply_migration, plan_migration, rollback_migration
+from vlp.sources.sources import build_index
 from vlp.util import read_json, sha256_file
 
 

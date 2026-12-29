@@ -82,7 +82,7 @@ def run(project: Project) -> int:
               "Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Desktop app) -> Download JSON")
     except ConfigError as exc:
         check("config/channel.yaml", False, str(exc).splitlines()[0], "copy config/channel.example.yaml and fill it in")
-    from vlp.textbook import tesseract_command, tesseract_env
+    from vlp.sources.textbook import tesseract_command, tesseract_env
 
     tess = tesseract_command()
     if not tess:

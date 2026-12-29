@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from vlp import page_extraction as pages
 from vlp.research.local import indexed_excerpts, load_index, search_index
-from vlp.sources import build_index
+from vlp.sources import page_extraction as pages
+from vlp.sources.sources import build_index
 from vlp.util import sha256_file
 
 pdf = pytest.importorskip("pymupdf")

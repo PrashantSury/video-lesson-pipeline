@@ -12,9 +12,9 @@ import yaml
 from test_dashboard_sources import dashboard, pdf_bytes, request, token_for  # noqa: F401
 from vlp.dashboard.source_jobs import SourceStore, source_record
 from vlp.dashboard.sources_worker import process
-from vlp.fetch import Entry, Item, Run, Scope, Target
-from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
-from vlp.sources import build_index
+from vlp.sources.fetch import Entry, Item, Run, Scope, Target
+from vlp.sources.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+from vlp.sources.sources import build_index
 from vlp.util import sha256_bytes, sha256_file
 
 

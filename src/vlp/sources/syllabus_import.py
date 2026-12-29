@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from vlp.syllabus import extract as extract_text_syllabus
-from vlp.syllabus import normalize_syllabus_spec
+from vlp.sources.syllabus import extract as extract_text_syllabus
+from vlp.sources.syllabus import normalize_syllabus_spec
 
 _MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB safety guard
 _MAX_OCR_PAGES = 6
@@ -206,7 +206,7 @@ def _extracted_rows_to_units(extracted: list[dict[str, Any]]) -> list[dict[str, 
 
 def _run_local_ocr(png_bytes: bytes, ocr_lang: str) -> tuple[str, str]:
     """Run local Tesseract OCR via vlp.textbook. Returns (text, error_reason)."""
-    from vlp.textbook import OcrUnavailable, _tesseract, ocr_status
+    from vlp.sources.textbook import OcrUnavailable, _tesseract, ocr_status
 
     ready, reason = ocr_status(ocr_lang)
     if not ready:

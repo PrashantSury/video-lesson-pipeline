@@ -3,11 +3,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vlp import answer_keys
 from vlp.lesson import LessonError
 from vlp.orchestrator.graph import perform, reconcile
 from vlp.orchestrator.repairs import repair_hook
 from vlp.pipeline import Pipeline
+from vlp.sources import answer_keys
 from vlp.util import atomic_write_json, read_json, sha256_file
 
 

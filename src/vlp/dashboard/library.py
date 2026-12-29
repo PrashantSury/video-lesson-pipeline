@@ -11,11 +11,11 @@ from typing import Any
 
 from vlp.config import Project
 from vlp.dashboard.source_jobs import SourceError, SourceStore, public_source, source_mapping
-from vlp.fetch import FetchResult, Run
-from vlp.ingest import detect_medium, detect_set, detect_year
-from vlp.source_catalog import SourceCatalog
-from vlp.source_destinations import SUBJECT_KINDS, validate_relative_path
-from vlp.sources import index_home
+from vlp.sources.fetch import FetchResult, Run
+from vlp.sources.ingest import detect_medium, detect_set, detect_year
+from vlp.sources.source_catalog import SourceCatalog
+from vlp.sources.source_destinations import SUBJECT_KINDS, validate_relative_path
+from vlp.sources.sources import index_home
 from vlp.util import read_json, sha256_bytes, sha256_file
 
 Row = dict[str, Any]

@@ -6,12 +6,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from vlp import answer_keys
 from vlp.delivery import chunks
 from vlp.figures.figures import safe_path
 from vlp.lesson import Lesson, LessonError
 from vlp.script.hybrid import check_keys
 from vlp.script.template import Question, parse_records
+from vlp.sources import answer_keys
 from vlp.util import atomic_write_json, read_json, sha256_file, sha256_json
 
 if TYPE_CHECKING:
@@ -59,7 +59,7 @@ def inputs(pipe: "Pipeline", name: str) -> str:
                     files.append(answer_keys.key_path(series.sources_root, record.key))
     hashes = [sha256_file(p) if p.is_file() else None for p in files]
     if (series.subject_dir / "templates" / f"{series.name}.syllabus.json").is_file():
-        from vlp.syllabus import curriculum, objectives
+        from vlp.sources.syllabus import curriculum, objectives
 
         mapped = objectives(curriculum(series), name)
         if mapped:

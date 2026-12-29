@@ -754,7 +754,7 @@ def _is_comprehension_lesson(meta: Mapping[str, Any], lesson: Mapping[str, Any])
 def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[Finding]:
     """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations,
     plus Step 2 checks for OCR noise, self-contradictory MCQ rationales, filler examples, and missing passages."""
-    from vlp.reading_evidence import (
+    from vlp.sources.reading_evidence import (
         CONCEPT_FAMILY_SOURCE_KIND,
         SOURCE_KIND_SPECS,
         looks_like_advertisement,

@@ -75,7 +75,7 @@ class Pipeline:
             ep.rollback("scripted", "lesson file changed")
             ep.data["hashes"]["lesson"] = current
         if ep.at_least("reviewed") and ep.state != "uploaded":
-            from vlp import source_review
+            from vlp.sources import source_review
 
             previous = ep.data["hashes"].get("source_review")
             if previous is not None or source_review.mode() == "enforce":
@@ -86,7 +86,7 @@ class Pipeline:
                 ):
                     ep.rollback("scripted", "review sources or verification policy changed")
         if ep.at_least("reviewed") and ep.state != "uploaded" and (lesson.data.get("meta") or {}).get("syllabus"):
-            from vlp import syllabus
+            from vlp.sources import syllabus
 
             try:
                 valid = syllabus.current(self.series, ep.id, lesson, syllabus.curriculum(self.series))
@@ -450,7 +450,7 @@ class Pipeline:
                 brief["verified_figures"] = available
                 data = writer.generate(LESSON_SPEC, brief)
                 if name == "template":
-                    from vlp.syllabus import attach
+                    from vlp.sources.syllabus import attach
 
                     attach(self.series, ep_id, data)
                 if (structured or model) and path.is_file():
@@ -549,8 +549,8 @@ class Pipeline:
     def review(self, ep_id: str) -> dict[str, Any]:
         lesson = self.lesson(ep_id)
         style, theme = self.style_for(lesson), self.theme(lesson)
-        from vlp import source_review
         from vlp.qa.review import _item
+        from vlp.sources import source_review
 
         root = self.series.sources_root
         policy = source_review.mode()
@@ -567,7 +567,7 @@ class Pipeline:
                 result.items.append(_item("source_review", "source-review", detail,
                                           [digest, lesson.data, audit["findings"]]))
         if (lesson.data.get("meta") or {}).get("syllabus"):
-            from vlp.syllabus import current, curriculum
+            from vlp.sources.syllabus import current, curriculum
 
             if not current(self.series, ep_id, lesson, curriculum(self.series)):
                 result.errors.append("Syllabus evidence changed. Regenerate the mapped lesson before review.")

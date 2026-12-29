@@ -11,8 +11,8 @@ import pymupdf
 import pytest
 
 from textbook_fixtures import make_book, put
-from vlp import textbook
-from vlp.textbook import (
+from vlp.sources import textbook
+from vlp.sources.textbook import (
     CONTENTS_CACHE_VERSION,
     cached_contents,
     damage,

@@ -190,8 +190,8 @@ class DirectProvider(ScriptProvider):
 
 
 def check_keys(lesson: Lesson, root: Path) -> None:
-    from vlp import answer_keys
     from vlp.lesson import accepted_answers
+    from vlp.sources import answer_keys
 
     for i, slide in lesson.questions():
         items = lesson.items(slide)

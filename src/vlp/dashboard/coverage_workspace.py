@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from vlp.source_mode import SOURCE_MODES
+from vlp.sources.source_mode import SOURCE_MODES
 from vlp.util import sha256_json
 
 DEFAULT_DASHBOARD_THEME = "chai_hybrid"

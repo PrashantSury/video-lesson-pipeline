@@ -19,7 +19,7 @@ from typing import Any
 
 from vlp.audio.marathi_numbers import number_words, spell_digits
 from vlp.config import Series
-from vlp.textbook import (
+from vlp.sources.textbook import (
     Chapter,
     OcrUnavailable,
     TextbookError,

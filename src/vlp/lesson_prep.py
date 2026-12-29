@@ -22,13 +22,13 @@ from pathlib import Path
 from typing import Any
 
 from vlp import depth_profiles
-from vlp import syllabus as syllabus_mod
 from vlp.config import Series
 from vlp.manifest import StateStore
-from vlp.source_intelligence import (
+from vlp.sources import syllabus as syllabus_mod
+from vlp.sources.source_intelligence import (
     SCHEMA_VERSION as SOURCE_INTEL_SCHEMA_VERSION,
 )
-from vlp.source_intelligence import (
+from vlp.sources.source_intelligence import (
     canonical_subject_name,
     collect_objective_evidence,
     compute_source_fingerprint,

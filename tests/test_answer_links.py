@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from vlp import answer_keys, answer_links
 from vlp.cli import build_parser
-from vlp.ingest import detect_kind
-from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+from vlp.sources import answer_keys, answer_links
+from vlp.sources.ingest import detect_kind
+from vlp.sources.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
 
 
 @pytest.fixture

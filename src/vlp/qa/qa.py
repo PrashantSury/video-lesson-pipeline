@@ -334,7 +334,7 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
     res["pronunciation"] = pron
     for d in pron.get("defects") or []:
         warnings.append({"check": "pronunciation", "detail": f"slide {d['slide']}: {d['message']}"})
-    from vlp.source_review import mode
+    from vlp.sources.source_review import mode
 
     policy = mode()
     if policy == "enforce" and meta.get("captions") != "captions.srt":

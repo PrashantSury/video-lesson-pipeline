@@ -3,14 +3,14 @@ import json
 
 import pytest
 
-from vlp.answer_keys import AnswerKeyError, accepted, check_slide, parse_compact
 from vlp.config import DEFAULT_STYLE
 from vlp.delivery.publish import DESCRIPTION_MAX_BYTES, limit_errors, metadata, tag_len
 from vlp.lesson import Lesson, LessonError, Pause, Speech, parse_say, validate
 from vlp.qa.review import review
 from vlp.research.providers import SearchProvider, WebResult
 from vlp.research.run import import_agent_md, run_research
-from vlp.sources import init_tree
+from vlp.sources.answer_keys import AnswerKeyError, accepted, check_slide, parse_compact
+from vlp.sources.sources import init_tree
 
 VOICES = DEFAULT_STYLE["voices"]
 RULES = DEFAULT_STYLE["speech_rules"]

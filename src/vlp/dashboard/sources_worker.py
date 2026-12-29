@@ -15,10 +15,10 @@ from filelock import FileLock, Timeout
 
 from vlp.config import Project
 from vlp.dashboard.source_jobs import _ID, SourceStore, source_mapping
-from vlp.ingest import ALL_KINDS, ingest
-from vlp.source_catalog import SourceCatalog
-from vlp.source_destinations import legacy_subject_path
-from vlp.sources import FOLDERS, build_index, index_home
+from vlp.sources.ingest import ALL_KINDS, ingest
+from vlp.sources.source_catalog import SourceCatalog
+from vlp.sources.source_destinations import legacy_subject_path
+from vlp.sources.sources import FOLDERS, build_index, index_home
 from vlp.util import sha256_file
 
 log = logging.getLogger("vlp.dashboard.sources")

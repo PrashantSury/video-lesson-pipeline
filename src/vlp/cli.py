@@ -95,7 +95,7 @@ def _chunks_parser(sub: Any) -> None:
 
 
 def sources_folders() -> list[str]:
-    from vlp.ingest import ALL_KINDS
+    from vlp.sources.ingest import ALL_KINDS
 
     return list(ALL_KINDS)
 
@@ -203,7 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("ref", help="exam/class/paper, exam/class/paper/subject, or boards/board/class/medium/subject")
     x.add_argument("--ocr", action="store_true", help="OCR pages with no usable text (needs Tesseract)")
     x.add_argument("--ocr-lang", default="eng", help="Tesseract language(s), e.g. mar or mar+eng")
-    from vlp.boards import add_fetch_books_parser
+    from vlp.sources.boards import add_fetch_books_parser
 
     add_fetch_books_parser(ss)
     links = ss.add_parser("answers", help="list sources, associate documents or review catalog answers")
@@ -403,11 +403,11 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         print("YouTube sign-in OK")
         return 0
     if args.cmd == "sources":
-        from vlp import answer_keys, sources
+        from vlp.sources import answer_keys, sources
 
         root = project.root / "sources"
         if args.sources_cmd == "answers":
-            from vlp import answer_links
+            from vlp.sources import answer_links
 
             try:
                 return answer_links.run(root, project.output_dir, args)
@@ -435,8 +435,8 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             print("DRY RUN: would prepare" if args.dry_run else "Prepared", path)
             return 0
         if args.sources_cmd == "ingest":
-            from vlp import ingest
-            from vlp.source_catalog import SourceCatalog
+            from vlp.sources import ingest
+            from vlp.sources.source_catalog import SourceCatalog
 
             overrides = {f: getattr(args, "ov_" + f) for f in ingest.FIELDS}
             inbox = args.inbox.resolve() if args.inbox else None
@@ -450,8 +450,8 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             ingest.report(res, root, dry_run=args.dry_run)
             return 1 if res.index_errors else 0
         if args.sources_cmd == "fetch":
-            from vlp import fetch
-            from vlp.source_catalog import SourceCatalog
+            from vlp.sources import fetch
+            from vlp.sources.source_catalog import SourceCatalog
 
             if not args.resume and not (args.exam and args.klass and args.medium):
                 raise ConfigError("sources fetch needs --exam, --class and --medium (or --resume RUN_ID)")
@@ -467,7 +467,7 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             fetch.report(res, root)
             return 1 if res.failed or res.index_errors else 0
         if args.sources_cmd == "migrate":
-            from vlp import source_migration
+            from vlp.sources import source_migration
 
             catalog_path = args.catalog.resolve() if args.catalog else (project.output_dir / "source-catalog.sqlite")
             if args.rollback:
@@ -486,14 +486,14 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
             print(f"{'would create' if args.dry_run else 'created'} {len(made)} file(s) under {root}")
             return 0
         if args.sources_cmd == "fetch-books":
-            from vlp.boards import run_cli
+            from vlp.sources.boards import run_cli
 
             return run_cli(args, root, dry_run=args.dry_run)
         subject = root / args.ref
         if args.sources_cmd == "index":
-            from vlp.boards import build_board_index
-            from vlp.source_catalog import SourceCatalog
-            from vlp.source_destinations import validate_relative_path
+            from vlp.sources.boards import build_board_index
+            from vlp.sources.source_catalog import SourceCatalog
+            from vlp.sources.source_destinations import validate_relative_path
 
             board_dir = _board_subject_dir(root, args.ref)
             owner = board_dir or subject

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vlp import reading_evidence
 from vlp.lesson import Lesson
 from vlp.qa import educational_qa
 from vlp.render.compositor import Compositor
+from vlp.sources import reading_evidence
 
 
 def test_material_detects_poem_inside_passage_field() -> None:

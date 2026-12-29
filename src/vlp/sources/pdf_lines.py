@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from vlp.lesson import LessonError
-from vlp.sources import _DAMAGED
+from vlp.sources.sources import _DAMAGED
 
 
 @dataclass

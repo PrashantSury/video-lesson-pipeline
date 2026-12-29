@@ -66,7 +66,7 @@ def test_question_specific_prompt_and_negative_intent():
 
 
 def test_teacher_override_keeps_only_unambiguous_source():
-    from vlp.reading_evidence import material, retain_reading
+    from vlp.sources.reading_evidence import material, retain_reading
 
     prepared = question("Tom", "park")
     teacher = {**prepared, "method": "Teacher's own explanation."}
@@ -121,7 +121,7 @@ def test_local_plan_preserves_selected_style(style, tmp_path: Path, monkeypatch)
 def test_reviewed_evidence_is_bound_to_current_source():
     from vlp.dashboard.prep_workspace import normalize_edit_keys
     from vlp.lesson_prep import _preserve_teacher_mcqs
-    from vlp.reading_evidence import excerpts
+    from vlp.sources.reading_evidence import excerpts
 
     old = question("Ana", "park")
     quotes = ["Ana went to the park."]

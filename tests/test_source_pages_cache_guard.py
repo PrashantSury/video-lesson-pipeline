@@ -9,7 +9,7 @@ from typing import Any
 import pymupdf
 import pytest
 
-from vlp import source_pages, textbook
+from vlp.sources import source_pages, textbook
 
 
 def _make_legacy_ascii_pdf(path: Path) -> Path:

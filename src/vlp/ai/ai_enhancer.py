@@ -930,7 +930,7 @@ def draft_practice_mcq(
 
 def review_against_page(fields: dict[str, str], page: str, cache: Path, budget: int) -> tuple[dict[str, Any], int]:
     """Only return a proposed replacement if independently found verbatim on the page."""
-    from vlp.pdf_lines import normalize
+    from vlp.sources.pdf_lines import normalize
 
     unavailable = {"status": "unavailable", "message": "Local review unavailable or incomplete"}
     payload = json.dumps({"lesson": fields, "source": page}, ensure_ascii=False)

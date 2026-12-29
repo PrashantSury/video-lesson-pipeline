@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from vlp import answer_keys, exam_outline, textbook, textbook_lesson, v2_adapter
+from vlp import exam_outline, textbook_lesson, v2_adapter
 from vlp.audio.marathi_numbers import number_words, spell_digits
 from vlp.config import ConfigError, Series
 from vlp.exam_outline import (
@@ -38,6 +38,7 @@ from vlp.exam_profiles import (
 from vlp.figures import image_mapping
 from vlp.lesson import Lesson, LessonError
 from vlp.lesson import validate as validate_lesson
+from vlp.sources import answer_keys, textbook
 from vlp.textbook_lesson import TextbookLessonError
 from vlp.util import sha256_file
 
@@ -1835,7 +1836,7 @@ def build_syllabus_concept_lesson(
     complexity = str(template.get("concept_complexity") or syllabus_row.get("concept_complexity") or "medium")
     raw_depth = template.get("depth_profile") or syllabus_row.get("depth_profile")
     depth_profile = str(raw_depth) if raw_depth else None
-    from vlp.reading_evidence import (
+    from vlp.sources.reading_evidence import (
         excerpts,
         material,
         negative,
@@ -1871,7 +1872,7 @@ def build_syllabus_concept_lesson(
     resolved_subject = subject.strip() or ("marathi" if language == "mr" else "")
     resolved_concept_family = str(syllabus_row.get("concept_family") or template.get("concept_family") or "").strip()
     if not resolved_concept_family and resolved_subject:
-        from vlp.source_intelligence import resolve_concept_family
+        from vlp.sources.source_intelligence import resolve_concept_family
 
         cf_info = resolve_concept_family(
             subtopic_id,
@@ -2197,7 +2198,7 @@ def build_syllabus_concept_lesson(
             say.append("MISSING")
         why_steps: list[dict[str, Any]] = []
         quotes = excerpts(raw_source_text, m) if raw_source_text else []
-        from vlp import source_review
+        from vlp.sources import source_review
 
         recovered = None
         if not quotes and raw_source_text and sources_root and ans_valid and ans_verified and source_review.mode() == "enforce":
@@ -2351,7 +2352,7 @@ def build_syllabus_concept_lesson(
         if isinstance(m.get("evidence_draft"), dict):
             mcq_slide.setdefault("provenance", {})["evidence_draft"] = dict(m["evidence_draft"])
         if (m.get("evidence_quote") or m.get("supporting_passage_source")) and sources_root is not None:
-            from vlp.passage_evidence import directive_for_quote, select_direct_quote
+            from vlp.sources.passage_evidence import directive_for_quote, select_direct_quote
 
             provenance = mcq_slide.setdefault("provenance", {})
             try:
@@ -2834,7 +2835,7 @@ def syllabus_source_inventory(
     Never marks a missing official PDF as FOUND or verified. Pages are candidate matches from
     vlp.source_pages until explicitly confirmed by verified_refs/teacher template.
     """
-    from vlp.source_pages import SUBTOPIC_PAGE_TERMS, find_pages, format_pages, pdf_page_texts
+    from vlp.sources.source_pages import SUBTOPIC_PAGE_TERMS, find_pages, format_pages, pdf_page_texts
 
     root = series.sources_root
     subject = series.subject_dir
@@ -2970,7 +2971,7 @@ def build_syllabus_episode_lesson(
     Reuses build_syllabus_concept_lesson. Missing teacher explanations or unverified answers stay
     MISSING and the lesson is marked render_blocked; nothing is written by AI.
     """
-    from vlp import syllabus as syllabus_mod
+    from vlp.sources import syllabus as syllabus_mod
 
     lesson_path = series.lesson_path(episode)
     if lesson_path.is_file() and not force:
@@ -3022,7 +3023,7 @@ def build_syllabus_episode_lesson(
                     if not _is_missing_value(v):
                         dst_sec[k] = copy.deepcopy(v)
         if isinstance(teacher_tpl.get("mcqs"), list) and teacher_tpl["mcqs"]:
-            from vlp.reading_evidence import material, retain_reading
+            from vlp.sources.reading_evidence import material, retain_reading
 
             prepared_questions = template.get("mcqs") or []
             template["mcqs"] = copy.deepcopy(teacher_tpl["mcqs"])
@@ -3083,7 +3084,7 @@ def build_syllabus_episode_lesson(
             lesson["meta"]["stale_bank_items"] = list(prepared_record["stale_bank_items"])
             lesson["meta"]["render_blocked"] = True
     from vlp.figures import figures
-    from vlp.passage_evidence import prepare_slide_crop
+    from vlp.sources.passage_evidence import prepare_slide_crop
 
     requests = [slide.get("provenance", {}).get("evidence_crop_request") for slide in lesson["slides"]]
     if any(requests):
@@ -3176,7 +3177,7 @@ def syllabus_dashboard_status(series: Series, episode: str, *, scan_pdfs: bool =
     ep = syllabus_subtopic_episode(series, episode)
     if ep is None:
         return None
-    from vlp import syllabus as syllabus_mod
+    from vlp.sources import syllabus as syllabus_mod
 
     objective = str(ep.get("syllabus_objective_id") or "")
     try:

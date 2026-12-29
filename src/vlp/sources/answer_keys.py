@@ -42,7 +42,7 @@ def load_key(sources_root: Path, ref: str) -> dict[str, Any] | None:
         return None
     data = read_json(path)
     if "history" in data or re.fullmatch(r"\d{4}-[\w-]+-[\w-]+-(exam|practice)", ref.split("/")[-1]):
-        from vlp.answer_links import valid_release
+        from vlp.sources.answer_links import valid_release
 
         if not valid_release(sources_root, ref, data):
             return None

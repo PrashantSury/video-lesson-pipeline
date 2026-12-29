@@ -14,13 +14,14 @@ import pytest
 import yaml
 
 from test_fetch import EXAM, HOST, KLASS, FakeClient, make_root, pdf_bytes, source_cfg
-from vlp import boards, util
-from vlp import fetch as F
-from vlp.boards import BoardError, fetch_books, load_board_config, resolve_exam_book_sources
+from vlp import util
 from vlp.cli import main
 from vlp.plan import plan
 from vlp.research.local import book_dirs, book_dirs_checked
 from vlp.research.run import run_research
+from vlp.sources import boards
+from vlp.sources import fetch as F
+from vlp.sources.boards import BoardError, fetch_books, load_board_config, resolve_exam_book_sources
 
 REPO = Path(__file__).resolve().parents[1]
 REAL_MAKE_LIVE_FETCHER = boards.make_live_fetcher  # captured at import, before the autouse fixture replaces it
@@ -295,7 +296,7 @@ def test_resolve_medium_param_is_strict(tmp_path):
 @pytest.mark.parametrize("ref", ["boards/balbharati/class-4/marathi/english", "sources/boards/balbharati/class-4/marathi/english",
                                  "boards\\balbharati\\class-4\\marathi\\english/"])
 def test_index_of_a_board_folder_uses_build_board_index(project, monkeypatch, capsys, ref):
-    import vlp.sources as S
+    import vlp.sources.sources as S
 
     monkeypatch.setattr(S, "extract_pdf", lambda path, ocr=False, ocr_lang="eng": [{"page": 1, "pdf_page": 1, "text": "noun"}])
     d = project.root / "sources/boards/balbharati/class-4/marathi/english"

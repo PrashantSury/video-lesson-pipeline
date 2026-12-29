@@ -13,10 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from vlp import depth_profiles, exam_lesson, source_pages, syllabus
+from vlp import depth_profiles, exam_lesson
 from vlp.config import Project
 from vlp.qa import educational_qa
-from vlp.textbook import deduplicate_episode_entries
+from vlp.sources import source_pages, syllabus
+from vlp.sources.textbook import deduplicate_episode_entries
 
 REPO = Path(__file__).resolve().parents[1]
 SERIES = "class4-scholarship-marathi"

@@ -130,7 +130,7 @@ def pdf_page_texts(
         doc = pymupdf.open(pdf)
     except Exception:
         return []
-    from vlp.textbook import tesseract_command, tesseract_env
+    from vlp.sources.textbook import tesseract_command, tesseract_env
 
     tess_exe = tesseract_command()
     with doc:

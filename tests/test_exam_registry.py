@@ -4,8 +4,8 @@ import pytest
 import yaml
 
 from vlp.exam_registry import RegistryError, load_level, load_registry
-from vlp.fetch import Scope, _paper_subjects
-from vlp.ingest import KnownTree
+from vlp.sources.fetch import Scope, _paper_subjects
+from vlp.sources.ingest import KnownTree
 
 
 def write(path, **data):

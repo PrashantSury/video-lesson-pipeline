@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .exam_profiles import load_exam_profile
-from .fetch import read_yaml_strict
+from .sources.fetch import read_yaml_strict
 
 
 class RegistryError(ValueError):

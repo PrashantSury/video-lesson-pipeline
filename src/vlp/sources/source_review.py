@@ -6,11 +6,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from vlp import answer_keys
 from vlp.figures import figures
 from vlp.lesson import Lesson, Speech
-from vlp.pdf_lines import normalize
 from vlp.qa.educational_qa import check_lesson_structure_and_explanations, check_numeric_consistency
+from vlp.sources import answer_keys
+from vlp.sources.pdf_lines import normalize
 from vlp.teaching_styles import resolve_teaching_style
 from vlp.util import read_json, sha256_file, sha256_json
 
@@ -245,7 +245,7 @@ def editor_summary(out: Path, lesson_path: Path, root: Path | None = None) -> Ro
 
 def recover_evidence(root: Path, question: Row, passage: str) -> str | None:
     """Recover a missing generated excerpt only from a verified, unique, direct location answer."""
-    from vlp.passage_evidence import directive_for_quote, select_direct_quote
+    from vlp.sources.passage_evidence import directive_for_quote, select_direct_quote
 
     if any(question.get(k) for k in ("evidence", "evidence_quote", "source_excerpt", "evidence_sentences")):
         return None

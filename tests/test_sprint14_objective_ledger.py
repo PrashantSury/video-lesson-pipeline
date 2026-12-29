@@ -14,7 +14,7 @@ from vlp.objective_ledger import (
     normalize_status,
     summarize,
 )
-from vlp.source_mode import resolve_source_mode
+from vlp.sources.source_mode import resolve_source_mode
 
 D1 = "1" * 64
 

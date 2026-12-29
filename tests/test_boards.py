@@ -13,8 +13,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vlp import boards
-from vlp.boards import (
+from vlp.cli import main
+from vlp.research.local import search_index
+from vlp.research.run import run_research
+from vlp.sources import boards
+from vlp.sources.boards import (
     ADAPTERS,
     BoardError,
     BookEntry,
@@ -29,9 +32,6 @@ from vlp.boards import (
     resolve_exam_book_sources,
     safe_text,
 )
-from vlp.cli import main
-from vlp.research.local import search_index
-from vlp.research.run import run_research
 
 REPO = Path(__file__).resolve().parents[1]
 BASE = "https://catalog.test/balbharati/"
@@ -461,7 +461,7 @@ def test_board_index_failure_resumes_without_downloading(sources, monkeypatch):
 
 
 def test_index_passes_ocr_options_to_extract_pdf(sources, monkeypatch):
-    import vlp.sources as vs
+    import vlp.sources.sources as vs
 
     seen = {}
 

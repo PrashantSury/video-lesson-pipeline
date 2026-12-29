@@ -16,7 +16,7 @@ from vlp.config import Series
 from vlp.figures import figures
 from vlp.figures.figure_provenance import complete, line_records
 from vlp.lesson import LessonError
-from vlp.pdf_lines import check_size, damaged, extent, lines_for, select
+from vlp.sources.pdf_lines import check_size, damaged, extent, lines_for, select
 from vlp.util import atomic_write_bytes, atomic_write_json, read_json, sha256_bytes, sha256_file, sha256_json
 
 
@@ -254,7 +254,7 @@ def prepare(series: Series, args: Namespace, directive: dict[str, Any] | None = 
 def page_image(series: Series, args: Namespace) -> Path:
     from PIL import ImageDraw
 
-    from vlp.pdf_lines import matches
+    from vlp.sources.pdf_lines import matches
 
     series.episode(args.episode)
     source = figures.source_path(series.sources_root, args.pdf)

@@ -8,10 +8,10 @@ from pathlib import Path
 
 import yaml
 
-from vlp import boards, source_pages
 from vlp.config import Project
 from vlp.dashboard import series_setup
 from vlp.dashboard.planner import Plan
+from vlp.sources import boards, source_pages
 from vlp.yaml_cache import load_yaml_cached
 
 REPO = Path(__file__).resolve().parents[1]

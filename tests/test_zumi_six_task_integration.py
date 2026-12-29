@@ -34,7 +34,7 @@ from vlp.exam_lesson import (
 )
 from vlp.lesson import PEDAGOGY_STAGES, Lesson, LessonError
 from vlp.pipeline import Pipeline
-from vlp.source_mode import SOURCE_MODES
+from vlp.sources.source_mode import SOURCE_MODES
 from vlp.sprint16_wiring import run_v2_qa_checks
 
 REPO = Path(__file__).resolve().parents[1]

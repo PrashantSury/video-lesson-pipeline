@@ -321,8 +321,8 @@ def find_missing_explanations(lesson_data: dict[str, Any]) -> list[dict[str, Any
                 continue  # never explain an answer that is not recorded
             if is_missing(mcq.get("why_right")):
                 slots.append({"field": f"mcqs.{idx}.why_right", "mcq": idx, "key": "why_right"})
-            from vlp.reading_evidence import excerpts as _evidence_excerpts
-            from vlp.reading_evidence import material as _reading_material
+            from vlp.sources.reading_evidence import excerpts as _evidence_excerpts
+            from vlp.sources.reading_evidence import material as _reading_material
 
             _mcq_src = _reading_material(mcq)[1] or _reading_material(tpl)[1]
             if _mcq_src and _is_missing_list(mcq.get("evidence_sentences")) and not _evidence_excerpts(_mcq_src, mcq):
@@ -350,7 +350,7 @@ def _language_name(language: str | None) -> str:
 
 
 def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], language: str | None) -> str:
-    from vlp.reading_evidence import material, negative
+    from vlp.sources.reading_evidence import material, negative
 
     tpl = _template_of(lesson_data)
     lang = _language_name(language or str(lesson_data.get("language") or tpl.get("language") or "en"))
@@ -544,7 +544,7 @@ def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], value: Any) -> bool:
         return False
     mcq = mcqs[idx]
     if slot["key"] == "evidence_sentences":
-        from vlp.reading_evidence import excerpts, material
+        from vlp.sources.reading_evidence import excerpts, material
 
         if not _is_missing_list(mcq.get("evidence_sentences")):
             return False
@@ -557,7 +557,7 @@ def _set_slot(tpl: dict[str, Any], slot: dict[str, Any], value: Any) -> bool:
         mcq["evidence_sentences"] = verified
         return True
     if slot["key"] == "why_right":
-        from vlp.reading_evidence import material, unexplained_negative
+        from vlp.sources.reading_evidence import material, unexplained_negative
 
         if (material(mcq)[1] or material(tpl)[1]) and unexplained_negative(str(mcq.get("q") or ""), str(value)):
             return False

@@ -64,7 +64,7 @@ def _clean(text: str) -> str:
 
 
 def _ocr(page: Any, lang: str, clip: Any = None) -> str:
-    from vlp.textbook import tesseract_command, tesseract_env
+    from vlp.sources.textbook import tesseract_command, tesseract_env
 
     cmd = tesseract_command()
     if cmd is None:
@@ -82,7 +82,7 @@ _DAMAGED = re.compile(r"[\ufffd\x00-\x08\x0e-\x1f]")
 
 def extract_pdf(pdf: Path, *, ocr: bool = False, ocr_lang: str = "eng", regions: dict[str, Any] | None = None,
                 owner: Path | None = None) -> list[dict[str, Any]]:
-    from vlp.page_extraction import extract
+    from vlp.sources.page_extraction import extract
 
     base = owner or pdf.parent
     rules = regions or {}
@@ -92,7 +92,7 @@ def extract_pdf(pdf: Path, *, ocr: bool = False, ocr_lang: str = "eng", regions:
 
 def index_home(root: Path, path: Path) -> Path:
     """Index a physical PDF once, including paper-level and versioned destinations."""
-    from vlp.source_destinations import SUBJECT_KINDS
+    from vlp.sources.source_destinations import SUBJECT_KINDS
 
     parts = path.relative_to(root).parts
     if not parts or ".." in parts:
@@ -109,7 +109,7 @@ def build_index(subject_dir: Path, *, ocr: bool = False, ocr_lang: str = "eng",
                 flat: bool = False) -> dict[str, Any]:
     from filelock import FileLock
 
-    from vlp.source_destinations import validate_relative_path
+    from vlp.sources.source_destinations import validate_relative_path
 
     subject_dir.mkdir(parents=True, exist_ok=True)
     with FileLock(str(validate_relative_path(subject_dir, ".vlp-index.lock")), timeout=30):
@@ -117,8 +117,8 @@ def build_index(subject_dir: Path, *, ocr: bool = False, ocr_lang: str = "eng",
 
 
 def _build_index(subject_dir: Path, ocr: bool, ocr_lang: str, flat: bool) -> dict[str, Any]:
-    from vlp.page_extraction import questions
-    from vlp.source_destinations import SUBJECT_KINDS, validate_relative_path
+    from vlp.sources.page_extraction import questions
+    from vlp.sources.source_destinations import SUBJECT_KINDS, validate_relative_path
 
     regions_file = validate_relative_path(subject_dir, "regions.yaml")
     regions = yaml.safe_load(regions_file.read_text(encoding="utf-8")) if regions_file.is_file() else None

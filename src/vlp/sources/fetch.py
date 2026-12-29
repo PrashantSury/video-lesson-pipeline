@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import yaml
 
 from vlp.config import ConfigError
-from vlp.ingest import (
+from vlp.sources.ingest import (
     Detection,
     KnownTree,
     classify,
@@ -57,14 +57,14 @@ from vlp.ingest import (
     normalize,
     say,
 )
-from vlp.source_catalog import (
+from vlp.sources.source_catalog import (
     CatalogConflict,
     ProvenanceInput,
     ScopeSpec,
     SourceCatalog,
 )
-from vlp.source_destinations import resolve_destination
-from vlp.sources import FOLDERS, init_tree
+from vlp.sources.source_destinations import resolve_destination
+from vlp.sources.sources import FOLDERS, init_tree
 from vlp.util import (
     atomic_write_bytes,
     atomic_write_json,
@@ -813,7 +813,7 @@ def build_targets(
             shared: list[str] = []
             if kind == "books":
                 # Shared textbooks live once under sources/boards/<board>/...; an exam links them via exam.yaml book_sources:.
-                from vlp import boards
+                from vlp.sources import boards
 
                 # Only books of the requested medium count: a Marathi-medium fetch never treats an English book as a hit.
                 dirs = boards.resolve_exam_book_sources(root, scope.exam, scope.klass, subject=subject, medium=scope.medium)
@@ -1671,7 +1671,7 @@ def fetch(
             catalog=catalog,
         )
     if index:
-        from vlp.sources import index_filed
+        from vlp.sources.sources import index_filed
 
         index_filed(root, [(root / it.destination, it.source_id) for it in run.items
                            if it.status in ("filed", "duplicate") and it.destination],

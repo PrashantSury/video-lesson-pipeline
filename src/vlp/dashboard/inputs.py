@@ -91,8 +91,8 @@ def inputs_changed_at(series: Series, episode: str, edits: Mapping[str, float] |
         latest = max(latest, _mtime(ep_prof_path))
         if ep_prof_path.is_file():
             try:
-                from vlp import answer_keys
                 from vlp.exam_profiles import load_exam_profile
+                from vlp.sources import answer_keys
 
                 ep_prof = load_exam_profile(series.sources_root, exam, class_)
                 for group in ep_prof.verified_questions():

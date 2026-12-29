@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vlp import answer_keys
 from vlp.cli import main
 from vlp.script.contract import ProviderFailure
+from vlp.sources import answer_keys
 from vlp.util import read_json
 
 

@@ -249,8 +249,8 @@ def test_batch_preview_manual_override_confirm_retry_and_cross_channel_dedup(pro
     import yaml
 
     from vlp.dashboard.sources_worker import process_batch
-    from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
-    from vlp.sources import build_index
+    from vlp.sources.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+    from vlp.sources.sources import build_index
 
     root = project.root / "sources"
     (root / "msce-scholarship/class-4/paper-1").mkdir(parents=True, exist_ok=True)
@@ -351,8 +351,8 @@ def test_batch_preview_manual_override_confirm_retry_and_cross_channel_dedup(pro
             raise RuntimeError("transient index failure")
         return real_build_index(subject_dir, **kwargs)
 
-    monkeypatch.setattr("vlp.ingest.ingest.__globals__['build_index']", flaky_build_index, raising=False)
-    monkeypatch.setattr("vlp.sources.build_index", flaky_build_index)
+    monkeypatch.setattr("vlp.sources.ingest.ingest.__globals__['build_index']", flaky_build_index, raising=False)
+    monkeypatch.setattr("vlp.sources.sources.build_index", flaky_build_index)
     monkeypatch.setattr("vlp.dashboard.sources_worker.build_index", flaky_build_index)
 
     class Finished:

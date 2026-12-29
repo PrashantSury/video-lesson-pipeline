@@ -19,12 +19,12 @@ from pathlib import Path
 from typing import Any
 
 from vlp import lesson as lesson_mod
-from vlp.answer_keys import check_slide
 from vlp.delivery import publish
 from vlp.figures import figure_quality, figures, verification
 from vlp.lesson import Lesson
 from vlp.qa.qa import lesson_glyph_problems
 from vlp.render.text import FontBook
+from vlp.sources.answer_keys import check_slide
 from vlp.util import read_json, sha256_file, sha256_json
 
 

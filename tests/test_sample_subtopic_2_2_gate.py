@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from vlp import exam_lesson, syllabus
+from vlp import exam_lesson
 from vlp.qa import educational_qa
+from vlp.sources import syllabus
 
 
 def test_subtopic_2_2_viruddharthi_shabd_records_missing_sources_and_blocks_render() -> None:

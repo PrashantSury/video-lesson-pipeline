@@ -17,9 +17,9 @@ from typing import Any
 
 from vlp.config import ConfigError, Project
 from vlp.dashboard.media import IDENT
-from vlp.ingest import ALL_KINDS, inspect_source
-from vlp.source_catalog import SourceCatalog
-from vlp.sources import FOLDERS
+from vlp.sources.ingest import ALL_KINDS, inspect_source
+from vlp.sources.source_catalog import SourceCatalog
+from vlp.sources.sources import FOLDERS
 from vlp.util import sha256_file
 
 UPLOAD_MAX_BYTES = 50 * 1024 * 1024

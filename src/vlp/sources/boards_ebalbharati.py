@@ -31,7 +31,7 @@ import re
 from typing import Any
 from urllib.parse import urlencode
 
-from vlp.boards import (
+from vlp.sources.boards import (
     BoardError,
     BookEntry,
     CatalogAdapter,
@@ -130,7 +130,7 @@ class EBalbharatiAdapter(CatalogAdapter):
 
     def list_books(self, cfg: dict[str, Any], board: str, klass: str, medium: str, subject: str | None = None,
                    fetcher: Fetcher | None = None) -> list[BookEntry]:
-        from vlp.boards import board_allowed_domains, make_live_fetcher
+        from vlp.sources.boards import board_allowed_domains, make_live_fetcher
 
         url = self.catalog_url(cfg, klass, medium)
         fetch = fetcher or make_live_fetcher(board_allowed_domains(cfg, url))

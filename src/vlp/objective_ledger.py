@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp.source_mode import DEPTH_PROFILES, SOURCE_MODES, SourceResolution, canonical_digest, is_digest
+from vlp.sources.source_mode import DEPTH_PROFILES, SOURCE_MODES, SourceResolution, canonical_digest, is_digest
 from vlp.util import replace_with_retry
 
 LEDGER_SCHEMA_VERSION = 1

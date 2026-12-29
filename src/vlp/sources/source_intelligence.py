@@ -15,9 +15,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from vlp import answer_keys
 from vlp.config import Series
-from vlp.source_pages import SUBTOPIC_PAGE_TERMS, pdf_page_texts
+from vlp.sources import answer_keys
+from vlp.sources.source_pages import SUBTOPIC_PAGE_TERMS, pdf_page_texts
 from vlp.util import atomic_write_json
 
 SCHEMA_VERSION = 5

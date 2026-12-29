@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from vlp.source_mode import (
+from vlp.sources.source_mode import (
     SOURCE_MODES,
     AliasTable,
     ObjectiveSpec,

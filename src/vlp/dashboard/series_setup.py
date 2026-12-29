@@ -13,11 +13,11 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
-from vlp.boards import BoardError, boards_root, canonical_subject, read_exam_book_sources, slug
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.media import IDENT
-from vlp.source_destinations import SUBJECT_KINDS
-from vlp.textbook import Contents, TextbookError, cached_contents, match_syllabus, syllabus_text
+from vlp.sources.boards import BoardError, boards_root, canonical_subject, read_exam_book_sources, slug
+from vlp.sources.source_destinations import SUBJECT_KINDS
+from vlp.sources.textbook import Contents, TextbookError, cached_contents, match_syllabus, syllabus_text
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ def _dirs(folder: Path) -> list[Path]:
 
 
 def _safe_class(value: str) -> str:
-    from vlp.boards import normalize_class
+    from vlp.sources.boards import normalize_class
 
     try:
         return normalize_class(value)
@@ -417,7 +417,7 @@ def ensure_series_from_sources(
     Reuses create_series() and syllabus.syllabus_episodes_for_scope() without requiring
     templates/<series>.syllabus.json. Never overwrites an existing series.
     """
-    from vlp.syllabus import syllabus_episodes_for_scope
+    from vlp.sources.syllabus import syllabus_episodes_for_scope
 
     resolved_lang = language or _infer_language(subject)
     key, created, msg = create_series(project, exam, klass, paper, subject, resolved_lang, _catalog=_catalog)
@@ -480,8 +480,8 @@ def sync_series_syllabus_episodes(project: Project, key: str) -> list[str]:
     mistakes in episode topics, then adds any missing syllabus sub-topic episodes. Existing
     episodes and lesson files are otherwise kept. Returns plain notes of what changed.
     """
-    from vlp.syllabus import syllabus_episodes_for_scope
-    from vlp.textbook import deduplicate_episode_entries, repair_text
+    from vlp.sources.syllabus import syllabus_episodes_for_scope
+    from vlp.sources.textbook import deduplicate_episode_entries, repair_text
 
     path = project.root / "content" / "series" / f"{key}.yaml"
     if path.is_symlink() or not path.is_file():
@@ -583,9 +583,9 @@ def initialize_series_for_preparation(project: Project, key: str) -> dict[str, A
     preparation and teacher review — without triggering video rendering or bypassing review.
     """
     from vlp.lesson_prep import resolve_series_source_mode
-    from vlp.source_intelligence import canonical_subject_name, discover_subject_source_files
+    from vlp.sources.source_intelligence import canonical_subject_name, discover_subject_source_files
+    from vlp.sources.syllabus import curriculum
     from vlp.subject_strategies import ScaffoldStrategy, resolve_strategy
-    from vlp.syllabus import curriculum
 
     notes = sync_series_syllabus_episodes(project, key)
     series = project.series(key)
@@ -643,7 +643,7 @@ def initialize_series_for_preparation(project: Project, key: str) -> dict[str, A
 
 
 def syllabus_scope_available(project: Project, exam: str, klass: str, paper: str, subject: str) -> bool:
-    from vlp.syllabus import official_syllabus_rows
+    from vlp.sources.syllabus import official_syllabus_rows
 
     try:
         return bool(official_syllabus_rows(exam, klass, paper, subject, sources_root=project.root / "sources"))

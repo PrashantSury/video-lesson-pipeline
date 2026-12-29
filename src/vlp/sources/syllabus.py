@@ -10,7 +10,7 @@ from vlp.config import Series
 from vlp.figures.figures import safe_path
 from vlp.lesson import SLIDE_ID, Lesson, LessonError
 from vlp.manifest import EpisodeState
-from vlp.textbook import open_pdf, page_text
+from vlp.sources.textbook import open_pdf, page_text
 from vlp.util import read_json, sha256_file, sha256_json
 
 Row = dict[str, Any]

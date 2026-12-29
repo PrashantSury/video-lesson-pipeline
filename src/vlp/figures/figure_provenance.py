@@ -9,7 +9,7 @@ from typing import Any
 
 from vlp import __version__
 from vlp.figures.figures import crop_hash, safe_path
-from vlp.pdf_lines import Line
+from vlp.sources.pdf_lines import Line
 from vlp.util import read_json
 
 BOOK_FIELDS = ("book_title", "publisher", "subject", "class", "edition", "source_url")

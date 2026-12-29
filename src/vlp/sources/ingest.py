@@ -31,12 +31,12 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from vlp.sources import _DAMAGED, FOLDERS, _clean, _ocr, init_tree
+from vlp.sources.sources import _DAMAGED, FOLDERS, _clean, _ocr, init_tree
 from vlp.util import sha256_file
 
 if TYPE_CHECKING:
-    from vlp.source_catalog import SourceCatalog
-    from vlp.source_destinations import Destination
+    from vlp.sources.source_catalog import SourceCatalog
+    from vlp.sources.source_destinations import Destination
 
 FIELDS = ("exam", "class", "paper", "subject", "kind")
 ALL_KINDS = (
@@ -593,9 +593,9 @@ def _resolve_board_target(
 ) -> Destination | None:
     if det.kind != "books" or not det.exam or not det.klass or not det.subject:
         return None
-    from vlp import boards
     from vlp.config import ConfigError
-    from vlp.source_destinations import board_book
+    from vlp.sources import boards
+    from vlp.sources.source_destinations import board_book
 
     try:
         dirs = boards.resolve_exam_book_sources(root, det.exam, det.klass, subject=det.subject, medium=det.medium)
@@ -657,7 +657,7 @@ def inspect_source(
     """Validate, inspect, classify and plan a destination without modifying sources/."""
     from vlp.config import ConfigError
     from vlp.exam_registry import RegistryError
-    from vlp.source_destinations import Destination, resolve_destination, validate_relative_path
+    from vlp.sources.source_destinations import Destination, resolve_destination, validate_relative_path
 
     filename = original_name or path.name
     size = path.stat().st_size if path.is_file() else 0
@@ -837,7 +837,7 @@ def inspect_source(
 
 
 def _preview_scope_specs(preview: IngestPreview) -> tuple[Any, list[Any]]:
-    from vlp.source_catalog import ScopeSpec
+    from vlp.sources.source_catalog import ScopeSpec
 
     det = preview.detection
     subjs = det.subjects or ([det.subject] if det.subject else [None])  # type: ignore[list-item]
@@ -928,7 +928,7 @@ def ingest(
             item.target = root / preview.duplicate_of
             item.message = f"identical file already at {preview.duplicate_of}; inbox copy left as is"
             if catalog is not None and not dry_run:
-                from vlp.source_catalog import ProvenanceInput
+                from vlp.sources.source_catalog import ProvenanceInput
 
                 primary, extras = _preview_scope_specs(preview)
                 reg = catalog.register_existing(
@@ -956,7 +956,7 @@ def ingest(
         if det.scope == "subject" and det.kind in FOLDERS:
             _scaffold(root, det)
         if catalog is not None and not force:
-            from vlp.source_catalog import CatalogConflict, ProvenanceInput
+            from vlp.sources.source_catalog import CatalogConflict, ProvenanceInput
 
             primary, extras = _preview_scope_specs(preview)
             try:
@@ -993,7 +993,7 @@ def ingest(
                 shutil.move(str(path), str(target))
                 item.action = "moved"
     if index:
-        from vlp.sources import index_filed, index_home
+        from vlp.sources.sources import index_filed, index_home
 
         if dry_run:
             result.indexed = sorted({index_home(root, i.target) for i in result.items

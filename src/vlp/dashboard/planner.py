@@ -287,7 +287,7 @@ class Plan:
                     last_failure.setdefault(result["episode"], result)
         with StateStore(s.out_dir).open(read_only=True) as store:
             states = {ep.id: ep for ep in store.all()}
-        from vlp.syllabus import coverage
+        from vlp.sources.syllabus import coverage
 
         self.syllabus_error = ""
         try:

@@ -1285,7 +1285,7 @@ def _enrich_objective_payload(
     tpl_obj: Mapping[str, Any] = raw_tpl if isinstance(raw_tpl, Mapping) else {}
     concept_family_val = str(raw.get("concept_family") or "")
     support_spec = supporting_material_spec(concept_family_val, topic_title)
-    from vlp.source_review import editor_summary
+    from vlp.sources.source_review import editor_summary
 
     field_diagnostics = build_field_diagnostics(
         raw,
@@ -2553,8 +2553,8 @@ def fill_missing_explanations_with_ollama(
 
 def review_built_objective(project: Project, series_key: str, episode_id: str) -> dict[str, Any]:
     """Review the saved preview on a separate HTTP request. Never change the lesson or approval state."""
-    from vlp import source_review
     from vlp.lesson import Lesson
+    from vlp.sources import source_review
 
     series, _ = _resolve_series_and_episode(project, series_key, episode_id)
     if source_review.mode() == "off":

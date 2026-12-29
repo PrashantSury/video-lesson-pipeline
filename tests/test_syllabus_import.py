@@ -9,10 +9,10 @@ from pathlib import Path
 
 import yaml
 
-from vlp import syllabus
 from vlp.config import Project
 from vlp.dashboard.series_setup import sync_series_syllabus_episodes
-from vlp.syllabus_import import parse_syllabus_bytes
+from vlp.sources import syllabus
+from vlp.sources.syllabus_import import parse_syllabus_bytes
 
 
 def _make_minimal_xlsx(rows: list[list[str]]) -> bytes:
@@ -152,7 +152,7 @@ def test_parse_scanned_pdf_warns_without_fabricating() -> None:
 def test_parse_image_uses_local_ocr_and_marks_needs_review(monkeypatch: object) -> None:
     from typing import Any
 
-    from vlp import syllabus_import
+    from vlp.sources import syllabus_import
 
     mp: Any = monkeypatch
     mp.setattr(
@@ -173,7 +173,7 @@ def test_scanned_pdf_never_calls_vision_without_consent(monkeypatch: object) -> 
 
     import fitz  # type: ignore[import-untyped]
 
-    from vlp import syllabus_import
+    from vlp.sources import syllabus_import
 
     doc = fitz.open()
     page = doc.new_page()

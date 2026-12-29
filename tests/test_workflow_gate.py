@@ -5,12 +5,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vlp import answer_keys
 from vlp.cli import main
 from vlp.dashboard.snapshot import preview, snapshot
 from vlp.orchestrator.checkpoints import WorkflowStore
 from vlp.pipeline import Pipeline
 from vlp.render.compositor import Compositor
+from vlp.sources import answer_keys
 from vlp.util import read_json
 
 

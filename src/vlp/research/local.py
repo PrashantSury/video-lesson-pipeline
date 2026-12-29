@@ -59,8 +59,8 @@ def _snippet(text: str, matched: set[str], width: int = 220) -> str:
 
 
 def _read_index(owner: Path) -> dict[str, Any] | None:
-    from vlp.page_extraction import assets_current
-    from vlp.source_destinations import validate_relative_path
+    from vlp.sources.page_extraction import assets_current
+    from vlp.sources.source_destinations import validate_relative_path
     from vlp.util import sha256_file
 
     path = owner / "index.json"
@@ -130,7 +130,7 @@ def book_dirs(subject_dir: Path) -> list[Path]:
 def book_dirs_checked(subject_dir: Path) -> tuple[list[Path], str | None]:
     """Like :func:`book_dirs`, plus a warning (None when fine) when exam.yaml / `book_sources:` is broken, so
     `research` and `plan` can say so instead of silently searching without the shared textbooks."""
-    from vlp.boards import BoardError, book_dirs_for_subject_dir
+    from vlp.sources.boards import BoardError, book_dirs_for_subject_dir
 
     try:
         return book_dirs_for_subject_dir(subject_dir, strict=True), None

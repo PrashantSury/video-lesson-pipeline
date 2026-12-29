@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from vlp import pdf_lines
 from vlp.cli import main
 from vlp.figures import crop, figures
+from vlp.sources import pdf_lines
 from vlp.util import read_json
 
 pdf = pytest.importorskip("pymupdf")

@@ -40,7 +40,7 @@ def _snapshot(project: Project) -> dict:
 def test_planner_shows_syllabus_status_sources_and_default_template(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
     import pymupdf
 
-    from vlp import source_pages
+    from vlp.sources import source_pages
 
     syl_pdf = project.series(SERIES).subject_dir / "syllabus" / "pse-std4-marathi-medium-first-language-syllabus.pdf"
     syl_pdf.parent.mkdir(parents=True, exist_ok=True)

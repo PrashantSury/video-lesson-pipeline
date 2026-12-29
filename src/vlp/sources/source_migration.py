@@ -15,10 +15,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp.ingest import detect_medium, detect_set, detect_year
-from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
-from vlp.source_destinations import SUBJECT_KINDS, validate_relative_path
-from vlp.sources import index_home
+from vlp.sources.ingest import detect_medium, detect_set, detect_year
+from vlp.sources.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+from vlp.sources.source_destinations import SUBJECT_KINDS, validate_relative_path
+from vlp.sources.sources import index_home
 from vlp.util import now_iso, read_json, replace_with_retry, sha256_file
 
 _EXCLUDED_TOP = {"inbox"}

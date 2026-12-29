@@ -8,9 +8,9 @@ from urllib.parse import parse_qs
 import pytest
 import yaml
 
-from vlp import boards
-from vlp import fetch as F
-from vlp.boards import (
+from vlp.sources import boards
+from vlp.sources import fetch as F
+from vlp.sources.boards import (
     BoardError,
     board_allowed_domains,
     fetch_books,
@@ -18,7 +18,7 @@ from vlp.boards import (
     load_board_config,
     resolve_exam_book_sources,
 )
-from vlp.boards_ebalbharati import POST_USER_AGENT, book_cards, subject_of
+from vlp.sources.boards_ebalbharati import POST_USER_AGENT, book_cards, subject_of
 
 FIX = Path(__file__).parent / "fixtures" / "ebalbharati"
 URL = "https://books.ebalbharati.in/ebook.aspx"

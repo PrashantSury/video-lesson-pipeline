@@ -20,7 +20,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp import answer_keys
 from vlp.audio.marathi_numbers import number_words
 from vlp.exam_profiles import (
     QUESTION_TYPE_TITLES_MR,
@@ -30,7 +29,8 @@ from vlp.exam_profiles import (
     SubjectProfile,
     sections_for,
 )
-from vlp.textbook import squash
+from vlp.sources import answer_keys
+from vlp.sources.textbook import squash
 from vlp.textbook_lesson import ChapterText, clean_chapter
 
 MAX_WORDS = 25

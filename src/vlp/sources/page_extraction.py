@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from vlp.source_destinations import validate_relative_path
+from vlp.sources.source_destinations import validate_relative_path
 from vlp.util import atomic_write_bytes, atomic_write_json, read_json, sha256_bytes, sha256_file, sha256_json
 
 OCR_REVIEW_BELOW = 80
@@ -106,7 +106,7 @@ def extract(pdf: Path, owner: Path, spec: Row, ocr: bool, lang: str) -> list[Row
     except ImportError as exc:
         raise RuntimeError("PDF indexing needs PyMuPDF: pip install -e .[sources]") from exc
 
-    from vlp.sources import _clean
+    from vlp.sources.sources import _clean
 
     digest = sha256_file(pdf)
     recipe = sha256_json([SCHEMA, pymupdf.VersionBind, digest, spec, ocr, lang, OCR_REVIEW_BELOW])

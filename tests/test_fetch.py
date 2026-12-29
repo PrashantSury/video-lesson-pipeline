@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vlp import fetch as F
 from vlp.cli import main
-from vlp.ingest import say
-from vlp.sources import init_tree
+from vlp.sources import fetch as F
+from vlp.sources.ingest import say
+from vlp.sources.sources import init_tree
 
 pymupdf = pytest.importorskip("pymupdf")
 REPO = Path(__file__).resolve().parents[1]
@@ -329,7 +329,7 @@ def test_only_exam_authority_files_answer_keys(tmp_path):
 
 
 def test_final_release_keeps_legacy_path_and_catalog_version(world):
-    from vlp.source_catalog import SourceCatalog
+    from vlp.sources.source_catalog import SourceCatalog
 
     root, client, scope = world
     scope.kinds = ["answer-keys"]
@@ -534,7 +534,7 @@ def _link_shared_book(root: Path, *, pdf: bool, link: bool = True) -> Path:
 
 
 def test_known_tree_ignores_boards_folder(tmp_path):
-    from vlp.ingest import KnownTree
+    from vlp.sources.ingest import KnownTree
 
     root = make_root(tmp_path)
     _link_shared_book(root, pdf=True, link=False)
@@ -600,7 +600,7 @@ def test_absent_set_b_reported_despite_set_a_and_medium_mismatch_not_masked(tmp_
 
 
 def test_fetch_all_and_set_filter_deduplicate_via_catalog(tmp_path):
-    from vlp.source_catalog import SourceCatalog
+    from vlp.sources.source_catalog import SourceCatalog
 
     root = _make_set_root(tmp_path, ("A", "B"))
     catalog = SourceCatalog(tmp_path / "output" / "source-catalog.sqlite", root)
@@ -634,7 +634,7 @@ def test_fetch_all_and_set_filter_deduplicate_via_catalog(tmp_path):
 
 
 def test_combined_paper_and_cross_channel_duplicate_with_catalog(tmp_path):
-    from vlp.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
+    from vlp.sources.source_catalog import ProvenanceInput, ScopeSpec, SourceCatalog
 
     root = make_root(tmp_path)
     catalog = SourceCatalog(tmp_path / "output" / "source-catalog.sqlite", root)
@@ -682,7 +682,7 @@ def test_combined_paper_and_cross_channel_duplicate_with_catalog(tmp_path):
 
 
 def test_supplementary_authority_and_provisional_revised_keys(tmp_path):
-    from vlp.source_catalog import SourceCatalog
+    from vlp.sources.source_catalog import SourceCatalog
 
     sup = source_cfg(
         id="sup",
@@ -733,7 +733,7 @@ def test_supplementary_authority_and_provisional_revised_keys(tmp_path):
 
 
 def test_rate_limit_retries_timeout_and_resume_reconciliation(tmp_path):
-    from vlp.source_catalog import SourceCatalog
+    from vlp.sources.source_catalog import SourceCatalog
 
     slept: list[float] = []
     now = [0.0]

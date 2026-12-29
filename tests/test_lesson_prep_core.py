@@ -8,9 +8,10 @@ from typing import Any
 
 import pytest
 
-from vlp import exam_lesson, lesson_prep, source_intelligence, teaching_bank
+from vlp import exam_lesson, lesson_prep, teaching_bank
 from vlp.config import Project, Series
 from vlp.manifest import StateStore
+from vlp.sources import source_intelligence
 
 
 def _make_series(tmp_path: Path, *, subject: str = "marathi", episodes: list[dict[str, Any]] | None = None) -> Series:
@@ -465,7 +466,7 @@ def test_passage_source_page_is_independent_of_question_page(tmp_path: Path) -> 
 
 def test_evidence_quote_is_tied_to_the_mapped_source_revision(tmp_path: Path) -> None:
     from vlp.lesson import LessonError
-    from vlp.passage_evidence import directive_for_quote
+    from vlp.sources.passage_evidence import directive_for_quote
     from vlp.util import sha256_file
 
     pdf = tmp_path / "paper.pdf"
@@ -492,7 +493,7 @@ def test_evidence_quote_is_tied_to_the_mapped_source_revision(tmp_path: Path) ->
 
 def test_automatic_location_evidence_rejects_repeated_and_negative_answers() -> None:
     from vlp.lesson import LessonError
-    from vlp.passage_evidence import select_direct_quote
+    from vlp.sources.passage_evidence import select_direct_quote
 
     question = {
         "q": "मुलांनी पाणी कोठून आणले?",
@@ -509,7 +510,7 @@ def test_automatic_location_evidence_rejects_repeated_and_negative_answers() -> 
 
 def test_preparation_crops_evidence_and_leaves_verification_pending(tmp_path: Path) -> None:
     from vlp.figures import figures
-    from vlp.passage_evidence import directive_for_quote, prepare_slide_crop, select_direct_quote
+    from vlp.sources.passage_evidence import directive_for_quote, prepare_slide_crop, select_direct_quote
     from vlp.util import sha256_file
 
     pdf = pytest.importorskip("pymupdf")

@@ -9,12 +9,12 @@ from zoneinfo import ZoneInfo
 import pytest
 import yaml
 
-from vlp import answer_keys
 from vlp.cli import main
 from vlp.dashboard.app import create_server
 from vlp.delivery import publish
 from vlp.pipeline import Pipeline
 from vlp.script.providers import ManualProvider, get_provider
+from vlp.sources import answer_keys
 from vlp.util import read_json
 
 

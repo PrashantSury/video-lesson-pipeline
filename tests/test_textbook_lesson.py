@@ -186,7 +186,7 @@ def test_build_template_by_title_and_missing_chapter(project, book_series):
 
 def no_tesseract(monkeypatch):
     """Behave like a PC without Tesseract, whether or not it is installed."""
-    from vlp import textbook
+    from vlp.sources import textbook
 
     monkeypatch.delenv("VLP_TESSERACT", raising=False)
     real = textbook.shutil.which

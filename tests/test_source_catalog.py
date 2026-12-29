@@ -9,7 +9,7 @@ from threading import Barrier
 import pytest
 
 from vlp.exam_registry import load_level
-from vlp.source_catalog import (
+from vlp.sources.source_catalog import (
     CatalogConflict,
     CatalogError,
     ProvenanceInput,
@@ -17,7 +17,7 @@ from vlp.source_catalog import (
     SourceCatalog,
     scopes_from_destination,
 )
-from vlp.source_destinations import board_book, resolve_destination
+from vlp.sources.source_destinations import board_book, resolve_destination
 from vlp.util import sha256_bytes
 
 

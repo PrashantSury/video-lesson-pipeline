@@ -83,7 +83,7 @@ def _write_pdf_with_text(path: Path, text: str) -> None:
 
 
 def test_default_template_covers_missing_sources_and_keeps_found_sources(tmp_path: Path, monkeypatch) -> None:
-    from vlp import source_pages
+    from vlp.sources import source_pages
 
     project = _project(tmp_path)
     series = project.series(SERIES)

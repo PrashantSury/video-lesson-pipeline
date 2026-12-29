@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from vlp import depth_profiles, exam_lesson, syllabus
+from vlp import depth_profiles, exam_lesson
 from vlp.qa import educational_qa
+from vlp.sources import syllabus
 
 
 def _st_2_2_row() -> dict:

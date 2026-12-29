@@ -22,7 +22,7 @@ from typing import Any
 
 from filelock import FileLock, Timeout
 
-from vlp.source_destinations import SUBJECT_KINDS, Destination, validate_relative_path
+from vlp.sources.source_destinations import SUBJECT_KINDS, Destination, validate_relative_path
 from vlp.util import now_iso, replace_with_retry, sha256_file
 
 SCOPES = ("exam", "level", "stage", "paper", "subject", "board")

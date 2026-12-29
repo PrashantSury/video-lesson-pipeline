@@ -143,7 +143,7 @@ from vlp.dashboard.themes import (
 from vlp.figures import image_mapping
 from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
-from vlp.source_catalog import CatalogConflict, ProvenanceInput, ScopeSpec, SourceCatalog
+from vlp.sources.source_catalog import CatalogConflict, ProvenanceInput, ScopeSpec, SourceCatalog
 
 UI_FILES = {
     "/ui/index.html": "text/html",
@@ -987,8 +987,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
 
         def upload_textbook(self, series: Series, book_dir: Path, filename: str, length: int) -> None:
             """A textbook goes once into the shared sources/boards/... folder that the exam links to."""
-            from vlp.boards import boards_root
-            from vlp.source_destinations import board_book
+            from vlp.sources.boards import boards_root
+            from vlp.sources.source_destinations import board_book
             from vlp.util import sha256_file
 
             boards = boards_root(series.sources_root)
@@ -2053,7 +2053,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
         def post_syllabus_parse(self) -> None:
             import base64
 
-            from vlp.syllabus_import import parse_syllabus_bytes
+            from vlp.sources.syllabus_import import parse_syllabus_bytes
 
             payload = self._read_source_json(max_bytes=22 * 1024 * 1024)
             if payload is None:
@@ -2087,7 +2087,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 sync_series_syllabus_episodes,
             )
             from vlp.lesson import LessonError
-            from vlp.syllabus import save_syllabus_json
+            from vlp.sources.syllabus import save_syllabus_json
 
             payload = self._read_source_json(max_bytes=4 * 1024 * 1024)
             if payload is None:

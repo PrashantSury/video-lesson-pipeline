@@ -141,7 +141,7 @@ def test_syllabus_lesson_populates_resolved_concept_family() -> None:
 
 
 def test_source_intelligence_stops_option_before_ocr_footer_and_next_question() -> None:
-    from vlp.source_intelligence import _parse_options_from_block
+    from vlp.sources.source_intelligence import _parse_options_from_block
 
     lines = [
         "कोकणची राणी कोणाला म्हटले आहे?",
@@ -175,7 +175,7 @@ def test_educational_qa_flags_long_option_and_mixed_ocr_digits() -> None:
 
 
 def test_source_intelligence_strips_mixed_ocr_trailing_noise() -> None:
-    from vlp.source_intelligence import _clean_line
+    from vlp.sources.source_intelligence import _clean_line
 
     assert _clean_line("हळू 2४%) ४६)") == "हळू"
     assert _clean_line("मुलगी दा 1११९") == "मुलगी दा"

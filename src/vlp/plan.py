@@ -28,7 +28,7 @@ def plan(series: Series) -> list[dict[str, Any]]:
     index = load_index(series.subject_dir)
     shared, warning = book_dirs_checked(series.subject_dir)
     if warning:
-        from vlp.boards import say
+        from vlp.sources.boards import say
 
         say(warning, sys.stderr)  # cp1252-safe
     rows = []

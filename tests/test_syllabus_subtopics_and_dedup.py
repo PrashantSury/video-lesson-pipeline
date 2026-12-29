@@ -6,9 +6,9 @@ from pathlib import Path
 
 import yaml
 
-from vlp import syllabus
 from vlp.config import Project, Series
-from vlp.textbook import Chapter, apply_ocr_corrections, deduplicate_chapters, deduplicate_episode_entries, repair_text
+from vlp.sources import syllabus
+from vlp.sources.textbook import Chapter, apply_ocr_corrections, deduplicate_chapters, deduplicate_episode_entries, repair_text
 
 
 def test_msce_class4_marathi_has_all_28_official_subtopics_and_weights() -> None:
