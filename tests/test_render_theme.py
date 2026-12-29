@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from vlp import chunks
 from vlp.config import DEFAULT_STYLE, DEFAULT_THEME
+from vlp.delivery import chunks
 from vlp.lesson import Lesson
 from vlp.render import chai, shapes
 from vlp.render.compositor import Compositor

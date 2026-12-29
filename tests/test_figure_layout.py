@@ -282,7 +282,7 @@ def test_visual_cache(project):
 def test_incremental_visual_edits(project):
     import shutil
 
-    from vlp.chunks import ChunkError
+    from vlp.delivery.chunks import ChunkError
     from vlp.pipeline import Pipeline
     from vlp.util import atomic_write_json, read_json
 

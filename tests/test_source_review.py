@@ -8,9 +8,9 @@ from vlp import answer_keys, source_review
 from vlp.ai import ai_enhancer
 from vlp.cli import main
 from vlp.dashboard.cache import get_cached, invalidate_cache
+from vlp.delivery.publish import captions_srt
 from vlp.lesson import Lesson
 from vlp.pipeline import Pipeline
-from vlp.publish import captions_srt
 from vlp.qa.qa import delivery_issues
 from vlp.util import sha256_file
 

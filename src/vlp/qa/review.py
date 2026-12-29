@@ -19,8 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from vlp import lesson as lesson_mod
-from vlp import publish
 from vlp.answer_keys import check_slide
+from vlp.delivery import publish
 from vlp.figures import figure_quality, figures, verification
 from vlp.lesson import Lesson
 from vlp.qa.qa import lesson_glyph_problems

@@ -1,6 +1,6 @@
 import pytest
 
-from vlp import publish
+from vlp.delivery import publish
 from vlp.lesson import Lesson, LessonError
 from vlp.manifest import EpisodeState
 from vlp.pipeline import Pipeline

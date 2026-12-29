@@ -38,7 +38,7 @@ sources/ (PDFs, syllabi, answer keys, teacher edits)
 | `subject_strategies/` | Subject-specific authoring strategies |
 
 ## Migration status
-- **Done:** `README.md`, `ai/`, `audio/`, `figures/`, `qa/` (branch `refactor/vlp-folder-layout`)
-- **Next:** `delivery/` → `visuals/` → `sources/` → `lessons/`
+- **Done:** `README.md`, `ai/`, `audio/`, `figures/`, `qa/`, `delivery/` (branch `refactor/vlp-folder-layout`)
+- **Next:** `visuals/` → `sources/` → `lessons/`
 - **Retained pending review (0 callers in `src/vlp/`, still imported by tests):**
   `lesson_segmentation.py`, `practice.py`, `sprint15_visual_pipeline.py`, `sprint16_render_pipeline.py`, `sprint18_release_readiness.py`.

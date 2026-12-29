@@ -11,7 +11,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from vlp import publish
 from vlp.dashboard.app import create_server
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.generation_worker import process
@@ -25,6 +24,7 @@ from vlp.dashboard.reasons import (
 )
 from vlp.dashboard.snapshot import workflow_jobs
 from vlp.dashboard.status import derive_status
+from vlp.delivery import publish
 from vlp.lesson import LessonError
 from vlp.orchestrator.checkpoints import WorkflowStore
 from vlp.script.template import AnswerResolution, KeyReviewRequired, Passage, Question, compose, spoken_topic

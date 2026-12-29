@@ -21,8 +21,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from vlp.config import user_dir
+from vlp.delivery.publish import limit_errors
 from vlp.manifest import EpisodeState
-from vlp.publish import limit_errors
 from vlp.util import atomic_write_json, log, read_json
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.force-ssl"]  # insert, playlist, thumbnail, captions
@@ -41,8 +41,9 @@ class QuotaExceeded(UploadError):
 
 def http_status(exc: BaseException) -> int | None:
     status = getattr(exc, "status_code", None)
-    if status is None and getattr(exc, "resp", None) is not None:
-        status = getattr(exc.resp, "status", None)
+    resp = getattr(exc, "resp", None)
+    if status is None and resp is not None:
+        status = getattr(resp, "status", None)
     return int(status) if status is not None else None
 
 

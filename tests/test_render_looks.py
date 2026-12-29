@@ -13,9 +13,9 @@ import pytest
 from PIL import Image
 
 from test_render_theme import LESSON, compositor, luminance, timing
-from vlp import chunks
 from vlp.cli import main
 from vlp.config import DEFAULT_STYLE, DEFAULT_THEME, ConfigError
+from vlp.delivery import chunks
 from vlp.lesson import Lesson
 from vlp.pipeline import Pipeline
 from vlp.render import chai, looks

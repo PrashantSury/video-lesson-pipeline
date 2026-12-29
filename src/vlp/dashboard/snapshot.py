@@ -17,10 +17,10 @@ from vlp.dashboard.media import media_info
 from vlp.dashboard.reasons import workflow_reason
 from vlp.dashboard.source_jobs import SourceError, SourceStore, list_sources
 from vlp.dashboard.status import derive_status, validated_render_provenance
+from vlp.delivery.upload import Quota
 from vlp.lesson import Lesson
 from vlp.manifest import StateStore
 from vlp.notifications.events import PROVIDERS, STAGES, STATUSES, safe, safe_code
-from vlp.upload import Quota
 
 ASSETS = {"thumbnail.png", "thumbnail.jpg", "contact-sheet.png", "review"}
 

@@ -3,9 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from vlp import chunks, exam_lesson
+from vlp import exam_lesson
 from vlp.ai import ai_enhancer, ollama_explainer
 from vlp.config import Project
+from vlp.delivery import chunks
 from vlp.lesson import Lesson
 from vlp.qa.educational_qa import check_lesson_structure_and_explanations
 from vlp.render.compositor import Compositor, resolve_sync_words

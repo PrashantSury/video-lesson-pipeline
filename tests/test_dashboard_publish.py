@@ -12,7 +12,6 @@ import pytest
 from filelock import FileLock
 
 from conftest import fake_media
-from vlp.chunks import MANIFEST_VERSION
 from vlp.cli import build_parser
 from vlp.dashboard import publish as publish_module
 from vlp.dashboard.app import create_server
@@ -25,9 +24,10 @@ from vlp.dashboard.publish import (
     eligibility,
 )
 from vlp.dashboard.publish_worker import process
+from vlp.delivery.chunks import MANIFEST_VERSION
+from vlp.delivery.upload import UploadError
 from vlp.lesson import Lesson
 from vlp.pipeline import Pipeline
-from vlp.upload import UploadError
 from vlp.util import sha256_file
 
 META = {"title": "Sample", "description": "desc", "tags": ["a"]}
@@ -457,7 +457,7 @@ def test_missing_sign_in_never_opens_browser(project, dashboard, launched, monke
         seen.append(interactive)
         raise UploadError("YouTube sign-in is missing or expired. Run vlp auth in a terminal.")
 
-    monkeypatch.setattr("vlp.upload.build_client", no_token)
+    monkeypatch.setattr("vlp.delivery.upload.build_client", no_token)
     process(project, job_id)
     job = PublishStore(project.output_dir / "dashboard-publish.sqlite").get(job_id)
     assert seen == [False] and job["results"][0]["error_code"] == "AUTH_REQUIRED"
@@ -467,7 +467,7 @@ def test_build_client_non_interactive_refuses_without_token(project, monkeypatch
     pytest.importorskip("google_auth_oauthlib")
     import google_auth_oauthlib.flow as flow
 
-    from vlp.upload import build_client
+    from vlp.delivery.upload import build_client
 
     monkeypatch.setattr(flow.InstalledAppFlow, "from_client_secrets_file",
                         classmethod(lambda cls, *a, **k: pytest.fail("interactive sign-in attempted")))

@@ -9,7 +9,7 @@ from PIL import Image
 from conftest import fake_media
 from vlp.cli import main
 from vlp.config import ConfigError
-from vlp.importer import discover, parse_video_id, read_folder
+from vlp.delivery.importer import discover, parse_video_id, read_folder
 from vlp.manifest import StateError
 from vlp.pipeline import Pipeline
 

@@ -27,16 +27,16 @@ from vlp.dashboard.publish import (
     eligibility,
     finish_status,
 )
+from vlp.delivery.upload import QuotaExceeded, UploadError
 from vlp.lesson import LessonError
 from vlp.manifest import StateError, StateStore
 from vlp.pipeline import Pipeline
-from vlp.upload import QuotaExceeded, UploadError
 
 log = logging.getLogger("vlp.dashboard.publish")
 
 
 def _client(project: Project) -> Any:
-    from vlp.upload import build_client
+    from vlp.delivery.upload import build_client
 
     return build_client(project.channel(), interactive=False)
 

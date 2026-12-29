@@ -397,7 +397,7 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
 
         return doctor.run(project)
     if args.cmd == "auth":
-        from vlp.upload import build_client
+        from vlp.delivery.upload import build_client
 
         build_client(project.channel(), reset=args.reset)
         print("YouTube sign-in OK")

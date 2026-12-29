@@ -4,12 +4,12 @@ from pathlib import Path
 import pytest
 
 from conftest import fake_media
-from vlp.chunks import MANIFEST_VERSION
 from vlp.config import ConfigError, validate_channel
+from vlp.delivery.chunks import MANIFEST_VERSION
+from vlp.delivery.upload import Quota, QuotaExceeded, Uploader, UploadError
 from vlp.lesson import Lesson
 from vlp.manifest import StateError, StateStore
 from vlp.pipeline import Pipeline
-from vlp.upload import Quota, QuotaExceeded, Uploader, UploadError
 from vlp.util import sha256_file
 
 CHANNEL = {"youtube": {"handle": "@T", "made_for_kids": False, "default_privacy": "unlisted", "category_id": "27",

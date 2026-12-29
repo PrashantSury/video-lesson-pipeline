@@ -855,7 +855,7 @@ def rerender_dirty_chunks_workflow(
     Never approves, signs off, or publishes an episode. If the lesson has not been rendered yet,
     reports a clear plain-English status without failing.
     """
-    from vlp import chunks as vlp_chunks
+    from vlp.delivery import chunks as vlp_chunks
     from vlp.exam_lesson import render_block_reason
     from vlp.lesson import Lesson, LessonError
     from vlp.pipeline import Pipeline, StateError

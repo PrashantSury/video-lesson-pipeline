@@ -21,9 +21,9 @@ from typing import Any
 from filelock import FileLock
 
 from vlp.config import ConfigError, Project
+from vlp.delivery.publish import licence, limit_errors
 from vlp.lesson import Lesson, LessonError
 from vlp.manifest import StateError, StateStore
-from vlp.publish import licence, limit_errors
 from vlp.util import read_json, sha256_file
 
 DASHBOARD_PRIVACY = ("private", "unlisted")
@@ -104,7 +104,7 @@ def default_privacy(channel: dict[str, Any]) -> str:
 
 def settings(project: Project, series_key: str) -> dict[str, Any]:
     """Channel, audience, privacy, playlist, quota and rights shown before any upload."""
-    from vlp.upload import Quota
+    from vlp.delivery.upload import Quota
 
     channel = load_channel(project)
     fresh = Project(project.root)
@@ -149,8 +149,8 @@ def eligibility(project: Project, series_key: str, episodes: list[str], privacy:
     \x60resume\x60 names episodes from a failed dashboard job whose existing upload checkpoint may be continued by
     the resumable, duplicate-protected uploader. Any other unfinished upload is left to the terminal.
     """
+    from vlp.delivery.upload import Quota
     from vlp.pipeline import Pipeline
-    from vlp.upload import Quota
 
     if privacy not in DASHBOARD_PRIVACY:
         raise PublishError(422, "Dashboard uploads are private or unlisted only. Public is never offered.")

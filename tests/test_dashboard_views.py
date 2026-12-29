@@ -95,7 +95,7 @@ def test_quota_period_and_missing_config(project, monkeypatch):
             assert tz.key == "America/Los_Angeles"
             return cls(2026, 12, 14, tzinfo=tz)
 
-    monkeypatch.setattr("vlp.upload.datetime", Clock)
+    monkeypatch.setattr("vlp.delivery.upload.datetime", Clock)
     project.output_dir.mkdir(exist_ok=True)
     path = project.output_dir / ".quota.json"
     assert quota_snapshot(project)["usage"]["units"] == 0 and not path.exists()

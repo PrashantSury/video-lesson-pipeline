@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from vlp import chunks
 from vlp.cli import main
 from vlp.config import Project
+from vlp.delivery import chunks
 from vlp.lesson import Lesson
 from vlp.manifest import StateError
 from vlp.pipeline import Pipeline

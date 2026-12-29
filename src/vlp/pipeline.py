@@ -8,14 +8,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from vlp import __version__, chunks, publish
+from vlp import __version__
 from vlp.audio.speech import apply_voice_cfg
 from vlp.config import DEFAULT_THEME, ConfigError, Series
+from vlp.delivery import chunks, publish
+from vlp.delivery.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
+from vlp.delivery.publish import limit_errors
 from vlp.figures.figure_marks import resolve_marks
-from vlp.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
 from vlp.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
-from vlp.publish import limit_errors
 from vlp.qa import qa
 from vlp.qa.review import figure_items, review
 from vlp.render.theme import check_theme, resolve_theme
@@ -1168,7 +1169,7 @@ class Pipeline:
     # ---- upload
     def upload(self, ep_ids: list[str] | None, *, limit: int | None, privacy: str | None, allow_public: bool,
                client: Any = None, media: Any = None) -> list[str]:
-        from vlp.upload import Quota, Uploader, build_client, dry_run_report
+        from vlp.delivery.upload import Quota, Uploader, build_client, dry_run_report
 
         channel = self.project.channel()
         yt = channel["youtube"]

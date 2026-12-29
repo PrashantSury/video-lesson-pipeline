@@ -11,9 +11,9 @@ from PIL import Image, ImageDraw
 
 from vlp.audio.audio import integrated_loudness
 from vlp.audio.speech import leftover_latin, resolve
+from vlp.delivery.publish import limit_errors, tag_len, utf8_len
 from vlp.figures import figure_quality
 from vlp.lesson import DIGITS, QUESTION_KINDS, Lesson, Pause, Speech
-from vlp.publish import limit_errors, tag_len, utf8_len
 from vlp.render.text import FontBook
 
 THUMB_MAX = 2 * 1024 * 1024
@@ -447,7 +447,7 @@ def gate_imported(ep_dir: Path, meta: dict[str, Any], style: dict[str, Any]) -> 
 
 def delivery_issues(out: Path, lesson: Lesson, style: dict[str, Any], duration: float) -> list[str]:
     """Compare the actual subtitle track and speech plan with the lesson and movie length."""
-    from vlp.publish import captions_srt
+    from vlp.delivery.publish import captions_srt
 
     problems: list[str] = []
     try:
@@ -480,7 +480,7 @@ def encoded_media_issues(out: Path) -> list[str]:
     import numpy as np
     from PIL import ImageChops, ImageStat
 
-    from vlp import chunks
+    from vlp.delivery import chunks
     from vlp.util import sha256_file
 
     def audio(path: Path) -> Any:

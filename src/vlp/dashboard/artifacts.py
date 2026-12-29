@@ -8,10 +8,10 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from vlp.chunks import MANIFEST_VERSION
 from vlp.config import Project, Series
 from vlp.dashboard.media import IDENT, TYPES, asset_path, registered_episode
 from vlp.dashboard.status import validated_render_provenance
+from vlp.delivery.chunks import MANIFEST_VERSION
 from vlp.manifest import EpisodeState, StateStore
 from vlp.notifications.events import safe_code
 from vlp.pipeline import Pipeline
