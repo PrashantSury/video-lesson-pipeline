@@ -115,6 +115,7 @@ class BuiltSlide:
     cues: dict[str, Any]
     timing: dict[str, Any]
     theme: Theme | None = None  # the theme this slide was drawn with (a mode switcher picks one per slide)
+    image_cache: dict[tuple[int, int], Image.Image] | None = None
 
 
 class Compositor:
@@ -177,7 +178,15 @@ class Compositor:
             start = self._start(el, s)
             if t < start or (el.until_cue is not None and t >= s.cues.get(el.until_cue, math.inf)):
                 continue
-            im = el.image(el.variant_at(t, s.cues))
+            variant = el.variant_at(t, s.cues)
+            if s.image_cache is not None:
+                ckey = (id(el), variant)
+                im = s.image_cache.get(ckey)
+                if im is None:
+                    im = el.image(variant)
+                    s.image_cache[ckey] = im
+            else:
+                im = el.image(variant)
             progress = (t - start) / POP
             if el.anim and progress < 1:
                 p = max(0.0, min(1.0, progress))
@@ -310,7 +319,7 @@ class Compositor:
         resolve_sync_words(elements, cues, timing)
         background = theme.background(head, label, header.get("footer", ""), self.logo, kind=slide["kind"],
                                        progress=(index + 1, len(self.lesson.slides)))
-        return BuiltSlide(background, elements, cues, timing, theme)
+        return BuiltSlide(background, elements, cues, timing, theme, image_cache={})
 
     def _figure(self, slide: dict[str, Any], theme: Theme) -> tuple[Element, Placement, bool]:
         path = self.lesson.figure_path(slide)

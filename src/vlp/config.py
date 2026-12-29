@@ -30,7 +30,15 @@ DEFAULT_THEME = "chai_hybrid"
 
 DEFAULT_STYLE: dict[str, Any] = {
     "theme": DEFAULT_THEME,
-    "video": {"width": 1920, "height": 1080, "fps": 30, "crf": 20, "preset": "medium", "audio_bitrate": "160k"},
+    "video": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 30,
+        "crf": 20,
+        "preset": "veryfast",
+        "workers": "auto",
+        "audio_bitrate": "160k",
+    },
     "text": {"backend": "auto", "min_size": 26, "safe_margin": 40},
     "fonts": {
         # Paths are relative to the package assets/fonts folder unless absolute.

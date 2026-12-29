@@ -736,9 +736,32 @@ class Pipeline:
         scene_cues_by_id = {sc["slide_id"]: sc for sc in cues_summary["scenes"]}
         cdir.mkdir(parents=True, exist_ok=True)
         logo = self._logo()
+        from concurrent.futures import ThreadPoolExecutor
+
+        from vlp.render_profile import detect_render_profile
+
+        profile = detect_render_profile(style.get("video"))
+        effective_style = {**style, "video": {**style["video"], "preset": profile.preset}}
+        log.info(
+            "%s: render profile cpu=%d ram=%s/%s GB preset=%s workers=%d (%s) hw=%s",
+            ep_id,
+            profile.cpu_count,
+            profile.available_ram_gb,
+            profile.total_ram_gb,
+            profile.preset,
+            profile.max_workers,
+            profile.reason,
+            ",".join(profile.hw_encoders) or "none",
+        )
         ticks = None
-        records: list[dict[str, Any]] = []
-        rendered, reused, skipped = [], [], []
+        if any(i.id not in customs for i in infos):
+            from vlp.audio import tick_sounds
+
+            ticks = tick_sounds(timeline, len(voice))
+        records_by_idx: dict[int, dict[str, Any]] = {}
+        reused: list[str] = []
+        skipped: list[str] = []
+        dirty_jobs: list[tuple[int, chunks.ChunkInfo, dict[str, Any], float, int, str, Path, str]] = []
         for k, info in enumerate(infos):
             ts = timeline["slides"][k]
             t0 = 0.0 if k == 0 else ts["start"]
@@ -755,13 +778,21 @@ class Pipeline:
             if not want and not cached and picked and no_stitch:
                 skipped.append(info.id)  # previewing other chunks only: leave this one dirty
                 if old is not None:
-                    records.append(old)
+                    records_by_idx[k] = old
                 continue
             if cached and not want and old is not None:
                 reused.append(info.id)
-                records.append({**old, "index": info.index, "file": name, "start": round(t0, 4),
-                                "end": round(ts["end"], 4), "duration": round(ts["end"] - t0, 4), "title": info.title})
+                records_by_idx[k] = {**old, "index": info.index, "file": name, "start": round(t0, 4),
+                                     "end": round(ts["end"], 4), "duration": round(ts["end"] - t0, 4),
+                                     "title": info.title}
                 continue
+            dirty_jobs.append((k, info, ts, t0, frames, name, path, h))
+
+        def _render_one(
+            job: tuple[int, chunks.ChunkInfo, dict[str, Any], float, int, str, Path, str],
+            shared_comp: Compositor | None = None,
+        ) -> tuple[int, str, dict[str, Any]]:
+            k, info, ts, t0, frames, name, path, h = job
             log.info("%s: chunk %s (%d/%d) ...", ep_id, info.id, info.index, len(infos))
             report = RenderReport()
             used_engine = "pillow_ffmpeg"
@@ -769,15 +800,13 @@ class Pipeline:
             if info.id in customs:
                 chunks.copy_atomic(chunks.custom_dir(cdir) / f"{info.id}.mp4", path)
             else:
-                if ticks is None:
-                    from vlp.audio import tick_sounds
-                    ticks = tick_sounds(timeline, len(voice))
+                assert ticks is not None
                 a, b = int(t0 * SR), int(ts["end"] * SR)
                 local = {"start": round(ts["start"] - t0, 4), "end": round(ts["end"] - t0, 4),
                          "cues": {c: round(v - t0, 4) for c, v in ts["cues"].items()},
                          "timers": [(round(x - t0, 4), round(y - t0, 4)) for x, y in ts["timers"]],
                          "segs": [chunks.local_segment(g, t0) for g in ts.get("segs", [])]}
-                wav = work / "chunk-audio.wav"
+                wav = work / f"chunk-{k:02d}-audio.wav"
                 work.mkdir(parents=True, exist_ok=True)
                 write_wav(wav, np.pad((voice[a:b] + ticks[a:b]), (0, max(0, frames * SR // fps - (b - a))))[:frames * SR // fps])
                 from vlp.visual_engine import ENGINE_PILLOW, try_render_optional_chunk
@@ -791,16 +820,20 @@ class Pipeline:
                     fps=fps,
                     wav_path=wav,
                     out_path=path,
-                    work_dir=work,
+                    work_dir=work / f"chunk-{k:02d}-opt",
                     language=str(lesson.data.get("language") or "mr"),
-                    width=int(style["video"]["width"]),
-                    height=int(style["video"]["height"]),
+                    width=int(effective_style["video"]["width"]),
+                    height=int(effective_style["video"]["height"]),
                 )
                 if used_engine == ENGINE_PILLOW:
                     if engine_fb:
                         log.warning("%s: chunk %s %s", ep_id, info.id, engine_fb)
-                    Compositor(lesson, style, theme, logo, report).render_chunk(
-                        info.index - 1, local, frames, wav, path, work / "chunk-frames"
+                    comp = shared_comp if shared_comp is not None else Compositor(
+                        lesson, effective_style, theme, logo, report
+                    )
+                    comp.report = report
+                    comp.render_chunk(
+                        info.index - 1, local, frames, wav, path, work / f"chunk-{k:02d}-frames"
                     )
                 else:
                     log.info("%s: chunk %s rendered with %s", ep_id, info.id, used_engine)
@@ -808,16 +841,32 @@ class Pipeline:
             enc = chunks.probe_enc(path)
             if enc["frames"] not in (None, frames):
                 raise StateError(f"{ep_id}: chunk {info.id} has {enc['frames']} frames, expected {frames}")
-            rendered.append(info.id)
-            records.append({"index": info.index, "id": info.id, "kind": info.kind, "title": info.title, "file": name,
-                            "hash": h, "start": round(t0, 4), "end": round(ts["end"], 4),
-                            "duration": round(ts["end"] - t0, 4), "frames": frames, "custom": info.id in customs,
-                            "render_engine": "custom" if info.id in customs else used_engine,
-                            "engine_fallback_reason": "" if info.id in customs else engine_fb,
-                            "enc": enc, "layout": report.to_json(),
-                            "cue_count": int(scene_cues_by_id.get(info.id, {}).get("cue_count", 0)),
-                            "cue_kinds": list(scene_cues_by_id.get(info.id, {}).get("cue_kinds", [])),
-                            "rendered_at": now_iso()})
+            rec = {"index": info.index, "id": info.id, "kind": info.kind, "title": info.title, "file": name,
+                   "hash": h, "start": round(t0, 4), "end": round(ts["end"], 4),
+                   "duration": round(ts["end"] - t0, 4), "frames": frames, "custom": info.id in customs,
+                   "render_engine": "custom" if info.id in customs else used_engine,
+                   "engine_fallback_reason": "" if info.id in customs else engine_fb,
+                   "enc": enc, "layout": report.to_json(),
+                   "cue_count": int(scene_cues_by_id.get(info.id, {}).get("cue_count", 0)),
+                   "cue_kinds": list(scene_cues_by_id.get(info.id, {}).get("cue_kinds", [])),
+                   "rendered_at": now_iso()}
+            return k, info.id, rec
+
+        rendered_by_idx: dict[int, str] = {}
+        worker_count = min(profile.max_workers, len(dirty_jobs))
+        if worker_count > 1:
+            with ThreadPoolExecutor(max_workers=worker_count) as pool:
+                for k, cid, rec in pool.map(_render_one, dirty_jobs):
+                    rendered_by_idx[k] = cid
+                    records_by_idx[k] = rec
+        elif dirty_jobs:
+            shared_comp = Compositor(lesson, effective_style, theme, logo)
+            for job in dirty_jobs:
+                k, cid, rec = _render_one(job, shared_comp=shared_comp)
+                rendered_by_idx[k] = cid
+                records_by_idx[k] = rec
+        rendered = [rendered_by_idx[k] for k in sorted(rendered_by_idx)]
+        records = [records_by_idx[k] for k in sorted(records_by_idx)]
         manifest.update({"episode": ep_id, "fps": fps, "width": int(style["video"]["width"]),
                          "height": int(style["video"]["height"]), "total": round(timeline["total"], 4),
                          "theme": theme, "chunks": records, "version_vlp": __version__,
