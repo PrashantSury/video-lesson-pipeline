@@ -93,5 +93,6 @@ def test_dashboard_javascript_has_syllabus_buttons_and_default_template() -> Non
     assert "Rebuild syllabus lesson" in js
     assert "Default template for anything missing" in js
     assert "Missing lesson parts: " in js
-    assert 'startGeneration([episode], "textbook", action)' in js
+    assert "if (syl && syl.can_build)" in js
+    assert 'startGeneration([row.episode], "textbook", syl.build_action || "script")' in js
     assert 'action: "run_selected"' in js
