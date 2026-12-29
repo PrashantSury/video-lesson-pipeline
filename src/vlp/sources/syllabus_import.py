@@ -223,7 +223,7 @@ _LOOSE_SUB_RE = re.compile(r"^\s*(\d+(?:\.\d+)+)\s*[.)]?\s+(.+)$")
 
 def _draft_units_from_text(text: str) -> list[dict[str, Any]]:
     """Best-effort draft parser for imperfect OCR / PDF text layers (always needs human review)."""
-    from vlp.lesson import LessonError
+    from vlp.lessons.lesson import LessonError
 
     try:
         extracted = extract_text_syllabus(text)

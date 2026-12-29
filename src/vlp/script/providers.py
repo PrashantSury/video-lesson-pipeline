@@ -277,7 +277,7 @@ class TemplateProvider(ScriptProvider):
     name = "template"
 
     def generate(self, instructions: str, brief: dict[str, Any]) -> dict[str, Any]:
-        from vlp.lesson import LessonError
+        from vlp.lessons.lesson import LessonError
         from vlp.script.template import Question, compose, parse_records, plan_order, slide_plan
         from vlp.util import read_json
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from vlp.pedagogy_plan import PedagogyBeat, SemanticCue, VisualIntent
+from vlp.lessons.pedagogy_plan import PedagogyBeat, SemanticCue, VisualIntent
 from vlp.util import sha256_json
 from vlp.visuals import renderer_benchmark as rb
 from vlp.visuals import timeline_cues as tc

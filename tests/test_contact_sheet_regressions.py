@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.qa import educational_qa
 from vlp.render.compositor import Compositor
 from vlp.sources import reading_evidence
@@ -158,7 +158,7 @@ def test_qa_catches_english_ui_leak_and_weak_why_wrong() -> None:
 
 
 def test_exam_lesson_uses_custom_string_practice_items() -> None:
-    from vlp import exam_lesson
+    from vlp.lessons import exam_lesson
 
     tpl = {
         "concept": {"heading": "संकल्पना", "points": ["कवितेतील अर्थ समजून घ्या."], "explanation": "स्पष्टीकरण."},

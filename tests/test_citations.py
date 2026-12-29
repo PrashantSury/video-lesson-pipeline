@@ -1,7 +1,7 @@
 import pytest
 
 from vlp.delivery import publish
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.manifest import EpisodeState
 from vlp.pipeline import Pipeline
 from vlp.util import atomic_write_json, read_json

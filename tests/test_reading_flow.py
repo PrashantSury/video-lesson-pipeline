@@ -221,7 +221,7 @@ def test_legacy_lesson(project):
 
 def test_long_pdf_evidence_reveals_wide_only_at_answer(visual, tmp_path):
     from vlp.figures import figure_quality
-    from vlp.lesson import Lesson
+    from vlp.lessons.lesson import Lesson
     from vlp.render.compositor import Compositor
     from vlp.render.figure_layout import figure_layout
 

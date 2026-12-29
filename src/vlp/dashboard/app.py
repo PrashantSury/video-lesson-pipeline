@@ -27,7 +27,6 @@ from zoneinfo import ZoneInfo
 
 from filelock import FileLock, Timeout
 
-from vlp import exam_lesson, textbook_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import chunk_details, episode_details, human_review_summary, qa_details
 from vlp.dashboard.batches import (
@@ -141,6 +140,7 @@ from vlp.dashboard.themes import (
     warm_theme_previews,
 )
 from vlp.figures import image_mapping
+from vlp.lessons import exam_lesson, textbook_lesson
 from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 from vlp.sources.source_catalog import CatalogConflict, ProvenanceInput, ScopeSpec, SourceCatalog
@@ -1626,7 +1626,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
         def get_v2_capabilities(self) -> None:
             from vlp.ai.ai_enhancer import enhancement_status
             from vlp.dashboard.prep_workspace import UPGRADE_MODES
-            from vlp.teaching_styles import DEFERRED_CAPABILITIES, list_teaching_styles
+            from vlp.lessons.teaching_styles import DEFERRED_CAPABILITIES, list_teaching_styles
             from vlp.visuals.visual_asset_router import REUSABLE_ASSET_LIBRARY_STATUS
             from vlp.visuals.visual_engine import visual_engine_status
 
@@ -2086,7 +2086,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 ensure_series_from_sources,
                 sync_series_syllabus_episodes,
             )
-            from vlp.lesson import LessonError
+            from vlp.lessons.lesson import LessonError
             from vlp.sources.syllabus import save_syllabus_json
 
             payload = self._read_source_json(max_bytes=4 * 1024 * 1024)

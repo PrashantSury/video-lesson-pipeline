@@ -19,7 +19,6 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
-from vlp import exam_lesson
 from vlp.ai.ollama_explainer import check_ollama_status
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import episode_details, human_review_summary, qa_details
@@ -44,8 +43,9 @@ from vlp.dashboard.series_setup import (
     ensure_series_from_sources,
     nice,
 )
+from vlp.lessons import exam_lesson
+from vlp.lessons.teaching_styles import list_teaching_styles, recommend_teaching_style
 from vlp.sources.boards import normalize_class, slug
-from vlp.teaching_styles import list_teaching_styles, recommend_teaching_style
 
 log = logging.getLogger(__name__)
 

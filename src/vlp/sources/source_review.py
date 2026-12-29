@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from vlp.figures import figures
-from vlp.lesson import Lesson, Speech
+from vlp.lessons.lesson import Lesson, Speech
+from vlp.lessons.teaching_styles import resolve_teaching_style
 from vlp.qa.educational_qa import check_lesson_structure_and_explanations, check_numeric_consistency
 from vlp.sources import answer_keys
 from vlp.sources.pdf_lines import normalize
-from vlp.teaching_styles import resolve_teaching_style
 from vlp.util import read_json, sha256_file, sha256_json
 
 Row = dict[str, Any]

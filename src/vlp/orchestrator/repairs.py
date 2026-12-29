@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from vlp.delivery import chunks
 from vlp.figures.figures import safe_path
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.script.hybrid import check_keys
 from vlp.script.template import Question, parse_records
 from vlp.sources import answer_keys
@@ -32,7 +32,7 @@ def inputs(pipe: "Pipeline", name: str) -> str:
         files.append(exam_profile_path)
         if exam_profile_path.is_file():
             try:
-                from vlp.exam_profiles import load_exam_profile
+                from vlp.lessons.exam_profiles import load_exam_profile
 
                 ep_prof = load_exam_profile(series.sources_root, exam, class_)
                 for group in ep_prof.verified_questions():
@@ -43,7 +43,7 @@ def inputs(pipe: "Pipeline", name: str) -> str:
                 pass
     if subject:
         files.append(series.sources_root / "subjects" / f"{subject}.yaml")
-    from vlp import textbook_lesson
+    from vlp.lessons import textbook_lesson
 
     try:
         _, pdf_path, _ = textbook_lesson.find_chapter(series, name)
@@ -51,7 +51,7 @@ def inputs(pipe: "Pipeline", name: str) -> str:
     except (textbook_lesson.TextbookLessonError, KeyError, ValueError, OSError):
         pass
     if template.is_file():
-        from vlp import exam_lesson
+        from vlp.lessons import exam_lesson
 
         if not exam_lesson.can_build_exam_lesson(series, name):
             for record in parse_records(read_json(template)).values():

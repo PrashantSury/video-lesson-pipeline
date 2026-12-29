@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from vlp.exam_lesson import build_syllabus_concept_lesson
-from vlp.lesson import Lesson, validate
-from vlp.teaching_styles import DEFERRED_CAPABILITIES
+from vlp.lessons.exam_lesson import build_syllabus_concept_lesson
+from vlp.lessons.lesson import Lesson, validate
+from vlp.lessons.teaching_styles import DEFERRED_CAPABILITIES
 from vlp.visuals.visual_asset_router import (
     DEFERRED_ASSET_SOURCES,
     SOURCE_CODE_DIAGRAM,

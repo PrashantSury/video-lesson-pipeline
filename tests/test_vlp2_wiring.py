@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from vlp import v2_adapter
 from vlp.config import DEFAULT_STYLE
 from vlp.dashboard.generation_jobs import GenerationStore
-from vlp.lesson import Lesson, validate
+from vlp.lessons import v2_adapter
+from vlp.lessons.lesson import Lesson, validate
 from vlp.render.compositor import Compositor
 from vlp.render.text import FontBook, RenderReport, sanitize_display_text, wrap
 from vlp.sources import textbook

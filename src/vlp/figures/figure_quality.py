@@ -13,7 +13,7 @@ from PIL import Image
 
 from vlp.figures import figures
 from vlp.figures.verification import read_record
-from vlp.lesson import Lesson, LessonError, Speech
+from vlp.lessons.lesson import Lesson, LessonError, Speech
 from vlp.render.figure_layout import Placement, figure_layout
 from vlp.render.text import FontBook
 from vlp.render.theme import Theme, make_theme

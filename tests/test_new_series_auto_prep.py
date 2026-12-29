@@ -21,10 +21,10 @@ from typing import Any
 import pytest
 import yaml  # type: ignore[import-untyped]
 
-from vlp import exam_lesson, lesson_prep
 from vlp.config import Project
 from vlp.dashboard import prep_workspace
 from vlp.dashboard.series_setup import discover_series_from_sources, initialize_series_for_preparation
+from vlp.lessons import exam_lesson, lesson_prep
 from vlp.manifest import StateStore
 from vlp.sources import source_intelligence
 

@@ -14,7 +14,7 @@ from vlp.util import is_windows_reserved, sha256_file
 from .sources import FOLDERS
 
 if TYPE_CHECKING:
-    from vlp.exam_registry import Level
+    from vlp.lessons.exam_registry import Level
 
 PAPER_KINDS = {
     "previous-papers",

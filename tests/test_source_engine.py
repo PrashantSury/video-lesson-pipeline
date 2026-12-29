@@ -8,7 +8,7 @@ from PIL import Image
 
 from vlp.cli import main
 from vlp.figures import crop, figures, verification
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.util import read_json, sha256_bytes
 
 

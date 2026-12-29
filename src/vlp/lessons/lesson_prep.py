@@ -21,8 +21,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from vlp import depth_profiles
 from vlp.config import Series
+from vlp.lessons import depth_profiles
+from vlp.lessons.teaching_bank import (
+    default_bank_path,
+    find_reusable_items,
+    record_consumer,
+    upsert_bank_item,
+)
 from vlp.manifest import StateStore
 from vlp.sources import syllabus as syllabus_mod
 from vlp.sources.source_intelligence import (
@@ -36,12 +42,6 @@ from vlp.sources.source_intelligence import (
     resolve_concept_family,
 )
 from vlp.subject_strategies import resolve_strategy
-from vlp.teaching_bank import (
-    default_bank_path,
-    find_reusable_items,
-    record_consumer,
-    upsert_bank_item,
-)
 from vlp.util import atomic_write_json, now_iso
 
 PREPARED_SCHEMA_VERSION = 1
@@ -154,7 +154,7 @@ def _default_section_headings(row: dict[str, Any], language: str) -> dict[str, s
 
 
 def _load_existing_teacher_template(series: Series, episode_id: str) -> tuple[dict[str, Any], Path | None]:
-    from vlp.exam_lesson import teacher_template_path
+    from vlp.lessons.exam_lesson import teacher_template_path
 
     path = teacher_template_path(series, episode_id)
     if path is None or not path.is_file():
@@ -289,7 +289,7 @@ def _compute_missing_report(
                     "teacher_required": True,
                     "blocks_render": True,
                 })
-            from vlp.exam_lesson import _human_verified_evidence
+            from vlp.lessons.exam_lesson import _human_verified_evidence
 
             av_verified = (
                 field_statuses.get(f"mcqs.{idx}.answer") == "VERIFIED"
@@ -377,7 +377,7 @@ def _recompute_record_statuses(record: dict[str, Any]) -> dict[str, Any]:
                     field_statuses[fkey] = "MISSING"
                 elif field_statuses.get(fkey) in (None, "MISSING"):
                     field_statuses[fkey] = "TEACHER_SUPPLIED"
-            from vlp.exam_lesson import _human_verified_evidence
+            from vlp.lessons.exam_lesson import _human_verified_evidence
 
             pr_key = f"mcqs.{idx}.paper_ref"
             raw_qref = mcq.get("question_ref")
@@ -988,7 +988,7 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         )
 
     # 5. Source inventory & mandatory vs optional source separation.
-    from vlp.exam_lesson import syllabus_source_inventory
+    from vlp.lessons.exam_lesson import syllabus_source_inventory
 
     canonical_subj = canonical_subject_name(scope["subject"], language=series.language)
     mode_info = resolve_series_source_mode(

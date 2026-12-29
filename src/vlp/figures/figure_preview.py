@@ -11,7 +11,7 @@ from vlp.config import Series
 from vlp.figures import figures
 from vlp.figures.crop import encode
 from vlp.figures.verification import inspect
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.render.text import FontBook, RenderReport, wrap
 from vlp.util import atomic_write_bytes
 

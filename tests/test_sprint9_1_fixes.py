@@ -10,17 +10,17 @@ import pytest
 from PIL import Image
 
 from textbook_fixtures import make_book
-from vlp import exam_lesson
 from vlp.audio.tts import Voice
 from vlp.config import Project
 from vlp.dashboard.planner import Plan
 from vlp.dashboard.series_setup import create_series, textbook_chapters
-from vlp.exam_outline import Chapter, build_outline, validate_outline
-from vlp.lesson import Lesson, validate
+from vlp.lessons import exam_lesson
+from vlp.lessons.exam_outline import Chapter, build_outline, validate_outline
+from vlp.lessons.lesson import Lesson, validate
+from vlp.lessons.textbook_lesson import TextbookLessonError
 from vlp.orchestrator.graph import perform, reconcile
 from vlp.pipeline import Pipeline
 from vlp.qa import qa
-from vlp.textbook_lesson import TextbookLessonError
 
 REPO_SOURCES = Path(__file__).resolve().parent.parent / "sources"
 
@@ -163,7 +163,7 @@ def test_defect1_split_revision_slides_have_deterministic_child_and_parent_ids(s
     def build_rev(ch, *, prefix_unrelated: bool = False):
         ol = build_outline(ch, prof.exam_profile, prof.subject_profile, prof.subject)
         if prefix_unrelated:
-            from vlp.exam_outline import Item
+            from vlp.lessons.exam_outline import Item
 
             kp_sec = next(s for s in ol.sections if s.id == "key_points")
             kp_sec.items.insert(

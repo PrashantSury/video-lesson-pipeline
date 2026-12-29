@@ -13,7 +13,7 @@ from vlp.audio.audio import integrated_loudness
 from vlp.audio.speech import leftover_latin, resolve
 from vlp.delivery.publish import limit_errors, tag_len, utf8_len
 from vlp.figures import figure_quality
-from vlp.lesson import DIGITS, QUESTION_KINDS, Lesson, Pause, Speech
+from vlp.lessons.lesson import DIGITS, QUESTION_KINDS, Lesson, Pause, Speech
 from vlp.render.text import FontBook
 
 THUMB_MAX = 2 * 1024 * 1024
@@ -277,7 +277,7 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
             warnings.append({"check": "outline_warning", "detail": w})
             existing_details.add(w)
     if is_exam_prep:
-        from vlp.exam_lesson import measured_duration_note
+        from vlp.lessons.exam_lesson import measured_duration_note
 
         mcq_count = sum(1 for s in lesson.slides if s.get("kind") in QUESTION_KINDS)
         has_vocab = any(s.get("section_id") == "words_and_meanings" for s in lesson.slides)

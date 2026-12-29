@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from test_exam_outline import POEM_PAGES, profiles, sources, story  # noqa: F401
-from vlp import exam_outline
-from vlp.exam_outline import (
+from vlp.lessons import exam_outline
+from vlp.lessons.exam_outline import (
     MAX_WORDS,
     Chapter,
     Item,
@@ -22,7 +22,7 @@ from vlp.exam_outline import (
     recalculate_coverage,
     validate_outline,
 )
-from vlp.textbook_lesson import ChapterText
+from vlp.lessons.textbook_lesson import ChapterText
 
 
 # ---------------------------------------------------------------- Task 1: Quality validator

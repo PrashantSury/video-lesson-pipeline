@@ -11,7 +11,7 @@ import contextlib
 from copy import deepcopy
 from typing import Any
 
-from vlp import teaching
+from vlp.lessons import teaching
 
 TARGET_MIN_SECONDS = 180.0
 TARGET_MAX_SECONDS = 360.0

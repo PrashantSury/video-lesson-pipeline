@@ -390,7 +390,7 @@ def draft_missing_lesson_explanations(
     subject = str(lesson_data.get("canonical_subject") or "")
     if (mode == "local_hybrid" and result["ok"] and result["filled_fields"] and subject
             and isinstance(tpl, dict) and teaching_style == "auto" and tpl.get("teaching_style") in (None, "", "auto")):
-        from vlp.teaching_styles import recommend_teaching_style
+        from vlp.lessons.teaching_styles import recommend_teaching_style
 
         family = str(lesson_data.get("concept_family") or "")
         title = str((lesson_data.get("syllabus_row") or {}).get("objective") or tpl.get("title") or "")
@@ -458,7 +458,7 @@ def validate_engine_recommendations(
     Unsupported teaching styles, layout families, or diagram kinds are rejected and recorded
     in ``rejected`` so downstream engines never receive invalid instructions.
     """
-    from vlp.teaching_styles import TEACHING_STYLES
+    from vlp.lessons.teaching_styles import TEACHING_STYLES
 
     valid_styles = supported_styles if supported_styles is not None else frozenset(TEACHING_STYLES.keys())
     payload = raw if isinstance(raw, dict) else {}
@@ -520,7 +520,7 @@ def recommend_pedagogy_and_visuals(
 
     Zero LLM calls in ``deterministic`` mode. Never raises when a provider is unavailable.
     """
-    from vlp.teaching_styles import TEACHING_STYLES
+    from vlp.lessons.teaching_styles import TEACHING_STYLES
 
     mode = resolve_authoring_mode(authoring_mode, provider=provider)
     cdir = _default_cache_dir(cache_dir)

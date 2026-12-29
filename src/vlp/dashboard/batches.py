@@ -171,7 +171,7 @@ def _lesson_prep_bulk_detail_counts(series: Series, raw: dict[str, Any]) -> dict
     """Derive Dashboard bulk counters that vlp.lesson_prep reports per objective, not in counts."""
     import json
 
-    from vlp import lesson_prep
+    from vlp.lessons import lesson_prep
 
     missing_sources = 0
     missing_explanations = 0

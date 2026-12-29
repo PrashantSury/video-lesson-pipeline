@@ -13,7 +13,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.config import DEFAULT_STYLE, DEFAULT_THEME
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.render.compositor import Compositor
 from vlp.render.text import FontBook, RenderReport
 from vlp.render.theme import THEMES, theme_names

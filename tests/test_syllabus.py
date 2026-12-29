@@ -3,7 +3,7 @@ import pytest
 import yaml
 
 from vlp.dashboard.planner import Plan
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.pipeline import Pipeline
 from vlp.sources.syllabus import STAGES, coverage, curriculum, extract
 from vlp.util import atomic_write_json, read_json

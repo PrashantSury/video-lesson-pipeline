@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from vlp import exam_lesson
+from vlp.lessons import exam_lesson
 from vlp.qa import educational_qa
 from vlp.sources import syllabus
 

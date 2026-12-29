@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 
 CLASSROOM = "illustrated_classroom"
 BOARD = "concept_board"

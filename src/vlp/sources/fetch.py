@@ -77,7 +77,7 @@ from vlp.util import (
 )
 
 if TYPE_CHECKING:
-    from vlp.exam_registry import Level
+    from vlp.lessons.exam_registry import Level
 
 AUTHORITIES = ("exam_authority", "textbook_board", "supplementary_approved")
 FETCH_KINDS = (
@@ -686,7 +686,7 @@ def _content_files(folder: Path) -> list[Path]:
 
 
 def _load_level_optional(root: Path, exam: str, klass: str) -> Level | None:
-    from vlp.exam_registry import RegistryError, load_level
+    from vlp.lessons.exam_registry import RegistryError, load_level
 
     try:
         return load_level(root, exam, klass)
@@ -1247,7 +1247,7 @@ def _resolve_combined_paper(
     cands: list[str],
 ) -> tuple[str | None, tuple[str, ...]]:
     """Return (paper_id, subjects) if a multi-subject candidate cleanly maps to one paper within scope."""
-    from vlp.exam_registry import RegistryError
+    from vlp.lessons.exam_registry import RegistryError
 
     if level is None or len(cands) < 2:
         return None, ()

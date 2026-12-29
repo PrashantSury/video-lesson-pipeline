@@ -10,8 +10,8 @@ from typing import Any
 from PIL import Image
 
 from vlp.config import DEFAULT_STYLE
-from vlp.exam_lesson import build_syllabus_concept_lesson
-from vlp.lesson import Lesson
+from vlp.lessons.exam_lesson import build_syllabus_concept_lesson
+from vlp.lessons.lesson import Lesson
 from vlp.render.compositor import Compositor
 
 

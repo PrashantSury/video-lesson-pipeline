@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from vlp import depth_profiles, exam_lesson
 from vlp.config import Project
+from vlp.lessons import depth_profiles, exam_lesson
 from vlp.qa import educational_qa
 from vlp.sources import source_pages, syllabus
 from vlp.sources.textbook import deduplicate_episode_entries

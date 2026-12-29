@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 from vlp.figures import image_mapping
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.render.compositor import Compositor
 from vlp.render.gallery import DEFAULT_STYLE, RenderReport, _timing
 from vlp.util import atomic_write_json, sha256_file

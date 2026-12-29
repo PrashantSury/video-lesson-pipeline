@@ -19,7 +19,7 @@ from typing import Any
 import yaml  # type: ignore[import-untyped]
 
 from vlp.config import DEFAULT_THEME, ConfigError, Project
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.manifest import StateStore
 from vlp.pipeline import Pipeline
 from vlp.render.gallery import SCENES, render_scene

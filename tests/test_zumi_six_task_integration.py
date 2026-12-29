@@ -26,13 +26,13 @@ from vlp.dashboard.sprint17_workflow import (
     rerender_dirty_chunks_workflow,
     save_slide_edit_workflow,
 )
-from vlp.exam_lesson import (
+from vlp.lessons.exam_lesson import (
     build_exam_lesson,
     build_syllabus_concept_lesson,
     is_exam_prep_target,
     render_block_reason,
 )
-from vlp.lesson import PEDAGOGY_STAGES, Lesson, LessonError
+from vlp.lessons.lesson import PEDAGOGY_STAGES, Lesson, LessonError
 from vlp.pipeline import Pipeline
 from vlp.sources.source_mode import SOURCE_MODES
 from vlp.sprint16_wiring import run_v2_qa_checks

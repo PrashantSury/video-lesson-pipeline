@@ -856,8 +856,8 @@ def rerender_dirty_chunks_workflow(
     reports a clear plain-English status without failing.
     """
     from vlp.delivery import chunks as vlp_chunks
-    from vlp.exam_lesson import render_block_reason
-    from vlp.lesson import Lesson, LessonError
+    from vlp.lessons.exam_lesson import render_block_reason
+    from vlp.lessons.lesson import Lesson, LessonError
     from vlp.pipeline import Pipeline, StateError
 
     path_obj = Path(lesson_path)

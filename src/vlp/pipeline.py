@@ -15,7 +15,7 @@ from vlp.delivery import chunks, publish
 from vlp.delivery.importer import THUMB_NAMES, content_fingerprint, discover, parse_video_id
 from vlp.delivery.publish import limit_errors
 from vlp.figures.figure_marks import resolve_marks
-from vlp.lesson import Lesson, LessonError, validate
+from vlp.lessons.lesson import Lesson, LessonError, validate
 from vlp.manifest import EpisodeState, StateError, StateStore
 from vlp.qa import qa
 from vlp.qa.review import figure_items, review
@@ -334,11 +334,11 @@ class Pipeline:
         plan_path = path.with_suffix(".slide-plan.md")
         name = provider or self.project.llm()["provider"]
         if name == "exam_prep":
-            from vlp import exam_lesson
+            from vlp.lessons import exam_lesson
 
             result = exam_lesson.build_exam_lesson(self.series, ep_id)
             return f"{ep_id}: exam-prep lesson ({result.get('step')}) at {path}"
-        from vlp import exam_lesson
+        from vlp.lessons import exam_lesson
 
         syllabus_ep = exam_lesson.syllabus_subtopic_episode(self.series, ep_id)
         if syllabus_ep is not None and not (plan_only or use_plan):
@@ -698,7 +698,7 @@ class Pipeline:
 
         t_start = time.monotonic()
         plan = self._plan(ep_id)
-        from vlp.exam_lesson import render_block_reason
+        from vlp.lessons.exam_lesson import render_block_reason
 
         blocked = render_block_reason(plan["lesson"].data)
         if blocked:

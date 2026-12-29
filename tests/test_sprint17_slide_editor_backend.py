@@ -11,7 +11,7 @@ import pytest
 
 from vlp.dashboard import edit_persistence as ep
 from vlp.dashboard import slide_editor as se
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "content" / "lessons" / "example" / "ex01.json"
 

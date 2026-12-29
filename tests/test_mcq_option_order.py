@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vlp import exam_lesson, exam_outline, exam_profiles
-from vlp.exam_outline import Chapter, VerifiedQuestion, build_outline, order_generated_options
+from vlp.lessons import exam_lesson, exam_outline, exam_profiles
+from vlp.lessons.exam_outline import Chapter, VerifiedQuestion, build_outline, order_generated_options
 
 SOURCES_ROOT = Path(__file__).resolve().parents[1] / "sources"
 

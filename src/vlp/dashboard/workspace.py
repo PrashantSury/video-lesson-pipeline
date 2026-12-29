@@ -13,7 +13,7 @@ from PIL import Image
 
 from vlp.config import Series
 from vlp.dashboard.lesson_form import FormError
-from vlp.lesson import FIGURE_NAME, Lesson
+from vlp.lessons.lesson import FIGURE_NAME, Lesson
 from vlp.pipeline import Pipeline
 from vlp.qa.review import review
 from vlp.util import atomic_write_json, is_windows_reserved

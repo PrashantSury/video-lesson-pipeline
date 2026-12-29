@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from vlp.exam_lesson import build_syllabus_concept_lesson
-from vlp.teaching_styles import (
+from vlp.lessons.exam_lesson import build_syllabus_concept_lesson
+from vlp.lessons.teaching_styles import (
     TEACHING_STYLES,
     TeachingStyleError,
     list_teaching_styles,

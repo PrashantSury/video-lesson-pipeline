@@ -8,7 +8,7 @@ from vlp.ai import ai_enhancer
 from vlp.cli import main
 from vlp.dashboard.cache import get_cached, invalidate_cache
 from vlp.delivery.publish import captions_srt
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.pipeline import Pipeline
 from vlp.qa.qa import delivery_issues
 from vlp.sources import answer_keys, source_review
@@ -210,7 +210,7 @@ def test_cold_misses_share_a_single_snapshot():
 
 
 def test_incomplete_style_and_stale_material_cannot_pass(tmp_path):
-    from vlp.teaching_styles import list_teaching_styles
+    from vlp.lessons.teaching_styles import list_teaching_styles
 
     lesson = mapped(tmp_path)
     lesson.data["meta"].update(lesson_mode="syllabus_concept", teaching_style=list_teaching_styles()[0]["style_id"],

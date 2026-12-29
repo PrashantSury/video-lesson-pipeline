@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from vlp import teaching
-from vlp.lesson import Lesson, validate
+from vlp.lessons import teaching
+from vlp.lessons.lesson import Lesson, validate
 from vlp.render.compositor import Compositor
 from vlp.render.gallery import DEFAULT_STYLE, RenderReport, _timing
 from vlp.script.template import compose, parse_records

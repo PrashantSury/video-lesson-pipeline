@@ -10,8 +10,8 @@ import pytest
 
 from vlp.config import Project
 from vlp.dashboard.planner import Plan, PlanError
-from vlp.exam_lesson import build_exam_lesson
-from vlp.lesson import Lesson
+from vlp.lessons.exam_lesson import build_exam_lesson
+from vlp.lessons.lesson import Lesson
 from vlp.manifest import StateStore
 
 REPO = Path(__file__).resolve().parents[1]

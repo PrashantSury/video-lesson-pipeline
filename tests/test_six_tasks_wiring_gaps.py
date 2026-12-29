@@ -64,7 +64,7 @@ def test_cli_script_replaces_untouched_manual_draft_for_subtopic(tmp_path: Path)
 
 @pytest.mark.parametrize("provider", ["manual", "template", "textbook"])
 def test_dashboard_generation_uses_syllabus_builder_without_textbook(tmp_path: Path, provider: str) -> None:
-    from vlp import textbook_lesson
+    from vlp.lessons import textbook_lesson
 
     project = _project(tmp_path)
     series = project.series(SERIES)
@@ -131,7 +131,7 @@ def test_series_sync_keeps_syllabus_subtopics_first(tmp_path: Path) -> None:
     reason="source PDFs are not on this machine",
 )
 def test_source_list_records_real_pages_for_2_2(tmp_path: Path) -> None:
-    from vlp.exam_lesson import build_exam_lesson
+    from vlp.lessons.exam_lesson import build_exam_lesson
 
     project = _project(tmp_path, textbook=True)
     build_exam_lesson(project.series(SERIES), "st-2-2")

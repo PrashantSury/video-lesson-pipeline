@@ -1,5 +1,5 @@
 from vlp.figures.figure_quality import mismatch
-from vlp.lesson import Speech, parse_say
+from vlp.lessons.lesson import Speech, parse_say
 
 
 def test_wrong_stanza():

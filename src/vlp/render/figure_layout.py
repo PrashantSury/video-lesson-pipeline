@@ -5,7 +5,7 @@ from __future__ import annotations
 from math import ceil, floor
 from typing import NamedTuple
 
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.render.text import Font, FontBook, fit
 from vlp.render.theme import Theme
 

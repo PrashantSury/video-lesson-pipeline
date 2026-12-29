@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from vlp.contextual_layouts import (
+from vlp.lessons.contextual_layouts import (
     CANVAS_HEIGHT,
     CANVAS_WIDTH,
     LAYOUT_FAMILIES,
@@ -16,7 +16,7 @@ from vlp.contextual_layouts import (
     validate_diagram_artifact,
     validate_layout_geometry,
 )
-from vlp.pedagogy_plan import PedagogyBeat, VisualIntent
+from vlp.lessons.pedagogy_plan import PedagogyBeat, VisualIntent
 from vlp.visuals.visual_assets import AssetRecord, CropBounds
 
 

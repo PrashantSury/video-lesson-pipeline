@@ -14,10 +14,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from vlp import exam_outline, textbook_lesson, v2_adapter
 from vlp.audio.marathi_numbers import number_words, spell_digits
 from vlp.config import ConfigError, Series
-from vlp.exam_outline import (
+from vlp.figures import image_mapping
+from vlp.lessons import exam_outline, textbook_lesson, v2_adapter
+from vlp.lessons.exam_outline import (
     STATUS_CODES,
     STATUS_INSUFFICIENT_SOURCE,
     Outline,
@@ -25,7 +26,7 @@ from vlp.exam_outline import (
     load_verified_questions,
     validate_outline,
 )
-from vlp.exam_profiles import (
+from vlp.lessons.exam_profiles import (
     SECTION_TITLES,
     SECTION_TITLES_MR,
     ExamProfile,
@@ -35,11 +36,10 @@ from vlp.exam_profiles import (
     load_subject_profile,
     sections_for,
 )
-from vlp.figures import image_mapping
-from vlp.lesson import Lesson, LessonError
-from vlp.lesson import validate as validate_lesson
+from vlp.lessons.lesson import Lesson, LessonError
+from vlp.lessons.lesson import validate as validate_lesson
+from vlp.lessons.textbook_lesson import TextbookLessonError
 from vlp.sources import answer_keys, textbook
-from vlp.textbook_lesson import TextbookLessonError
 from vlp.util import sha256_file
 
 LESSON_SCHEMA_VERSION = 2
@@ -754,7 +754,7 @@ def _convert_item(
         sl["outline_slide_id"] = outline_item_id
         sl["section_id"] = section_id
         sl["section_title"] = section_title
-        from vlp.teaching import classify
+        from vlp.lessons.teaching import classify
 
         classify(sl)
         sl["narration_kind"] = item.narration_kind or "copied_slide_text"
@@ -1822,8 +1822,8 @@ def build_syllabus_concept_lesson(
     from verified lesson content). Never AI-generates explanations; missing explanations or
     unverified MCQ answers are marked MISSING and set render_blocked=True so rendering does not proceed.
     """
-    from vlp.depth_profiles import duration_budget_for_syllabus_weight
-    from vlp.teaching_styles import DEFERRED_CAPABILITIES, resolve_teaching_style
+    from vlp.lessons.depth_profiles import duration_budget_for_syllabus_weight
+    from vlp.lessons.teaching_styles import DEFERRED_CAPABILITIES, resolve_teaching_style
 
     missing_fields: list[str] = []
     answer_errors: list[str] = []
@@ -2989,7 +2989,7 @@ def build_syllabus_episode_lesson(
             "weight": ep.get("weight"),
             "episode_id": episode,
         }
-    from vlp.lesson_prep import prepared_objective_path
+    from vlp.lessons.lesson_prep import prepared_objective_path
 
     prep_path = prepared_objective_path(series, episode)
     prepared_record: dict[str, Any] = {}
@@ -3212,7 +3212,7 @@ def syllabus_dashboard_status(series: Series, episode: str, *, scan_pdfs: bool =
         missing = [str(m) for m in (meta.get("missing_explanations") or [])]
         blocked = bool(meta.get("render_blocked")) or bool(missing)
     else:
-        from vlp.lesson_prep import prepared_objective_path
+        from vlp.lessons.lesson_prep import prepared_objective_path
 
         template: dict[str, Any] = {}
         prep_path = prepared_objective_path(series, episode)

@@ -13,7 +13,7 @@ from typing import Any
 from vlp.figures import figures
 from vlp.figures.figure_quality import evidence
 from vlp.figures.verification import valid_provenance
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.script.visuals import reference
 from vlp.util import atomic_write_text, sha256_file, utf8_len
 

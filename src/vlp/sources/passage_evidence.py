@@ -9,7 +9,7 @@ from PIL import Image
 
 from vlp.config import Series
 from vlp.figures import crop, figure_quality, figures, verification
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.render.text import FontBook
 from vlp.render.theme import make_theme, resolve_theme
 from vlp.sources.pdf_lines import normalize

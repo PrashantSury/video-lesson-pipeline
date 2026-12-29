@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from vlp.practice import PracticeItem, practice_coverage, select_practice
+from vlp.lessons.practice import PracticeItem, practice_coverage, select_practice
 
 
 def test_compare_keyed_mcq_disputed_question_and_drawing_rubric():

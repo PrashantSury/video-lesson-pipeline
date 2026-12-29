@@ -1,7 +1,7 @@
 import pytest
 
 from vlp.cli import build_parser, main
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.script.hybrid import Router
 from vlp.script.providers import get_provider
 

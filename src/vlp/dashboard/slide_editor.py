@@ -26,9 +26,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from vlp.contextual_layouts import LAYOUT_FAMILIES
 from vlp.delivery import chunks as chunks_mod
-from vlp.lesson import KINDS
+from vlp.lessons.contextual_layouts import LAYOUT_FAMILIES
+from vlp.lessons.lesson import KINDS
 from vlp.util import sha256_json
 from vlp.visuals.timeline_cues import (
     DEFAULT_RENDERER_ID,

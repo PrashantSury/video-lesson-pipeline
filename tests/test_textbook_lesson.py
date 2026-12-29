@@ -10,7 +10,6 @@ import yaml
 from test_dashboard_sources import request
 from test_series_setup import sources  # noqa: F401 - fixture
 from textbook_fixtures import make_book
-from vlp import textbook_lesson
 from vlp.audio.marathi_numbers import number_words, spell_digits
 from vlp.config import Project
 from vlp.dashboard.app import create_server
@@ -19,8 +18,8 @@ from vlp.dashboard.generation_worker import process
 from vlp.dashboard.planner import Plan
 from vlp.dashboard.reasons import explain_generation_error, workflow_reason
 from vlp.dashboard.series_setup import create_series, textbook_chapters
-from vlp.orchestrator.recovery import classify
-from vlp.textbook_lesson import (
+from vlp.lessons import textbook_lesson
+from vlp.lessons.textbook_lesson import (
     TextbookLessonError,
     build_template,
     clean_chapter,
@@ -29,6 +28,7 @@ from vlp.textbook_lesson import (
     source_text_path,
     template_path,
 )
+from vlp.orchestrator.recovery import classify
 
 STORY = {
     1: ["हा पहिला धडा आहे."],

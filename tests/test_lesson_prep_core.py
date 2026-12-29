@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from vlp import exam_lesson, lesson_prep, teaching_bank
 from vlp.config import Project, Series
+from vlp.lessons import exam_lesson, lesson_prep, teaching_bank
 from vlp.manifest import StateStore
 from vlp.sources import source_intelligence
 
@@ -465,7 +465,7 @@ def test_passage_source_page_is_independent_of_question_page(tmp_path: Path) -> 
 
 
 def test_evidence_quote_is_tied_to_the_mapped_source_revision(tmp_path: Path) -> None:
-    from vlp.lesson import LessonError
+    from vlp.lessons.lesson import LessonError
     from vlp.sources.passage_evidence import directive_for_quote
     from vlp.util import sha256_file
 
@@ -492,7 +492,7 @@ def test_evidence_quote_is_tied_to_the_mapped_source_revision(tmp_path: Path) ->
 
 
 def test_automatic_location_evidence_rejects_repeated_and_negative_answers() -> None:
-    from vlp.lesson import LessonError
+    from vlp.lessons.lesson import LessonError
     from vlp.sources.passage_evidence import select_direct_quote
 
     question = {

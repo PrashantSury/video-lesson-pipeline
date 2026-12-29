@@ -15,7 +15,7 @@ from PIL import Image, ImageOps
 from vlp.config import Series
 from vlp.figures import figures
 from vlp.figures.figure_provenance import complete, line_records
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.sources.pdf_lines import check_size, damaged, extent, lines_for, select
 from vlp.util import atomic_write_bytes, atomic_write_json, read_json, sha256_bytes, sha256_file, sha256_json
 

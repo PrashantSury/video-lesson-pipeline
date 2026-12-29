@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from vlp.lesson import DIGITS, SLIDE_ID
+from vlp.lessons.lesson import DIGITS, SLIDE_ID
 from vlp.util import sha256_json
 
 Task = Literal["marathi_narration", "creative_explanation"]

@@ -16,7 +16,7 @@ from test_render_theme import LESSON, compositor, luminance, timing
 from vlp.cli import main
 from vlp.config import DEFAULT_STYLE, DEFAULT_THEME, ConfigError
 from vlp.delivery import chunks
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.pipeline import Pipeline
 from vlp.render import chai, looks
 from vlp.render import thumbnail as thumbnail_module

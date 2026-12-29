@@ -22,7 +22,7 @@ from filelock import FileLock
 
 from vlp.config import ConfigError, Project
 from vlp.delivery.publish import licence, limit_errors
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.manifest import StateError, StateStore
 from vlp.util import read_json, sha256_file
 

@@ -18,7 +18,7 @@ import yaml
 
 from test_dashboard_sources import dashboard, request, token_for  # noqa: F401
 from vlp.dashboard.library import library
-from vlp.exam_registry import load_level
+from vlp.lessons.exam_registry import load_level
 from vlp.sources import answer_links
 from vlp.sources import fetch as F
 from vlp.sources.ingest import ingest

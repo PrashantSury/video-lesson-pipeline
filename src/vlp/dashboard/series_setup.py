@@ -582,7 +582,7 @@ def initialize_series_for_preparation(project: Project, key: str) -> dict[str, A
     local sources, selects the applicable source_mode and subject strategy, and enables single/bulk
     preparation and teacher review — without triggering video rendering or bypassing review.
     """
-    from vlp.lesson_prep import resolve_series_source_mode
+    from vlp.lessons.lesson_prep import resolve_series_source_mode
     from vlp.sources.source_intelligence import canonical_subject_name, discover_subject_source_files
     from vlp.sources.syllabus import curriculum
     from vlp.subject_strategies import ScaffoldStrategy, resolve_strategy

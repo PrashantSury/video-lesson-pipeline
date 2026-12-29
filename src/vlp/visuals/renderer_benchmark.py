@@ -35,7 +35,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from vlp.contextual_layouts import LAYOUT_FAMILIES, build_contextual_layout
+from vlp.lessons.contextual_layouts import LAYOUT_FAMILIES, build_contextual_layout
 from vlp.util import sha256_json
 from vlp.visuals.visual_assets import MEDIUM_TO_SHORT, normalize_medium
 

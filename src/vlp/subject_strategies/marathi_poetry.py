@@ -6,7 +6,7 @@ inference. Dialect/literal text is preserved exactly; paraphrase stays separate 
 
 from __future__ import annotations
 
-from vlp.pedagogy_plan import Finding
+from vlp.lessons.pedagogy_plan import Finding
 from vlp.subject_strategies._language import LanguageRoles, language_specs
 from vlp.subject_strategies.base import BaseStrategy, BeatSpec, StrategyInput
 

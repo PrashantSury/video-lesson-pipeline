@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from vlp import exam_lesson
 from vlp.ai import ai_enhancer, ollama_explainer
 from vlp.config import Project
 from vlp.delivery import chunks
-from vlp.lesson import Lesson
+from vlp.lessons import exam_lesson
+from vlp.lessons.lesson import Lesson
 from vlp.qa.educational_qa import check_lesson_structure_and_explanations
 from vlp.render.compositor import Compositor, resolve_sync_words
 from vlp.render.layouts import Element
@@ -120,7 +120,7 @@ def test_local_plan_preserves_selected_style(style, tmp_path: Path, monkeypatch)
 
 def test_reviewed_evidence_is_bound_to_current_source():
     from vlp.dashboard.prep_workspace import normalize_edit_keys
-    from vlp.lesson_prep import _preserve_teacher_mcqs
+    from vlp.lessons.lesson_prep import _preserve_teacher_mcqs
     from vlp.sources.reading_evidence import excerpts
 
     old = question("Ana", "park")

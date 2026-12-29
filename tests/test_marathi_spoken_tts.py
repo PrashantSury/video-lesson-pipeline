@@ -8,7 +8,7 @@ from vlp.audio.speech import MarathiSpokenNormalizer, resolve
 from vlp.audio.tts import TTS, Voice
 from vlp.config import DEFAULT_STYLE, deep_merge
 from vlp.delivery.chunks import hash_context
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 
 
 def test_prashant_call_examples_normalized():

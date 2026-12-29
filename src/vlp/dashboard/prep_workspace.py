@@ -27,10 +27,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-from vlp import exam_lesson
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.planner import _series_hierarchy
 from vlp.dashboard.snapshot import IDENT
+from vlp.lessons import exam_lesson
 from vlp.manifest import StateStore
 
 FIELD_STATUSES: tuple[str, ...] = (
@@ -132,9 +132,9 @@ def human_gate_flags() -> dict[str, Any]:
 def resolve_lesson_prep_backend() -> Any | None:
     """Return vlp.lesson_prep if installed/merged, otherwise None."""
     try:
-        module = importlib.import_module("vlp.lesson_prep")
+        module = importlib.import_module("vlp.lessons.lesson_prep")
     except ModuleNotFoundError as exc:
-        if exc.name in {"vlp.lesson_prep", "lesson_prep"}:
+        if exc.name in {"vlp.lessons.lesson_prep", "lesson_prep"}:
             return None
         raise
     required = (
@@ -1272,7 +1272,7 @@ def _enrich_objective_payload(
 
     video_status = _video_revision_status(series, episode_id)
     guided_step = _compute_guided_step(raw, video_status)
-    from vlp.teaching_styles import list_teaching_styles, recommend_teaching_style
+    from vlp.lessons.teaching_styles import list_teaching_styles, recommend_teaching_style
 
     style_rec = recommend_teaching_style(
         subject=str(info["subject"] or ""),
@@ -1487,7 +1487,7 @@ def _list_prep_catalog_uncached(
             )
 
     backend = resolve_lesson_prep_backend()
-    from vlp.teaching_styles import list_teaching_styles
+    from vlp.lessons.teaching_styles import list_teaching_styles
 
     return {
         "exams": list(exams_map.values()),
@@ -1829,7 +1829,7 @@ def plan_episode_upgrade(
 
     resolved_style: str | None = None
     if teaching_style is not None and teaching_style.strip():
-        from vlp.teaching_styles import TeachingStyleError, resolve_teaching_style
+        from vlp.lessons.teaching_styles import TeachingStyleError, resolve_teaching_style
 
         try:
             style_obj, _ = resolve_teaching_style(
@@ -1994,8 +1994,8 @@ def fill_missing_explanations_with_cloud(
     Requires explicit consent=True. Never overwrites teacher-written text, backs up before
     writing, marks drafted fields NEEDS_REVIEW, and keeps approve/signoff disabled.
     """
-    from vlp import lesson_prep
     from vlp.ai import ai_enhancer
+    from vlp.lessons import lesson_prep
 
     if not consent:
         raise PrepWorkspaceError(
@@ -2104,8 +2104,8 @@ def draft_practice_mcq_for_objective(
     Requires consent=True for cloud providers. Never marks the draft VERIFIED;
     every drafted field stays NEEDS_REVIEW until a teacher reviews it.
     """
-    from vlp import lesson_prep
     from vlp.ai import ai_enhancer
+    from vlp.lessons import lesson_prep
 
     prov = provider.strip().lower() or "ollama"
     if prov != "ollama" and not consent:
@@ -2308,8 +2308,8 @@ def draft_evidence_for_objective(
     Only MCQs with a VERIFIED official answer and no teacher-supplied evidence_quote
     are eligible. Drafted quotes stay NEEDS_REVIEW and never verify crops.
     """
-    from vlp import lesson_prep
     from vlp.ai import cloud_explainer, evidence_drafter
+    from vlp.lessons import lesson_prep
 
     pid = provider.strip().lower()
     if pid in cloud_explainer.CLOUD_PROVIDERS and not consent:
@@ -2419,8 +2419,8 @@ def fill_missing_explanations_with_ollama(
     Teacher-written text is never overwritten. Drafted fields are marked 'Needs teacher review',
     so they still block video rendering until the teacher checks them. Approve/signoff stay disabled.
     """
-    from vlp import lesson_prep
     from vlp.ai import ai_enhancer, ollama_explainer
+    from vlp.lessons import lesson_prep
 
     series, _ = _resolve_series_and_episode(project, series_key, episode_id)
     video_status = _video_revision_status(series, episode_id)
@@ -2553,7 +2553,7 @@ def fill_missing_explanations_with_ollama(
 
 def review_built_objective(project: Project, series_key: str, episode_id: str) -> dict[str, Any]:
     """Review the saved preview on a separate HTTP request. Never change the lesson or approval state."""
-    from vlp.lesson import Lesson
+    from vlp.lessons.lesson import Lesson
     from vlp.sources import source_review
 
     series, _ = _resolve_series_and_episode(project, series_key, episode_id)

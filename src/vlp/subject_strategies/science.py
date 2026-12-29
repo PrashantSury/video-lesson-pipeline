@@ -8,7 +8,7 @@ classification claims that conflict between units are flagged for teacher review
 
 from __future__ import annotations
 
-from vlp.pedagogy_plan import Finding, VisualIntent
+from vlp.lessons.pedagogy_plan import Finding, VisualIntent
 from vlp.subject_strategies._language import group_ordered
 from vlp.subject_strategies.base import (
     BaseStrategy,

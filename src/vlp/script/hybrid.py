@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from vlp.lesson import Lesson, LessonError, Pause
+from vlp.lessons.lesson import Lesson, LessonError, Pause
 from vlp.script.codex import Codex
 from vlp.script.contract import FailureCode, Patch, Phrase, ProviderFailure, Request, check_current, enrich
 from vlp.script.ollama import Ollama
@@ -190,7 +190,7 @@ class DirectProvider(ScriptProvider):
 
 
 def check_keys(lesson: Lesson, root: Path) -> None:
-    from vlp.lesson import accepted_answers
+    from vlp.lessons.lesson import accepted_answers
     from vlp.sources import answer_keys
 
     for i, slide in lesson.questions():

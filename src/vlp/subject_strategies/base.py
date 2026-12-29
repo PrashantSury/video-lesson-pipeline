@@ -21,8 +21,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
-from vlp.depth_profiles import STAGES, DepthProfile, allocate_stage_seconds, get_depth_profile, normalize_depth_profile
-from vlp.pedagogy_plan import (
+from vlp.lessons.depth_profiles import STAGES, DepthProfile, allocate_stage_seconds, get_depth_profile, normalize_depth_profile
+from vlp.lessons.pedagogy_plan import (
     CoverageEntry,
     Finding,
     PedagogyBeat,

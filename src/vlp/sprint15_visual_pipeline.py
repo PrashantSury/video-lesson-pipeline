@@ -31,13 +31,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from vlp.contextual_layouts import (
+from vlp.lessons.contextual_layouts import (
     VISUAL_SLOT_STATES,
     ContextualFrameLayout,
     build_contextual_layout,
     validate_layout_geometry,
 )
-from vlp.pedagogy_plan import PedagogyBeat, PedagogyPlan, VisualIntent
+from vlp.lessons.pedagogy_plan import PedagogyBeat, PedagogyPlan, VisualIntent
 from vlp.util import sha256_json
 from vlp.visual_diagrams import DiagramError, generate_diagram
 from vlp.visual_diagrams.base import extract_visible_text

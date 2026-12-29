@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from vlp.pedagogy_plan import Finding, VisualIntent
+from vlp.lessons.pedagogy_plan import Finding, VisualIntent
 from vlp.subject_strategies.base import BeatSpec, SourceUnit, StrategyInput, literal, phrases
 
 _SENTENCE_END = (".", "?", "!", "|", "||", "।", "॥", ":", ";", "\"", "'", ")", "-", "—", ",")

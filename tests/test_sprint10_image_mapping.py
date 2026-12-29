@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from vlp.figures import image_mapping as mapping
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.util import atomic_write_json, read_json, sha256_json
 
 CROP = dict(
@@ -245,7 +245,7 @@ def test_cache_scope_for_manual_move(project):
 
 @pytest.mark.parametrize("protected", ["approved", "uploaded", "imported", "authored"])
 def test_protected_lessons_are_read_only(project, monkeypatch, protected):
-    from vlp import exam_lesson
+    from vlp.lessons import exam_lesson
 
     series = project.series("example")
     path = series.lesson_path("ex01")

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vlp.exam_outline import (
+from vlp.lessons.exam_outline import (
     MAX_WORDS,
     Chapter,
     VerifiedQuestion,
@@ -22,7 +22,7 @@ from vlp.exam_outline import (
     outline_markdown,
     validate_outline,
 )
-from vlp.exam_profiles import SECTIONS, ProfileError, load_exam_profile, load_subject_profile, sections_for
+from vlp.lessons.exam_profiles import SECTIONS, ProfileError, load_exam_profile, load_subject_profile, sections_for
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "sources"

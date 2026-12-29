@@ -30,7 +30,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, get_args
 
-from vlp.pedagogy_plan import PedagogyBeat
+from vlp.lessons.pedagogy_plan import PedagogyBeat
 from vlp.util import sha256_json
 from vlp.visuals.renderer_benchmark import compute_renderer_fingerprint
 from vlp.visuals.visual_assets import MEDIUM_TO_SHORT, normalize_medium, normalize_subject

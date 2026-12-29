@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from vlp.config import DEFAULT_STYLE
-from vlp.lesson import Lesson, Pause, parse_say, validate
+from vlp.lessons.lesson import Lesson, Pause, parse_say, validate
 from vlp.script.template import compose, narration, parse_records
 
 

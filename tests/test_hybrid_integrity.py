@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.script.hybrid import Router
 
 

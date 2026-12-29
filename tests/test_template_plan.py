@@ -1,7 +1,7 @@
 import pytest
 
 from vlp.figures.figures import plan_ids
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.script.template import plan_order, slide_plan
 
 

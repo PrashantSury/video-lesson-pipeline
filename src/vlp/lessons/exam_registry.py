@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from vlp.sources.fetch import read_yaml_strict
+
 from .exam_profiles import load_exam_profile
-from .sources.fetch import read_yaml_strict
 
 
 class RegistryError(ValueError):

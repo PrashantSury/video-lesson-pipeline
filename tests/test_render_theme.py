@@ -13,7 +13,7 @@ from PIL import Image
 
 from vlp.config import DEFAULT_STYLE, DEFAULT_THEME
 from vlp.delivery import chunks
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.render import chai, shapes
 from vlp.render.compositor import Compositor
 from vlp.render.layouts import BUILDERS

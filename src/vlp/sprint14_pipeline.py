@@ -33,9 +33,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vlp.depth_profiles import DEFAULT_DEPTH_PROFILE, DepthProfileError, get_depth_profile, normalize_depth_profile
-from vlp.objective_ledger import ObjectiveLedger
-from vlp.pedagogy_plan import PedagogyPlan
+from vlp.lessons.depth_profiles import DEFAULT_DEPTH_PROFILE, DepthProfileError, get_depth_profile, normalize_depth_profile
+from vlp.lessons.objective_ledger import ObjectiveLedger
+from vlp.lessons.pedagogy_plan import PedagogyPlan
 from vlp.qa.educational_qa import (
     GateResult,
     check_g1a_numeric_consistency,

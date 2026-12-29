@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from vlp.depth_profiles import STAGES
-from vlp.pedagogy_plan import (
+from vlp.lessons.depth_profiles import STAGES
+from vlp.lessons.pedagogy_plan import (
     CoverageEntry,
     Finding,
     PedagogyBeat,

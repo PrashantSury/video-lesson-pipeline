@@ -18,7 +18,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from vlp import lesson_prep, teaching_bank
 from vlp.config import Project
 from vlp.dashboard import prep_workspace
 from vlp.dashboard.app import create_server
@@ -32,6 +31,7 @@ from vlp.dashboard.prep_workspace import (
     prepare_objective_workspace,
     save_objective_field_edits,
 )
+from vlp.lessons import lesson_prep, teaching_bank
 from vlp.manifest import StateStore
 from vlp.qa.educational_qa import check_lesson_structure_and_explanations
 

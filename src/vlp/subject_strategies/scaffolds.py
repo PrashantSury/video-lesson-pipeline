@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from vlp.pedagogy_plan import Finding, PedagogyPlan
+from vlp.lessons.pedagogy_plan import Finding, PedagogyPlan
 from vlp.subject_strategies.base import StrategyInput, StrategyNotImplementedError, coerce_input, non_teaching_plan
 
 NOT_IMPLEMENTED = "NOT_IMPLEMENTED"

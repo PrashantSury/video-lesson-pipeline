@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from vlp.contextual_layouts import LAYOUT_FAMILIES, ContextualFrameLayout
+from vlp.lessons.contextual_layouts import LAYOUT_FAMILIES, ContextualFrameLayout
 from vlp.util import sha256_json
 
 DEFAULT_DASHBOARD_THEME = "chai_hybrid"

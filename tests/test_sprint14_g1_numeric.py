@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from vlp.lesson import Lesson, validate
+from vlp.lessons.lesson import Lesson, validate
 from vlp.qa.educational_qa import (
     check_g1a_numeric_consistency,
     check_g1b_actual_audio,
@@ -298,7 +298,7 @@ def test_invalid_v2_fields_rejected(tmp_path):
 
 
 def test_v2_slide_metadata_not_glyph_checked():
-    from vlp.lesson import _NON_RENDERED_SLIDE_KEYS
+    from vlp.lessons.lesson import _NON_RENDERED_SLIDE_KEYS
 
     assert {"depth_profile", "source_mode", "provenance_digest", "pedagogy_stage", "visual_intent"} <= \
         _NON_RENDERED_SLIDE_KEYS

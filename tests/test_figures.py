@@ -1,7 +1,7 @@
 import pytest
 
 from vlp.figures import figures
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 
 D = dict(id="part", slide="read", source="books/a.pdf", page=1, name="a.png", role="poem", purpose="reading", bbox=[0, 1, 20, 40])
 

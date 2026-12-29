@@ -3,7 +3,7 @@ from copy import copy
 import pytest
 from PIL import Image, ImageDraw
 
-from vlp.lesson import Lesson, validate
+from vlp.lessons.lesson import Lesson, validate
 from vlp.render.compositor import Compositor
 from vlp.render.figure_layout import figure_layout
 from vlp.render.layouts import Ctx, build

@@ -8,7 +8,7 @@ from threading import Barrier
 
 import pytest
 
-from vlp.exam_registry import load_level
+from vlp.lessons.exam_registry import load_level
 from vlp.sources.source_catalog import (
     CatalogConflict,
     CatalogError,

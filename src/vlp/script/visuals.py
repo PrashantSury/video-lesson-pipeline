@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from vlp.figures import figures, verification
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 
 
 def reference(info: dict[str, Any]) -> dict[str, Any]:

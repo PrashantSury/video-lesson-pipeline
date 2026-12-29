@@ -13,7 +13,7 @@ import yaml
 
 from vlp.config import Project
 from vlp.dashboard.app import create_server
-from vlp.exam_lesson import build_exam_lesson, render_block_reason
+from vlp.lessons.exam_lesson import build_exam_lesson, render_block_reason
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -86,7 +86,7 @@ def test_generation_builds_syllabus_lesson_and_blocks_render_when_missing(tmp_pa
 
 
 def test_teacher_template_lesson_is_valid_and_not_blocked(tmp_path: Path) -> None:
-    from vlp.lesson import Lesson, validate
+    from vlp.lessons.lesson import Lesson, validate
 
     project = _project(tmp_path, with_series=True)
     series = project.series("class4-scholarship-marathi")

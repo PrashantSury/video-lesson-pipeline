@@ -28,7 +28,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from vlp.exam_reconciliation import ExamReconciliationReport, validate_reconciliation_report
+from vlp.lessons.exam_reconciliation import ExamReconciliationReport, validate_reconciliation_report
 from vlp.qa.production_readiness import (
     HUMAN_GATES,
     BackupVerificationResult,

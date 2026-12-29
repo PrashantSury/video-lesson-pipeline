@@ -15,9 +15,9 @@ from typing import Any
 import pytest
 import yaml
 
-from vlp import lesson_prep
 from vlp.config import Project, Series
 from vlp.dashboard.batches import load_bulk_prep_status, prepare_series_batch
+from vlp.lessons import lesson_prep
 from vlp.sources import source_intelligence, syllabus
 
 REPO = Path(__file__).resolve().parents[1]
@@ -296,7 +296,7 @@ def test_out_of_range_verified_answer_flags_options_for_review(
 def test_backward_compatible_explicit_template_is_preserved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from vlp import exam_lesson
+    from vlp.lessons import exam_lesson
 
     project = _synthetic_project(tmp_path, monkeypatch)
     series = project.series(SERIES)

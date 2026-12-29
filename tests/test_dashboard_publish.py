@@ -26,7 +26,7 @@ from vlp.dashboard.publish import (
 from vlp.dashboard.publish_worker import process
 from vlp.delivery.chunks import MANIFEST_VERSION
 from vlp.delivery.upload import UploadError
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.pipeline import Pipeline
 from vlp.util import sha256_file
 

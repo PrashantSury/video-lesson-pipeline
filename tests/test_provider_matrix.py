@@ -1,6 +1,6 @@
 import pytest
 
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.script.contract import ProviderFailure, Request
 from vlp.script.hybrid import Router
 from vlp.script.transport import decode

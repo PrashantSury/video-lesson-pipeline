@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from vlp.depth_profiles import (
+from vlp.lessons.depth_profiles import (
     DEPTH_PROFILE_NAMES,
     LEGACY_DURATION_RANGE_SECONDS,
     STAGE_SHARES,

@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.orchestrator.graph import perform, reconcile
 from vlp.orchestrator.repairs import repair_hook
 from vlp.pipeline import Pipeline

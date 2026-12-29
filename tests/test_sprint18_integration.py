@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from vlp import exam_reconciliation as er
 from vlp import sprint18_release_readiness as rr
+from vlp.lessons import exam_reconciliation as er
 from vlp.qa import production_readiness as pr
 from vlp.qa import quality_regression_matrix as qm
 

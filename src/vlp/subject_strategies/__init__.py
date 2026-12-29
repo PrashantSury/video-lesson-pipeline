@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from vlp.pedagogy_plan import PedagogyPlan
+from vlp.lessons.pedagogy_plan import PedagogyPlan
 from vlp.subject_strategies.base import (
     CONTRACT_FIELDS,
     SOURCE_MODES,

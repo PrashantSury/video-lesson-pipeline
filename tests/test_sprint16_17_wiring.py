@@ -12,7 +12,7 @@ from vlp.dashboard.sprint17_workflow import (
     rerender_dirty_chunks_workflow,
     save_slide_edit_workflow,
 )
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.sprint16_wiring import build_lesson_cues_summary, parse_srt_cues, run_v2_qa_checks
 
 

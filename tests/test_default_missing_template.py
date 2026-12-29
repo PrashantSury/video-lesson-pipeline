@@ -6,9 +6,9 @@ import json
 import shutil
 from pathlib import Path
 
-from vlp import exam_lesson
 from vlp.config import Project
-from vlp.exam_lesson import build_exam_lesson, render_block_reason
+from vlp.lessons import exam_lesson
+from vlp.lessons.exam_lesson import build_exam_lesson, render_block_reason
 from vlp.pipeline import Pipeline
 
 REPO = Path(__file__).resolve().parents[1]

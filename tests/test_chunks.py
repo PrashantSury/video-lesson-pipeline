@@ -13,7 +13,7 @@ import pytest
 from vlp.cli import main
 from vlp.config import Project
 from vlp.delivery import chunks
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.manifest import StateError
 from vlp.pipeline import Pipeline
 from vlp.util import sha256_file
@@ -135,7 +135,7 @@ def test_hash_ignores_position_but_not_content_or_style(project: Project):
 
 
 def test_lesson_validation_rejects_bad_and_duplicate_slide_ids(project: Project):
-    from vlp.lesson import validate
+    from vlp.lessons.lesson import validate
 
     series = project.series("example")
     lesson = Lesson.load(series.lesson_path("ex01"))

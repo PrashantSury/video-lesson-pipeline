@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-from vlp.contextual_layouts import LAYOUT_FAMILIES, VisualIntentTrace
 from vlp.dashboard.coverage_workspace import (
     COVERAGE_STATUSES,
     CoverageItem,
@@ -35,6 +34,7 @@ from vlp.dashboard.slide_quick_actions import (
     is_supported_slide_kind,
     list_quick_actions_for_slide,
 )
+from vlp.lessons.contextual_layouts import LAYOUT_FAMILIES, VisualIntentTrace
 
 _CLI_COMMAND_RE = re.compile(r"\b(?:vlp|pytest|mypy|ruff|git|python3?)\s+[a-z-]", re.IGNORECASE)
 

@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from vlp.depth_profiles import STAGES, DepthProfileError
-from vlp.pedagogy_plan import PedagogyPlan, is_valid, validate_plan
+from vlp.lessons.depth_profiles import STAGES, DepthProfileError
+from vlp.lessons.pedagogy_plan import PedagogyPlan, is_valid, validate_plan
 from vlp.subject_strategies import (
     CONTRACT_FIELDS,
     NOT_IMPLEMENTED,

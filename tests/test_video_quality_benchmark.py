@@ -9,8 +9,8 @@ from vlp.audio.speech import normalize_marathi_spoken_context
 from vlp.audio.voice_sync_qa import check_caption_sync, check_pronunciation, check_semantic_cue_alignment
 from vlp.config import Project
 from vlp.dashboard.series_setup import create_series
-from vlp.exam_lesson import build_syllabus_concept_lesson
-from vlp.lesson import known_cues
+from vlp.lessons.exam_lesson import build_syllabus_concept_lesson
+from vlp.lessons.lesson import known_cues
 from vlp.qa.educational_qa import find_spoken_numbers
 from vlp.render.layouts import Ctx, build
 from vlp.render.text import FontBook

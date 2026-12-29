@@ -135,7 +135,7 @@ def test_fallback_teacher_edits_and_save_to_bank(tmp_path: Path) -> None:
     assert saved["field_statuses"]["concept.explanation"] == "TEACHER_REVIEWED"  # named reviewer
     assert [m for m in saved["missing_report"] if m.get("blocks_render")] == []
     # The real reusable teaching bank lives under sources/_teaching_bank/bank.json.
-    from vlp import teaching_bank
+    from vlp.lessons import teaching_bank
 
     bank_file = teaching_bank.default_bank_path(project.series("class4-marathi").sources_root)
     assert bank_file.is_file()
@@ -160,7 +160,7 @@ def test_delegates_to_vlp_lesson_prep_contract(tmp_path: Path, monkeypatch: pyte
     project = _make_project(tmp_path)
     calls: list[tuple[str, dict[str, Any]]] = []
 
-    fake_mod = types.ModuleType("vlp.lesson_prep")
+    fake_mod = types.ModuleType("vlp.lessons.lesson_prep")
 
     def _sample_payload(ep_id: str, *, eligible: bool = False) -> dict[str, Any]:
         return {
@@ -219,7 +219,7 @@ def test_delegates_to_vlp_lesson_prep_contract(tmp_path: Path, monkeypatch: pyte
     fake_mod.load_prepared_objective = load_prepared_objective  # type: ignore[attr-defined]
     fake_mod.save_teacher_field_edits = save_teacher_field_edits  # type: ignore[attr-defined]
     fake_mod.prepare_series_bulk = prepare_series_bulk  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "vlp.lesson_prep", fake_mod)
+    monkeypatch.setitem(sys.modules, "vlp.lessons.lesson_prep", fake_mod)
 
     inspected = inspect_objective(project, "class4-marathi", "st-2-2")
     assert inspected["backend_mode"] == "lesson_prep"
@@ -276,7 +276,7 @@ def test_bulk_prep_fallback_resume_and_error_isolation(tmp_path: Path, monkeypat
         return real_fn(series, ep_id, force=force, mark_prepared=mark_prepared)
 
     monkeypatch.setattr(prep_workspace, "_fallback_load_or_prepare", flaky)
-    from vlp import lesson_prep
+    from vlp.lessons import lesson_prep
 
     real_prep = lesson_prep.prepare_objective
 

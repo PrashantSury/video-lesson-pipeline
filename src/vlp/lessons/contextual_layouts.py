@@ -22,7 +22,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from vlp.pedagogy_plan import PedagogyBeat, VisualIntent
+from vlp.lessons.pedagogy_plan import PedagogyBeat, VisualIntent
 from vlp.util import sha256_json
 from vlp.visuals.visual_assets import AssetRecord, normalize_medium, normalize_subject
 

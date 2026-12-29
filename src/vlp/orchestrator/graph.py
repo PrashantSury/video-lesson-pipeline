@@ -5,7 +5,7 @@ from typing import Any, NotRequired, TypedDict
 
 from vlp.config import ConfigError
 from vlp.dashboard.status import validated_render_provenance
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.manifest import StateError
 from vlp.orchestrator.recovery import classify, decide, diagnostics
 from vlp.orchestrator.repairs import inputs, repair_hook
@@ -39,7 +39,7 @@ def reconcile(pipe: Pipeline, name: str) -> State:
         if ep.at_least("approved") or ep.data.get("upload"):
             return choice("stop", "skipped", "PROTECTED")
         if not ep.imported:
-            from vlp import exam_lesson
+            from vlp.lessons import exam_lesson
 
             path = pipe.series.lesson_path(name)
             if not path.is_file():
@@ -128,7 +128,7 @@ def preview(pipe: Pipeline, name: str) -> None:
 def perform(pipe: Pipeline, state: State) -> dict[str, str]:
     name, stage = state["episode"], state["stage"]
     if stage == "script":
-        from vlp import exam_lesson
+        from vlp.lessons import exam_lesson
 
         if exam_lesson.is_exam_prep_target(pipe.series, name):
             exam_lesson.build_exam_lesson(pipe.series, name)

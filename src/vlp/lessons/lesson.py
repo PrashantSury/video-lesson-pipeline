@@ -361,7 +361,7 @@ def validate(lesson: Lesson, speech_rules: dict[str, Any], voices: dict[str, Any
         if isinstance(slide, dict):
             errors.extend(_v2_field_errors(f"slide {i}", slide, V2_SLIDE_FIELDS))
         if "layout_family" in slide:
-            from vlp.teaching import family
+            from vlp.lessons.teaching import family
 
             if slide["layout_family"] != family(slide):
                 errors.append(f"slide {i}: layout family does not match the teaching structure")

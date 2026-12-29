@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from vlp import __version__
 from vlp.config import ConfigError, Project
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.manifest import StateError
 from vlp.util import log, setup_logging, sha256_file
 
@@ -547,7 +547,7 @@ def dispatch(args: argparse.Namespace, project: Project) -> int:
         return _chunks(args, pipe)
     eps = getattr(args, "episodes", None) or pipe.episode_ids()
     if args.cmd == "plan":
-        from vlp.plan import plan
+        from vlp.lessons.plan import plan
 
         rows = plan(series)
         if not args.dry_run:

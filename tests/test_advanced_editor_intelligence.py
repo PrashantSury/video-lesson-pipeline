@@ -8,7 +8,7 @@ from vlp.dashboard.prep_workspace import (
     normalize_edit_keys,
     supporting_material_spec,
 )
-from vlp.lesson_prep import _apply_edit_key
+from vlp.lessons.lesson_prep import _apply_edit_key
 
 
 def test_normalize_edit_keys_allows_supporting_material_and_revision_tip() -> None:
@@ -325,8 +325,8 @@ def test_bulk_draft_missing_explanations_consent_quota_and_isolation(monkeypatch
 
 
 def test_lesson_prep_and_exam_lesson_share_render_eligible_contract() -> None:
-    from vlp.exam_lesson import _verify_syllabus_mcq_answer
-    from vlp.lesson_prep import _recompute_record_statuses
+    from vlp.lessons.exam_lesson import _verify_syllabus_mcq_answer
+    from vlp.lessons.lesson_prep import _recompute_record_statuses
 
     base_mcq = {
         "q": "खालीलपैकी आंतरराष्ट्रीय संख्याचिन्हातील संख्या कोणती?",

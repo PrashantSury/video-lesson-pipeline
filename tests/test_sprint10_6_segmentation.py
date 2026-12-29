@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from vlp import teaching
-from vlp.lesson_segmentation import (
+from vlp.lessons import teaching
+from vlp.lessons.lesson_segmentation import (
     INTERACTIVITY_MODE,
     TARGET_MAX_SECONDS,
     estimate_slide_seconds,

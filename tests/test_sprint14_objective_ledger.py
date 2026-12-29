@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from vlp.objective_ledger import (
+from vlp.lessons.objective_ledger import (
     LedgerError,
     ObjectiveEntry,
     ObjectiveLedger,
@@ -254,7 +254,7 @@ def test_summarize_helper_counts_all_statuses():
 
 
 def test_not_applicable_cannot_be_counted_as_pass():
-    from vlp.objective_ledger import LedgerError, ObjectiveEntry, ObjectiveLedger
+    from vlp.lessons.objective_ledger import LedgerError, ObjectiveEntry, ObjectiveLedger
 
     ledger = ObjectiveLedger("demo")
     ledger.add(ObjectiveEntry("x", source_mode="not_applicable", coverage_status="NOT_APPLICABLE"))

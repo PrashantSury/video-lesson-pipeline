@@ -11,7 +11,7 @@ import pytest
 
 from vlp.dashboard.app import create_server
 from vlp.dashboard.planner import Plan, PlanError
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.orchestrator.checkpoints import WorkflowStore
 from vlp.orchestrator.graph import perform, reconcile
 from vlp.pipeline import Pipeline

@@ -24,7 +24,7 @@ from typing import Any
 
 from vlp.config import Series
 from vlp.figures import image_mapping
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.util import atomic_write_json, read_json, sha256_file, sha256_json
 
 Record = dict[str, Any]

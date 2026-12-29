@@ -11,7 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.sources.sources import _DAMAGED
 
 

@@ -3,7 +3,7 @@ import sys
 import pytest
 
 from vlp.figures import figures, verification
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.util import read_json
 
 
@@ -205,7 +205,7 @@ def test_manual(visual, lesson_data):
 
 
 def test_figure_review(verified, lesson_data):
-    from vlp.lesson import Lesson
+    from vlp.lessons.lesson import Lesson
     from vlp.qa.review import review
 
     v = verified

@@ -9,7 +9,7 @@ from typing import Any
 
 from vlp.config import Series
 from vlp.figures import figures, verification
-from vlp.lesson import FIGURE_NAME, Lesson, LessonError
+from vlp.lessons.lesson import FIGURE_NAME, Lesson, LessonError
 from vlp.util import atomic_write_json, read_json, sha256_file, sha256_json
 
 Record = dict[str, Any]
@@ -247,7 +247,7 @@ def check_current(series: Series, episode: str, lesson: Lesson) -> None:
 
 
 def update(series: Series, episode: str, edit: tuple[str, str, str], version: str) -> None:
-    from vlp.exam_lesson import _approved_or_protected, classify_lesson_origin
+    from vlp.lessons.exam_lesson import _approved_or_protected, classify_lesson_origin
 
     path = series.lesson_path(episode)
     if path.is_symlink() or not path.resolve().is_relative_to(series.project.root.resolve()):

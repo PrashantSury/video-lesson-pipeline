@@ -28,7 +28,7 @@ from typing import Any
 
 from vlp.ai import cloud_explainer, ollama_explainer
 from vlp.figures import figures
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.sources import passage_evidence
 from vlp.sources.pdf_lines import normalize
 from vlp.util import atomic_write_json, read_json, sha256_file, sha256_json

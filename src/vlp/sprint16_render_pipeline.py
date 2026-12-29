@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp.audio.voice_sync_qa import VoicedG1bReport, evaluate_voiced_g1b
-from vlp.pedagogy_plan import PedagogyBeat
+from vlp.lessons.pedagogy_plan import PedagogyBeat
 from vlp.process_memory import peak_rss_kb
 from vlp.util import sha256_file, sha256_json
 from vlp.visuals.renderer_benchmark import (

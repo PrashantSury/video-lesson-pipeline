@@ -12,11 +12,11 @@ from pathlib import Path
 
 from filelock import FileLock, Timeout
 
-from vlp import exam_lesson, textbook_lesson
 from vlp.config import ConfigError, Project
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.reasons import explain_code, explain_generation_error, template_blockers
-from vlp.lesson import LessonError
+from vlp.lessons import exam_lesson, textbook_lesson
+from vlp.lessons.lesson import LessonError
 from vlp.manifest import StateError, StateStore
 from vlp.pipeline import Pipeline
 

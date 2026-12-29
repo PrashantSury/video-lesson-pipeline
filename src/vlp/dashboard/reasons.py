@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vlp.dashboard.inputs import unchanged_since
-from vlp.lesson import DIGITS, LessonError
+from vlp.lessons.lesson import DIGITS, LessonError
 from vlp.script.template import spoken_topic
 
 if TYPE_CHECKING:
@@ -94,8 +94,8 @@ def _speech_errors(errors: list[str]) -> list[str]:
 
 def explain_generation_error(exc: BaseException, episode: str) -> tuple[str, str]:
     """Map a scripting exception to (code, plain message), keeping the real cause."""
+    from vlp.lessons.textbook_lesson import TextbookLessonError
     from vlp.script.template import FigurePending, KeyReviewRequired
-    from vlp.textbook_lesson import TextbookLessonError
 
     if isinstance(exc, TextbookLessonError):
         return exc.code, exc.message
@@ -307,7 +307,7 @@ def workflow_reason(code: str | None, episode: str, series: Series | None = None
             "APPROVED_PROTECTED",
         }
     ) and series is not None:
-        from vlp.textbook_lesson import read_status
+        from vlp.lessons.textbook_lesson import read_status
 
         try:
             status = read_status(series, episode) or {}

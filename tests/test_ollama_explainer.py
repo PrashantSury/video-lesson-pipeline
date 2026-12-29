@@ -18,7 +18,7 @@ from test_m1_prep_workspace import _make_project
 from vlp.ai import ollama_explainer
 from vlp.config import Project
 from vlp.dashboard.app import create_server
-from vlp.lesson_prep import prepared_objective_path
+from vlp.lessons.lesson_prep import prepared_objective_path
 
 
 def _lesson() -> dict[str, Any]:
@@ -185,7 +185,7 @@ def test_unverified_answer_skips_why_fields() -> None:
 
 def _prepare(project: Project) -> tuple[Any, Path]:
     series = project.series("class4-marathi")
-    from vlp import lesson_prep
+    from vlp.lessons import lesson_prep
 
     lesson_prep.prepare_objective(series, "st-2-2")
     path = prepared_objective_path(series, "st-2-2")

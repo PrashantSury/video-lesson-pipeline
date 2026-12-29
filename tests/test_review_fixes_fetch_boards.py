@@ -16,7 +16,7 @@ import yaml
 from test_fetch import EXAM, HOST, KLASS, FakeClient, make_root, pdf_bytes, source_cfg
 from vlp import util
 from vlp.cli import main
-from vlp.plan import plan
+from vlp.lessons.plan import plan
 from vlp.research.local import book_dirs, book_dirs_checked
 from vlp.research.run import run_research
 from vlp.sources import boards

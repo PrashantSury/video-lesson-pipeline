@@ -13,7 +13,7 @@ import shutil
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from vlp.lesson import DIGITS
+from vlp.lessons.lesson import DIGITS
 from vlp.script.providers import manual_scaffold_slides
 from vlp.util import atomic_write_json
 

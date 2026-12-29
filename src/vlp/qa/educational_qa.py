@@ -331,7 +331,7 @@ class GateResult:
 
 
 def _displayed_strings(slide: dict[str, Any]) -> list[str]:
-    from vlp.lesson import _NON_RENDERED_SLIDE_KEYS
+    from vlp.lessons.lesson import _NON_RENDERED_SLIDE_KEYS
 
     skip = set(_NON_RENDERED_SLIDE_KEYS) | {"figure", "figure_marks", "figure_mark_mode", "figure_layout"}
     out: list[str] = []
@@ -367,7 +367,7 @@ def displayed_numbers(slide: dict[str, Any]) -> list[str]:
 
 
 def _narration_texts(slide: dict[str, Any], default_lang: str) -> list[str]:
-    from vlp.lesson import Speech, parse_say
+    from vlp.lessons.lesson import Speech, parse_say
 
     say = slide.get("say")
     if not isinstance(say, list):

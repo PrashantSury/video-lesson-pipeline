@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from vlp import exam_lesson
 from vlp.ai import ai_enhancer
+from vlp.lessons import exam_lesson
 from vlp.qa import educational_qa, qa
 from vlp.visuals import visual_asset_router
 
@@ -395,7 +395,7 @@ def test_openrouter_free_tier_guard_and_multi_engine_recommendations(tmp_path: P
 
 
 def test_adaptive_duration_budget_allows_justified_over_six_minutes() -> None:
-    from vlp import depth_profiles
+    from vlp.lessons import depth_profiles
 
     std = depth_profiles.duration_budget_for_syllabus_weight(24.0, None)
     assert 180 <= std["target_seconds"] <= 360
@@ -525,7 +525,7 @@ def test_auto_concept_diagrams_wire_comprehension_and_antonyms_without_overridin
 
 def test_auto_concept_diagrams_render_in_compositor(tmp_path: Path) -> None:
     from vlp.config import Project
-    from vlp.lesson import Lesson
+    from vlp.lessons.lesson import Lesson
     from vlp.render.compositor import Compositor
 
     tpl = {

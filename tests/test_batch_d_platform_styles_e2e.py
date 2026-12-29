@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from vlp.exam_lesson import build_syllabus_concept_lesson
-from vlp.lesson import Lesson, validate
-from vlp.teaching_styles import recommend_teaching_style
+from vlp.lessons.exam_lesson import build_syllabus_concept_lesson
+from vlp.lessons.lesson import Lesson, validate
+from vlp.lessons.teaching_styles import recommend_teaching_style
 
 
 def _base_template(ep_id: str, title: str, lang: str) -> dict:

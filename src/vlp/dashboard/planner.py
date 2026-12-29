@@ -11,7 +11,6 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
-from vlp import exam_lesson, textbook_lesson
 from vlp.config import Project
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.inputs import record_topic_edit, resume_selection, topic_edits, unchanged_since
@@ -30,7 +29,8 @@ from vlp.dashboard.reasons import explain_code, explain_generation_error, templa
 from vlp.dashboard.snapshot import IDENT
 from vlp.dashboard.source_jobs import SourceError, SourceStore, list_sources
 from vlp.dashboard.status import derive_status, validated_render_provenance
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons import exam_lesson, textbook_lesson
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 from vlp.util import atomic_write_bytes, atomic_write_json
@@ -727,7 +727,7 @@ class Plan:
             if not problems:
                 return Plan._check_finished(self, e, s, notes)
         else:
-            from vlp.lesson import validate
+            from vlp.lessons.lesson import validate
             from vlp.pipeline import Pipeline
 
             pipe = Pipeline(s)
@@ -746,7 +746,7 @@ class Plan:
 
     def _check_finished(self, e: str, s: Any, notes: list[str]) -> dict[str, Any]:
         problems: list[str] = []
-        from vlp.lesson import validate
+        from vlp.lessons.lesson import validate
         from vlp.pipeline import Pipeline
 
         pipe = Pipeline(s)

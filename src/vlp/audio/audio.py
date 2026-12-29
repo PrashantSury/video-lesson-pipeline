@@ -18,7 +18,7 @@ import numpy as np
 
 from vlp.audio.speech import resolve
 from vlp.audio.tts import SR, TTS, read_wav, read_words, voice_for, write_wav
-from vlp.lesson import Lesson, Speech
+from vlp.lessons.lesson import Lesson, Speech
 
 
 def _default_pause(it: Speech, p: dict[str, Any]) -> float:

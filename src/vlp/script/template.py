@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
-from vlp import teaching
 from vlp.figures import figures
-from vlp.lesson import FIGURE_NAME, SLIDE_ID, LessonError
+from vlp.lessons import teaching
+from vlp.lessons.lesson import FIGURE_NAME, SLIDE_ID, LessonError
 from vlp.sources import answer_keys
 
 

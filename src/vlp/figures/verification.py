@@ -14,7 +14,7 @@ from filelock import FileLock
 
 from vlp.config import Series
 from vlp.figures import figures
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.util import atomic_write_json, sha256_bytes
 
 RIGHTS = ("licence", "permission", "public-domain", "other")

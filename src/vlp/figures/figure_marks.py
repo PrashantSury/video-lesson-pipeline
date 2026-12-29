@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, NamedTuple
 
-from vlp.lesson import QUESTION_KINDS, Lesson, LessonError
+from vlp.lessons.lesson import QUESTION_KINDS, Lesson, LessonError
 from vlp.util import read_json, sha256_file
 
 _RESERVED = re.compile(r"(?:title|badge|tip|next|q|ans|why|heading|figure|caption|prompt|tag|timer|timers|[ropb]\d+)")

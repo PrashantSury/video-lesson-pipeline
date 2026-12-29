@@ -577,7 +577,7 @@ def _load_level_optional(root: Path, exam: str | None, klass: str | None) -> Any
     if not exam or not klass:
         return None
     from vlp.config import ConfigError
-    from vlp.exam_registry import RegistryError, load_level
+    from vlp.lessons.exam_registry import RegistryError, load_level
 
     try:
         return load_level(root, exam, klass)
@@ -656,7 +656,7 @@ def inspect_source(
 ) -> IngestPreview:
     """Validate, inspect, classify and plan a destination without modifying sources/."""
     from vlp.config import ConfigError
-    from vlp.exam_registry import RegistryError
+    from vlp.lessons.exam_registry import RegistryError
     from vlp.sources.source_destinations import Destination, resolve_destination, validate_relative_path
 
     filename = original_name or path.name

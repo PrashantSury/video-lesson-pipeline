@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from vlp.objective_ledger import LedgerError, ObjectiveLedger
+from vlp.lessons.objective_ledger import LedgerError, ObjectiveLedger
 from vlp.sprint14_pipeline import normalize_medium, run_objective, run_objectives, strategy_input_from_spec
 
 SYL = {"source_id": "syl-2025", "verified": True,

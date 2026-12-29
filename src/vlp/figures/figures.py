@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
-from vlp.lesson import FIGURE_NAME, SLIDE_ID, Lesson, LessonError
+from vlp.lessons.lesson import FIGURE_NAME, SLIDE_ID, Lesson, LessonError
 from vlp.util import atomic_write_bytes, atomic_write_json, is_windows_reserved, read_json, sha256_bytes, sha256_file, sha256_json
 
 CHOICES = {

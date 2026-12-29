@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.script.template import compose, parse_records
 
 WORD = dict(kind="vocabulary", id="word", language="en", word="Brook", meaning="A small stream.")

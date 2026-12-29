@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from vlp import exam_lesson
+from vlp.lessons import exam_lesson
 from vlp.visuals import visual_engine
 
 

@@ -18,7 +18,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.figures.figure_marks import resolve_marks
-from vlp.lesson import Lesson, LessonError
+from vlp.lessons.lesson import Lesson, LessonError
 from vlp.render.figure_layout import Placement, figure_layout
 from vlp.render.layouts import Ctx, Element, build, figure_elements
 from vlp.render.shapes import curve_arrow, rrect

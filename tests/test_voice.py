@@ -9,7 +9,7 @@ from vlp.audio.audio import build_timeline
 from vlp.audio.speech import Transliterator, apply_voice_cfg, leftover_latin, resolve
 from vlp.audio.tts import SR, TTS, Provider, Voice, voice_for
 from vlp.config import DEFAULT_STYLE, deep_merge
-from vlp.lesson import Lesson, LessonError, Speech, parse_say, validate
+from vlp.lessons.lesson import Lesson, LessonError, Speech, parse_say, validate
 
 STYLE = DEFAULT_STYLE
 VOICES = STYLE["voices"]

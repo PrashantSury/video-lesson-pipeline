@@ -72,7 +72,7 @@ def test_make_videos_refuses_syllabus_subtopic_while_explanations_missing(projec
     reason = plan.readiness("st-2-3")
     assert reason is not None and "Build syllabus lesson" in reason
     series = project.series(SERIES)
-    from vlp import exam_lesson
+    from vlp.lessons import exam_lesson
 
     exam_lesson.build_exam_lesson(series, "st-2-2")
     plan = Plan(project, SERIES)

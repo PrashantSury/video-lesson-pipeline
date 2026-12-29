@@ -408,7 +408,7 @@ def test_lesson_input_shapes_and_errors() -> None:
 
 
 def test_pedagogy_plan_input_from_sprint14() -> None:
-    from vlp.pedagogy_plan import PedagogyBeat, VisualIntent
+    from vlp.lessons.pedagogy_plan import PedagogyBeat, VisualIntent
 
     beat = PedagogyBeat(
         beat_id="pb1",

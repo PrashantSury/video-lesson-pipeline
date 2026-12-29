@@ -7,7 +7,7 @@ from conftest import fake_media
 from vlp.config import ConfigError, validate_channel
 from vlp.delivery.chunks import MANIFEST_VERSION
 from vlp.delivery.upload import Quota, QuotaExceeded, Uploader, UploadError
-from vlp.lesson import Lesson
+from vlp.lessons.lesson import Lesson
 from vlp.manifest import StateError, StateStore
 from vlp.pipeline import Pipeline
 from vlp.util import sha256_file

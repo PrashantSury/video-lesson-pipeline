@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vlp.exam_registry import RegistryError, load_level, load_registry
+from vlp.lessons.exam_registry import RegistryError, load_level, load_registry
 from vlp.sources.fetch import Scope, _paper_subjects
 from vlp.sources.ingest import KnownTree
 

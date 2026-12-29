@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from vlp.pedagogy_plan import Finding, VisualIntent
+from vlp.lessons.pedagogy_plan import Finding, VisualIntent
 from vlp.subject_strategies.base import (
     BaseStrategy,
     BeatSpec,

@@ -27,7 +27,7 @@ from PIL import Image
 
 from vlp import __version__
 from vlp.audio.tts import SR
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.render.compositor import audio_args, encode_args
 from vlp.render.theme import theme_shows_progress
 from vlp.util import atomic_write_json, now_iso, read_json, sha256_file, sha256_json

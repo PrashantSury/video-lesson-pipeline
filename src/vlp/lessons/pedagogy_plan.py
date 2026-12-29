@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from vlp.depth_profiles import STAGES, DepthProfile, DepthProfileError, check_duration, get_depth_profile
+from vlp.lessons.depth_profiles import STAGES, DepthProfile, DepthProfileError, check_duration, get_depth_profile
 
 PLAN_SCHEMA_VERSION = 1
 

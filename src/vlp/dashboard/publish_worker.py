@@ -28,7 +28,7 @@ from vlp.dashboard.publish import (
     finish_status,
 )
 from vlp.delivery.upload import QuotaExceeded, UploadError
-from vlp.lesson import LessonError
+from vlp.lessons.lesson import LessonError
 from vlp.manifest import StateError, StateStore
 from vlp.pipeline import Pipeline
 
