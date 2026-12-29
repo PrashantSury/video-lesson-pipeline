@@ -2032,6 +2032,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     setup.append(tplBox);
   }
   lessons.append(queue, add);
+  settings.className = "planner-production-dock";
   settings.append(start, generationForm);
   monitor.append(generationJobs, recent, approvalGuide(data.series, summary), publishPanel(data.series, selectedEpisodeIds));
   const initial = legacy && ident.test(legacy) ? 5 : openLessons || resetSeries ? 1 : 2;
