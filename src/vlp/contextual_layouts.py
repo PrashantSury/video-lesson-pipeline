@@ -24,7 +24,7 @@ from typing import Any
 
 from vlp.pedagogy_plan import PedagogyBeat, VisualIntent
 from vlp.util import sha256_json
-from vlp.visual_assets import AssetRecord, normalize_medium, normalize_subject
+from vlp.visuals.visual_assets import AssetRecord, normalize_medium, normalize_subject
 
 CANVAS_WIDTH = 1280
 CANVAS_HEIGHT = 720

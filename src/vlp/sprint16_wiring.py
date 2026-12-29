@@ -14,14 +14,14 @@ from typing import Any
 from vlp.audio.voice_sync_qa import evaluate_voiced_g1b
 from vlp.lesson import Lesson, Speech
 from vlp.qa.educational_qa import check_g1a_numeric_consistency, check_lesson_structure_and_explanations
-from vlp.timeline_cues import (
+from vlp.util import read_json
+from vlp.visuals.timeline_cues import (
     TIMELINE_SCHEMA_VERSION,
     TimelineCueError,
     build_legacy_fallback_timeline,
     build_scene_timeline,
     validate_scene_timeline,
 )
-from vlp.util import read_json
 
 _SRT_BLOCK_RE = re.compile(
     r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*\n(.*?)(?=\n\s*\n|\Z)",

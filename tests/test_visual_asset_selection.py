@@ -12,7 +12,7 @@ import pytest
 from vlp.exam_lesson import build_syllabus_concept_lesson
 from vlp.lesson import Lesson, validate
 from vlp.teaching_styles import DEFERRED_CAPABILITIES
-from vlp.visual_asset_router import (
+from vlp.visuals.visual_asset_router import (
     DEFERRED_ASSET_SOURCES,
     SOURCE_CODE_DIAGRAM,
     SOURCE_CONTEXTUAL_LAYOUT,

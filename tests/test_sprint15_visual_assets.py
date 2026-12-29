@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from vlp.visual_assets import (
+from vlp.visuals.visual_assets import (
     ASSET_REGISTRY_SCHEMA_VERSION,
     AssetMatchResult,
     AssetRecord,
@@ -345,7 +345,7 @@ class TestRegistryPersistenceAndCropAdapter:
 
 
 def test_pending_review_overrides_conflicting_flag():
-    from vlp.visual_assets import asset_record_from_crop_metadata
+    from vlp.visuals.visual_assets import asset_record_from_crop_metadata
 
     asset = asset_record_from_crop_metadata({"asset_id": "demo", "source_id": "synthetic",
                                              "review_status": "pending_human_review", "verified": True})

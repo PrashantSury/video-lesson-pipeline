@@ -29,7 +29,8 @@ from typing import Any
 from vlp.contextual_layouts import LAYOUT_FAMILIES
 from vlp.delivery import chunks as chunks_mod
 from vlp.lesson import KINDS
-from vlp.timeline_cues import (
+from vlp.util import sha256_json
+from vlp.visuals.timeline_cues import (
     DEFAULT_RENDERER_ID,
     MIN_PRACTICE_PAUSE_MS,
     ChunkFingerprint,
@@ -38,7 +39,6 @@ from vlp.timeline_cues import (
     compute_chunk_fingerprint,
     diff_changed_chunks,
 )
-from vlp.util import sha256_json
 
 APPROVED_LAYOUT_FAMILIES: tuple[str, ...] = tuple(LAYOUT_FAMILIES)
 PRACTICE_PAUSE_MIN_MS = MIN_PRACTICE_PAUSE_MS

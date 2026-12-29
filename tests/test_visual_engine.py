@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from vlp import exam_lesson, visual_engine
+from vlp import exam_lesson
+from vlp.visuals import visual_engine
 
 
 def test_parse_node_version() -> None:

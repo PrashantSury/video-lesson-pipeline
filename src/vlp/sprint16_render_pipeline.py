@@ -31,13 +31,14 @@ from typing import Any
 from vlp.audio.voice_sync_qa import VoicedG1bReport, evaluate_voiced_g1b
 from vlp.pedagogy_plan import PedagogyBeat
 from vlp.process_memory import peak_rss_kb
-from vlp.renderer_benchmark import (
+from vlp.util import sha256_file, sha256_json
+from vlp.visuals.renderer_benchmark import (
     BASELINE_RENDERER,
     CANDIDATE_IDS,
     RendererComparisonReport,
     run_renderer_comparison,
 )
-from vlp.timeline_cues import (
+from vlp.visuals.timeline_cues import (
     ChunkFingerprint,
     SceneTimeline,
     build_legacy_fallback_timeline,
@@ -45,7 +46,6 @@ from vlp.timeline_cues import (
     diff_changed_chunks,
     validate_scene_timeline,
 )
-from vlp.util import sha256_file, sha256_json
 
 SPRINT16_PIPELINE_SCHEMA_VERSION = 1
 

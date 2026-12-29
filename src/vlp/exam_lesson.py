@@ -2531,7 +2531,7 @@ def build_syllabus_concept_lesson(
         slides.extend(slides_by_stage.get(stage_key, []))
 
     # Visual Asset Selection: verified textbook crop > code-generated diagram > contextual layout.
-    from vlp.visual_asset_router import apply_visual_asset_selection
+    from vlp.visuals.visual_asset_router import apply_visual_asset_selection
 
     visual_asset_summary = apply_visual_asset_selection(
         slides,
@@ -2564,7 +2564,7 @@ def build_syllabus_concept_lesson(
         })
         strategy_id = str(getattr(strategy, 'strategy_id', 'not_implemented') or 'not_implemented')
 
-    from vlp.visual_engine import resolve_visual_engine
+    from vlp.visuals.visual_engine import resolve_visual_engine
 
     requested_visual_engine = visual_engine if visual_engine is not None else (
         str(template.get("visual_engine")) if template.get("visual_engine") else None

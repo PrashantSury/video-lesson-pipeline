@@ -12,7 +12,7 @@ from vlp.lesson import Lesson
 from vlp.render.compositor import Compositor
 from vlp.render.gallery import DEFAULT_STYLE, RenderReport, _timing
 from vlp.util import atomic_write_json, sha256_file
-from vlp.visual_assets import check_poem_integrity, trace_assets
+from vlp.visuals.visual_assets import check_poem_integrity, trace_assets
 
 
 def _make_png(path: Path, colour: tuple[int, int, int]) -> None:

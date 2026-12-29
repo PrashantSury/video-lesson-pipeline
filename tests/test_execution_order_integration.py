@@ -5,9 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from vlp import exam_lesson, visual_asset_router
+from vlp import exam_lesson
 from vlp.ai import ai_enhancer
 from vlp.qa import educational_qa, qa
+from vlp.visuals import visual_asset_router
 
 
 def _base_syllabus_lesson(**meta_extra: Any) -> dict[str, Any]:

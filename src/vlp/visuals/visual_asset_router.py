@@ -29,9 +29,9 @@ from typing import Any
 from vlp.figures import image_mapping
 from vlp.render.icons import ICON_KEYS, resolve_slide_icons
 from vlp.teaching_styles import DEFERRED_CAPABILITIES
-from vlp.visual_assets import VisualAssetError, asset_record_from_crop_metadata, classify_fallback
 from vlp.visual_diagrams import DIAGRAM_KINDS, generate_diagram
 from vlp.visual_diagrams.base import DiagramError
+from vlp.visuals.visual_assets import VisualAssetError, asset_record_from_crop_metadata, classify_fallback
 
 Record = dict[str, Any]
 

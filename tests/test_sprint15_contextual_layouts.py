@@ -17,7 +17,7 @@ from vlp.contextual_layouts import (
     validate_layout_geometry,
 )
 from vlp.pedagogy_plan import PedagogyBeat, VisualIntent
-from vlp.visual_assets import AssetRecord, CropBounds
+from vlp.visuals.visual_assets import AssetRecord, CropBounds
 
 
 def _verified_asset(asset_id: str = "fig-verified-01") -> AssetRecord:

@@ -22,9 +22,9 @@ from vlp.sprint15_visual_pipeline import (
     render_contact_sheet_html,
     validate_visual_plan,
 )
-from vlp.visual_assets import AssetRecord, CropBounds, VisualAssetRegistry
 from vlp.visual_diagrams import generate_diagram
 from vlp.visual_diagrams.base import extract_visible_text
+from vlp.visuals.visual_assets import AssetRecord, CropBounds, VisualAssetRegistry
 
 FIXTURES = Path(__file__).parent / "fixtures" / "sprint15" / "diagram_specs.json"
 SPECS: dict[str, dict[str, Any]] = {

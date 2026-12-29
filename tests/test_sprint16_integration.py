@@ -24,8 +24,8 @@ from vlp.sprint16_render_pipeline import (
     validate_lesson_render_plan,
     verify_fallback_equivalence,
 )
-from vlp.timeline_cues import diff_changed_chunks
-from vlp.visual_assets import AssetRecord, CropBounds, VisualAssetRegistry
+from vlp.visuals.timeline_cues import diff_changed_chunks
+from vlp.visuals.visual_assets import AssetRecord, CropBounds, VisualAssetRegistry
 
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 FP_FIELDS = ("chunk_id", "scene_digest", "asset_digest", "cue_digest", "renderer_digest", "config_digest",

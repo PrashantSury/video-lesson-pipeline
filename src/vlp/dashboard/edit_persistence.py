@@ -31,8 +31,8 @@ from vlp.dashboard.slide_editor import (
     compute_lesson_revision,
     inspect_lesson_slides,
 )
-from vlp.timeline_cues import ChunkFingerprint, diff_changed_chunks
 from vlp.util import replace_with_retry
+from vlp.visuals.timeline_cues import ChunkFingerprint, diff_changed_chunks
 
 LEDGER_SCHEMA_VERSION = 1
 DEFAULT_EDITOR_ACTOR = "owner"

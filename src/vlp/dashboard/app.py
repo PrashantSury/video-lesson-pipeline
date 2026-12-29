@@ -1627,8 +1627,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             from vlp.ai.ai_enhancer import enhancement_status
             from vlp.dashboard.prep_workspace import UPGRADE_MODES
             from vlp.teaching_styles import DEFERRED_CAPABILITIES, list_teaching_styles
-            from vlp.visual_asset_router import REUSABLE_ASSET_LIBRARY_STATUS
-            from vlp.visual_engine import visual_engine_status
+            from vlp.visuals.visual_asset_router import REUSABLE_ASSET_LIBRARY_STATUS
+            from vlp.visuals.visual_engine import visual_engine_status
 
             self.json_reply(
                 200,

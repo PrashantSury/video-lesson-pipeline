@@ -740,7 +740,7 @@ class Pipeline:
         logo = self._logo()
         from concurrent.futures import ThreadPoolExecutor
 
-        from vlp.render_profile import detect_render_profile
+        from vlp.visuals.render_profile import detect_render_profile
 
         profile = detect_render_profile(style.get("video"))
         effective_style = {**style, "video": {**style["video"], "preset": profile.preset}}
@@ -811,7 +811,7 @@ class Pipeline:
                 wav = work / f"chunk-{k:02d}-audio.wav"
                 work.mkdir(parents=True, exist_ok=True)
                 write_wav(wav, np.pad((voice[a:b] + ticks[a:b]), (0, max(0, frames * SR // fps - (b - a))))[:frames * SR // fps])
-                from vlp.visual_engine import ENGINE_PILLOW, try_render_optional_chunk
+                from vlp.visuals.visual_engine import ENGINE_PILLOW, try_render_optional_chunk
 
                 slide_data = lesson.slides[info.index - 1]
                 meta_block = lesson.data.get("meta") if isinstance(lesson.data.get("meta"), dict) else {}

@@ -39,15 +39,15 @@ from vlp.contextual_layouts import (
 )
 from vlp.pedagogy_plan import PedagogyBeat, PedagogyPlan, VisualIntent
 from vlp.util import sha256_json
-from vlp.visual_assets import (
+from vlp.visual_diagrams import DiagramError, generate_diagram
+from vlp.visual_diagrams.base import extract_visible_text
+from vlp.visuals.visual_assets import (
     AssetRecord,
     CropBounds,
     VisualAssetRegistry,
     normalize_medium,
     normalize_subject,
 )
-from vlp.visual_diagrams import DiagramError, generate_diagram
-from vlp.visual_diagrams.base import extract_visible_text
 
 VISUAL_PIPELINE_SCHEMA_VERSION = 1
 

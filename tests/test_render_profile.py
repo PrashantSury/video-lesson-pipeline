@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from vlp.config import DEFAULT_STYLE
 from vlp.render.compositor import encode_args
-from vlp.render_profile import detect_render_profile
+from vlp.visuals.render_profile import detect_render_profile
 
 
 def test_default_style_uses_veryfast_and_auto_workers() -> None:

@@ -37,7 +37,7 @@ from typing import Any
 
 from vlp.contextual_layouts import LAYOUT_FAMILIES, build_contextual_layout
 from vlp.util import sha256_json
-from vlp.visual_assets import MEDIUM_TO_SHORT, normalize_medium
+from vlp.visuals.visual_assets import MEDIUM_TO_SHORT, normalize_medium
 
 RENDERER_BENCHMARK_SCHEMA_VERSION = 1
 
@@ -365,7 +365,7 @@ def probe_candidate_installed(candidate: RendererCandidate) -> bool:
 
 
 def _find_devanagari_font() -> Path | None:
-    roots = [Path(__file__).parent / "assets" / "fonts",
+    roots = [Path(__file__).resolve().parent.parent / "assets" / "fonts",
              Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path("C:/Windows/Fonts")]
     for root in roots:
         if not root.is_dir():
