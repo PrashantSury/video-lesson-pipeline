@@ -754,7 +754,15 @@ def _is_comprehension_lesson(meta: Mapping[str, Any], lesson: Mapping[str, Any])
 def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[Finding]:
     """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations,
     plus Step 2 checks for OCR noise, self-contradictory MCQ rationales, filler examples, and missing passages."""
-    from vlp.reading_evidence import looks_like_poem, negative, unexplained_negative
+    from vlp.reading_evidence import (
+        CONCEPT_FAMILY_SOURCE_KIND,
+        SOURCE_KIND_SPECS,
+        looks_like_advertisement,
+        looks_like_dialogue,
+        looks_like_poem,
+        negative,
+        unexplained_negative,
+    )
 
     findings: list[Finding] = []
     slides = [s for s in (lesson.get("slides") or []) if isinstance(s, Mapping)]
@@ -843,14 +851,48 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                     f"Slide {sid} contains {desc}. Clean source text before rendering.",
                 ))
 
-        if str(sl.get("stage") or "") == "source_material" and str(sl.get("source_kind") or "") == "passage":
+        if str(sl.get("stage") or "") == "source_material":
+            declared_kind = str(sl.get("source_kind") or "").strip().lower()
+            declared_kind = "passage" if declared_kind == "source_passage" else declared_kind
+            expected_kind = CONCEPT_FAMILY_SOURCE_KIND.get(str(meta.get("concept_family") or "").strip().lower())
             src_txt = str(sl.get("source_passage") or "")
-            if looks_like_poem(src_txt):
+            heading_low = str(sl.get("heading") or "").strip().lower()
+            if expected_kind and declared_kind and declared_kind != expected_kind:
                 findings.append(Finding(
                     "mislabelled_source_kind",
                     "blocking",
-                    f"Slide {sid} is labelled 'passage' (उतारा) but its text declares a poem (कविता).",
+                    f"Slide {sid} has source_kind '{declared_kind}' but lesson concept_family expects '{expected_kind}'.",
                 ))
+            elif declared_kind == "passage":
+                if looks_like_poem(src_txt):
+                    findings.append(Finding(
+                        "mislabelled_source_kind",
+                        "blocking",
+                        f"Slide {sid} is labelled 'passage' (उतारा) but its text declares a poem (कविता).",
+                    ))
+                elif looks_like_dialogue(src_txt):
+                    findings.append(Finding(
+                        "mislabelled_source_kind",
+                        "blocking",
+                        f"Slide {sid} is labelled 'passage' (उतारा) but its text is a dialogue (संवाद).",
+                    ))
+                elif looks_like_advertisement(src_txt):
+                    findings.append(Finding(
+                        "mislabelled_source_kind",
+                        "blocking",
+                        f"Slide {sid} is labelled 'passage' (उतारा) but its text is an advertisement (जाहिरात).",
+                    ))
+            if declared_kind in SOURCE_KIND_SPECS and heading_low:
+                for other_kind, other_spec in SOURCE_KIND_SPECS.items():
+                    if other_kind == declared_kind or other_kind == "source_material":
+                        continue
+                    if any(tok in heading_low for tok in other_spec["heading_tokens"]):
+                        findings.append(Finding(
+                            "mislabelled_source_kind",
+                            "blocking",
+                            f"Slide {sid} heading mentions '{other_kind}' but source_kind is '{declared_kind}'.",
+                        ))
+                        break
 
         # Step 2: Instruction-only filler example detection.
         if str(sl.get("stage") or sl.get("section_id") or "") == "examples":

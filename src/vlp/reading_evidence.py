@@ -16,6 +16,8 @@ _DIALOGUE_HINT_RE = re.compile(
     re.I,
 )
 _SPEAKER_LINE_RE = re.compile(r"^[\u0900-\u097FA-Za-z][^:\n]{0,28}\s*:\s+\S+")
+_INLINE_SPEAKER_RE = re.compile(r"(?:^|[.!?।]\s+)[\u0900-\u097FA-Za-z][^:\n.!?।]{0,28}\s*:\s+\S+")
+_INLINE_SPEAKER_SPLIT_RE = re.compile(r"(?<=[.!?।])\s+(?=[\u0900-\u097FA-Za-z][^:\n.!?।]{0,28}\s*:\s+\S+)")
 _AD_HINT_RE = re.compile(
     r"(पुढील\s+जाहिरात|खालील\s+जाहिरात|जाहिरात\s+वाचून|जाहिरातीवर\s+आधारित"
     r"|read\s+the\s+following\s+advertisement|based\s+on\s+the\s+advertisement)",
@@ -30,6 +32,92 @@ _BOILERPLATE_LINE_RE = re.compile(
     re.I,
 )
 
+# Single source of truth shared across builder, narration, and QA for comprehension units.
+SOURCE_KIND_SPECS: dict[str, dict[str, Any]] = {
+    "passage": {
+        "heading_mr": "उतारा — काळजीपूर्वक वाचा",
+        "heading_en": "Reading Passage — Read Carefully",
+        "heading_tokens": ("उतारा", "reading passage", "passage"),
+        "concept_hook_mr": "उतारा वाचूनही कधी उत्तर चुकतं का? चला, उत्तराचा पुरावा थेट उताऱ्यात कसा शोधायचा ते पाहूया.",
+        "concept_hook_en": (
+            "Ever read a passage carefully and still pick the wrong option? "
+            "Let's find the exact clue in the passage."
+        ),
+        "examples_lead_mr": "आता एका प्रत्यक्ष उदाहरणातून उताऱ्यातील पुरावा कसा ओळखायचा ते पाहूया.",
+        "examples_lead_en": "Let's walk through an example and spot the exact clue in the passage.",
+        "chunk_size": 4,
+    },
+    "poem": {
+        "heading_mr": "कविता — काळजीपूर्वक वाचा",
+        "heading_en": "Poem — Read Carefully",
+        "heading_tokens": ("कविता", "poem"),
+        "concept_hook_mr": "कविता वाचूनही कधी अर्थ किंवा उत्तर चुकतं का? चला, कवितेतील अचूक पुरावा कसा शोधायचा ते पाहूया.",
+        "concept_hook_en": "Ever read a poem and still miss the right option? Let's find the exact clue in the lines.",
+        "examples_lead_mr": "आता एका प्रत्यक्ष उदाहरणातून कवितेतील पुरावा कसा ओळखायचा ते पाहूया.",
+        "examples_lead_en": "Let's walk through an example and spot the exact clue in the poem.",
+        "chunk_size": 6,
+    },
+    "dialogue": {
+        "heading_mr": "संवाद — काळजीपूर्वक वाचा",
+        "heading_en": "Dialogue — Read Carefully",
+        "heading_tokens": ("संवाद", "dialogue"),
+        "concept_hook_mr": "संवाद वाचूनही कधी उत्तर चुकतं का? चला, कोण काय म्हणालं याचा पुरावा संवादात कसा शोधायचा ते पाहूया.",
+        "concept_hook_en": "Ever read a dialogue and still mix up the answer? Let's track who said what in the conversation.",
+        "examples_lead_mr": "आता एका प्रत्यक्ष उदाहरणातून संवादातील पुरावा कसा ओळखायचा ते पाहूया.",
+        "examples_lead_en": "Let's walk through an example and spot the exact clue in the dialogue.",
+        "chunk_size": 4,
+    },
+    "advertisement": {
+        "heading_mr": "जाहिरात — काळजीपूर्वक वाचा",
+        "heading_en": "Advertisement — Read Carefully",
+        "heading_tokens": ("जाहिरात", "advertisement"),
+        "concept_hook_mr": "जाहिरात पाहूनही कधी तपशील चुकतो का? चला, जाहिरातीतील अचूक माहिती कशी शोधायची ते पाहूया.",
+        "concept_hook_en": "Ever read an advertisement and still miss a key detail? Let's locate the exact fact in the ad.",
+        "examples_lead_mr": "आता एका प्रत्यक्ष उदाहरणातून जाहिरातीतील पुरावा कसा ओळखायचा ते पाहूया.",
+        "examples_lead_en": "Let's walk through an example and spot the exact detail in the advertisement.",
+        "chunk_size": 4,
+    },
+    "source_material": {
+        "heading_mr": "संदर्भ साहित्य — काळजीपूर्वक वाचा",
+        "heading_en": "Reference Material — Read Carefully",
+        "heading_tokens": (),
+        "concept_hook_mr": "मजकूर वाचूनही कधी उत्तर चुकतं का? चला, उत्तराचा पुरावा थेट मजकुरात कसा शोधायचा ते पाहूया.",
+        "concept_hook_en": (
+            "Ever read the source carefully and still pick the wrong option? "
+            "Let's find the exact clue in the text."
+        ),
+        "examples_lead_mr": "आता एका प्रत्यक्ष उदाहरणातून मजकुरातील पुरावा कसा ओळखायचा ते पाहूया.",
+        "examples_lead_en": "Let's walk through an example and spot the exact clue.",
+        "chunk_size": 4,
+    },
+}
+
+CONCEPT_FAMILY_SOURCE_KIND: dict[str, str] = {
+    "comprehension_passage": "passage",
+    "comprehension_poetry": "poem",
+    "comprehension_dialogue": "dialogue",
+    "comprehension_advertisement": "advertisement",
+}
+
+
+def resolve_source_kind(detected_kind: str, concept_family: str = "") -> str:
+    """Resolve canonical source kind using explicit detection first, then concept_family fallback."""
+    kind = (detected_kind or "").strip().lower()
+    if kind == "source_passage":
+        kind = "passage"
+    if kind in {"poem", "dialogue", "advertisement"}:
+        return kind
+    fam_kind = CONCEPT_FAMILY_SOURCE_KIND.get((concept_family or "").strip().lower())
+    if fam_kind:
+        return fam_kind
+    return kind if kind in SOURCE_KIND_SPECS else "source_material"
+
+
+def source_kind_spec(kind: str) -> dict[str, Any]:
+    """Return the shared metadata spec for a canonical source kind."""
+    norm = "passage" if kind == "source_passage" else (kind or "").strip().lower()
+    return SOURCE_KIND_SPECS.get(norm, SOURCE_KIND_SPECS["source_material"])
+
 
 def looks_like_poem(text: str) -> bool:
     """Detect when a reading text explicitly declares itself as a poem."""
@@ -43,7 +131,9 @@ def looks_like_dialogue(text: str) -> bool:
     if _DIALOGUE_HINT_RE.search(text):
         return True
     speaker_lines = sum(1 for ln in text.splitlines() if _SPEAKER_LINE_RE.match(ln.strip()))
-    return speaker_lines >= 2
+    if speaker_lines >= 2:
+        return True
+    return len(_INLINE_SPEAKER_RE.findall(text)) >= 2
 
 
 def looks_like_advertisement(text: str) -> bool:
@@ -86,6 +176,13 @@ def reading_lines(kind: str, source: str) -> list[str]:
     """Rejoin soft PDF wraps for prose only. Preserve verse and dialogue line order."""
     if kind in {"passage", "source_passage"}:
         units = re.split(r"(?<=[.!?।])\s+", " ".join(source.split()))
+    elif kind == "dialogue":
+        units = [
+            turn
+            for line in source.splitlines()
+            for turn in _INLINE_SPEAKER_SPLIT_RE.split(line.strip())
+            if turn.strip()
+        ]
     else:
         units = source.splitlines()
     return [part for unit in units if unit.strip()

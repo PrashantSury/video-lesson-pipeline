@@ -181,3 +181,108 @@ def test_exam_lesson_uses_custom_string_practice_items() -> None:
     assert prac["heading"] == "स्वतंत्र सराव — स्वतः तपासा"
     assert prac["points"] == ["कवितेतील फळे मोजा.", "मुख्य कल्पना लिहा."]
 
+
+
+def test_material_detects_single_line_dialogue_and_splits_turns() -> None:
+    text = (
+        "रमेश: आजच्या वर्गात आपण 'माझे घर' या विषयावर चर्चा केली. "
+        "शिक्षक: हो, रमेश. तुझं घर किती मजली आहे? "
+        "रमेश: माझं घर तीन मजली आहे."
+    )
+    kind, _ = reading_evidence.material({"supporting_passage": text})
+    assert kind == "dialogue"
+    turns = reading_evidence.reading_lines("dialogue", text)
+    assert len(turns) == 3
+    assert turns[0].startswith("रमेश:")
+    assert turns[1].startswith("शिक्षक:")
+    assert turns[2].startswith("रमेश:")
+
+
+def test_qa_blocks_mislabelled_dialogue_and_advertisement_passages() -> None:
+    lesson_dlg = {
+        "meta": {"lesson_mode": "syllabus_concept", "concept_family": "comprehension_dialogue"},
+        "slides": [
+            {
+                "id": "s00-source-1",
+                "stage": "source_material",
+                "kind": "text",
+                "source_kind": "passage",
+                "source_passage": (
+                    "रमेश: आजच्या वर्गात आपण 'माझे घर' या विषयावर चर्चा केली.\n"
+                    "शिक्षक: हो, रमेश. तुझं घर किती मजली आहे?\n"
+                    "रमेश: माझं घर तीन मजली आहे."
+                ),
+            },
+        ],
+    }
+    findings = educational_qa.check_lesson_structure_and_explanations(lesson_dlg)
+    assert any(f.code == "mislabelled_source_kind" and f.severity == "blocking" for f in findings)
+
+    lesson_ad = {
+        "meta": {"lesson_mode": "syllabus_concept", "concept_family": "comprehension_advertisement"},
+        "slides": [
+            {
+                "id": "s00-source-1",
+                "stage": "source_material",
+                "kind": "text",
+                "source_kind": "passage",
+                "source_passage": "पुस्तक प्रदर्शन!\nसवलत: २०% सूट\nसंपर्क: ९८७६५४३२१०",
+            },
+        ],
+    }
+    findings_ad = educational_qa.check_lesson_structure_and_explanations(lesson_ad)
+    assert any(f.code == "mislabelled_source_kind" and f.severity == "blocking" for f in findings_ad)
+
+
+def test_shared_source_kind_specs_cover_all_comprehension_families() -> None:
+    for family, expected_kind in reading_evidence.CONCEPT_FAMILY_SOURCE_KIND.items():
+        assert reading_evidence.resolve_source_kind("passage", family) == expected_kind
+        spec = reading_evidence.source_kind_spec(expected_kind)
+        assert spec["heading_mr"] and spec["heading_en"]
+        assert spec["concept_hook_mr"] and spec["concept_hook_en"]
+        assert spec["examples_lead_mr"] and spec["examples_lead_en"]
+        for other_kind, other_spec in reading_evidence.SOURCE_KIND_SPECS.items():
+            if other_kind in {expected_kind, "source_material"}:
+                continue
+            for tok in other_spec["heading_tokens"]:
+                assert tok not in spec["heading_mr"].lower()
+                assert tok not in spec["heading_en"].lower()
+                assert tok not in spec["concept_hook_mr"].lower()
+                assert tok not in spec["concept_hook_en"].lower()
+
+
+def test_qa_blocks_concept_family_and_heading_mismatch_across_kinds() -> None:
+    for family, expected_kind in reading_evidence.CONCEPT_FAMILY_SOURCE_KIND.items():
+        wrong_kind = "poem" if expected_kind != "poem" else "passage"
+        lesson = {
+            "meta": {"lesson_mode": "syllabus_concept", "concept_family": family},
+            "slides": [
+                {
+                    "id": "s00-source-1",
+                    "stage": "source_material",
+                    "kind": "text",
+                    "source_kind": wrong_kind,
+                    "heading": reading_evidence.source_kind_spec(wrong_kind)["heading_mr"],
+                    "source_passage": "नमुना मजकूर.",
+                },
+            ],
+        }
+        findings = educational_qa.check_lesson_structure_and_explanations(lesson)
+        assert any(f.code == "mislabelled_source_kind" and f.severity == "blocking" for f in findings)
+
+        wrong_heading_kind = "passage" if expected_kind != "passage" else "dialogue"
+        lesson_bad_heading = {
+            "meta": {"lesson_mode": "syllabus_concept", "concept_family": family},
+            "slides": [
+                {
+                    "id": "s00-source-1",
+                    "stage": "source_material",
+                    "kind": "text",
+                    "source_kind": expected_kind,
+                    "heading": reading_evidence.source_kind_spec(wrong_heading_kind)["heading_mr"],
+                    "source_passage": "नमुना मजकूर.",
+                },
+            ],
+        }
+        findings_h = educational_qa.check_lesson_structure_and_explanations(lesson_bad_heading)
+        assert any(f.code == "mislabelled_source_kind" and f.severity == "blocking" for f in findings_h)

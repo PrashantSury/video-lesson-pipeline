@@ -1834,7 +1834,15 @@ def build_syllabus_concept_lesson(
     complexity = str(template.get("concept_complexity") or syllabus_row.get("concept_complexity") or "medium")
     raw_depth = template.get("depth_profile") or syllabus_row.get("depth_profile")
     depth_profile = str(raw_depth) if raw_depth else None
-    from vlp.reading_evidence import excerpts, material, negative, reading_lines, strip_exam_boilerplate
+    from vlp.reading_evidence import (
+        excerpts,
+        material,
+        negative,
+        reading_lines,
+        resolve_source_kind,
+        source_kind_spec,
+        strip_exam_boilerplate,
+    )
 
     main_source = material(template)
     sources = {material(q) for group in ("mcqs", "practice") for q in template.get(group) or [] if isinstance(q, dict)}
@@ -1884,18 +1892,16 @@ def build_syllabus_concept_lesson(
     leads = style_obj.narration_lead_mr if language == "mr" else style_obj.narration_lead_en
 
     if any(text for _, text in sources):
+        _primary_kind = resolve_source_kind(
+            next((k for k, text in sources if text), ""),
+            resolved_concept_family,
+        )
+        _src_spec = source_kind_spec(_primary_kind)
+        _lang_suffix = "mr" if language == "mr" else "en"
         leads = {
             **leads,
-            "concept": (
-                "उतारा किंवा कविता वाचूनही कधी उत्तर चुकतं का? चला, उत्तराचा पुरावा थेट मजकुरात कसा शोधायचा ते पाहूया."
-                if language == "mr"
-                else "Ever read a passage carefully and still pick the wrong option? Let's find the exact clue in the text."
-            ),
-            "examples": (
-                "आता एका प्रत्यक्ष उदाहरणातून मजकुरातील पुरावा कसा ओळखायचा ते पाहूया."
-                if language == "mr"
-                else "Let's walk through an example and spot the exact clue."
-            ),
+            "concept": str(_src_spec[f"concept_hook_{_lang_suffix}"]),
+            "examples": str(_src_spec[f"examples_lead_{_lang_suffix}"]),
         }
     elif resolved_concept_family in {"antonyms", "synonyms", "vocabulary_pairs"}:
         leads = {
@@ -2046,22 +2052,6 @@ def build_syllabus_concept_lesson(
 
     # Source-dependent supporting material (passage, poem, dialogue, advertisement).
     # Preserved verbatim as visible slide(s) before dependent MCQs and linked as evidence.
-    _source_kind_labels_mr = {
-        "passage": "उतारा — काळजीपूर्वक वाचा",
-        "source_passage": "उतारा — काळजीपूर्वक वाचा",
-        "poem": "कविता — काळजीपूर्वक वाचा",
-        "dialogue": "संवाद — काळजीपूर्वक वाचा",
-        "advertisement": "जाहिरात — काळजीपूर्वक वाचा",
-        "source_material": "संदर्भ साहित्य — काळजीपूर्वक वाचा",
-    }
-    _source_kind_labels_en = {
-        "passage": "Reading Passage — Read Carefully",
-        "source_passage": "Reading Passage — Read Carefully",
-        "poem": "Poem — Read Carefully",
-        "dialogue": "Dialogue — Read Carefully",
-        "advertisement": "Advertisement — Read Carefully",
-        "source_material": "Reference Material — Read Carefully",
-    }
     previous_source = ""
     source_count = 0
     # Stage 4: MCQs (exact printed option order, verified answer, method, why_right, why_wrong)
@@ -2091,12 +2081,13 @@ def build_syllabus_concept_lesson(
         raw_source_kind, raw_source_text = material(m)
         if not raw_source_text:
             raw_source_kind, raw_source_text = main_source
+        raw_source_kind = resolve_source_kind(raw_source_kind, resolved_concept_family)
         if raw_source_text and raw_source_text != previous_source:
+            _src_spec = source_kind_spec(raw_source_kind)
             src_lines = strip_exam_boilerplate(reading_lines(raw_source_kind, raw_source_text))
-            chunk_size = 6 if raw_source_kind == "poem" else 4
+            chunk_size = int(_src_spec["chunk_size"])
             src_chunks = [src_lines[i : i + chunk_size] for i in range(0, len(src_lines), chunk_size)] or [src_lines]
-            _labels = _source_kind_labels_mr if language == "mr" else _source_kind_labels_en
-            _base_heading = _labels.get(raw_source_kind, _labels["source_material"])
+            _base_heading = str(_src_spec["heading_mr" if language == "mr" else "heading_en"])
             for _ci, _chunk in enumerate(src_chunks, 1):
                 source_count += 1
                 _heading = (
