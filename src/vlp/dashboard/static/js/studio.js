@@ -127,7 +127,9 @@ export async function showStudio(container, options = {}) {
     }
   }
 
+  let checkedProviders = false;
   async function refreshOllama() {
+    checkedProviders = true;
     try {
       const data = await apiGet("/api/ai/status");
       if (!isActive()) return;
@@ -154,14 +156,6 @@ export async function showStudio(container, options = {}) {
       if (!state.settings.ollamaModel && state.ollama.recommended_model) {
         state.settings.ollamaModel = state.ollama.recommended_model;
       }
-      try {
-        const cap = await apiGet("/api/v2/capabilities");
-        if (isActive() && cap && cap.visual_engines) state.visualEngines = cap.visual_engines;
-        const savedEngine = localStorage.getItem("vlp-visual-engine");
-        if (savedEngine === "auto" || savedEngine === "pillow_ffmpeg" || savedEngine === "hyperframes" || savedEngine === "manim") {
-          state.settings.visualEngine = savedEngine;
-        }
-      } catch { /* Optional capability endpoint. */ }
     } catch {
       try {
         const data = await apiGet("/api/ollama/status");
@@ -352,10 +346,10 @@ export async function showStudio(container, options = {}) {
           <span class="studio-mode-pill">3-Step Mode</span>
         </div>
         <div class="studio-header-right">
-          <span class="studio-ollama-pill ${isAiReady ? "is-ready" : ""}" id="studio-ollama-pill">
+          <button type="button" class="studio-ollama-pill ${isAiReady ? "is-ready" : ""}" id="studio-ollama-pill">
             <span class="studio-ollama-dot" aria-hidden="true"></span>
-            ${esc(ollamaLabel)}
-          </span>
+            ${checkedProviders ? esc(ollamaLabel) : "Check AI providers"}
+          </button>
           <button type="button" class="studio-btn studio-btn-subtle" id="studio-theme-toggle" aria-label="Switch to ${nextThemeLabel.toLowerCase()} theme">${nextThemeLabel} theme</button>
           <button type="button" class="studio-btn studio-btn-subtle" id="studio-settings-btn" aria-expanded="${state.settingsOpen}">Settings</button>
           <button type="button" class="studio-btn" id="studio-admin-btn">Admin ▾</button>
@@ -622,6 +616,8 @@ export async function showStudio(container, options = {}) {
       s === "attention" ? "Needs attention" : "Pending"
     );
 
+    const review = st?.source_review;
+    const exceptions = review?.findings?.length || 0;
     const qaPassed = Boolean(st?.qa?.passed);
     const qaSummary = st?.qa?.summary || (qaPassed ? "Audio loudness, voice-to-slide sync, and Practice timer verified." : "Run video generation to complete automated quality checks.");
 
@@ -669,10 +665,15 @@ export async function showStudio(container, options = {}) {
           </div>
 
           <div class="studio-qa-banner ${qaPassed ? "" : "is-warn"}">
-            <strong>${qaPassed ? "✓ All Quality Checks Passed" : "Quality Check Status"}</strong>
+            <strong>${qaPassed ? "✓ Video QA passed" : "Quality Check Status"}</strong>
             <p>${esc(qaSummary)}</p>
           </div>
 
+          ${review ? `<div class="studio-qa-banner ${exceptions || review.decision !== "checks_passed" ? "is-warn" : ""}">
+            <strong>Last source review · ${esc(review.decision.replaceAll("_", " "))}</strong>
+            <p>${exceptions} exceptions · ${esc(review.mode || "Rebuild to refresh")}</p>
+            <button type="button" id="studio-review-findings" class="studio-btn">Open Advanced Content Editor</button>
+          </div>` : ""}
           <button type="button" class="studio-btn studio-btn-primary" id="studio-to-stage3-btn" style="width:100%">
             Continue to Review &amp; Publish →
           </button>
@@ -1009,6 +1010,11 @@ export async function showStudio(container, options = {}) {
       openAdmin("board");
     });
 
+    container.querySelector("#studio-ollama-pill")?.addEventListener("click", async event => {
+      event.currentTarget.disabled = true;
+      await refreshOllama();
+      if (isActive()) render();
+    });
     container.querySelector("#studio-settings-btn")?.addEventListener("click", () => {
       state.settingsOpen = !state.settingsOpen;
       const pop = container.querySelector("#studio-settings-popover");
@@ -1176,6 +1182,10 @@ export async function showStudio(container, options = {}) {
       }
     });
 
+    container.querySelector("#studio-review-findings")?.addEventListener("click", () => {
+      const ser = currentSeries(), top = currentTopic();
+      if (ser && top) openAdmin("prep", ser.series + "/" + top.episode);
+    });
     container.querySelector("#studio-edit-drawer-btn")?.addEventListener("click", openEditDialog);
 
     container.querySelector("#studio-regenerate-btn")?.addEventListener("click", () => {
@@ -1231,7 +1241,18 @@ export async function showStudio(container, options = {}) {
     }
     if (!isActive()) return;
     render();
-    void refreshOllama().then(() => { if (isActive()) render(); });
+    void (async () => {
+      try {
+        const cap = await apiGet("/api/v2/capabilities");
+        if (!isActive()) return;
+        if (cap && cap.visual_engines) state.visualEngines = cap.visual_engines;
+        const savedEngine = localStorage.getItem("vlp-visual-engine");
+        if (savedEngine === "auto" || savedEngine === "pillow_ffmpeg" || savedEngine === "hyperframes" || savedEngine === "manim") {
+          state.settings.visualEngine = savedEngine;
+        }
+        if (state.settingsOpen) render();
+      } catch { /* Optional capability endpoint. */ }
+    })();
   }
 
   await loadInitial();

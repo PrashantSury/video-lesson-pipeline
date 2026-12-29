@@ -459,6 +459,9 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
             answer_el = _block(ctx, "ans", "ans", ans_text, 768, 84, size=50, colour="green", centre=True)
             if wide_evidence:
                 answer_el.anim = False
+            if why_steps:
+                # The highlighted option stays visible when the explanation replaces the answer banner.
+                answer_el.until_cue = str(why_steps[0]["cue"])
             els.append(answer_el)
         if why_steps:
             first_cue = str(why_steps[0]["cue"])
@@ -503,7 +506,7 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                     draw_markup(im, f_txt, 34, cy + li * lh, ln, th.ink, **th.mark())
                 return im
 
-            els.append(Element("why", first_cue, th.X0, 822, dr_why, variant=why_variant))
+            els.append(Element("why", first_cue, th.X0, 810, dr_why, variant=why_variant))
         elif why:
             els.append(_block(ctx, "why", "why", why, 895, 110, size=46, colour="black", centre=True))
     return els

@@ -172,12 +172,17 @@ def _collect_displayed_text(lesson: Lesson) -> str:
         for key in ("bullets", "points", "options", "lines", "steps"):
             seq = slide.get(key)
             if isinstance(seq, list):
-                for idx, item in enumerate(seq, 1):
+                for item in seq:
                     if isinstance(item, str) and item.strip():
-                        if key == "options":
-                            parts.append(f"({idx}) {item.strip()}")
-                        else:
-                            parts.append(item.strip())
+                        # Renderer-generated list indices are not numbers in the educational content.
+                        parts.append(item.strip())
+        # Include the answer as shown in the reveal banner, which repeats the chosen option.
+        if not slide.get("answer_text") and slide.get("figure_layout") != "evidence":
+            options = slide.get("options") or []
+            answer = slide.get("answer")
+            for number in answer if isinstance(answer, list) else [answer]:
+                if type(number) is int and isinstance(options, list) and 1 <= number <= len(options):
+                    parts.append(str(options[number - 1]))
         why_steps = slide.get("why_steps")
         if isinstance(why_steps, list):
             for step in why_steps:

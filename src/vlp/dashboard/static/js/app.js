@@ -1,14 +1,8 @@
-import { renderBoard } from "./board.js";
 import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.js";
-import { setupReview, timeline } from "./review.js";
-import { istTime, showPlanner, stopBatch, batchRun } from "./planner.js";
+import { istTime, batchRun } from "./navigation.js";
+let stopBatch = () => {};
 import { showPrep } from "./prep.js";
-import { showStudio } from "./studio.js";
-import { batchWorkspace } from "./batch-history.js";
-import { showChunks, showQuota } from "./views.js";
-import { showLibrary } from "./library.js";
 import { initTheme } from "./theme.js";
-import { applyPlaybackSpeed, bindPlaybackSpeed } from "./playback-speed.js";
 
 const titles = {
   studio: "VLP Lesson Studio",
@@ -115,7 +109,11 @@ async function loadQA(panel, key, drift) {
   }
 }
 
-function renderApproval(container, data) {
+async function renderApproval(container, data, request) {
+  const [{setupReview, timeline}, {applyPlaybackSpeed, bindPlaybackSpeed}] = await Promise.all([
+    import("./review.js"), import("./playback-speed.js"),
+  ]);
+  if (request !== revision) return;
   const episodes = data.episodes.filter(ep => ep.preview);
   if (!episodes.length) {
     container.textContent =
@@ -297,6 +295,17 @@ function navigate(view, key, replace = false) {
 }
 
 async function switchView(view) {
+  const pending = revision + 1;
+  try {
+    await loadView(view);
+  } catch (error) {
+    if (pending !== revision) return;
+    console.error(error);
+    viewMessage(document.getElementById("view-container"), "View unavailable. Retry the local dashboard.", true);
+  }
+}
+
+async function loadView(view) {
   document.body.classList.toggle("studio-mode", view === "studio");
   stopBatch();
   currentView = view;
@@ -332,10 +341,12 @@ async function switchView(view) {
       data.skipped_series ? `Local data - ${data.skipped_series} series unavailable` : "Local snapshot";
     status.classList.add("live-indicator");
     if (view === "approval") {
-      renderApproval(container, data);
+      await renderApproval(container, data, request);
       return;
     }
     if (view === "chunks") {
+      const {showChunks} = await import("./views.js");
+      if (request !== revision) return;
       const playable = data.episodes.filter(ep => ep.preview);
       if (selectedMedia && !playable.some(ep => mediaKey(ep) === selectedMedia)) {
         container.textContent = "Episode unavailable. Choose another from the Board.";
@@ -349,7 +360,8 @@ async function switchView(view) {
       });
       return;
     }
-    renderBoard(container, data.episodes, navigate);
+    const {renderBoard} = await import("./board.js");
+    if (request === revision) renderBoard(container, data.episodes, navigate);
   } else if (view === "health" || view === "quota") {
     viewMessage(container, "Loading " + titles[view] + "…");
     status.textContent = "Checking...";
@@ -359,7 +371,11 @@ async function switchView(view) {
       const checks = await response.json();
       if (request !== revision) return;
       if (view === "health") renderHealth(container, checks);
-      else showQuota(container, checks);
+      else {
+        const {showQuota} = await import("./views.js");
+        if (request !== revision) return;
+        showQuota(container, checks);
+      }
       status.textContent = "Checked " + istTime(Date.now() / 1000);
       status.classList.add("live-indicator");
     } catch {
@@ -368,12 +384,24 @@ async function switchView(view) {
       viewMessage(container, "Could not load " + titles[view] + ". Check the dashboard server.", true);
     }
   } else if (view === "sources") {
+    viewMessage(container, "Loading " + titles[view] + "…");
+    const { showLibrary } = await import("./library.js");
+    if (request !== revision) return;
     status.textContent = "Local sources";
     await showLibrary(container, () => request === revision && currentView === "sources");
   } else if (view === "batch") {
+    viewMessage(container, "Loading " + titles[view] + "…");
+    const { batchWorkspace } = await import("./batch-history.js");
+    if (request !== revision) return;
+    const planner = await import("./planner.js");
+    if (request !== revision) return;
+    stopBatch = planner.stopBatch;
     status.textContent = "Local batch";
     container.replaceChildren(batchWorkspace(selectedRun, () => request === revision));
   } else if (view === "studio") {
+    viewMessage(container, "Loading " + titles[view] + "…");
+    const { showStudio } = await import("./studio.js");
+    if (request !== revision) return;
     status.textContent = "Lesson Studio";
     await showStudio(container, {
       openAdmin: (target, targetKey = "") => navigate(target || "board", targetKey),
@@ -383,8 +411,12 @@ async function switchView(view) {
     status.textContent = "Lesson prep";
     await showPrep(container, () => request === revision && currentView === "prep", selectedMedia);
   } else if (view === "planner") {
+    viewMessage(container, "Loading " + titles[view] + "…");
+    const planner = await import("./planner.js");
+    if (request !== revision) return;
+    stopBatch = planner.stopBatch;
     status.textContent = "Loading...";
-    await showPlanner(container, "", () => request === revision && currentView === "planner");
+    await planner.showPlanner(container, "", () => request === revision && currentView === "planner");
     if (request === revision) status.textContent = container.querySelector('[role="alert"]')
       ? "Unavailable" : "Local planner";
   } else {

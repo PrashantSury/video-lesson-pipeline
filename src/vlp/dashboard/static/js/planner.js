@@ -1,3 +1,5 @@
+import { istTime, batchRun } from "./navigation.js";
+export { istTime, batchRun };
 import {createCoveragePanel, openSlideEditorDrawer} from "./slide-editor.js";
 import { distinctMessages, listControls, listState, selectionMap } from "./list-controls.js";
 import { ident, mediaKey, save, saved } from "./navigation.js";
@@ -213,22 +215,6 @@ export const FORM_FIELDS = [
   ["recap_heading", "Recap heading", "input"],
   ["recap_points", "Recap points (one per line, up to 6)", "lines"],
 ];
-
-const IST = new Intl.DateTimeFormat("en-IN", {
-  timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true,
-});
-
-const IST_WITH_YEAR = new Intl.DateTimeFormat("en-IN", {
-  ...IST.resolvedOptions(), year: "numeric",
-});
-
-// Every time on the Planner is shown in India Standard Time. Accepts ISO text or epoch seconds.
-export function istTime(value, withYear = false) {
-  if (value == null || value === "" || typeof value === "boolean") return "";
-  const date = typeof value === "number" ? new Date(value * 1000) : new Date(String(value));
-  if (Number.isNaN(date.getTime())) return "";
-  return (withYear ? IST_WITH_YEAR : IST).format(date).replace(/\b(am|pm)\b/, part => part.toUpperCase()) + " IST";
-}
 
 export function batchHref(run) {
   return "#batch/" + encodeURIComponent(run);
@@ -2659,12 +2645,6 @@ export function rememberRun(run, series) {
     save("planner-series", series);
     save("planner-run-" + series, run);
   }
-}
-
-export function batchRun(key) {
-  if (key?.startsWith("history/") && ident.test(key.slice(8))) return key;
-  const run = key || saved("batch-run");
-  return !run || ident.test(run) ? run : "!";
 }
 
 export function stopBatch() {

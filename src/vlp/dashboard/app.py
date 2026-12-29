@@ -225,6 +225,10 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             ui: bool = False,
             cache_control: str = "no-store",
         ) -> None:
+            if self.command == "POST" and 200 <= status < 400 and urlsplit(self.path).path != "/api/v2/prep/review":
+                from vlp.dashboard.cache import invalidate_cache
+
+                invalidate_cache()
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
@@ -293,7 +297,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         return Plan(project, s_key).snapshot(page)
 
                     payload_obj = get_cached(
-                        f"planner:{s_key}:{page}",
+                        f"planner:{project.root}:{s_key}:{page}",
                         _load_planner,
                         ttl=60.0,
                         force=force_refresh,
@@ -350,7 +354,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     self.send(
                         200,
                         "application/json",
-                        json.dumps(get_cached("setup:catalog", lambda: catalog(project), ttl=30.0)).encode(),
+                        json.dumps(get_cached(f"setup:catalog:{project.root}", lambda: catalog(project), ttl=30.0)).encode(),
                     )
                     return
                 if path in ("/api/setup/chapters", "/api/setup/files"):
@@ -665,6 +669,19 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             if post_path == "/api/v2/prep/evidence-draft":
                 self.post_v2_prep_evidence_draft()
+                return
+            if post_path == "/api/v2/prep/review":
+                from vlp.dashboard.prep_workspace import review_built_objective
+
+                payload = self._read_source_json()
+                if payload is None:
+                    return
+                try:
+                    report = review_built_objective(project, str(payload.get("series", "")),
+                                                    str(payload.get("episode", "")))
+                    self.json_reply(200, report)
+                except PrepWorkspaceError as exc:
+                    self.json_reply(exc.status, {"error": exc.message})
                 return
             if post_path == "/api/v2/prep/build":
                 self.post_v2_prep_build()
@@ -1550,7 +1567,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
         def get_v2_prep_catalog(self, query: dict[str, list[str]]) -> None:
             exam = query.get("exam", [""])[0]
             subject = query.get("subject", [""])[0]
-            result = list_prep_catalog(project, exam=exam, subject=subject)
+            result = list_prep_catalog(project, exam=exam, subject=subject, force_refresh=query.get("refresh") == ["1"])
             self.json_reply(200, result)
 
         def get_v2_prep_objective(self, query: dict[str, list[str]]) -> None:
@@ -2704,7 +2721,20 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             self.send(303, "text/plain", b"", redirect=batch_location(project, run_id))
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    class DashboardServer(ThreadingHTTPServer):
+        # A cold tab fetches modules, styles and data in a burst.
+        request_queue_size = 32
+
+    server = DashboardServer(("127.0.0.1", port), Handler)
+    if "pymupdf" not in sys.modules:
+        # Loading the optional PDF backend can otherwise stall the first objective for a second.
+        # Import only. No scanning, extraction or processing of teacher material at startup.
+        def warm_pdf_backend() -> None:
+            with contextlib.suppress(ImportError, OSError):
+                __import__("pymupdf")
+
+        threading.Thread(target=warm_pdf_backend, name="vlp-pdf-startup", daemon=True).start()
+    return server
 
 
 def serve(project: Project, run_id: str, port: int, timezone: str, *, enable_publish: bool = False) -> int:

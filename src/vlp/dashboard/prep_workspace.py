@@ -1285,6 +1285,8 @@ def _enrich_objective_payload(
     tpl_obj: Mapping[str, Any] = raw_tpl if isinstance(raw_tpl, Mapping) else {}
     concept_family_val = str(raw.get("concept_family") or "")
     support_spec = supporting_material_spec(concept_family_val, topic_title)
+    from vlp.source_review import editor_summary
+
     field_diagnostics = build_field_diagnostics(
         raw,
         tpl_obj,
@@ -1315,9 +1317,14 @@ def _enrich_objective_payload(
         "template": tpl_obj,
         "supporting_material_spec": support_spec,
         "field_diagnostics": field_diagnostics,
+        "source_review": editor_summary(series.episode_dir(episode_id), series.lesson_path(episode_id), series.sources_root),
         "candidate_snippets": candidate_snippets,
         "field_statuses": field_statuses,
         "field_status_details": field_status_details,
+        "status_summary": {
+            "missing": sum(v == "MISSING" for v in field_statuses.values()),
+            "needs_review": sum(v in {"NEEDS_REVIEW", "CONFLICTING"} for v in field_statuses.values()),
+        },
         "missing_report": missing_report,
         "sources": (
             raw.get("sources")
@@ -1764,11 +1771,17 @@ def backup_existing_revision(
     safe_reason = re.sub(r"[^a-zA-Z0-9_-]+", "-", reason.strip() or "pre-upgrade").strip("-")[:32]
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     rev_dir = ep_dir / "revisions" / f"{stamp}-{safe_reason}"
+    if rev_dir.exists():
+        rev_dir = rev_dir.with_name(f"{rev_dir.name}-{datetime.now(UTC).microsecond:06d}")
     copied: list[str] = []
     candidates = [
         ("final.mp4", ep_dir / "final.mp4"),
         ("qa.json", ep_dir / "qa.json"),
         ("review.md", ep_dir / "review.md"),
+        ("source-review.json", ep_dir / "source-review.json"),
+        ("metadata.json", ep_dir / "metadata.json"),
+        ("captions.srt", ep_dir / "captions.srt"),
+        ("thumbnail.png", ep_dir / "thumbnail.png"),
         ("lesson.json", lesson_path),
     ]
     existing = [(name, path) for name, path in candidates if path.is_file() and not path.is_symlink()]
@@ -1780,7 +1793,7 @@ def backup_existing_revision(
             "message": "No existing artifacts found to back up.",
             **human_gate_flags(),
         }
-    rev_dir.mkdir(parents=True, exist_ok=True)
+    rev_dir.mkdir(parents=True, exist_ok=False)
     for name, src in existing:
         shutil.copy2(src, rev_dir / name)
         copied.append(name)
@@ -2532,3 +2545,26 @@ def fill_missing_explanations_with_ollama(
         }
     )
     return workspace
+
+
+def review_built_objective(project: Project, series_key: str, episode_id: str) -> dict[str, Any]:
+    """Review the saved preview on a separate HTTP request. Never change the lesson or approval state."""
+    from vlp import source_review
+    from vlp.lesson import Lesson
+
+    series, _ = _resolve_series_and_episode(project, series_key, episode_id)
+    if source_review.mode() == "off":
+        return {"decision": "disabled", "findings": []}
+    lesson_path = series.lesson_path(episode_id)
+    root = series.sources_root
+    try:
+        lesson = Lesson.load(lesson_path)
+        report = source_review.audit(lesson, root)
+        if (Lesson.load(lesson_path).sha256() != lesson.sha256()
+                or report["sources"] != source_review.fingerprint(source_review.inputs(lesson, root), root)):
+            raise PrepWorkspaceError("Preview or sources changed. Rebuild the lesson.", status=409)
+    except PrepWorkspaceError:
+        raise
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
+        raise PrepWorkspaceError("Cannot verify this preview. Check the lesson and its sources.", status=422) from exc
+    return {key: report[key] for key in ("decision", "findings", "mode")}

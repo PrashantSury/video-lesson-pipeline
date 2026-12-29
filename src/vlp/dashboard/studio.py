@@ -499,7 +499,7 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
     except PrepWorkspaceError as exc:
         raise StudioError(exc.message, status=exc.status) from exc
 
-    vid = obj.get("video") or {}
+    vid = obj.get("video_status") or obj.get("video") or {}
     state = str(vid.get("state") or "not_started")
     has_video = bool(vid.get("video_exists")) or (asset_path(series, episode_id, "final.mp4") is not None)
     thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, episode_id, n)), None)
@@ -563,15 +563,15 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         active_idx = max(1, min(len(steps), int(job.get("active_step") or 1))) - 1
         for idx, step in enumerate(steps):
             if idx < active_idx:
-                step["state"] = "done"
+                step["status"] = step["state"] = "done"
             elif idx == active_idx:
-                step["state"] = "running"
+                step["status"] = step["state"] = "running"
                 if job.get("detail"):
-                    step["detail"] = str(job["detail"])
+                    step["note"] = step["detail"] = str(job["detail"])
     return {
         "series": series_key,
         "episode": episode_id,
-        "title": str(obj.get("title") or episode_id),
+        "title": str(obj.get("topic_title") or obj.get("title") or episode_id),
         "code": str(obj.get("objective_id") or episode_id),
         "state": "running" if pipeline_running else state,
         "pipeline_running": pipeline_running,
@@ -591,6 +591,7 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         "thumbnail_url": f"/api/preview/{series_key}/{episode_id}/{thumb}" if thumb else None,
         "missing_count": missing_count,
         "needs_review_count": needs_review_count,
+        "source_review": obj.get("source_review"),
         "recommended_teaching_style": rec["recommended_style"],
         "steps": steps,
         "qa": {
@@ -772,6 +773,18 @@ def run_studio_topic_pipeline(
     except PrepWorkspaceError as exc:
         raise StudioError(exc.message, status=exc.status) from exc
 
+    vid = prepared.get("video_status") or prepared.get("video") or {}
+    if vid.get("protected"):
+        raise StudioError("Protected episode. Create a new revision first.", status=409)
+    backup_info: dict[str, Any] | None = None
+    if vid.get("video_exists") or vid.get("lesson_exists"):
+        try:
+            backup_info = backup_existing_revision(project, series_key, episode_id, reason="studio-" + mode)
+        except (PrepWorkspaceError, OSError) as exc:
+            raise StudioError("Could not back up this revision. Rebuild stopped.", status=409) from exc
+        if not backup_info.get("backed_up"):
+            raise StudioError("No revision saved. Rebuild stopped.", status=409)
+
     summary = prepared.get("status_summary") or {}
     missing_count = int(summary.get("missing") or 0)
 
@@ -810,29 +823,21 @@ def run_studio_topic_pipeline(
             ollama_state = "attention"
             ollama_note = f"{missing_count} field(s) missing (Ollama auto-fill turned off)"
 
-    # Step 3: Backup if regenerating, then unified rebuild
+    # Step 3: Rebuild only after the previous revision has been preserved.
     if _progress_cb is not None:
         _progress_cb(3, "Selecting visuals & building slides…")
-    backup_info: dict[str, Any] | None = None
-    vid = prepared.get("video") or {}
-    if mode == "regenerate" and (vid.get("video_exists") or vid.get("lesson_exists")):
-        try:
-            backup_info = backup_existing_revision(project, series_key, episode_id, reason="studio-regenerate")
-        except PrepWorkspaceError:
-            backup_info = None
-
     rebuilt = False
     rebuild_note = "Waiting for missing explanations"
     try:
-        build_objective_lesson_preview(
+        preview = build_objective_lesson_preview(
             project,
             series_key,
             episode_id,
             force=True,
             teaching_style=teaching_style,
         )
-        rebuilt = True
-        rebuild_note = "Slides, visuals, vector icons & animations built"
+        rebuilt = preview.get("status") == "built" and bool(preview.get("render_eligible"))
+        rebuild_note = str(preview.get("message") or "Lesson preview is incomplete")
     except PrepWorkspaceError as exc:
         rebuild_note = exc.message
 
@@ -849,6 +854,8 @@ def run_studio_topic_pipeline(
     render_note = "Waiting for required lesson text"
     overall_status = "needs_content"
 
+    if not rebuilt:
+        elig = {"eligible": False, "block_reasons": [rebuild_note]}
     if elig.get("eligible") and queue_render_fn is not None:
         queued_run_id, queue_err = queue_render_fn(series_key, episode_id, tts)
         if queued_run_id:
@@ -865,7 +872,7 @@ def run_studio_topic_pipeline(
         render_note = "Lesson ready for video rendering"
         overall_status = "ready"
     else:
-        reasons = elig.get("reasons") or []
+        reasons = elig.get("block_reasons") or elig.get("reasons") or []
         render_state = "attention"
         render_note = str(reasons[0]) if reasons else "Complete missing explanation fields first"
         overall_status = "needs_content"

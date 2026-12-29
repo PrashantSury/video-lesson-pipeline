@@ -1,6 +1,5 @@
 // Teacher-Review & Guided Lesson Preparation Workspace (Milestone 1 Step G).
 // Plain English, non-technical UX. No raw JSON editing. Signoff/Approve stay disabled.
-import {rememberRun} from "./planner.js";
 
 const GUIDED_STEPS = [
   {id: "select_exam", label: "1. Select exam"},
@@ -146,7 +145,7 @@ export function renderOllamaControls(data, handlers = {}) {
   const box = el("div", null, "prep-ollama-controls");
   box.id = "prep-ollama-controls";
   const row = el("div", null, "prep-actions-row");
-  const badge = el("span", "Checking AI providers…", "pill pill-muted");
+  const badge = el("span", "AI providers", "pill pill-muted");
   badge.id = "prep-ollama-status";
   const providerSelect = el("select", null, "select");
   providerSelect.id = "prep-ai-provider";
@@ -245,30 +244,40 @@ export function renderOllamaControls(data, handlers = {}) {
   fillBtn.onclick = () => handlers.onOllamaFill?.({provider: providerSelect.value, model: modelSelect.value});
   draftEvidenceBtn.onclick = () => handlers.onEvidenceDraft?.({provider: providerSelect.value, model: modelSelect.value});
 
-  fetch("/api/ai/status").then(res => res.ok ? res.json() : fetch("/api/ollama/status").then(r => r.json()).then(ol => ({ollama: ol, cloud: {providers: {}}}))).then(status => {
-    ollamaStatus = status.ollama || status || {};
-    cloudProviders = (status.cloud && status.cloud.providers) || {};
-    const models = Array.isArray(ollamaStatus.models) ? ollamaStatus.models : [];
-    modelSelect.replaceChildren();
-    for (const m of models) modelSelect.add(new Option(m === ollamaStatus.recommended_model ? `${m} (recommended)` : m, m));
-    if (ollamaStatus.recommended_model) modelSelect.value = ollamaStatus.recommended_model;
-    const saved = savedAiProvider();
-    if (saved) {
-      providerSelect.value = saved;
-    } else if (cloudProviders.groq?.configured) {
-      providerSelect.value = "groq";
-    } else if (cloudProviders.gemini?.configured) {
-      providerSelect.value = "gemini";
-    } else if (cloudProviders.openrouter?.configured) {
-      providerSelect.value = "openrouter";
-    } else {
-      providerSelect.value = "ollama";
-    }
-    syncUi();
-  }).catch(() => {
-    badge.textContent = "AI status unavailable";
-    badge.className = "pill pill-muted";
-  });
+  const check = el("button", "Check AI providers", "btn");
+  check.type = "button";
+  row.prepend(check);
+  check.onclick = () => {
+    check.disabled = true;
+    badge.textContent = "Checking AI providers…";
+    return fetch("/api/ai/status")
+      .then(res => res.ok ? res.json() : fetch("/api/ollama/status")
+        .then(r => r.json()).then(ollama => ({ollama, cloud: {providers: {}}})))
+      .then(status => {
+        ollamaStatus = status.ollama || status || {};
+        cloudProviders = (status.cloud && status.cloud.providers) || {};
+        const models = Array.isArray(ollamaStatus.models) ? ollamaStatus.models : [];
+        modelSelect.replaceChildren();
+        for (const m of models) modelSelect.add(new Option(m === ollamaStatus.recommended_model ? `${m} (recommended)` : m, m));
+        if (ollamaStatus.recommended_model) modelSelect.value = ollamaStatus.recommended_model;
+        const saved = savedAiProvider();
+        if (saved) {
+          providerSelect.value = saved;
+        } else if (cloudProviders.groq?.configured) {
+          providerSelect.value = "groq";
+        } else if (cloudProviders.gemini?.configured) {
+          providerSelect.value = "gemini";
+        } else if (cloudProviders.openrouter?.configured) {
+          providerSelect.value = "openrouter";
+        } else {
+          providerSelect.value = "ollama";
+        }
+        syncUi();
+      }).catch(() => {
+        badge.textContent = "AI status unavailable";
+        badge.className = "pill pill-muted";
+      }).finally(() => { check.disabled = false; });
+  };
   return box;
 }
 
@@ -594,6 +603,25 @@ export function renderObjectiveDetail(data, handlers = {}) {
     });
   });
 
+  const review = data.source_review;
+  if (review) {
+    const panel = el("details", null, "prep-diag-strip");
+    const issues = review.findings || [];
+    panel.open = issues.length > 0;
+    panel.append(el("summary", review.decision === "stale" ? "Lesson or evidence changed. Run review again." :
+      `Last built lesson · ${review.mode} · ${review.decision} · ${issues.length} exceptions`));
+    panel.append(el("p", "Rebuild and review after editing the template or changing sources.", "prep-note"));
+    for (const issue of issues) {
+      const line = el("div", null, "stat-card");
+      line.append(el("strong", [issue.slide, issue.field, issue.source].filter(Boolean).join(" · ")),
+        el("p", issue.message));
+      if (issue.before) line.append(el("p", "Current — " + issue.before));
+      if (issue.after) line.append(el("p", "Source suggestion — " + issue.after));
+      panel.append(line);
+    }
+    form.append(panel);
+  }
+
   // Diagnostic summary strip inside the editor when issues exist
   if (diagnostics.length) {
     const diagStrip = el("div", null, "prep-diag-strip");
@@ -613,6 +641,20 @@ export function renderObjectiveDetail(data, handlers = {}) {
     form.append(diagStrip);
   }
 
+  const showAll = el("button", "Show all fields", "btn");
+  showAll.type = "button";
+  const resolvedFields = [];
+  let exceptionsOnly = Boolean(review?.findings?.length);
+  function filterFields() {
+    for (const item of resolvedFields) item.hidden = exceptionsOnly;
+    showAll.textContent = exceptionsOnly ? "Show all fields" : "Show exceptions only";
+    showAll.setAttribute("aria-pressed", String(exceptionsOnly));
+  }
+  showAll.onclick = () => {
+    exceptionsOnly = !exceptionsOnly;
+    filterFields();
+  };
+  form.append(showAll);
   let needsAttentionCount = 0;
   const inputs = new Map();
   const initialValues = new Map();
@@ -724,6 +766,9 @@ export function renderObjectiveDetail(data, handlers = {}) {
       const msg = el("p", (fd.severity === "blocking" ? "⚠ Blocking: " : "ℹ Quality: ") + fd.message, "prep-note");
       msg.dataset.diagnosticCode = fd.code || "";
       group.append(msg);
+    }
+    if (!fieldDiags.length && normInit && !["MISSING", "NEEDS_REVIEW", "CONFLICTING"].includes(resolvedStatus)) {
+      resolvedFields.push(group);
     }
     group.append(control);
     form.append(group);
@@ -847,13 +892,14 @@ export function renderObjectiveDetail(data, handlers = {}) {
     form.append(snipDetails);
   }
 
-  const totalIssues = needsAttentionCount + diagBlockingCount + (diagBlockingCount === 0 ? blockingMissingCount : 0);
+  filterFields();
+  const totalIssues = (review?.findings?.length || 0) + needsAttentionCount + diagBlockingCount + (diagBlockingCount === 0 ? blockingMissingCount : 0);
   const summaryText = totalIssues > 0
     ? `Advanced Content Editor (${totalIssues} item(s) need attention${diagWarningCount ? `, ${diagWarningCount} warning(s)` : ""})`
     : diagWarningCount > 0
       ? `Advanced Content Editor (${diagWarningCount} quality warning(s))`
       : "Advanced Content Editor (optional — all fields populated)";
-  if (diagBlockingCount > 0 || blockingMissingCount > 0) {
+  if (review?.findings?.length || diagBlockingCount > 0 || blockingMissingCount > 0) {
     advancedEditor.open = true;
   }
   advancedEditor.append(el("summary", summaryText, "prep-advanced-summary"), form);
@@ -1144,6 +1190,11 @@ export async function showPrep(container, isCurrent, initialKey = "") {
   workspace.append(statusMsg);
   container.replaceChildren(workspace);
 
+  // A deep link already identifies its objective. Fetch in parallel with the selectors.
+  const initialRequest = initialKey.match(/^([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)$/);
+  let prefetched = initialRequest
+    ? fetch(`/api/v2/prep/objective?series=${initialRequest[1]}&episode=${initialRequest[2]}`).catch(() => null)
+    : null;
   let catalog;
   try {
     const res = await fetch("/api/v2/prep/catalog");
@@ -1190,18 +1241,25 @@ export async function showPrep(container, isCurrent, initialKey = "") {
 
   for (const ex of exams) examSelect.add(new Option(ex.label, ex.id));
 
+  let objectiveRequest;
   async function loadObjective(seriesKey, episodeId) {
+    objectiveRequest?.abort();
+    objectiveRequest = new AbortController();
+    const {signal} = objectiveRequest;
     if (!seriesKey || !episodeId) return;
+    previewHost.replaceChildren();
     feedback.textContent = "Loading objective…";
     try {
-      const res = await fetch(`/api/v2/prep/objective?series=${encodeURIComponent(seriesKey)}&episode=${encodeURIComponent(episodeId)}`);
+      const pending = initialKey === seriesKey + "/" + episodeId ? prefetched : null;
+      prefetched = null;
+      const res = (await pending) || await fetch(`/api/v2/prep/objective?series=${encodeURIComponent(seriesKey)}&episode=${encodeURIComponent(episodeId)}`, {signal});
       const data = await res.json();
-      if (!isCurrent()) return;
+      if (signal.aborted || !isCurrent()) return;
       if (!res.ok) throw new Error(data.error || "Could not load objective.");
       feedback.textContent = "";
       renderDetail(data);
     } catch (err) {
-      if (!isCurrent()) return;
+      if (signal.aborted || !isCurrent()) return;
       feedback.textContent = err.message || "Objective unavailable.";
     }
   }
@@ -1406,6 +1464,26 @@ export async function showPrep(container, isCurrent, initialKey = "") {
           }
           card.append(ol);
           previewHost.replaceChildren(card);
+          if (built.status === "blocked") return;
+          const audit = el("div", "Checking the built lesson against mapped sources…", "prep-note");
+          audit.setAttribute("role", "status");
+          card.prepend(audit);
+          try {
+            const response = await fetch("/api/v2/prep/review", {
+              method: "POST",
+              headers: {"Content-Type": "application/json", "X-VLP-Token": csrfToken()},
+              body: JSON.stringify({series: data.series, episode: data.episode_id}),
+            });
+            const report = await response.json();
+            if (!response.ok) throw new Error(report.error);
+            audit.textContent = report.decision === "disabled" ? "Source review disabled" :
+              `Preview source checks · ${report.findings.length} exceptions · final review still required`;
+            for (const issue of report.findings) {
+              audit.append(el("p", [issue.slide, issue.source, issue.message].filter(Boolean).join(" · ")));
+            }
+          } catch (err) {
+            audit.textContent = err.message || "Source check unavailable. Repeat review before production.";
+          }
         }
       },
       async onPreviewUpgrade(opts, resultHost) {
@@ -1459,7 +1537,7 @@ export async function showPrep(container, isCurrent, initialKey = "") {
         });
         const prod = await res.json();
         if (res.ok) {
-          if (prod.run_id) rememberRun(prod.run_id, data.series);
+          if (prod.run_id) (await import("./planner.js")).rememberRun(prod.run_id, data.series);
           const link = el("a", "Open Active Batch →");
           link.href = prod.run_id ? "#batch/" + encodeURIComponent(prod.run_id) : "#batch";
           feedback.replaceChildren(
@@ -1486,6 +1564,7 @@ export async function showPrep(container, isCurrent, initialKey = "") {
     if (preferredEpisode && objs.some(o => o.episode_id === preferredEpisode)) {
       objSelect.value = preferredEpisode;
     }
+    objectiveRequest?.abort();
     if (objs.length) void loadObjective(seriesKey, objSelect.value);
     else detailHost.replaceChildren(el("p", "No syllabus objectives in this series yet.", "stat-card"));
   }

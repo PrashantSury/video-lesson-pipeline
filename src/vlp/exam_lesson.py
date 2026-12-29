@@ -2128,6 +2128,8 @@ def build_syllabus_concept_lesson(
                     "heading": _heading,
                     "source_kind": raw_source_kind,
                     "source_passage": _chunk_text,
+                    **({"provenance": {"supporting_passage": dict(m["supporting_passage_source"])}}
+                       if isinstance(m.get("supporting_passage_source"), dict) else {}),
                     "points": _chunk,
                     "body": _chunk,
                     "narration_is_explanation": True,
@@ -2203,6 +2205,13 @@ def build_syllabus_concept_lesson(
             say.append("MISSING")
         why_steps: list[dict[str, Any]] = []
         quotes = excerpts(raw_source_text, m) if raw_source_text else []
+        from vlp import source_review
+
+        recovered = None
+        if not quotes and raw_source_text and sources_root and ans_valid and ans_verified and source_review.mode() == "enforce":
+            recovered = source_review.recover_evidence(sources_root, m, raw_source_text)
+            if recovered:
+                quotes = [recovered]
         if quotes and ans_valid and ans_verified:
             for number, quote in enumerate(quotes, 1):
                 cue = f"evidence{number}"
@@ -2345,6 +2354,8 @@ def build_syllabus_concept_lesson(
                              tag="स्वतंत्र सराव" if language == "mr" else "Try it yourself")
         if isinstance(m.get("supporting_passage_source"), dict):
             mcq_slide["provenance"] = {"supporting_passage": dict(m["supporting_passage_source"])}
+        if recovered:
+            mcq_slide.setdefault("provenance", {})["automatic_excerpt"] = recovered
         if isinstance(m.get("evidence_draft"), dict):
             mcq_slide.setdefault("provenance", {})["evidence_draft"] = dict(m["evidence_draft"])
         if (m.get("evidence_quote") or m.get("supporting_passage_source")) and sources_root is not None:
@@ -2613,6 +2624,7 @@ def build_syllabus_concept_lesson(
             ),
             "duration_budget": budget,
             "source_inventory": source_inventory,
+            **({"review_sources": template["review_sources"]} if isinstance(template.get("review_sources"), dict) else {}),
             "authoring_mode": "teacher_template",
             "missing_explanations": missing_fields,
             "answer_verification_errors": answer_errors,
@@ -2847,7 +2859,8 @@ def syllabus_source_inventory(
         for path in paths:
             if path.suffix.lower() != ".pdf" or not path.is_file():
                 continue
-            hits = find_pages(pdf_page_texts(path, cache_root, cache_only=not scan_pdfs), terms)
+            pages = pdf_page_texts(path, cache_root) if scan_pdfs else pdf_page_texts(path, cache_root, cache_only=True)
+            hits = find_pages(pages, terms)
             if hits:
                 all_hits.extend(hits)
                 found.append(format_pages(hits) if len(paths) == 1 else f"{path.name}: {format_pages(hits)}")

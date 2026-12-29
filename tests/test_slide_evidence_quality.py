@@ -92,5 +92,9 @@ def test_build_slide_checks_all_why_steps_variants_for_overflow(tmp_path: Path) 
         "cues": {"q": 0.0, "o1": 0.5, "o2": 1.0, "ans": 2.0, "why1": 2.5, "why2": 3.5},
         "timers": [],
     }
-    comp.build_slide(0, timing)
+    built = comp.build_slide(0, timing)
+    banner = next(e for e in built.elements if e.name == "ans")
+    explanation = next(e for e in built.elements if e.name == "why")
+    assert banner.until_cue == explanation.cue == "why1"
+    assert explanation.y + explanation.image(0).height <= 1024
     assert any("why_step 1" in str(o.get("where")) for o in comp.report.overflow)
