@@ -11,6 +11,21 @@ const el = (tag, text, cls) => {
   return node;
 };
 
+function statusPill(text) {
+  const label = String(text || "Planned");
+  const low = label.toLowerCase();
+  const tone = /ready|approved|uploaded|complete|verified|rendered/.test(low) && !/needs|missing|not/.test(low)
+    ? "success"
+    : /fail|block|conflict|error/.test(low)
+      ? "danger"
+      : /needs|draft|missing|review|pending|paused|wait/.test(low)
+        ? "warning"
+        : /running|working|queued/.test(low)
+          ? "info"
+          : "muted";
+  return el("span", label, "pill pill-" + tone);
+}
+
 function openInPrepBtn(series, episode, label = "Open in Lesson Prep") {
   const btn = el("button", label, "btn btn-compact planner-open-prep");
   btn.type = "button";
@@ -1925,7 +1940,8 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     }
     tools.append(rowActions);
     details.append(tools);
-    const state = el("td", row.display_status || row.status, "planner-state");
+    const state = el("td", null, "planner-state");
+    state.append(statusPill(row.display_status || row.status));
     if (row.run_id || row.continue_run) {
       state.append(document.createElement("br"));
       const batch = el("a", "Open batch", "planner-open-batch");
@@ -2116,7 +2132,10 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     head.append(el("strong", row.episode + " · " + (row.topic || "")));
     inspector.append(head);
     const statusText = row.display_status || row.status || "planned";
-    inspector.append(el("p", `Status: ${statusText}` + (row.unit ? ` · ${row.unit}` : ""), "planner-summary"));
+    const statusLine = el("p", null, "planner-summary");
+    statusLine.append(statusPill(statusText));
+    if (row.unit) statusLine.append(document.createTextNode(` · ${row.unit}`));
+    inspector.append(statusLine);
     if (missingParts.length) {
       const box = el("div", null, "planner-inspector-blockers");
       box.append(el("strong", `Blockers (${missingParts.length})`));
