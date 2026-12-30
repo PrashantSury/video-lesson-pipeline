@@ -1071,4 +1071,22 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                                 "blocking",
                                 f"MCQ {sid} missing why_wrong explanation for option {idx}.",
                             ))
+    subject_raw = str(meta.get("subject") or "").strip().lower()
+    is_maths_lesson = subject_raw in {"math", "maths", "mathematics", "गणित"}
+    for sl in slides:
+        if not is_maths_lesson:
+            break
+        stage_key = str(sl.get("stage") or sl.get("section_id") or "").strip().lower()
+        if stage_key != "concept":
+            continue
+        vap = sl.get("visual_asset_plan")
+        selected = str(vap.get("selected_source") or "") if isinstance(vap, Mapping) else ""
+        if selected not in {"code_diagram", "textbook_crop"}:
+            sid = str(sl.get("id") or "?")
+            findings.append(Finding(
+                "missing_math_diagram",
+                "review",
+                f"Maths concept slide {sid} has no diagram or verified crop "
+                f"(selected_source={selected or 'none'}).",
+            ))
     return findings

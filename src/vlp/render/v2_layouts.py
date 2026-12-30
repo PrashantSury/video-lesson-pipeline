@@ -275,11 +275,17 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
 
     elif kind == "place_value":
         num = abs(int(spec.get("number", 1234)))
+        if num > 999999:
+            raise ValueError(f"place_value supports numbers 0..999999, got {num}")
         digits = list(str(num))
-        lang = str(spec.get("language") or "en")
-        names_mr = ["एकक", "दशक", "शतक", "हजार", "द.ह."]
-        names_en = ["O", "T", "H", "Th", "TTh"]
-        col_names = list(reversed((names_mr if lang == "mr" else names_en)[:len(digits)]))
+        lang = str(spec.get("language") or "en").strip().lower()[:2]
+        pv_names: dict[str, list[str]] = {
+            "mr": ["एकक", "दशक", "शतक", "हजार", "द.ह.", "लक्ष"],
+            "hi": ["इकाई", "दहाई", "सैकड़ा", "हज़ार", "द.ह.", "लाख"],
+            "en": ["O", "T", "H", "Th", "TTh", "L"],
+        }
+        names = pv_names.get(lang, pv_names["en"])
+        col_names = list(reversed(names[:len(digits)]))
         cols = len(digits)
         pad_x = 24
         gap = 10
@@ -289,15 +295,23 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
         hdr_h = 54
         cell_y = hdr_y + hdr_h + 10
         cell_h = 110
-        palette = [accent, hi_col, ok_col, th.colour("red"), accent]
+        palette = [accent, hi_col, ok_col, th.colour("red"), accent, hi_col]
         for i, (cname, ch) in enumerate(zip(col_names, digits, strict=True)):
             cx = pad_x + i * (col_w + gap)
             cc = palette[i % len(palette)]
             shapes.rrect(im, (cx, hdr_y, cx + col_w, hdr_y + hdr_h), 12, fill=(*cc, 230))
-            ctx.book.get(24, bold=True).draw(im, (cx + col_w / 2, hdr_y + hdr_h / 2), cname, _contrast_ink(cc), "mm")
+            hf, hl, _ = fit(
+                ctx.book, cname, max(16.0, col_w - 8.0), hdr_h - 8.0, 24,
+                max_lines=1, where="v2-pv-header",
+            )
+            hf.draw(im, (cx + col_w / 2, hdr_y + hdr_h / 2), hl[0], _contrast_ink(cc), "mm")
             cfill, cborder = _surface(th, cc, tint=0.14)
             shapes.rrect(im, (cx, cell_y, cx + col_w, cell_y + cell_h), 14, fill=(*cfill, 245), outline=(*cborder, 220), width=3)
-            ctx.book.get(48, bold=True).draw(im, (cx + col_w / 2, cell_y + cell_h / 2), ch, ink, "mm")
+            df, dl, _ = fit(
+                ctx.book, ch, max(16.0, col_w - 8.0), cell_h - 12.0, 48,
+                max_lines=1, where="v2-pv-digit",
+            )
+            df.draw(im, (cx + col_w / 2, cell_y + cell_h / 2), dl[0], ink, "mm")
         # Expanded form footer bar
         parts = []
         for idx_d, ch in enumerate(digits):

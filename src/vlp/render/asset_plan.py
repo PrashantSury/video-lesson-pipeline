@@ -7,6 +7,7 @@ visual panel. Anything missing or unreadable falls back to the themed contextual
 
 from __future__ import annotations
 
+import logging
 import math
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from vlp.render import shapes
 from vlp.render.icons import ICON_KEYS, draw_icon
 from vlp.render.layouts import Element
+
+logger = logging.getLogger(__name__)
 
 PANEL_NAMES = ("v2-callout", "v2-diagram")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
@@ -275,13 +278,22 @@ def apply_visual_asset_plan(slide: dict[str, Any], elements: list[Element], ctx:
         return elements
     th = ctx.theme
 
+    sid = str(slide.get("id") or "?")
     if source == "textbook_crop":
         path = resolve_crop_file(plan, lesson_path)
         crop = _load_crop(path) if path is not None else None
         if crop is None:
+            logger.warning(
+                "Dropped textbook_crop on slide %s: crop image missing or unreadable (path=%s).",
+                sid, path,
+            )
             return elements  # safe fallback: themed contextual layout
         box = _panel_box(elements, float(ctx.width), float(th.H), float(th.X0))
         if not _fits_without_overlap(elements, box):
+            logger.warning(
+                "Dropped textbook_crop on slide %s: visual panel does not fit without overlapping content.",
+                sid,
+            )
             return elements  # no free visual panel: keep the contextual layout, never overlap text
         x, y, w, h = box
         panel = _framed(crop, int(w), int(h))
@@ -295,13 +307,25 @@ def apply_visual_asset_plan(slide: dict[str, Any], elements: list[Element], ctx:
         return elements  # already drawn by the contextual layout from visual_intent.diagram_spec
     box = _panel_box(elements, float(ctx.width), float(th.H), float(th.X0))
     if not _fits_without_overlap(elements, box):
+        logger.warning(
+            "Dropped code_diagram (kind=%s) on slide %s: visual panel does not fit without overlapping content.",
+            spec.get("kind"), sid,
+        )
         return elements
     x, y, w, h = box
     try:
         diagram = render_plan_diagram(plan, int(w), int(h), ctx)
-    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+    except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        logger.warning(
+            "Dropped code_diagram (kind=%s) on slide %s: render failed (%s).",
+            spec.get("kind"), sid, exc,
+        )
         diagram = None
     if diagram is None:
+        logger.warning(
+            "Dropped code_diagram (kind=%s) on slide %s: renderer returned no image.",
+            spec.get("kind"), sid,
+        )
         return elements
     kept = [el for el in elements if el.name not in PANEL_NAMES]
     return [*kept, Element("vap-code-diagram", None, x, y, lambda _v: diagram, anim=True)]

@@ -23,6 +23,7 @@ dependencies, zero AI image generation.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -456,6 +457,43 @@ def plan_slide_visual_asset(
 
 
 _PAIR_SPLIT_RE_SEPS: tuple[str, ...] = ("×", "→", "->", "—", "–", ":")
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_LIST_PREFIX_RE = re.compile(r"^\s*\(?[0-9०-९]+\s*[.):]\s+")
+_GROUPED_INT_RE = re.compile(r"(?<![0-9.])\d{1,3}(?:,\d{2,3})+(?![0-9.])|(?<![0-9.])\d+(?![0-9.])")
+_PLACE_VALUE_TITLES: dict[str, str] = {
+    "mr": "स्थानिक किंमत: {num}",
+    "hi": "स्थानीय मान: {num}",
+    "en": "Place Value: {num}",
+}
+
+
+def _first_place_value_number(template: Mapping[str, Any]) -> int | None:
+    """Extract the first suitable multi-digit integer (10..999999) from template.examples.items.
+
+    Normalizes Devanagari digits and comma grouping, ignores list/option numbering prefixes,
+    and never invents numbers.
+    """
+    ex = template.get("examples")
+    items = ex.get("items") if isinstance(ex, Mapping) else None
+    if not isinstance(items, list):
+        return None
+    for raw in items:
+        if not isinstance(raw, str):
+            continue
+        txt = raw.strip()
+        if not txt or txt.upper() == "MISSING":
+            continue
+        txt = _LIST_PREFIX_RE.sub("", txt)
+        normalized = txt.translate(_DEVANAGARI_DIGITS)
+        for match in _GROUPED_INT_RE.finditer(normalized):
+            digits_only = match.group(0).replace(",", "")
+            try:
+                value = int(digits_only)
+            except ValueError:
+                continue
+            if 10 <= value <= 999999:
+                return value
+    return None
 
 
 def _first_example_pair(template: Mapping[str, Any]) -> tuple[str, str] | None:
@@ -540,6 +578,19 @@ def auto_concept_diagrams(
                     },
                 }
             }
+    if fam == "number_system":
+        pv_num = _first_place_value_number(template)
+        if pv_num is not None:
+            lang_key = (language or "en").strip().lower()[:2]
+            title_tmpl = _PLACE_VALUE_TITLES.get(lang_key, _PLACE_VALUE_TITLES["en"])
+            return {
+                "concept": {
+                    "kind": "place_value",
+                    "title": title_tmpl.format(num=pv_num),
+                    "params": {"number": pv_num},
+                }
+            }
+        return {}
     return {}
 
 
