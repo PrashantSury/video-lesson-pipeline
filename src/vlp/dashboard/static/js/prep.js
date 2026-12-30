@@ -1484,10 +1484,22 @@ export async function showPrep(container, isCurrent, initialKey = "") {
             });
             const report = await response.json();
             if (!response.ok) throw new Error(report.error);
-            audit.textContent = report.decision === "disabled" ? "Source review disabled" :
-              `Preview source checks · ${report.findings.length} exceptions · final review still required`;
-            for (const issue of report.findings) {
-              audit.append(el("p", [issue.slide, issue.source, issue.message].filter(Boolean).join(" · ")));
+            audit.replaceChildren();
+            if (report.decision === "disabled") {
+              audit.append(el("small", "Source review disabled"));
+            } else {
+              const count = Array.isArray(report.findings) ? report.findings.length : 0;
+              audit.append(el("small", count
+                ? `Final human review still required before publishing (${count} background note${count === 1 ? "" : "s"}).`
+                : "Source checks look clean — final human review still required before publishing."));
+              if (count) {
+                const tech = el("details", null, "prep-tech-details");
+                tech.append(el("summary", `Technical details (${count} source check${count === 1 ? "" : "s"} — optional)`));
+                for (const issue of report.findings) {
+                  tech.append(el("p", [issue.slide, issue.source, issue.message].filter(Boolean).join(" · ")));
+                }
+                audit.append(tech);
+              }
             }
           } catch (err) {
             audit.textContent = err.message || "Source check unavailable. Repeat review before production.";
