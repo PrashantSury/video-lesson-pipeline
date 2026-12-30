@@ -445,6 +445,61 @@ class ClearSky(StudyTheme):
 
 
 @register_theme
+class LightWhiteboard(ChaiTheme):
+    """Bright notebook grid-paper whiteboard with cheerful yellow/sky-blue accents and crisp dark ink."""
+
+    name = "light_whiteboard"
+    mode = "light"
+    vibe = "Bright grid-paper whiteboard with bold dark ink, sunny amber and sky-blue accents"
+    best_for = "Class 4-8 scholarship, maths, and IQ lessons with high visual clarity"
+    font_theme = "chai_hybrid"
+    palette = replace(
+        LIGHT,
+        name="light_whiteboard",
+        bg=hex2rgb("#FFFDF7"),
+        head=hex2rgb("#0F172A"),
+        body=hex2rgb("#1E293B"),
+        chip_text=hex2rgb("#0F172A"),
+        chip_stroke=hex2rgb("#F59E0B"),
+        muted=hex2rgb("#475569"),
+        cream=hex2rgb("#FEF3C7"),
+        pill_fill=hex2rgb("#FEF3C7"),
+        accent_line=hex2rgb("#F59E0B"),
+        prog=hex2rgb("#0284C7"),
+        track=hex2rgb("#E2E8F0"),
+        tip_fill=(*hex2rgb("#FEF3C7"), 210),
+        tip_stroke=hex2rgb("#D97706"),
+        card_fill=hex2rgb("#FFFFFF"),
+        card_stroke=hex2rgb("#0F172A"),
+        colours={
+            **LIGHT.colours,
+            "black": hex2rgb("#0F172A"),
+            "blue": hex2rgb("#0284C7"),
+            "orange": hex2rgb("#D97706"),
+            "green": hex2rgb("#15803D"),
+            "red": hex2rgb("#DC2626"),
+        },
+        timer={
+            "fill": hex2rgb("#FFFFFF"),
+            "outline": hex2rgb("#0284C7"),
+            "pie": hex2rgb("#BAE6FD"),
+            "text": hex2rgb("#0F172A"),
+        },
+    )
+
+    def canvas(self, w: int, h: int) -> Image.Image:
+        im = Image.new("RGB", (w, h), self.palette.bg)
+        d = ImageDraw.Draw(im)
+        grid = hex2rgb("#EFECE2")
+        step = 48
+        for gx in range(0, w, step):
+            d.line([(gx, 0), (gx, h)], fill=grid, width=1)
+        for gy in range(0, h, step):
+            d.line([(0, gy), (w, gy)], fill=grid, width=1)
+        return im
+
+
+@register_theme
 class LilacNotes(StudyTheme):
     name = "lilac_notes"
     mode = "light"
