@@ -21,15 +21,7 @@ import pytest
 
 from vlp.dashboard.app import create_server
 from vlp.dashboard.edit_persistence import EditLedger, reapply_manual_edits
-from vlp.dashboard.slide_editor import (
-    SlideEditConflictError,
-    SlideFieldValidationError,
-    SlideReadOnlyError,
-    SlideStructuralChangeError,
-    compute_lesson_fingerprints,
-    compute_lesson_revision,
-)
-from vlp.dashboard.sprint17_workflow import (
+from vlp.dashboard.editor_workflow import (
     WorkflowPathError,
     apply_quick_action_workflow,
     default_ledger_path,
@@ -38,6 +30,14 @@ from vlp.dashboard.sprint17_workflow import (
     recover_lesson_cache_workflow,
     resolve_workspace_lesson_path,
     save_slide_edit_workflow,
+)
+from vlp.dashboard.slide_editor import (
+    SlideEditConflictError,
+    SlideFieldValidationError,
+    SlideReadOnlyError,
+    SlideStructuralChangeError,
+    compute_lesson_fingerprints,
+    compute_lesson_revision,
 )
 
 CLI_PATTERNS = ("vlp ", "python -m", "pytest ", "git ", "pip install", "npm ", "curl ")
@@ -945,7 +945,7 @@ def test_sprint17_adds_zero_new_third_party_dependencies() -> None:
         repo_root / "src/vlp/dashboard/edit_persistence.py",
         repo_root / "src/vlp/dashboard/slide_quick_actions.py",
         repo_root / "src/vlp/dashboard/coverage_workspace.py",
-        repo_root / "src/vlp/dashboard/sprint17_workflow.py",
+        repo_root / "src/vlp/dashboard/editor_workflow.py",
     ]
     for mod in sprint17_modules:
         src = mod.read_text(encoding="utf-8").lower()

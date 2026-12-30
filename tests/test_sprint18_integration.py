@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from vlp import sprint18_release_readiness as rr
 from vlp.lessons import exam_reconciliation as er
 from vlp.qa import production_readiness as pr
 from vlp.qa import quality_regression_matrix as qm
+from vlp.qa import release_packet as rr
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GATES = qm.GATE_IDS
@@ -570,8 +570,8 @@ def test_digest_changes_when_owner_decision_changes(security_ok, backup_ok):
 def test_sprint18_adds_zero_new_third_party_dependencies():
     allowed_third_party = {"yaml", "PIL", "numpy", "filelock", "platformdirs"}
     stdlib = set(sys.stdlib_module_names)
-    for rel in ("src/vlp/sprint18_release_readiness.py", "src/vlp/exam_reconciliation.py",
-                "src/vlp/quality_regression_matrix.py", "src/vlp/production_readiness.py"):
+    for rel in ("src/vlp/qa/release_packet.py", "src/vlp/lessons/exam_reconciliation.py",
+                "src/vlp/qa/quality_regression_matrix.py", "src/vlp/qa/production_readiness.py"):
         tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             names = []
@@ -581,7 +581,7 @@ def test_sprint18_adds_zero_new_third_party_dependencies():
                 names = [node.module.split(".")[0]]
             for name in names:
                 assert name in stdlib or name == "vlp" or name in allowed_third_party, f"{rel}: {name}"
-    src = (REPO_ROOT / "src/vlp/sprint18_release_readiness.py").read_text(encoding="utf-8").lower()
+    src = (REPO_ROOT / "src/vlp/qa/release_packet.py").read_text(encoding="utf-8").lower()
     for forbidden in ("import openai", "import anthropic", "google.genai", "import requests", "httpx"):
         assert forbidden not in src
 

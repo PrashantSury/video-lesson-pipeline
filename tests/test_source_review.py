@@ -186,7 +186,7 @@ def test_ai_cannot_clear_missing_evidence(tmp_path, monkeypatch):
 
 
 def test_manifest_option_numbers_not_taught_as_facts(tmp_path):
-    from vlp.sprint16_wiring import _collect_displayed_text
+    from vlp.qa.timeline_qa_adapter import _collect_displayed_text
 
     lesson = Lesson(tmp_path / "lesson.json", {"slides": [
         {"kind": "mcq", "options": ["Two", "Three", "Four"], "answer": 2},

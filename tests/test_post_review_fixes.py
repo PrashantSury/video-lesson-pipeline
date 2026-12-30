@@ -11,8 +11,8 @@ import pytest
 
 from test_sprint17_integration import _legacy_lesson
 from vlp.dashboard import themes
+from vlp.dashboard.editor_workflow import save_slide_edit_workflow
 from vlp.dashboard.slide_editor import compute_lesson_revision
-from vlp.dashboard.sprint17_workflow import save_slide_edit_workflow
 from vlp.lessons.objective_ledger import LedgerError, ObjectiveEntry, ObjectiveLedger
 
 

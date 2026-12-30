@@ -730,7 +730,7 @@ class Pipeline:
         tts = TTS(self.project.output_dir / ".cache" / "tts", self.tts_provider)
         clips = {k: (customs[i.id]["frames"], read_wav(chunks.custom_dir(cdir) / f"{i.id}.wav"))
                  for k, i in enumerate(infos) if i.id in customs}
-        from vlp.sprint16_wiring import build_lesson_cues_summary
+        from vlp.qa.timeline_qa_adapter import build_lesson_cues_summary
         timeline, voice = build_timeline(lesson, style, tts, clips)
         atomic_write_json(work / "timeline.json", timeline)
         cues_summary = build_lesson_cues_summary(lesson, timeline, style, theme)

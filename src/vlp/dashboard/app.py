@@ -35,6 +35,15 @@ from vlp.dashboard.batches import (
     load_bulk_prep_status,
     prepare_series_batch,
 )
+from vlp.dashboard.editor_workflow import (
+    WorkflowPathError,
+    apply_quick_action_workflow,
+    get_coverage_workspace_payload,
+    load_lesson_editor_payload,
+    rerender_dirty_chunks_workflow,
+    resolve_workspace_lesson_path,
+    save_slide_edit_workflow,
+)
 from vlp.dashboard.generation_jobs import GenerationStore, public_job
 from vlp.dashboard.inputs import resume_selection
 from vlp.dashboard.lesson_form import is_untouched_draft
@@ -112,15 +121,6 @@ from vlp.dashboard.source_jobs import (
     source_record,
     upload_limit,
     validate_pdf,
-)
-from vlp.dashboard.sprint17_workflow import (
-    WorkflowPathError,
-    apply_quick_action_workflow,
-    get_coverage_workspace_payload,
-    load_lesson_editor_payload,
-    rerender_dirty_chunks_workflow,
-    resolve_workspace_lesson_path,
-    save_slide_edit_workflow,
 )
 from vlp.dashboard.studio import (
     StudioError,

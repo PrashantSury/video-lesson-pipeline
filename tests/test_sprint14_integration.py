@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from vlp.lessons.objective_ledger import LedgerError, ObjectiveLedger
-from vlp.sprint14_pipeline import normalize_medium, run_objective, run_objectives, strategy_input_from_spec
+from vlp.lessons.objective_pipeline import normalize_medium, run_objective, run_objectives, strategy_input_from_spec
 
 SYL = {"source_id": "syl-2025", "verified": True,
        "units": [{"unit_id": "sy-1", "title": "Objective", "text": "scope line"}]}

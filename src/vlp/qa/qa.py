@@ -295,7 +295,7 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
             warnings.append({"check": "duration_note", "detail": note})
         elif long_warn and long_warn not in existing_details:
             warnings.append({"check": "duration_note", "detail": long_warn})
-    from vlp.sprint16_wiring import run_v2_qa_checks
+    from vlp.qa.timeline_qa_adapter import run_v2_qa_checks
 
     v2_qa = run_v2_qa_checks(ep_dir, lesson, style)
     res["_v2_qa"] = v2_qa

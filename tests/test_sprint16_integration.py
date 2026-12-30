@@ -13,9 +13,8 @@ from typing import Any
 import pytest
 
 from test_sprint16_voice_sync_qa import CASES, write_wav
-from vlp import sprint16_render_pipeline as s16
-from vlp.sprint15_visual_pipeline import build_lesson_visual_plan
-from vlp.sprint16_render_pipeline import (
+from vlp.visuals import render_plan as s16
+from vlp.visuals.render_plan import (
     ChunkRenderPlan,
     LessonRenderPlan,
     RenderPipelineError,
@@ -26,6 +25,7 @@ from vlp.sprint16_render_pipeline import (
 )
 from vlp.visuals.timeline_cues import diff_changed_chunks
 from vlp.visuals.visual_assets import AssetRecord, CropBounds, VisualAssetRegistry
+from vlp.visuals.visual_planner import build_lesson_visual_plan
 
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 FP_FIELDS = ("chunk_id", "scene_digest", "asset_digest", "cue_digest", "renderer_digest", "config_digest",

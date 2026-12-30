@@ -8,12 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from vlp.config import DEFAULT_STYLE
-from vlp.dashboard.sprint17_workflow import (
+from vlp.dashboard.editor_workflow import (
     rerender_dirty_chunks_workflow,
     save_slide_edit_workflow,
 )
 from vlp.lessons.lesson import Lesson
-from vlp.sprint16_wiring import build_lesson_cues_summary, parse_srt_cues, run_v2_qa_checks
+from vlp.qa.timeline_qa_adapter import build_lesson_cues_summary, parse_srt_cues, run_v2_qa_checks
 
 
 def _write_tone_wav(path: Path, duration_s: float = 1.5, freq_hz: float = 440.0, sr: int = 16000) -> None:

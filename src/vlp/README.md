@@ -38,7 +38,6 @@ sources/ (PDFs, syllabi, answer keys, teacher edits)
 | `subject_strategies/` | Subject-specific authoring strategies |
 
 ## Migration status
-- **Done:** `README.md`, `ai/`, `audio/`, `figures/`, `qa/`, `delivery/`, `visuals/`, `sources/`, `lessons/` (branch `refactor/vlp-folder-layout`)
-- **Remaining optional follow-up:** rename the 6 `sprint*` modules to domain names after reviewing the zero-caller facades.
+- **Done:** `README.md`, `ai/`, `audio/`, `figures/`, `qa/`, `delivery/`, `visuals/`, `sources/`, `lessons/`, plus renamed all 6 `sprint*` modules to domain names (branch `refactor/vlp-folder-layout`).
 - **Retained pending review (0 callers in `src/vlp/`, still imported by tests):**
-  `lesson_segmentation.py`, `practice.py`, `sprint15_visual_pipeline.py`, `sprint16_render_pipeline.py`, `sprint18_release_readiness.py`.
+  `lessons/lesson_segmentation.py`, `lessons/practice.py`, `visuals/visual_planner.py`, `visuals/render_plan.py`, `qa/release_packet.py`.

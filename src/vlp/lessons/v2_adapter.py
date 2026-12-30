@@ -20,8 +20,8 @@ from vlp.audio.marathi_numbers import spell_digits
 from vlp.lessons.depth_profiles import DEFAULT_DEPTH_PROFILE, normalize_depth_profile
 from vlp.lessons.exam_outline import Outline, order_generated_options
 from vlp.lessons.lesson import PEDAGOGY_STAGES
+from vlp.lessons.objective_pipeline import ObjectiveOutcome, run_objective
 from vlp.lessons.teaching import classify as classify_slide
-from vlp.sprint14_pipeline import ObjectiveOutcome, run_objective
 
 log = logging.getLogger(__name__)
 

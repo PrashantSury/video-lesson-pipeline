@@ -294,7 +294,7 @@ def set_lesson_theme(project: Project, series_key: str, ep_id: str, theme_name: 
     except (OSError, ValueError):
         pass
     # Serialize with guarded slide-editor saves so neither write overwrites the other.
-    from vlp.dashboard.sprint17_workflow import lesson_write_lock
+    from vlp.dashboard.editor_workflow import lesson_write_lock
 
     with lesson_write_lock():
         return _set_lesson_theme_locked(project, series, series_key, ep_id, cleaned)

@@ -21,11 +21,11 @@ from pathlib import Path
 import pytest
 
 from vlp.config import Project
-from vlp.dashboard.slide_editor import compute_lesson_revision
-from vlp.dashboard.sprint17_workflow import (
+from vlp.dashboard.editor_workflow import (
     rerender_dirty_chunks_workflow,
     save_slide_edit_workflow,
 )
+from vlp.dashboard.slide_editor import compute_lesson_revision
 from vlp.lessons.exam_lesson import (
     build_exam_lesson,
     build_syllabus_concept_lesson,
@@ -34,8 +34,8 @@ from vlp.lessons.exam_lesson import (
 )
 from vlp.lessons.lesson import PEDAGOGY_STAGES, Lesson, LessonError
 from vlp.pipeline import Pipeline
+from vlp.qa.timeline_qa_adapter import run_v2_qa_checks
 from vlp.sources.source_mode import SOURCE_MODES
-from vlp.sprint16_wiring import run_v2_qa_checks
 
 REPO = Path(__file__).resolve().parents[1]
 
