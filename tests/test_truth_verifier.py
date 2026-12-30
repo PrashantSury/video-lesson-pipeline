@@ -1,0 +1,84 @@
+"""Tests for unified cross-subject Layer 1 truth_verifier.py."""
+
+from __future__ import annotations
+
+from vlp.qa.educational_qa import check_lesson_structure_and_explanations
+from vlp.qa.truth_verifier import verify_slide_truth_all_subjects
+
+
+def test_universal_mcq_checks_apply_to_all_subjects() -> None:
+    dup = {
+        "id": "sci-1",
+        "kind": "mcq",
+        "q": "Which gas do plants absorb?",
+        "options": ["CO2", "Oxygen", "CO2", "Nitrogen"],
+        "answer": 1,
+    }
+    res_dup = verify_slide_truth_all_subjects(dup, subject="science", language="en")
+    assert res_dup["status"] == "error_blocked"
+    assert any(e["code"] == "mcq_duplicate_options" for e in res_dup["errors"])
+
+    bad_ww = {
+        "id": "hist-1",
+        "kind": "mcq",
+        "q": "Capital of Maharashtra?",
+        "options": ["Mumbai", "Pune"],
+        "answer": 1,
+        "why_wrong": {"1": "Incorrect explanation targeting the right option."},
+    }
+    res_ww = verify_slide_truth_all_subjects(bad_ww, subject="history", language="en")
+    assert res_ww["status"] == "error_blocked"
+    assert any(e["code"] == "mcq_why_wrong_targets_answer" for e in res_ww["errors"])
+
+
+def test_language_antonym_and_passage_quote_checks() -> None:
+    bad_ant = {
+        "id": "mr-1",
+        "kind": "mcq",
+        "q": "'दिवस' चा विरुद्धार्थी शब्द कोणता?",
+        "options": ["दिवस", "रात्र", "सकाळ", "संध्याकाळ"],
+        "answer": 1,
+    }
+    res_ant = verify_slide_truth_all_subjects(bad_ant, subject="marathi", language="mr")
+    assert res_ant["status"] == "error_blocked"
+    assert any(e["code"] == "lang_antonym_identical_pair" for e in res_ant["errors"])
+
+    bad_quote = {
+        "id": "en-1",
+        "kind": "mcq",
+        "q": "Which line shows kindness?",
+        "options": ["A", "B"],
+        "answer": 1,
+        "evidence_quote": "She shared her umbrella.",
+        "source_excerpt": "He ran across the sunny park.",
+    }
+    res_q = verify_slide_truth_all_subjects(bad_quote, subject="english", language="en")
+    assert res_q["status"] == "needs_review"
+    assert any(e["code"] == "lang_quote_not_in_passage" for e in res_q["errors"])
+
+
+def test_iq_number_series_and_maths_arithmetic() -> None:
+    bad_iq = {
+        "id": "iq-1",
+        "kind": "mcq",
+        "q": "Complete the series: 2, 5, 8, 11, ?",
+        "options": ["13", "14", "15", "16"],
+        "answer": 1,
+    }
+    res_iq = verify_slide_truth_all_subjects(bad_iq, subject="iq", language="en")
+    assert res_iq["status"] == "error_blocked"
+    assert any(e["code"] == "iq_number_series_mismatch" for e in res_iq["errors"])
+
+    ok_iq = {**bad_iq, "answer": 2}
+    assert verify_slide_truth_all_subjects(ok_iq, subject="iq", language="en")["status"] == "rule_verified"
+
+    bad_arith = {
+        "id": "m-1",
+        "kind": "mcq",
+        "q": "१२ × ५ = ?",
+        "options": ["50", "60", "55", "65"],
+        "answer": 1,
+    }
+    lesson = {"id": "ex", "language": "mr", "meta": {"subject": "maths"}, "slides": [bad_arith]}
+    findings = check_lesson_structure_and_explanations(lesson)
+    assert any(f.code == "mcq_arithmetic_mismatch" and f.severity == "blocking" for f in findings)

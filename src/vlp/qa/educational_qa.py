@@ -1116,16 +1116,16 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                 f"Maths concept slide {sid} has no diagram or verified crop "
                 f"(selected_source={selected or 'none'}).",
             ))
-    from vlp.qa.math_verifier import verify_mcq_math
+    from vlp.qa.truth_verifier import verify_slide_truth_all_subjects
 
     lesson_lang = str(lesson.get("language") or "mr")
+    lesson_subj = str(meta.get("subject") or "")
     for sl in slides:
-        if str(sl.get("kind") or "") != "mcq":
-            continue
-        _checks, math_errors, _expected = verify_mcq_math(
+        res = verify_slide_truth_all_subjects(
             sl,
+            subject=str(sl.get("subject") or lesson_subj),
             language=str(sl.get("language") or lesson_lang),
         )
-        for err in math_errors:
-            findings.append(Finding(err.code, "blocking", err.message))
+        for err in res.get("errors") or []:
+            findings.append(Finding(str(err["code"]), str(err.get("severity") or "blocking"), str(err["message"])))
     return findings

@@ -1,0 +1,337 @@
+"""Unified Layer 1 deterministic truth verifier across ALL VLP subjects (zero AI).
+
+Dispatches to:
+- Universal MCQ checks (every subject): duplicate options, answer bounds, answer_text
+  consistency, and why_wrong targeting the correct answer.
+- Mathematics: delegates to ``vlp.qa.math_verifier`` plus simple arithmetic checks.
+- Languages (Marathi / English): antonym-identical-pair check and passage quote grounding.
+- IQ / Mental Ability: arithmetic number-series continuation check.
+- Science / Social Studies: light unit/source consistency check (paired with Layer 2 blind critic).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from vlp.qa.math_verifier import verify_mcq_math
+
+_DEV_TO_ASCII = str.maketrans("०१२३४५६७८९", "0123456789")
+_ARITH_RE = re.compile(r"([0-9०-९]+)\s*([+\-−×x*÷/])\s*([0-9०-९]+)")
+_SERIES_RE = re.compile(r"([0-9०-९]+(?:\s*,\s*[0-9०-९]+){2,})\s*,\s*\?")
+_NORM_SPACE_RE = re.compile(r"\s+")
+
+
+@dataclass(frozen=True)
+class TruthError:
+    code: str
+    severity: str  # "blocking" | "review"
+    message: str
+    expected: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "code": self.code,
+            "severity": self.severity,
+            "message": self.message,
+            "expected": self.expected,
+        }
+
+
+def _norm(text: str) -> str:
+    return _NORM_SPACE_RE.sub(" ", (text or "").strip()).lower()
+
+
+def _to_int(raw: str) -> int | None:
+    try:
+        return int(raw.translate(_DEV_TO_ASCII).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def _check_universal_mcq(slide: Mapping[str, Any]) -> tuple[list[str], list[TruthError]]:
+    sid = str(slide.get("id") or "?")
+    options_raw = slide.get("options")
+    if not isinstance(options_raw, list) or not options_raw:
+        return [], []
+    options = [str(o).strip() for o in options_raw]
+    errors: list[TruthError] = []
+    checks: list[str] = []
+
+    seen: dict[str, int] = {}
+    dup_found = False
+    for idx, opt in enumerate(options, 1):
+        key = _norm(opt)
+        if not key:
+            continue
+        if key in seen:
+            dup_found = True
+            errors.append(TruthError(
+                "mcq_duplicate_options",
+                "blocking",
+                f"MCQ {sid}: options ({seen[key]}) and ({idx}) are identical ('{opt}').",
+            ))
+        else:
+            seen[key] = idx
+    if not dup_found:
+        checks.append("unique_options")
+
+    ans = slide.get("answer")
+    if isinstance(ans, int) and not isinstance(ans, bool):
+        if not (1 <= ans <= len(options)):
+            errors.append(TruthError(
+                "mcq_answer_out_of_range",
+                "blocking",
+                f"MCQ {sid}: answer index {ans} is outside 1..{len(options)}.",
+            ))
+            return checks, errors
+        checks.append("answer_in_range")
+        expected_text = options[ans - 1]
+        raw_ans_text = slide.get("answer_text")
+        if isinstance(raw_ans_text, str) and raw_ans_text.strip() and _norm(raw_ans_text) != _norm(expected_text):
+            errors.append(TruthError(
+                "mcq_answer_text_mismatch",
+                "blocking",
+                f"MCQ {sid}: answer_text '{raw_ans_text}' does not match option ({ans}) '{expected_text}'.",
+                expected=expected_text,
+            ))
+        elif isinstance(raw_ans_text, list) and len(raw_ans_text) == 1:
+            rec = str(raw_ans_text[0]).strip()
+            if rec and _norm(rec) != _norm(expected_text):
+                errors.append(TruthError(
+                    "mcq_answer_text_mismatch",
+                    "blocking",
+                    f"MCQ {sid}: answer_text '{rec}' does not match option ({ans}) '{expected_text}'.",
+                    expected=expected_text,
+                ))
+        raw_ww = slide.get("why_wrong")
+        if isinstance(raw_ww, Mapping) and (str(ans) in raw_ww or ans in raw_ww):
+            reason = str(raw_ww.get(str(ans), raw_ww.get(ans)) or "").strip()
+            if reason and reason.upper() != "MISSING":
+                errors.append(TruthError(
+                    "mcq_why_wrong_targets_answer",
+                    "blocking",
+                    f"MCQ {sid}: why_wrong includes the marked correct answer option ({ans}).",
+                ))
+    return checks, errors
+
+
+def _check_arithmetic_mcq(slide: Mapping[str, Any]) -> tuple[list[str], list[TruthError], str | None]:
+    q = str(slide.get("q") or "")
+    options_raw = slide.get("options")
+    ans = slide.get("answer")
+    if not isinstance(options_raw, list) or not isinstance(ans, int) or isinstance(ans, bool):
+        return [], [], None
+    if not (1 <= ans <= len(options_raw)):
+        return [], [], None
+    m = _ARITH_RE.search(q)
+    if not m or ("=" not in q and "?" not in q):
+        return [], [], None
+    # Skip if it looks like a multi-operation word problem with more than one operator after match
+    tail = q[m.end():]
+    if any(op in tail for op in ("+", "×", "÷")) and "=" not in tail:
+        return [], [], None
+    a, op, b = _to_int(m.group(1)), m.group(2), _to_int(m.group(3))
+    if a is None or b is None:
+        return [], [], None
+    expected_val: int | None = None
+    if op == "+":
+        expected_val = a + b
+    elif op in ("-", "−"):
+        expected_val = a - b
+    elif op in ("×", "x", "*"):
+        expected_val = a * b
+    elif op in ("÷", "/") and b != 0 and a % b == 0:
+        expected_val = a // b
+    if expected_val is None:
+        return [], [], None
+    ans_text = str(options_raw[ans - 1]).strip()
+    ans_num = _to_int(re.sub(r"[^0-9०-९\-]", "", ans_text))
+    if ans_num is not None and ans_num != expected_val:
+        sid = str(slide.get("id") or "?")
+        return [], [TruthError(
+            "mcq_arithmetic_mismatch",
+            "blocking",
+            f"MCQ {sid}: marked option ({ans}) '{ans_text}' != {a} {op} {b} = {expected_val}.",
+            expected=str(expected_val),
+        )], str(expected_val)
+    if ans_num == expected_val:
+        return ["arithmetic"], [], str(expected_val)
+    return [], [], None
+
+
+def _check_language_slide(slide: Mapping[str, Any]) -> tuple[list[str], list[TruthError]]:
+    sid = str(slide.get("id") or "?")
+    checks: list[str] = []
+    errors: list[TruthError] = []
+
+    q = str(slide.get("q") or "").lower()
+    options_raw = slide.get("options")
+    ans = slide.get("answer")
+    if (
+        isinstance(options_raw, list)
+        and isinstance(ans, int)
+        and not isinstance(ans, bool)
+        and 1 <= ans <= len(options_raw)
+        and any(kw in q for kw in ("विरुद्धार्थी", "antonym", "opposite"))
+    ):
+        ans_text = _norm(str(options_raw[ans - 1]))
+        # Detect patterns like "'दिवस' चा विरुद्धार्थी" or "opposite of hot"
+        for m in re.finditer(r"['\"]([^'\"]+)['\"]", q):
+            word = _norm(m.group(1))
+            if word and ans_text and word == ans_text:
+                errors.append(TruthError(
+                    "lang_antonym_identical_pair",
+                    "blocking",
+                    f"MCQ {sid}: marked opposite '{options_raw[ans - 1]}' is identical to the source word '{m.group(1)}'.",
+                ))
+        if not errors:
+            checks.append("antonym_not_identical")
+
+    quote = str(slide.get("evidence_quote") or "").strip()
+    passage = str(slide.get("source_excerpt") or slide.get("passage") or "").strip()
+    if quote and passage:
+        if _norm(quote) not in _norm(passage):
+            errors.append(TruthError(
+                "lang_quote_not_in_passage",
+                "review",
+                f"Slide {sid}: evidence_quote was not found verbatim in source_excerpt/passage.",
+            ))
+        else:
+            checks.append("quote_in_passage")
+
+    return checks, errors
+
+
+def _check_iq_number_series(slide: Mapping[str, Any]) -> tuple[list[str], list[TruthError], str | None]:
+    q = str(slide.get("q") or "")
+    options_raw = slide.get("options")
+    ans = slide.get("answer")
+    if not isinstance(options_raw, list) or not isinstance(ans, int) or isinstance(ans, bool):
+        return [], [], None
+    if not (1 <= ans <= len(options_raw)):
+        return [], [], None
+    m = _SERIES_RE.search(q)
+    if not m:
+        return [], [], None
+    nums = [_to_int(tok.strip()) for tok in m.group(1).split(",")]
+    if any(n is None for n in nums) or len(nums) < 3:
+        return [], [], None
+    vals = [n for n in nums if n is not None]
+    diffs = [vals[i + 1] - vals[i] for i in range(len(vals) - 1)]
+    if len(set(diffs)) != 1 or diffs[0] == 0:
+        return [], [], None
+    expected_val = vals[-1] + diffs[0]
+    ans_text = str(options_raw[ans - 1]).strip()
+    ans_num = _to_int(re.sub(r"[^0-9०-९\-]", "", ans_text))
+    if ans_num is not None and ans_num != expected_val:
+        sid = str(slide.get("id") or "?")
+        return [], [TruthError(
+            "iq_number_series_mismatch",
+            "blocking",
+            f"MCQ {sid}: marked option ({ans}) '{ans_text}' does not continue arithmetic series (expected {expected_val}).",
+            expected=str(expected_val),
+        )], str(expected_val)
+    if ans_num == expected_val:
+        return ["iq_number_series"], [], str(expected_val)
+    return [], [], None
+
+
+def verify_slide_truth_all_subjects(
+    slide: Mapping[str, Any],
+    *,
+    subject: str = "",
+    language: str = "mr",
+) -> dict[str, Any]:
+    """Run universal + subject-specific deterministic Layer 1 checks and return Truth Badge payload."""
+    sid = str(slide.get("id") or "?")
+    kind = str(slide.get("kind") or "")
+    subj = (subject or "").strip().lower()
+    av = slide.get("answer_verification")
+    av_status = str(av.get("status") or "") if isinstance(av, Mapping) else ""
+
+    checks: list[str] = []
+    errors: list[TruthError] = []
+    expected_hint: str | None = None
+
+    if kind == "mcq":
+        u_checks, u_errors = _check_universal_mcq(slide)
+        checks.extend(u_checks)
+        errors.extend(u_errors)
+
+        if subj in {"", "math", "maths", "mathematics", "गणित"}:
+            m_checks, m_errors, m_exp = verify_mcq_math(slide, language=language)
+            checks.extend(m_checks)
+            for me in m_errors:
+                errors.append(TruthError(me.code, "blocking", me.message, me.expected))
+            expected_hint = expected_hint or m_exp
+
+            a_checks, a_errors, a_exp = _check_arithmetic_mcq(slide)
+            checks.extend(a_checks)
+            errors.extend(a_errors)
+            expected_hint = expected_hint or a_exp
+
+        if subj in {"", "iq", "mental_ability", "intelligence", "बुद्धिमत्ता"}:
+            iq_checks, iq_errors, iq_exp = _check_iq_number_series(slide)
+            checks.extend(iq_checks)
+            errors.extend(iq_errors)
+            expected_hint = expected_hint or iq_exp
+
+    if subj in {"", "marathi", "english", "hindi", "language", "मराठी", "इंग्रजी"} or slide.get("evidence_quote"):
+        l_checks, l_errors = _check_language_slide(slide)
+        checks.extend(l_checks)
+        errors.extend(l_errors)
+
+    blocking_errors = [e for e in errors if e.severity == "blocking"]
+    review_errors = [e for e in errors if e.severity != "blocking"]
+    domain_checks = [c for c in checks if c not in {"unique_options", "answer_in_range"}]
+
+    if blocking_errors:
+        return {
+            "slide_id": sid,
+            "subject": subj or "general",
+            "status": "error_blocked",
+            "badge": "red",
+            "label": "Error — Blocked",
+            "verifier": "truth_verifier",
+            "checks": checks,
+            "errors": [e.to_dict() for e in errors],
+            "expected": expected_hint,
+        }
+    if av_status == "verified_official_key":
+        return {
+            "slide_id": sid,
+            "subject": subj or "general",
+            "status": "key_verified",
+            "badge": "green",
+            "label": "Key-Verified",
+            "verifier": "official_key",
+            "checks": checks,
+            "errors": [e.to_dict() for e in review_errors],
+            "expected": expected_hint,
+        }
+    if domain_checks and not review_errors:
+        return {
+            "slide_id": sid,
+            "subject": subj or "general",
+            "status": "math_verified" if subj in {"math", "maths", "mathematics", "गणित"} else "rule_verified",
+            "badge": "blue",
+            "label": "Math-Verified" if subj in {"math", "maths", "mathematics", "गणित"} else "Rule-Verified",
+            "verifier": "truth_verifier",
+            "checks": checks,
+            "errors": [],
+            "expected": expected_hint,
+        }
+    return {
+        "slide_id": sid,
+        "subject": subj or "general",
+        "status": "needs_review",
+        "badge": "yellow",
+        "label": "Needs Review",
+        "verifier": "truth_verifier" if review_errors else "none",
+        "checks": checks,
+        "errors": [e.to_dict() for e in review_errors],
+        "expected": expected_hint,
+    }

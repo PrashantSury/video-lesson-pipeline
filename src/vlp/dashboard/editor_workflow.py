@@ -335,17 +335,25 @@ def load_lesson_editor_payload(
     resolved_ledger_path = Path(ledger_path) if ledger_path is not None else default_ledger_path(path_obj)
     ledger = _load_or_init_ledger(resolved_ledger_path, lesson_id)
 
-    from vlp.qa.math_verifier import verify_slide_truth
+    from vlp.qa.truth_verifier import verify_slide_truth_all_subjects
 
     lesson_lang = str(lesson.get("language") or "mr")
+    raw_meta = lesson.get("meta")
+    lesson_subj = str(raw_meta.get("subject") or "") if isinstance(raw_meta, Mapping) else ""
     slide_entries: list[dict[str, Any]] = []
-    truth_counts: dict[str, int] = {"key_verified": 0, "math_verified": 0, "error_blocked": 0, "needs_review": 0}
+    truth_counts: dict[str, int] = {
+        "key_verified": 0, "math_verified": 0, "rule_verified": 0, "error_blocked": 0, "needs_review": 0,
+    }
     for idx, view in enumerate(views):
         raw_slide = raw_slides[idx] if idx < len(raw_slides) else {}
         e2_slide = _normalize_slide_for_e2(raw_slide, view)
         quick_actions = [desc.to_dict() for desc in list_quick_actions_for_slide(e2_slide)] if view.editable else []
         evidence = build_slide_evidence_view(e2_slide).to_dict()
-        truth = verify_slide_truth(raw_slide, language=str(raw_slide.get("language") or lesson_lang))
+        truth = verify_slide_truth_all_subjects(
+            raw_slide,
+            subject=str(raw_slide.get("subject") or lesson_subj),
+            language=str(raw_slide.get("language") or lesson_lang),
+        )
         av = raw_slide.get("answer_verification")
         truth["source_grounding"] = {
             "answer_verification": dict(av) if isinstance(av, Mapping) else None,
@@ -399,7 +407,7 @@ def recheck_slide_truth(
 ) -> dict[str, Any]:
     """Read-only re-check combining Layer 1 exact math verifier and optional Layer 2 blind critic."""
     from vlp.ai.blind_critic import run_blind_critic
-    from vlp.qa.math_verifier import verify_slide_truth
+    from vlp.qa.truth_verifier import verify_slide_truth_all_subjects
 
     path_obj = Path(lesson_path)
     lesson = _load_lesson_json(path_obj)
@@ -410,7 +418,8 @@ def recheck_slide_truth(
     raw_meta = lesson.get("meta")
     meta: Mapping[str, Any] = raw_meta if isinstance(raw_meta, Mapping) else {}
     lang = str(target.get("language") or lesson.get("language") or "mr")
-    truth = verify_slide_truth(target, language=lang)
+    subj = str(target.get("subject") or meta.get("subject") or "")
+    truth = verify_slide_truth_all_subjects(target, subject=subj, language=lang)
     critic = run_blind_critic(
         target,
         subject=str(meta.get("subject") or ""),
