@@ -156,27 +156,10 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS,
                 t += carry
                 voice = voice_for(voices, vlang, it.overrides, it.style)
                 if "rate" not in it.overrides:
-                    raw_policy = delivery_source.get("delivery_policy") if isinstance(delivery_source, Mapping) else None
-                    if not isinstance(raw_policy, Mapping) and isinstance(delivery_source, Mapping):
-                        meta_map = delivery_source.get("meta")
-                        raw_policy = meta_map.get("delivery_policy") if isinstance(meta_map, Mapping) else None
-                    if isinstance(raw_policy, Mapping):
-                        prosody_rate, prosody_pitch = build_voice_prosody(
-                            it.style or "n",
-                            base_rate=voice.rate,
-                            base_pitch=voice.pitch,
-                            delivery_policy=raw_policy,
-                        )
-                        voice = replace(
-                            voice,
-                            rate=prosody_rate,
-                            pitch=voice.pitch if "pitch" in it.overrides else prosody_pitch,
-                        )
-                    else:
-                        _, delivery_rate = resolve_delivery_pacing(
-                            delivery_source, default_pause_sec=0.0, default_rate=voice.rate
-                        )
-                        voice = replace(voice, rate=delivery_rate)
+                    _, delivery_rate = resolve_delivery_pacing(
+                        delivery_source, default_pause_sec=0.0, default_rate=voice.rate
+                    )
+                    voice = replace(voice, rate=delivery_rate)
                 wav_path = tts.get(text, voice)
                 audio = read_wav(wav_path)
                 raw_words = read_words(wav_path)
