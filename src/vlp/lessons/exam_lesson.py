@@ -1808,6 +1808,7 @@ def build_syllabus_concept_lesson(
     template: dict[str, Any],
     *,
     syllabus_row: dict[str, Any],
+    series_data: dict[str, Any] | None = None,
     source_inventory: list[dict[str, Any]],
     language: str = "mr",
     sources_root: Path | None = None,
@@ -1884,8 +1885,23 @@ def build_syllabus_concept_lesson(
         cf_name = str(cf_info.get("concept_family") or "")
         if cf_info.get("supported") and cf_name and not cf_name.startswith("unsupported_"):
             resolved_concept_family = cf_name
+    def style_context(*keys: str) -> str:
+        series_meta = series_data or {}
+        for record in (syllabus_row, template, series_meta, series_meta.get("sources")):
+            if not isinstance(record, dict):
+                continue
+            for fields in (record, record.get("meta")):
+                if isinstance(fields, dict):
+                    for key in keys:
+                        value = str(fields.get(key) or "").strip()
+                        if value:
+                            return value
+        return ""
+
     style_obj, style_meta = resolve_teaching_style(
         requested_style,
+        exam=style_context("exam"),
+        class_level=style_context("class_level", "class"),
         subject=resolved_subject,
         concept_family=resolved_concept_family,
         objective_title=subtopic_title,
@@ -2534,6 +2550,9 @@ def build_syllabus_concept_lesson(
     # Visual Asset Selection: verified textbook crop > code-generated diagram > contextual layout.
     from vlp.visuals.visual_asset_router import apply_visual_asset_selection
 
+    for slide in slides:
+        slide["delivery_policy"] = style_obj.delivery_policy.to_dict()
+
     visual_asset_summary = apply_visual_asset_selection(
         slides,
         template=template,
@@ -2594,6 +2613,7 @@ def build_syllabus_concept_lesson(
             "source_mode": resolved_source_mode,
             "strategy_id": strategy_id,
             "teaching_style": style_obj.style_id,
+            "delivery_policy": style_obj.delivery_policy.to_dict(),
             "teaching_style_recommended": style_meta["recommended_style"],
             "teaching_style_auto": style_meta["auto_selected"],
             "teaching_style_reason": style_meta["reason"],
@@ -3061,6 +3081,7 @@ def build_syllabus_episode_lesson(
     subject_name = str(src_cfg.get("subject") or "") if isinstance(src_cfg, dict) else ""
     lesson = build_syllabus_concept_lesson(
         template,
+        series_data=series.data,
         syllabus_row=row,
         source_inventory=inventory,
         language=series.language,
@@ -3273,6 +3294,7 @@ def syllabus_dashboard_status(
         subject_name = str(src_cfg.get("subject") or "") if isinstance(src_cfg, dict) else ""
         preview = build_syllabus_concept_lesson(
             template,
+            series_data=series.data,
             syllabus_row=row,
             source_inventory=inventory,
             language=series.language,
