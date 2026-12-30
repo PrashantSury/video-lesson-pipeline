@@ -86,7 +86,7 @@ def _tokens(text: str) -> list[tuple[str, int]]:
         flush()
         if ch == "," and 0 < idx < len(text) - 1 and text[idx - 1].isdigit() and text[idx + 1].isdigit():
             continue
-        sentence_break = ch in ",;:!?।|\n" or (ch == "." and not (
+        sentence_break = ch in "+,;:!?।|\n" or (ch == "." and not (
             0 < idx < len(text) - 1 and text[idx - 1].isdigit() and text[idx + 1].isdigit()))
         if sentence_break and out and out[-1][0] != _BREAK:
             out.append((_BREAK, idx))
