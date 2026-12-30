@@ -363,6 +363,16 @@ def list_teaching_styles() -> list[dict[str, Any]]:
     return [TEACHING_STYLES[sid].to_dict() for sid in order if sid in TEACHING_STYLES]
 
 
+# Profile keys follow the learner's class, including Class 5 for JNVST entry to VI.
+# These are teaching preferences, independent of official marking rules.
+_FOUNDATION = {"maths": "whiteboard", "english": "storytelling", "marathi": "storytelling"}
+EXAM_STYLE_DEFAULTS = {
+    ("msce-scholarship", "class-4"): _FOUNDATION,
+    ("jnvst", "class-5"): _FOUNDATION,
+    ("msce-scholarship", "class-7"): dict.fromkeys(("maths", "english", "marathi", "iq"), "exam_coaching"),
+}
+
+
 def recommend_teaching_style(
     *,
     subject: str = "",
@@ -375,7 +385,7 @@ def recommend_teaching_style(
 ) -> dict[str, Any]:
     """Deterministically recommend a teaching style for a syllabus objective.
 
-    ``exam`` and ``class_level`` are accepted for forward-compatible exam-profile routing;
+    ``exam`` and ``class_level`` select a default for a known learner profile;
     when omitted (or unmapped), existing subject/concept rules remain the fallback.
     """
     _exam_key = exam.strip().lower()
@@ -384,7 +394,14 @@ def recommend_teaching_style(
     fam = concept_family.strip().lower()
     title = objective_title.strip().lower()
 
-    if subj == "iq" or fam in {"series", "classification", "analogy", "spatial_reasoning"}:
+    grade = f"class-{_class_key}" if _class_key.isdecimal() else _class_key
+    defaults = EXAM_STYLE_DEFAULTS.get((_exam_key, grade), {})
+    preferred = defaults.get("maths" if subj == "mathematics" else subj)
+
+    if preferred:
+        recommended = preferred
+        reason = f"{_exam_key} {grade} default for {subj}: {preferred}."
+    elif subj == "iq" or fam in {"series", "classification", "analogy", "spatial_reasoning"}:
         recommended = "visual_concept"
         reason = "Pattern and reasoning objectives benefit from visual-first comparison before rule summary."
     elif " विरुद्ध" in f" {title}" or "समानार्थी" in title or "word" in fam or "vocab" in fam or "antonym" in title:

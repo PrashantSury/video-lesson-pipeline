@@ -138,7 +138,7 @@ class Compositor:
                 "next": "पुढे",
                 "kinds": {
                     "hook": "ओळख", "steps": "उपघटक", "flow": "युक्ती",
-                    "mcq": "सराव प्रश्न", "practice": "सराव", "recap": "उजळणी", "text": "",
+                    "mcq": "परीक्षा प्रश्न", "practice": "सराव", "recap": "उजळणी", "text": "",
                 },
             }
         self.ctx = Ctx(self.theme, self.labels)
@@ -265,6 +265,9 @@ class Compositor:
         """Lay out slide `index` (0-based) with its theme mode and background; no frames are drawn yet."""
         slide = self.lesson.slides[index]
         label = slide.get("label", self.ctx.labels["kinds"].get(slide["kind"], ""))
+        language = slide.get("language") or self.lesson.data.get("language")
+        if str(language).strip().lower() == "mr":
+            label = {"Exam question": "परीक्षा प्रश्न", "Recap": "उजळणी"}.get(label, label)
         header = self.lesson.data.get("header", {})
         head = HEADER_SEP.join(x for x in (header.get("primary"), header.get("secondary")) if x)
         self.report.context = f"slide {index + 1} ({slide['kind']})"
