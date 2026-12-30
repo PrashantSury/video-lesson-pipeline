@@ -653,6 +653,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             if post_path == "/api/v2/editor/slide/quick-action":
                 self.post_v2_slide_quick_action()
                 return
+            if post_path == "/api/v2/editor/slide/recheck":
+                self.post_v2_slide_recheck()
+                return
             if post_path == "/api/v2/editor/rerender":
                 self.post_v2_editor_rerender()
                 return
@@ -1537,6 +1540,40 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 SlideEditorError,
                 ValueError,
             ) as exc:
+                self.json_reply(400, {"error": str(exc)})
+                return
+            self.json_reply(200, result)
+
+        def post_v2_slide_recheck(self) -> None:
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            raw_id = str(payload.get("id") or payload.get("path") or "").strip() or None
+            series_key = str(payload.get("series") or "").strip() or None
+            episode_id = str(payload.get("episode") or "").strip() or None
+            slide_id = str(payload.get("slide_id") or "").strip()
+            if not slide_id:
+                self.json_reply(400, {"error": "slide_id is required."})
+                return
+            try:
+                lesson_path = self._resolve_v2_lesson_path(
+                    raw_id=raw_id,
+                    series_key=series_key,
+                    episode_id=episode_id,
+                )
+                from vlp.dashboard.editor_workflow import recheck_slide_truth
+
+                result = recheck_slide_truth(
+                    lesson_path,
+                    slide_id,
+                    authoring_mode=str(payload.get("authoring_mode") or "deterministic"),
+                    provider=str(payload.get("provider") or ""),
+                    external_consent=bool(payload.get("external_consent", False)),
+                )
+            except WorkflowPathError as exc:
+                self.json_reply(exc.status, {"error": str(exc)})
+                return
+            except (SlideEditorError, ValueError) as exc:
                 self.json_reply(400, {"error": str(exc)})
                 return
             self.json_reply(200, result)

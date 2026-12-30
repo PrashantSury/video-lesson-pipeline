@@ -154,6 +154,50 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
       }
       formCol.append(box);
     }
+    if (slide.truth) {
+      const grounding = slide.truth.source_grounding || {};
+      const infoRow = node("div", null, "slide-editor-grounding");
+      infoRow.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:0.82rem;opacity:0.9;";
+      const refLabel = grounding.paper_ref
+        ? `Source: ${grounding.paper_ref}`
+        : grounding.question_ref
+          ? "Official question_ref attached"
+          : grounding.has_evidence
+            ? `Evidence citations: ${grounding.citation_count || 0}`
+            : "No official key/source attached";
+      infoRow.append(node("span", refLabel));
+      const recheckBtn = node("button", "Re-check slide", "button");
+      recheckBtn.type = "button";
+      recheckBtn.addEventListener("click", async () => {
+        recheckBtn.disabled = true;
+        try {
+          const res = await fetch("/api/v2/editor/slide/recheck", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              path: lessonPayload.lesson_path,
+              slide_id: slide.slide_id,
+              authoring_mode: "deterministic",
+            }),
+          });
+          const data = await res.json();
+          if (res.ok && data.truth) {
+            slide.truth = { ...slide.truth, ...data.truth };
+            renderSlideList();
+            renderSlideForm();
+            setStatus(`Re-checked ${slide.slide_id}: ${data.truth.label}`);
+          } else {
+            setStatus(data.error || "Re-check failed.");
+          }
+        } catch (err) {
+          setStatus(`Re-check error: ${err.message}`);
+        } finally {
+          recheckBtn.disabled = false;
+        }
+      });
+      infoRow.append(recheckBtn);
+      formCol.append(infoRow);
+    }
 
     const editable = new Set(slide.editable_fields || []);
     const fields = slide.fields || {};

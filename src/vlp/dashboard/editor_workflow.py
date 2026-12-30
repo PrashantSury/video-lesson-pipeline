@@ -346,6 +346,14 @@ def load_lesson_editor_payload(
         quick_actions = [desc.to_dict() for desc in list_quick_actions_for_slide(e2_slide)] if view.editable else []
         evidence = build_slide_evidence_view(e2_slide).to_dict()
         truth = verify_slide_truth(raw_slide, language=str(raw_slide.get("language") or lesson_lang))
+        av = raw_slide.get("answer_verification")
+        truth["source_grounding"] = {
+            "answer_verification": dict(av) if isinstance(av, Mapping) else None,
+            "paper_ref": str(raw_slide.get("paper_ref") or "").strip() or None,
+            "question_ref": dict(raw_slide["question_ref"]) if isinstance(raw_slide.get("question_ref"), Mapping) else None,
+            "citation_count": len(evidence.get("citations") or []),
+            "has_evidence": bool(evidence.get("has_evidence")),
+        }
         truth_counts[truth["status"]] = truth_counts.get(truth["status"], 0) + 1
         entry = view.to_dict()
         entry["quick_actions"] = quick_actions
@@ -377,6 +385,50 @@ def load_lesson_editor_payload(
         },
         **_human_gate_flags(),
     }
+
+
+def recheck_slide_truth(
+    lesson_path: str | Path,
+    slide_id: str,
+    *,
+    authoring_mode: str = "deterministic",
+    provider: str = "",
+    model: str | None = None,
+    external_consent: bool = False,
+    caller: Any | None = None,
+) -> dict[str, Any]:
+    """Read-only re-check combining Layer 1 exact math verifier and optional Layer 2 blind critic."""
+    from vlp.ai.blind_critic import run_blind_critic
+    from vlp.qa.math_verifier import verify_slide_truth
+
+    path_obj = Path(lesson_path)
+    lesson = _load_lesson_json(path_obj)
+    raw_slides = _extract_raw_slides(lesson)
+    target = next((s for s in raw_slides if str(s.get("id") or "") == slide_id), None)
+    if target is None:
+        raise ValueError(f"Slide '{slide_id}' not found in lesson '{path_obj.name}'.")
+    raw_meta = lesson.get("meta")
+    meta: Mapping[str, Any] = raw_meta if isinstance(raw_meta, Mapping) else {}
+    lang = str(target.get("language") or lesson.get("language") or "mr")
+    truth = verify_slide_truth(target, language=lang)
+    critic = run_blind_critic(
+        target,
+        subject=str(meta.get("subject") or ""),
+        language=lang,
+        objective=str(meta.get("syllabus_objective_id") or lesson.get("title") or ""),
+        source_snippet=str(target.get("source_excerpt") or ""),
+        authoring_mode=authoring_mode,
+        provider=provider,
+        model=model,
+        external_consent=external_consent,
+        caller=caller,
+    )
+    if critic.get("status") in {"disagree", "issue_found"} and truth["status"] != "error_blocked":
+        truth["status"] = "needs_review"
+        truth["badge"] = "yellow"
+        truth["label"] = "Critic Disagreement — Needs Review"
+    truth["critic"] = critic
+    return {"slide_id": slide_id, "truth": truth}
 
 
 @_serialized
