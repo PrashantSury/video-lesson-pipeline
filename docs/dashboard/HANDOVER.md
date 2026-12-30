@@ -401,3 +401,71 @@ runs passed. Use a short Windows test root to accommodate nested history filenam
 The two pre-existing series YAML edits were present locally during verification and excluded
 from the release. The requested next step is P1 read-request cancellation, timeout and retry
 behavior. Keep production writes and human review actions out of automatic retries.
+
+
+### P1 screen recovery ? 30 Dec 2026
+
+Owner selected option C. The initial Planner, Studio and Board reads share a navigation
+lifetime. Each detail attempt has 30 seconds including response decoding. Network errors,
+timeouts, malformed success responses, 408 and 5xx responses trigger one automatic retry
+after one second. Subsequent failures show a manual Retry button. The available preview
+and picker remain while waiting. Other client errors retain the existing validation path.
+
+Leaving or refreshing the view aborts pending browser reads and cancels retry waits.
+A server handler that has already started may finish independently. Preview failures
+remain non-blocking. No production writes, generation jobs, upgrades, approvals, media
+operations or background polling use this retry policy. The same screen logic covers
+all series and recorded videos. No changes to lesson content or rendering are involved.
+
+Both dashboard_ui.mjs runs passed (full and --loading-only). The offline DOM harness
+covers 1,200 rows, selected series retention, delayed previews, navigation cancellation,
+503 recovery, timeout during response decoding, manual recovery and validation errors.
+No live browser timing claim. Ruff, mypy (170 files), git diff --check and one P1
+post-change suite passed. The local output/p1-screen-check.log records 2,768 passed,
+23 skipped and one fitz deprecation warning in 36m19s. Future performance checks should
+measure cold and warm loads across increasing series, lesson and source counts.
+
+
+### P1 Dashboard scalability ? 30 Dec 2026
+
+The owner selected request-local series reuse and selected-video QA. Studio and Prep share
+one series object per cold catalog request. A cached Prep payload contains no live objects.
+If Studio misses but Prep hits, Studio loads each series once without reopening the manifest.
+Prep indexes recorded states once per series. Both catalog and Planner resolve lesson paths
+from the configured entry, including custom lesson paths. Planner skips extracted text
+path checks when there is no textbook status card to display.
+
+Studio topics report qa_pending for rendered videos and keep qa_passed false until
+the selected video returns recorded from /api/qa. The first selected video is checked
+automatically. Navigation, changed selections and stale responses cannot mark another
+video as passed. Other rows keep their render status without a QA badge. The existing
+topic and publish endpoints still check authoritative QA. No rendering, upload, source
+or approval workflow changed. New and imported episodes use the same readers.
+
+Run python -m pytest -s tests/test_dashboard_scale.py for repeatable synthetic measurements.
+The timing matrix uses a single configured series, planned state records, plain note files,
+and no discovery, OCR, real media or browser paint. Cold means the first view load after
+clearing Dashboard payload caches. Warm is the median of three subsequent reads.
+Tests enforce counts, cache reuse and state integrity rather than machine-specific times.
+
+| Episodes | Notes | Planner cold ms | Studio cold ms | Board cold ms | Preview cold ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 10 | 25 | 27 | 34 | 1 |
+| 100 | 100 | 40 | 51 | 45 | 1 |
+| 100 | 1,000 | 131 | 101 | 73 | 2 |
+| 500 | 1,000 | 321 | 376 | 170 | 4 |
+| 1,000 | 1,000 | 609 | 672 | 318 | 6 |
+
+At 1,000 episodes the previous cold sample was Planner 1,447 ms, Studio 6,663 ms,
+Board 236 ms. Board timings varied and its implementation was unchanged.
+Warm medians were Planner 20.3 ms, Studio 11.0 ms, Board 14.5 ms.
+The baseline profile attributed 18.8 of 22.7 instrumented Studio seconds to per-topic QA.
+The new regression checks one series load, one manifest read and zero eager QA reads.
+A second fixture covers colliding IDs across two series, a custom lesson and an imported video.
+The offline UI harness covers delayed, stale and recorded QA, changing topics and drafts.
+Limits include filesystem-dependent timings and full-list rendering on the client.
+
+Verification on 30 Dec 2026 passed Ruff, mypy (170 files), both Dashboard DOM harness
+runs and the full pytest suite. The local output/p1-scale-check.log reports 2,774 passed,
+23 skipped and one fitz deprecation warning. The two local series YAML edits were present
+during the run and remain outside the Dashboard changes. No human gates were exercised.

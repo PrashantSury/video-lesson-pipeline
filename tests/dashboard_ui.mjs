@@ -411,6 +411,9 @@ assert.equal($(".planner-view a[href='#sources']").textContent, "Open resource l
 
 if (process.argv.includes("--loading-only")) {
   const originalFetch = globalThis.fetch;
+  const qaReads = [];
+  let releaseStale;
+  const staleReport = new Promise(resolve => { releaseStale = resolve; });
   let releaseStudio;
   const studio = new Promise(resolve => { releaseStudio = resolve; });
   let releaseIndex;
@@ -418,8 +421,19 @@ if (process.argv.includes("--loading-only")) {
   globalThis.fetch = async (url, options) => {
     if (url.startsWith("/api/studio/series")) {
       await studio;
-      const data = {series: ["language", "math"].map(series => ({series, title: series, topics: []}))};
+      const data = {series: ["language", "math"].map(series => ({
+        series, title: series, topics: ["first", "second", "draft"].map(episode => ({
+          episode, title: episode, has_video: episode !== "draft",
+          status: episode === "draft" ? "not_started" : "rendered",
+        })),
+      }))};
       return {ok:true, json:async()=>data, text:async()=>JSON.stringify(data)};
+    }
+    if (url.startsWith("/api/qa/")) {
+      qaReads.push({url, signal: options.signal});
+      if (qaReads.length === 1) await staleReport;
+      const status = url.endsWith("/second") ? "stale" : "recorded";
+      return {ok: true, json: async () => ({status})};
     }
     if (url === "/api/episode-index?view=board") await delayedIndex;
     return originalFetch(url, options);
@@ -430,6 +444,20 @@ if (process.argv.includes("--loading-only")) {
   releaseStudio();
   await tick();
   assert.equal($(".bento-series-card.is-selected").dataset.series, "math");
+  assert.deepEqual(qaReads.map(r => r.url), ["/api/qa/math/first"]);
+  assert.match($("[data-selected-qa]").textContent, /Checking QA/);
+  $('[data-select-topic="second"]').click();
+  assert(qaReads[0].signal.aborted);
+  releaseStale();
+  await tick();
+  assert.equal($("[data-selected-qa]").textContent, "Check QA");
+  assert.equal($("[data-qa-badge]").textContent, "");
+  $('[data-select-topic="draft"]').click();
+  assert.equal(qaReads.length, 2);
+  $('[data-select-topic="first"]').click();
+  await tick();
+  assert.equal($("[data-qa-badge]").textContent, "QA Passed");
+  assert.equal(qaReads.length, 3);
   key("1");
   await tick();
   assert($("table"));
@@ -437,6 +465,76 @@ if (process.argv.includes("--loading-only")) {
   await tick();
   assert(!$(previewSelector));
   assert($("table"));
+  // Simulate a transient outage, manual recovery and navigation during an active request.
+  let attempts = 0;
+  globalThis.fetch = async (url, options) => {
+    if (url.startsWith("/api/snapshot?view=board")) {
+      attempts++;
+      if (attempts <= 2) return {ok:false, status:503};
+    }
+    return originalFetch(url, options);
+  };
+  $("#refresh-btn").click();
+  await tick();
+  change(previewSelector, "math");
+  assert.match($("#view-container").textContent, /Retrying once/);
+  const retryButton = "#view-container [role=status] button";
+  for (let i = 0; i < 250 && !$(retryButton); i++) await tick();
+  assert.equal(attempts, 2);
+  assert.equal($(previewSelector).value, "math");
+  $(retryButton).click();
+  await tick();
+  assert.equal(attempts, 3);
+  assert.equal($("#series-filter").value, "math");
+  assert($("table"));
+
+  let plannerSignal;
+  globalThis.fetch = async (url, options) => {
+    if (url.startsWith("/api/planner?")) {
+      plannerSignal = options.signal;
+      return new Promise((_, reject) => plannerSignal.addEventListener("abort", () => reject(plannerSignal.reason)));
+    }
+    return originalFetch(url, options);
+  };
+  key("7");
+  await tick();
+  assert.equal(plannerSignal.aborted, false);
+  key("1");
+  await tick();
+  assert(plannerSignal.aborted);
+  assert($("table"));
+
+  const {screenReads} = await import("../src/vlp/dashboard/static/js/navigation.js");
+  const host = document.createElement("div");
+  const reads = screenReads(host, {timeout: 10, delay: 1});
+  let timeouts = 0;
+  globalThis.fetch = async (_url, {signal}) => new Promise((_, reject) => {
+    signal.addEventListener("abort", () => { timeouts++; reject(signal.reason); });
+  });
+  const pending = reads.read("/api/studio/series", response => response.json());
+  for (let i = 0; i < 100 && !host.querySelector("button"); i++) await tick();
+  assert.equal(timeouts, 2);
+  assert.match(host.textContent, /timed out/);
+  reads.cancel();
+  await assert.rejects(pending, {name: "AbortError"});
+  assert(!host.querySelector("button"));
+
+  let bodies = 0;
+  globalThis.fetch = async (_url, {signal}) => ({
+    ok: true,
+    json: async () => {
+      if (++bodies === 2) return {series: []};
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    }
+  });
+  const slowBody = screenReads(host, {timeout: 10, delay: 1});
+  assert.deepEqual(await slowBody.read("/api/studio/series", r => r.json()), {series: []});
+  assert.equal(bodies, 2);
+
+  let invalid = 0;
+  globalThis.fetch = async () => { invalid++; return {ok:false, status:400}; };
+  await assert.rejects(screenReads(host).read("/api/planner", () => { throw Error("Bad series"); }), /Bad series/);
+  assert.equal(invalid, 1);
   console.log("Dashboard loading checks passed");
   process.exit(0);
 }

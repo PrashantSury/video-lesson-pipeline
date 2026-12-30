@@ -12,7 +12,10 @@ function csrfToken() {
 }
 
 async function apiGet(url) {
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  return decodeGet(await fetch(url, { headers: { Accept: "application/json" } }));
+}
+
+async function decodeGet(res) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Request failed");
   return data;
@@ -101,12 +104,62 @@ export async function showStudio(container, options = {}) {
     return (s.topics || []).find(t => t.episode === state.selectedEpisode) || (s.topics || [])[0] || null;
   }
 
+  // QA belongs to the selected video, never to a cached series summary.
+  let qaTopic;
+  let qaRequest;
+  options.signal?.addEventListener("abort", () => qaRequest?.abort(), {once: true});
+
+  function qaLabel(topic) {
+    if (topic?.qa_passed) return "PASS \u00b7 Ready";
+    if (topic?.qa_pending) return "Checking QA...";
+    return topic?.has_video ? "Check QA" : "Pending render";
+  }
+
+  function syncSelectedQA() {
+    const topic = state.stage === 1 ? currentTopic() : null;
+    if (topic === qaTopic) return;
+    qaRequest?.abort();
+    qaTopic = topic;
+    if (!topic?.has_video) return;
+    const series = currentSeries().series;
+    const controller = new AbortController();
+    qaRequest = controller;
+    const timer = setTimeout(() => controller.abort(), 30000);
+    const url = "/api/qa/" + encodeURIComponent(series) + "/" + encodeURIComponent(topic.episode);
+    void fetch(url, {signal: controller.signal})
+      .then(response => response.ok ? response.json() : null)
+      .catch(() => null)
+      .then(report => {
+        if (!isActive() || options.signal?.aborted || qaRequest !== controller ||
+            state.stage !== 1 || currentTopic() !== topic) return;
+        topic.qa_passed = !controller.signal.aborted && report?.status === "recorded";
+        topic.qa_pending = false;
+        const label = container.querySelector("[data-selected-qa]");
+        if (label) {
+          label.textContent = qaLabel(topic);
+          label.classList.toggle("is-pass", topic.qa_passed);
+          label.classList.toggle("is-warn", !topic.qa_passed);
+        }
+        const badge = container.querySelector(".studio-topic-row.is-selected [data-qa-badge]");
+        if (badge && topic.qa_passed) {
+          badge.className = "studio-badge studio-badge-rendered";
+          badge.textContent = "QA Passed";
+        }
+      })
+      .finally(() => clearTimeout(timer));
+  }
+
   function setBanner(text, type = "info") {
     state.banner = text ? { text, type } : null;
   }
 
-  async function refreshSeries(preserveSelection = true, forceRefresh = false) {
-    const data = await apiGet(forceRefresh ? "/api/studio/series?refresh=1" : "/api/studio/series");
+  async function refreshSeries(preserveSelection = true, forceRefresh = false, reads = null) {
+    const url = forceRefresh ? "/api/studio/series?refresh=1" : "/api/studio/series";
+    const data = reads ? await reads.read(url, async response => {
+      const catalog = await decodeGet(response);
+      if (!Array.isArray(catalog?.series)) throw new Error("Invalid series catalog");
+      return catalog;
+    }) : await apiGet(url);
     if (!isActive()) return;
     state.seriesList = Array.isArray(data.series) ? data.series : [];
     state.teachingStyles = Array.isArray(data.teaching_styles) ? data.teaching_styles : [];
@@ -502,7 +555,7 @@ export async function showStudio(container, options = {}) {
                   <div class="studio-topic-title">${esc(t.code && t.code !== t.title ? t.code + " — " + t.title : t.title)}</div>
                   <div class="studio-topic-meta">
                     <span class="studio-badge studio-badge-${esc(t.status)}">${esc(t.status_label)}</span>
-                    ${t.qa_passed ? '<span class="studio-badge studio-badge-rendered">QA Passed</span>' : ""}
+                    ${isSel && t.has_video ? `<span data-qa-badge class="${t.qa_passed ? "studio-badge studio-badge-rendered" : ""}">${t.qa_passed ? "QA Passed" : ""}</span>` : ""}
                     ${t.unit ? `<span>${esc(t.unit)}</span>` : ""}
                   </div>
                 </div>
@@ -514,7 +567,6 @@ export async function showStudio(container, options = {}) {
 
     const styleObj = state.teachingStyles.find(st => (st.style_id || st.id) === (state.settings.teachingStyle || ser?.recommended_teaching_style));
     const activeStyleLabel = styleObj ? (styleObj.label || styleObj.style_id) : "Auto (Recommended)";
-    const qaLabel = top?.qa_passed ? "PASS · Ready" : (top?.has_video ? "Check QA" : "Pending render");
     const qaTone = top?.qa_passed ? "is-pass" : (top?.has_video ? "is-warn" : "");
     const thumbUrl = ser && top && top.has_video
       ? (top.thumbnail_url || `/api/preview/${encodeURIComponent(ser.series)}/${encodeURIComponent(top.episode)}/thumbnail.png`)
@@ -571,7 +623,7 @@ export async function showStudio(container, options = {}) {
           <div class="bento-metrics-row">
             <section class="studio-card bento-tile bento-metric">
               <div class="bento-metric-label">QA Health</div>
-              <div class="bento-metric-value ${qaTone}">${esc(qaLabel)}</div>
+              <div data-selected-qa class="bento-metric-value ${qaTone}">${esc(qaLabel(top))}</div>
               <div class="studio-card-sub">Automated visual &amp; pronunciation checks</div>
             </section>
             <section class="studio-card bento-tile bento-metric">
@@ -1203,6 +1255,11 @@ export async function showStudio(container, options = {}) {
     const bannerHtml = state.banner
       ? `<div class="studio-banner is-${esc(state.banner.type)}" role="status">${esc(state.banner.text)}</div>`
       : "";
+    const selected = currentTopic();
+    if (state.stage === 1 && selected?.has_video && selected !== qaTopic) {
+      selected.qa_passed = false;
+      selected.qa_pending = true;
+    }
     const stageHtml = state.stage === 1 ? renderStage1() : state.stage === 2 ? renderStage2() : renderStage3();
     container.innerHTML = `
       <div class="studio-shell" data-studio-stage="${state.stage}">
@@ -1216,13 +1273,14 @@ export async function showStudio(container, options = {}) {
       </div>
     `;
     bindEvents();
+    syncSelectedQA();
   }
 
   // Initial load: never leave the UI stuck on "Loading…" if an endpoint fails or times out.
-  async function loadInitial() {
+  async function loadInitial(reads) {
     container.innerHTML = '<div class="studio-shell"><div class="studio-body"><div class="studio-banner">Loading VLP Lesson Studio…</div></div></div>';
     try {
-      await refreshSeries(false, !!options.choice?.refresh);
+      await refreshSeries(false, !!options.choice?.refresh, reads);
     } catch (err) {
       if (!isActive()) return;
       const msg = esc(err?.message || "Could not load series from the local server.");
@@ -1256,5 +1314,5 @@ export async function showStudio(container, options = {}) {
     })();
   }
 
-  await loadInitial();
+  await loadInitial(options.choice?.reads);
 }

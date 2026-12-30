@@ -1387,6 +1387,7 @@ def list_prep_catalog(
     exam: str = "",
     subject: str = "",
     force_refresh: bool = False,
+    loaded_series: dict[str, Series] | None = None,
 ) -> dict[str, Any]:
     """List exams -> subjects -> syllabus objectives for the guided teacher workflow."""
     from vlp.dashboard.cache import get_cached
@@ -1394,13 +1395,13 @@ def list_prep_catalog(
     cache_key = f"prep_catalog:{project.root.resolve()}:{exam.strip().casefold()}:{subject.strip().casefold()}"
 
     def _compute() -> dict[str, Any]:
-        return _list_prep_catalog_uncached(project, exam=exam, subject=subject)
+        return _list_prep_catalog_uncached(project, exam=exam, subject=subject, loaded_series=loaded_series)
 
     return get_cached(cache_key, _compute, force=force_refresh, root=project.root)
 
 
 def _list_prep_catalog_uncached(
-    project: Project, *, exam: str = "", subject: str = ""
+    project: Project, *, exam: str = "", subject: str = "", loaded_series: dict[str, Series] | None = None
 ) -> dict[str, Any]:
     series_dir = project.root / "content" / "series"
     exam_filter = exam.strip().casefold()
@@ -1426,6 +1427,15 @@ def _list_prep_catalog_uncached(
             if subject_filter and subject_label.casefold() != subject_filter:
                 continue
 
+            # Only the cold path populates this request-local map. Never cache
+            # mutable Series objects in the cross-request JSON payload.
+            if loaded_series is not None:
+                loaded_series[key] = series
+            try:
+                with StateStore(series.out_dir).open(read_only=True) as store:
+                    states = {ep.id: str(ep.state or "planned") for ep in store.all()}
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                states = {}
             objectives: list[dict[str, Any]] = []
             raw_episodes = series.data.get("episodes")
             episodes = raw_episodes if isinstance(raw_episodes, list) else []
@@ -1435,7 +1445,7 @@ def _list_prep_catalog_uncached(
                 ep_id = str(ep.get("id") or "").strip()
                 if not ep_id:
                     continue
-                subtopic = exam_lesson.syllabus_subtopic_episode(series, ep_id) or {}
+                subtopic = ep if ep.get("syllabus_objective_id") else {}
                 obj_id = str(
                     subtopic.get("subtopic_id")
                     or ep.get("syllabus_subtopic_id")
@@ -1443,7 +1453,6 @@ def _list_prep_catalog_uncached(
                     or ep_id
                 )
                 title = str(subtopic.get("title") or ep.get("topic") or ep.get("title") or ep_id)
-                vid = _video_revision_status(series, ep_id)
                 tpl_exists = exam_lesson.teacher_template_path(series, ep_id) is not None
                 objectives.append(
                     {
@@ -1453,9 +1462,9 @@ def _list_prep_catalog_uncached(
                         "unit": str(subtopic.get("unit") or ep.get("unit") or ""),
                         "unit_weight": subtopic.get("unit_weight") or ep.get("unit_weight"),
                         "has_template": tpl_exists,
-                        "lesson_exists": vid["lesson_exists"],
-                        "video_exists": vid["video_exists"],
-                        "state": vid["state"],
+                        "lesson_exists": series.lesson_path_for(ep).is_file(),
+                        "video_exists": (series.episode_dir(ep_id) / "final.mp4").is_file(),
+                        "state": states.get(ep_id, "planned"),
                     }
                 )
 

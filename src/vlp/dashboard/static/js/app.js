@@ -1,5 +1,7 @@
 import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.js";
-import { istTime, batchRun } from "./navigation.js";
+import { istTime, batchRun, screenReads } from "./navigation.js";
+let activeReads;
+let studioSession;
 let stopBatch = () => {};
 import { showPrep } from "./prep.js";
 import { initTheme } from "./theme.js";
@@ -260,14 +262,14 @@ async function previewEpisodes(container, view, choice) {
   const placeholder = container.firstElementChild;
   if (!placeholder) return;
   try {
-    const response = await fetch("/api/episode-index?view=" + view);
+    const response = await fetch("/api/episode-index?view=" + view, {signal: choice.reads.signal});
     if (!response.ok) return;
     const {episodes} = await response.json();
-    if (placeholder.parentElement !== container || !episodes?.length) return;
+    if (choice.reads.signal.aborted || placeholder.parentElement !== container || !episodes?.length) return;
     const panel = document.createElement("section");
     panel.className = "stat-card";
     const heading = document.createElement("strong");
-    heading.textContent = titles[view] + " ? Loading details?";
+    heading.textContent = titles[view] + " - Episode preview";
     const list = document.createElement("ul");
     const series = document.createElement("select");
     series.className = "select";
@@ -278,7 +280,7 @@ async function previewEpisodes(container, view, choice) {
       list.replaceChildren();
       for (const row of episodes.filter(row => !choice.series || row.series === choice.series)) {
         const item = document.createElement("li");
-        item.textContent = [row.series, row.episode, row.topic, row.state].filter(Boolean).join(" ? ");
+        item.textContent = [row.series, row.episode, row.topic, row.state].filter(Boolean).join(" / ");
         list.append(item);
       }
     };
@@ -292,13 +294,16 @@ async function previewEpisodes(container, view, choice) {
   } catch { /* The full request owns error handling. */ }
 }
 
-async function loadSnapshot(refresh) {
-  try {
-    const res = await fetch(currentView === "board" ? "/api/snapshot?view=board" + (refresh ? "&refresh=1" : "") : "/api/snapshot");
+async function loadSnapshot(refresh, reads) {
+  async function decode(res) {
     if (!res.ok) throw new Error("no snapshot endpoint yet");
     const data = await res.json();
     if (!Array.isArray(data?.episodes)) throw new Error("Invalid snapshot");
     return data;
+  }
+  try {
+    if (reads) return await reads.read("/api/snapshot?view=board" + (refresh ? "&refresh=1" : ""), decode);
+    return await decode(await fetch("/api/snapshot"));
   } catch {
     return null;
   }
@@ -332,6 +337,8 @@ function navigate(view, key, replace = false) {
 }
 
 async function switchView(view, refresh = false) {
+  activeReads?.cancel();
+  studioSession?.abort();
   const pending = revision + 1;
   try {
     await loadView(view, refresh);
@@ -339,6 +346,8 @@ async function switchView(view, refresh = false) {
     if (pending !== revision) return;
     console.error(error);
     viewMessage(document.getElementById("view-container"), "View unavailable. Retry the local dashboard.", true);
+  } finally {
+    if (pending === revision) activeReads?.cancel();
   }
 }
 
@@ -363,13 +372,14 @@ async function loadView(view, refresh) {
   document.getElementById("view-title").textContent = titles[view] || view;
   const container = document.getElementById("view-container");
 
-  const choice = {refresh};
+  activeReads = ["board", "studio", "planner"].includes(view) ? screenReads(container) : null;
+  const choice = {refresh, reads: activeReads};
   releasePlayer(container);
   if (["board", "approval", "chunks"].includes(view)) {
     status.textContent = "Loading...";
     viewMessage(container, "Loading " + titles[view] + "…");
     if (view === "board") void previewEpisodes(container, view, choice);
-    const data = await loadSnapshot(refresh);
+    const data = await loadSnapshot(refresh, choice.reads);
     if (request !== revision) return;
     if (!data) {
       status.textContent = "Unavailable";
@@ -445,7 +455,9 @@ async function loadView(view, refresh) {
     const { showStudio } = await import("./studio.js");
     if (request !== revision) return;
     status.textContent = "Lesson Studio";
+    studioSession = new AbortController();
     const studioLoad = showStudio(container, {
+      signal: studioSession.signal,
       choice,
       openAdmin: (target, targetKey = "") => navigate(target || "board", targetKey),
       isActive: () => request === revision && currentView === "studio",

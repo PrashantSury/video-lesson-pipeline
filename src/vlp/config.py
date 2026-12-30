@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -299,8 +300,11 @@ class Series:
                           + ", ".join(e["id"] for e in self.data["episodes"]))
 
     def lesson_path(self, episode_id: str) -> Path:
-        ep = self.episode(episode_id)
-        rel = Path(ep.get("lesson", f"content/lessons/{self.name}/{episode_id}.json"))
+        return self.lesson_path_for(self.episode(episode_id))
+
+    def lesson_path_for(self, ep: Mapping[str, Any]) -> Path:
+        """Resolve an entry already read from this series without a second episode search."""
+        rel = Path(ep.get("lesson", f"content/lessons/{self.name}/{ep['id']}.json"))
         return rel if rel.is_absolute() else self.project.root / rel
 
     def episode_dir(self, episode_id: str) -> Path:

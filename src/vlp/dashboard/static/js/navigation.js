@@ -105,3 +105,75 @@ export function batchRun(key) {
   const run = key || saved("batch-run");
   return !run || ident.test(run) ? run : "!";
 }
+
+
+// One lifetime per screen load. Only the three initial GETs use retries.
+// Keep the original promise pending during manual recovery so the preview,
+// selected series and the screen's existing render guards survive a retry.
+export function screenReads(container, {timeout = 30000, delay = 1000} = {}) {
+  const scope = new AbortController();
+  const {signal} = scope;
+  const notice = document.createElement("div");
+  notice.className = "stat-card view-message";
+  notice.setAttribute("role", "status");
+
+  function pause(message, automatic) {
+    notice.textContent = message + (automatic ? " Retrying once..." : " ");
+    container.prepend(notice);
+    return new Promise((resolve, reject) => {
+      let timer;
+      function finish() {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", finish);
+        notice.remove();
+        if (signal.aborted) reject(signal.reason);
+        else resolve();
+      }
+      signal.addEventListener("abort", finish, {once: true});
+      if (automatic) timer = setTimeout(finish, delay);
+      else {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "btn";
+        retry.textContent = "Retry";
+        retry.addEventListener("click", finish, {once: true});
+        notice.append(retry);
+      }
+    });
+  }
+
+  async function read(url, decode) {
+    let automatic = true;
+    while (true) {
+      signal.throwIfAborted();
+      const attempt = new AbortController();
+      const cancel = () => attempt.abort();
+      signal.addEventListener("abort", cancel, {once: true});
+      const timer = setTimeout(cancel, timeout);
+      let permanent = false;
+      let message;
+      try {
+        const response = await fetch(url, {signal: attempt.signal, headers: {Accept: "application/json"}});
+        if (response.status >= 500 || response.status === 408) {
+          response.body?.cancel().catch(() => {});
+          throw new Error("Server unavailable");
+        }
+        permanent = !response.ok;
+        const data = await decode(response);
+        attempt.signal.throwIfAborted();
+        return data;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (permanent && !attempt.signal.aborted) throw error;
+        message = attempt.signal.aborted ? "Loading details timed out." : "Could not load details.";
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+      }
+      await pause(message, automatic);
+      automatic = false;
+    }
+  }
+
+  return {read, signal, cancel: () => scope.abort()};
+}
