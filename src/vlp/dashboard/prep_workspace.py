@@ -697,6 +697,44 @@ def _template_has_supporting_text(template: Mapping[str, Any]) -> bool:
     return False
 
 
+def _recover_source_passage_from_lesson(series: Series, episode_id: str) -> str:
+    """Read-only recovery of source_material slide text from an existing built lesson JSON."""
+    try:
+        path = series.lesson_path(episode_id)
+        if not path.is_file():
+            return ""
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    slides = data.get("slides") if isinstance(data, Mapping) else None
+    if not isinstance(slides, list):
+        return ""
+    chunks: list[str] = []
+    seen: set[str] = set()
+    for slide in slides:
+        if not isinstance(slide, Mapping) or slide.get("stage") != "source_material":
+            continue
+        text = ""
+        sp = slide.get("source_passage")
+        if isinstance(sp, str) and not _is_missing_value(sp):
+            text = sp.strip()
+        if not text:
+            for field_name in ("body", "points"):
+                val = slide.get(field_name)
+                if isinstance(val, list):
+                    lines = [str(x).strip() for x in val if isinstance(x, str) and not _is_missing_value(x)]
+                    if lines:
+                        text = "\n".join(lines)
+                        break
+                elif isinstance(val, str) and not _is_missing_value(val):
+                    text = val.strip()
+                    break
+        if text and text not in seen:
+            seen.add(text)
+            chunks.append(text)
+    return "\n\n".join(chunks)
+
+
 def build_field_diagnostics(
     raw: Mapping[str, Any],
     template: Mapping[str, Any],
@@ -1297,9 +1335,41 @@ def _enrich_objective_payload(
         language=series.language,
     )
     raw_tpl = raw.get("template")
-    tpl_obj: Mapping[str, Any] = raw_tpl if isinstance(raw_tpl, Mapping) else {}
+    tpl_obj: dict[str, Any] = dict(raw_tpl) if isinstance(raw_tpl, Mapping) else {}
     concept_family_val = str(raw.get("concept_family") or "")
     support_spec = supporting_material_spec(concept_family_val, topic_title)
+    passage_recovered_from_lesson = False
+    support_key = str(support_spec["key"])
+    has_top_level_support = any(not _is_missing_value(tpl_obj.get(k)) for k in _TOP_LEVEL_SOURCE_FIELDS)
+    if support_spec["required"] and not has_top_level_support:
+        recovered = ""
+        mcqs_list = tpl_obj.get("mcqs")
+        if isinstance(mcqs_list, list):
+            for m in mcqs_list:
+                if not isinstance(m, Mapping):
+                    continue
+                for k in (support_key, *_TOP_LEVEL_SOURCE_FIELDS):
+                    val = m.get(k)
+                    if isinstance(val, str) and not _is_missing_value(val):
+                        recovered = val.strip()
+                        break
+                if recovered:
+                    break
+        if not recovered:
+            recovered = _recover_source_passage_from_lesson(series, episode_id)
+        if recovered:
+            tpl_obj[support_key] = recovered
+            passage_recovered_from_lesson = True
+            if field_statuses.get(support_key) in {None, "", "MISSING"}:
+                field_statuses[support_key] = "NEEDS_REVIEW"
+                meta = FIELD_STATUS_META.get("NEEDS_REVIEW", {"label": "Needs review", "tone": "warn"})
+                field_status_details[support_key] = {
+                    "status": "NEEDS_REVIEW",
+                    "label": meta["label"],
+                    "tone": meta["tone"],
+                    "blocking": False,
+                    "editable": True,
+                }
     from vlp.sources.source_review import editor_summary
 
     field_diagnostics = build_field_diagnostics(
@@ -1330,6 +1400,7 @@ def _enrich_objective_payload(
         ),
         "topic_title": topic_title,
         "template": tpl_obj,
+        "passage_recovered_from_lesson": passage_recovered_from_lesson,
         "supporting_material_spec": support_spec,
         "field_diagnostics": field_diagnostics,
         "source_review": editor_summary(series.episode_dir(episode_id), series.lesson_path(episode_id), series.sources_root),

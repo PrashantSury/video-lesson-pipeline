@@ -1,5 +1,14 @@
 # VLP — Current Direction & Next Tasks
 
+## Priority 1 + 2 runtime unblock (30 Dec 2026, on top of `9433cb9`)
+- **Problem:** (1) `Make video` was blocked by stale paused batches even after an episode reached `rendered`/`qa_passed` (`planner.py`). (2) `class4-scholarship-marathi / st-1-1` showed an empty `Reading passage (उतारा) — Missing` box in Lesson Prep even though both MCQs carried `supporting_passage` (591 chars) and the built lesson JSON had `s00-source-1..3` (`stage == "source_material"`).
+- **Change:**
+  - `src/vlp/dashboard/planner.py`: In `Plan.readiness()`, stale paused/parked batch records no longer block `rendered` or `qa_passed` episodes (active running batches, `approved`/`uploaded`/`imported` episodes, and unrendered paused episodes remain blocked).
+  - `src/vlp/dashboard/prep_workspace.py`: Added read-only `_recover_source_passage_from_lesson()` and top-level supporting-material backfill in `_enrich_objective_payload()` (prefers MCQ `supporting_passage`, falls back to lesson `source_material` slides; never overwrites an explicit teacher-saved value). Sets `passage_recovered_from_lesson: True` and promotes `MISSING`/unset status to `NEEDS_REVIEW`.
+  - `tests/test_priority_runtime_unblock.py`: Added 7 regression tests covering stale paused batch unblocking, protected/active/unrendered guards, lesson `source_material` recovery, MCQ `supporting_passage` backfill, and teacher-value preservation.
+- **Evidence:** Live check on `class4-scholarship-marathi / st-1-1` via `inspect_objective()` returned `WS_RECOVERED: True`, `WS_PASSAGE_LEN: 591`, `WS_STATUS: NEEDS_REVIEW`, `MISSING_DIAG: []`.
+- **Remaining / next action:** Optional re-render of `class4-scholarship-marathi / st-1-1` with `--theme light_whiteboard --force` to replace the earlier wobbly `d6c480a` audio with steady `cc30436` voice; owner final review still needed on Marathi `st-1-1` Slide 8 (`निळा`) and Maths `st-1-2` Slide 4 (`52,311` vs `25,311`).
+
 ## Dashboard P0 loading work (29 Dec 2026, main at 12f2498)
 
 Planner, Studio and Board now show an episode index while full details load.

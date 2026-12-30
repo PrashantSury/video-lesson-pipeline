@@ -618,11 +618,18 @@ class Plan:
         ep = i["state"]
         if i["workflow_run"]:
             if i["parked"] or i["workflow_status"] == "paused":
-                why = self.reasons.get(e)
-                if why:
-                    return f"{e} is paused in batch {i['workflow_run']}: {why} Press Continue to resume its batch."
-                return f"{e} is waiting in earlier batch {i['workflow_run']}. Open Batch History or press Continue on Planner."
-            return f"{e} is already running in batch {i['workflow_run']}."
+                if ep is not None and ep.state in {"qa_passed", "rendered"}:
+                    pass
+                else:
+                    why = self.reasons.get(e)
+                    if why:
+                        return f"{e} is paused in batch {i['workflow_run']}: {why} Press Continue to resume its batch."
+                    return (
+                        f"{e} is waiting in earlier batch {i['workflow_run']}. "
+                        "Open Batch History or press Continue on Planner."
+                    )
+            else:
+                return f"{e} is already running in batch {i['workflow_run']}."
         if i["generation_active"]:
             return f"{e} is still being generated. Wait for it to finish."
         if ep is not None and (ep.at_least("approved") or ep.data.get("upload")):
