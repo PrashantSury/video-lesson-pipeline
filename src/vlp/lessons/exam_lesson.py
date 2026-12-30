@@ -2193,7 +2193,8 @@ def build_syllabus_concept_lesson(
         for o_i, opt in enumerate(options, 1):
             opt_label = f"पर्याय {_spoken_number(o_i, language)}" if language == "mr" else f"Option {o_i}"
             say.append(f"@o{o_i} n:{opt_label}: {_spoken(opt, language)}|0.3")
-        say.append({"timer": int(m.get("thinking_seconds") or 5)})
+        default_timer = int(round(style_obj.delivery_policy.thinking_pause_sec))
+        say.append({"timer": int(m.get("thinking_seconds") or default_timer)})
         if ans_valid and ans_verified:
             if isinstance(ans, int):
                 ans_text = options[ans - 1]
@@ -2348,7 +2349,7 @@ def build_syllabus_concept_lesson(
                 )
             ),
             "cue_bindings": mcq_cue_bindings,
-            "thinking_seconds": int(m.get("thinking_seconds") or 5),
+            "thinking_seconds": int(m.get("thinking_seconds") or round(style_obj.delivery_policy.thinking_pause_sec)),
             "say": say,
             "narration_is_explanation": not (
                 not ans_valid or not ans_verified or m_miss or wr_miss or any(v == "MISSING" for v in why_wrong.values())
@@ -2442,7 +2443,7 @@ def build_syllabus_concept_lesson(
             p_say: list[Any] = [f"q:{_spoken(p_prompt, language, subject=subject)}|0.5"]
             for pi, mp_txt in enumerate(masked_prompts, 1):
                 p_say.append(f"@b{pi} n:{_spoken(mp_txt, language, subject=subject)}|0.3")
-            p_say.append({"timer": 5})
+            p_say.append({"timer": int(round(style_obj.delivery_policy.thinking_pause_sec))})
             if has_masked:
                 if language == "mr":
                     ans_join = ", आणि ".join(practice_items)
