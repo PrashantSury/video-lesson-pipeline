@@ -1,9 +1,16 @@
 ---
 name: vlp-end-to-end-quality-integration
-description: Enforces subject-agnostic educational quality, source integrity, complete engine utilization, shared optional LLM orchestration, Dashboard functional integration, backward compatibility and output-based verification across the entire Video Lesson Pipeline. Use for backend, engine, schema, rendering, AI integration, Dashboard functionality, production lifecycle and educational QA development. Excludes pure frontend styling and unrelated feature development.
+description: Enforces subject-agnostic educational quality, source integrity, integration of relevant capabilities, shared optional LLM orchestration, Dashboard functional integration, backward compatibility and output-based verification across the entire Video Lesson Pipeline. Use for backend, engine, schema, rendering, AI integration, Dashboard functionality, production lifecycle and educational QA development. Excludes pure frontend styling and unrelated feature development.
 ---
 
 # VLP End-to-End Quality & Integration
+
+[AGENTS.md](../../../AGENTS.md) controls repository development and local production.
+It supersedes conflicting checkpoints and historical plans. Apply this guidance to
+the requested scope. For local single and bulk generation, automatically prepare,
+validate, repair, render and run QA. No intermediate human crop, lesson, answer,
+draft or benchmark acceptance is required. Continue independent episodes while others
+await final review. Respect active jobs and intentional pauses.
 
 ## 1. Primary Product Invariant
 
@@ -33,11 +40,10 @@ visuals, assessment and final rendered output.
   (`source_intelligence.SCHEMA_VERSION`) and cache invalidation
   (`lesson_prep.extraction_schema_version`).
 
-## 3. Mandatory Integration of Previous and Recent Development
+## 3. Integrate relevant capabilities
 
-Before implementing any change, inspect the latest repository state, `AGENTS.md`,
-VLP 2.0 architecture, execution plan (`docs/vlp-2.0/19-execution-plan.md`), educational
-quality wiring (`docs/vlp-2.0/20-educational-quality-wiring.md`) and `docs/NEXT_TASK.md`.
+Inspect the current branch, worktree, README, NEXT_TASK and actual output before runtime
+changes. Consult architecture and wiring guides where relevant.
 
 Trace actual runtime callers, data contracts, downstream consumers and production
 workflows. Ensure all applicable previous and recent enhancements work together across:
@@ -97,7 +103,7 @@ Strategies, Pedagogy Planner and Lesson Preparation.
 - Split lengthy material into readable sequential scenes without losing essential information.
 - Never explain a question using supporting material that the student has not been shown.
 - Source information existing only in metadata is insufficient.
-- Missing essential supporting material must block production or educational qualification.
+- Recover missing context or replace the whole exercise. Unresolved essential gaps preclude a finished lesson.
 
 ## 5. Pedagogical Composition
 
@@ -120,8 +126,11 @@ Strategies, Pedagogy Planner and Lesson Preparation.
   questions. Repeated questions may be used for revision but must not qualify as
   independent assessment.
 - Never present an incorrect common mistake as a recommended revision takeaway.
-- Preserve printed MCQ option order. Verify answers against official keys (`question_ref`
-  / `sources/.../answer-keys/`) or human-verified evidence.
+- Preserve question_ref and printed option order. Check available official keys and
+  resolve contradictions against them. Independently solve unkeyed questions and
+  cross-check evidence. Label original practice, record validation and retain applicable
+  final-review flags. Replace unresolved items with validated equivalents without
+  inheriting official attribution. Never invent keys or human verification.
 - Explain why the correct option is correct and why every incorrect option is incorrect.
 
 ### Mandatory Educational Depth and Adaptive Video Duration
@@ -164,7 +173,14 @@ Strategies, Pedagogy Planner and Lesson Preparation.
 
 ## 7. Contextual Visual Intelligence
 
-- Fully leverage existing Visual Asset Router, asset registry, verified textbook figures,
+- Automatically locate and associate crops with slides. Machine-check source identity,
+  page, bounds, completeness, legibility, labels, relevance, aspect ratio and placement.
+  Record provenance, hash, validation and rights. Recheck when inputs or settings change.
+  Machine validation never changes human verification records or grants permission.
+  Require documented rights for the intended use. Flag private-only content for final
+  rights review. When reuse is unsupported, use a licensed alternative or an original
+  diagram drawn from facts. Reflow or split scenes if an essential visual cannot fit.
+- Use the existing Visual Asset Router, asset registry, permitted figures,
   contextual layouts, programmatic diagrams, reusable illustrations (`src/vlp/render/icons.py`),
   teaching styles and renderer.
 - Visual composition must be driven by pedagogical requirements rather than decorative themes.
@@ -217,7 +233,7 @@ Strategies, Pedagogy Planner and Lesson Preparation.
 - Never silently switch to paid models or unauthorized providers.
 - Never allow AI to fabricate official objectives, answers, evidence or unsupported assets.
 - Never overwrite reviewed content with unreviewed AI drafts.
-- Deterministic validation and teacher review remain authoritative.
+- Respect teacher corrections and validate locally. Reserve human judgment for final review.
 
 ## 10. Mandatory Dashboard Functional Integration
 
@@ -282,7 +298,12 @@ qualification examples, not implementation boundaries.
 Extend existing validators and QA engines (`src/vlp/lesson.py`, `src/vlp/educational_qa.py`,
 `src/vlp/voice_sync_qa.py`, `src/vlp/qa.py`) rather than introducing duplicate quality systems.
 
-Block production or qualification for applicable defects including:
+Repair defects before qualifying the affected output. Bound retries, revalidate
+replacements and isolate failures by episode. If essential evidence or correctness
+remains unresolved, report the precise error and next action. Keep a clearly labelled
+preview when feasible. Never count silent or incomplete previews as finished videos.
+
+Check for the following defects.
 - Missing or unverified supporting material.
 - Supporting material absent from the rendered output.
 - Incomplete passages or poems that prevent comprehension.
@@ -296,17 +317,16 @@ Block production or qualification for applicable defects including:
 - OCR corruption affecting educational correctness (PDF footers, embedded next questions, mixed-script noise, oversized leaked options).
 - Required visuals missing from rendered frames.
 - Invalid semantic cues or audio synchronization.
-- Unsupported or unreviewed AI-generated teaching content.
+- Unsupported or invalid AI-generated teaching content.
 
-Use deterministic checks wherever reliably possible. Require human educational review for
-meaning, teaching effectiveness, pronunciation and other judgments that cannot be reliably
-automated. AI QA remains advisory and cannot override authoritative blocking findings.
+Use deterministic checks where reliable. AI QA is advisory. Carry subjective judgments
+such as natural pronunciation into final review. Keep correctness errors blocking
+and review warnings separate from failures.
 
-## 14. Mandatory Capability Utilization Matrix
+## 14. Trace applicable capabilities
 
-For every applicable enhancement, record in `docs/vlp-2.0/20-educational-quality-wiring.md`:
-
-**Capability → Previous Implementation → Recent Enhancement → Runtime Caller → Dashboard Action → Lesson JSON → Renderer Consumption → Actual Output Evidence → QA → Integration Test**
+Trace the caller through lesson data and renderer consumption to output and QA.
+Use the existing wiring guide when relevant. No separate matrix is required.
 
 Distinguish: **Implemented** · **Runtime-reachable** · **Consumed** · **Rendered** ·
 **Educationally qualified**. Do not mark a feature complete merely because a module exists,
@@ -331,7 +351,7 @@ an endpoint responds or synthetic tests pass.
 - Avoid unnecessary dependencies and unrelated development.
 
 ### Verify
-Run existing CI-equivalent verification commands (matching `.github/workflows/ci.yml`):
+Run focused regressions during iteration. At release milestones and before integration run
 - `ruff check src tests`
 - `mypy src/vlp`
 - `pytest -q`
@@ -345,36 +365,33 @@ cannot silently pass.
 
 ## 16. Mandatory Output-Based Qualification
 
-When regeneration is authorized, generate representative actual videos through the real
-Dashboard production workflow. Verify comprehension, poetry, vocabulary, grammar,
-mathematics and intelligence-test examples. Compare original and improved revisions using
-actual voiced MP4s, timestamped contact sheets, educational content, contextual visuals,
-source evidence, animation and assessment quality. Use NotebookLM reference videos as
-pedagogical and visual benchmarks, not as authoritative sources or reusable assets. Confirm
-that representative improvements generalize across supported concept families without
-additional concept-specific code. Require owner acceptance of designated benchmark videos
-before broader bulk production.
+Start with Class 4 Maths ST-1-1 and ST-1-3 and Marathi ST-1-1 through real production
+callers. Check transfer to poetry, vocabulary and IQ as applicable. Compare preserved and
+regenerated voiced final.mp4 revisions, contact-sheet.png, review.md, timing and QA.
+Watch relevant frames and listen to narration. Inspect evidence during questions,
+thinking time, answer reveals and phone readability. Use reference videos for comparison
+only. Benchmark feedback never gates bulk generation.
 
 ## 17. Repository and Documentation Integrity
 
-Follow existing repository instructions and owner-approved execution checkpoints. Reconcile
-recent enhancements with previous developments, current architecture, roadmap, educational
-quality wiring, progress and `docs/NEXT_TASK.md`. Do not restart completed development
-unnecessarily. Report actual test results, output evidence, limitations, unsupported
-capabilities and unresolved blockers. Never invent successful implementation or
-qualification evidence.
+Follow AGENTS.md. Record the problem, change, before/after evidence, checks, limitations
+and next action concisely in docs/NEXT_TASK.md. Update other references when affected.
+Distinguish historical evidence from current observations. Report inaccessible media.
 
 ## 18. Hard Constraints
 
 - Never weaken schema validation, educational QA or existing tests to make changes pass.
-- Never bypass human-only signoff, approval, upload or crop verification gates.
+- Only the owner confirms rights and readiness at final review, runs `vlp signoff`
+  and `vlp approve`, and publishes. Block approval and publication for unresolved
+  critical errors or rights issues. Never fake review, set VLP_ALLOW_NONINTERACTIVE_APPROVAL=1
+  or upload on behalf of the owner. Default to private or unlisted.
 - Never fabricate educational sources, official questions or verified answers.
 - Never overwrite teacher-reviewed explanations with unreviewed AI output.
 - Never introduce mandatory AI dependencies or unauthorized paid services.
 - Never commit secrets, API keys, private source PDFs or generated output artifacts.
-- Never modify generated lesson archives unless regeneration is explicitly authorized.
+- Preserve archived originals and create safe revisions for upgrades.
 - Never create duplicate engines or disconnected production workflows.
-- Never commit or push without explicit authorization.
+- Follow the scoped Git workflow in AGENTS.md. Preserve unrelated work.
 
 ## Final Completion Rule
 
