@@ -1847,7 +1847,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
         if (!window.confirm("Rebuild " + row.episode + " from the textbook with the latest layout and content rules? A backup copy is kept.")) return;
         const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
         try {
-          const result = await fetch("/api/generate", {
+          const result = await fetch("/api/generation", {
             method: "POST",
             body: new URLSearchParams({
               token, series: data.series, episodes: JSON.stringify([row.episode]), provider: "textbook", action: "rebuild",
