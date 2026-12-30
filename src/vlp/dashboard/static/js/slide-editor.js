@@ -139,10 +139,21 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
 
     const meta = node(
       "p",
-      `Slide ${slide.slide_index || ""} · ${slide.kind || "slide"}${slide.read_only ? " · Read-only" : ""}`,
+      `Slide ${slide.slide_index || ""} · ${slide.kind || "slide"}${slide.read_only ? " · Read-only" : ""}${slide.truth && slide.truth.label ? ` · ${slide.truth.label}` : ""}`,
       "slide-editor-meta",
     );
     formCol.append(meta);
+    if (slide.truth && Array.isArray(slide.truth.errors) && slide.truth.errors.length > 0) {
+      const box = node("div", null, "slide-editor-truth-errors");
+      box.style.cssText = "border:1px solid #ef4444;background:rgba(239,68,68,0.12);padding:8px 10px;border-radius:8px;margin-bottom:10px;font-size:0.88rem;";
+      for (const err of slide.truth.errors) {
+        box.append(node("p", String(err.message || err.code || "Verification error")));
+      }
+      if (slide.truth.expected) {
+        box.append(node("p", `Expected: ${slide.truth.expected}`));
+      }
+      formCol.append(box);
+    }
 
     const editable = new Set(slide.editable_fields || []);
     const fields = slide.fields || {};
@@ -391,7 +402,10 @@ export function openSlideEditorDrawer({series, episode, lessonPath = "", onSaved
       const btn = node("button", null, "slide-editor-item" + (s.slide_id === activeSlideId ? " is-active" : ""));
       btn.type = "button";
       const label = (s.fields && s.fields.title) || s.slide_id;
-      btn.append(node("strong", String(label)), node("small", String(s.kind || "slide")));
+      const badgeIcon = s.truth
+        ? ({ red: " [ERROR]", blue: " [Math OK]", green: " [Key OK]", yellow: "" }[s.truth.badge] || "")
+        : "";
+      btn.append(node("strong", String(label)), node("small", `${s.kind || "slide"}${badgeIcon}`));
       btn.addEventListener("click", () => {
         activeSlideId = s.slide_id;
         renderSlideList();

@@ -335,15 +335,22 @@ def load_lesson_editor_payload(
     resolved_ledger_path = Path(ledger_path) if ledger_path is not None else default_ledger_path(path_obj)
     ledger = _load_or_init_ledger(resolved_ledger_path, lesson_id)
 
+    from vlp.qa.math_verifier import verify_slide_truth
+
+    lesson_lang = str(lesson.get("language") or "mr")
     slide_entries: list[dict[str, Any]] = []
+    truth_counts: dict[str, int] = {"key_verified": 0, "math_verified": 0, "error_blocked": 0, "needs_review": 0}
     for idx, view in enumerate(views):
         raw_slide = raw_slides[idx] if idx < len(raw_slides) else {}
         e2_slide = _normalize_slide_for_e2(raw_slide, view)
         quick_actions = [desc.to_dict() for desc in list_quick_actions_for_slide(e2_slide)] if view.editable else []
         evidence = build_slide_evidence_view(e2_slide).to_dict()
+        truth = verify_slide_truth(raw_slide, language=str(raw_slide.get("language") or lesson_lang))
+        truth_counts[truth["status"]] = truth_counts.get(truth["status"], 0) + 1
         entry = view.to_dict()
         entry["quick_actions"] = quick_actions
         entry["evidence"] = evidence
+        entry["truth"] = truth
         slide_entries.append(entry)
 
     storyboard_lesson = _build_storyboard_lesson(lesson, views, raw_slides, lesson_id)
@@ -354,6 +361,7 @@ def load_lesson_editor_payload(
         "lesson_id": lesson_id,
         "lesson_path": str(path_obj),
         "lesson_revision": revision,
+        "truth_summary": truth_counts,
         "theme": theme,
         "slide_count": len(slide_entries),
         "slides": slide_entries,
