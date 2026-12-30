@@ -11,6 +11,8 @@ import json
 import math
 import re
 import subprocess
+from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,43 @@ import numpy as np
 from vlp.audio.speech import resolve
 from vlp.audio.tts import SR, TTS, read_wav, read_words, voice_for, write_wav
 from vlp.lessons.lesson import Lesson, Speech
+
+_RATE_PERCENT_RE = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?)%\s*$")
+
+
+def _rate_percent(value: str) -> float:
+    match = _RATE_PERCENT_RE.fullmatch(value)
+    if match is None:
+        raise ValueError(f"speech rate must be a percentage, got {value!r}")
+    return float(match.group(1))
+
+
+def resolve_delivery_pacing(
+    lesson_or_meta: Mapping[str, Any] | Lesson,
+    default_pause_sec: float = 0.35,
+    default_rate: str = "+0%",
+) -> tuple[float, str]:
+    """Resolve style delivery policy pacing over existing timer and voice defaults."""
+    data = lesson_or_meta.data if isinstance(lesson_or_meta, Lesson) else lesson_or_meta
+    policy_raw = data.get("delivery_policy")
+    if not isinstance(policy_raw, Mapping):
+        meta = data.get("meta")
+        policy_raw = meta.get("delivery_policy") if isinstance(meta, Mapping) else None
+    if not isinstance(policy_raw, Mapping):
+        return default_pause_sec, default_rate
+
+    pause = policy_raw.get("thinking_pause_sec", default_pause_sec)
+    if isinstance(pause, bool) or not isinstance(pause, (int, float)) or not math.isfinite(pause) or pause < 0:
+        raise ValueError("delivery_policy.thinking_pause_sec must be a finite non-negative number")
+
+    rate_offset = policy_raw.get("speech_rate_offset")
+    if rate_offset is None:
+        rate = default_rate
+    elif not isinstance(rate_offset, str):
+        raise ValueError("delivery_policy.speech_rate_offset must be a percentage string")
+    else:
+        rate = f"{int(round(_rate_percent(default_rate) + _rate_percent(rate_offset))):+d}%"
+    return float(pause), rate
 
 
 def _default_pause(it: Speech, p: dict[str, Any]) -> float:
@@ -64,6 +103,9 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS,
         cues: dict[str, float] = {}
         segs: list[dict[str, Any]] = []
         timers: list[tuple[float, float]] = []
+        delivery_source: Mapping[str, Any] = (
+            slide if isinstance(slide.get("delivery_policy"), Mapping) else lesson.data
+        )
         carry = 0.0
         prev: tuple[Speech, str] | None = None
         for it in lesson.items(slide):
@@ -74,6 +116,11 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS,
                     carry = float(p["lang_switch"]) * scale  # optional `en:` voice switch
                 t += carry
                 voice = voice_for(voices, vlang, it.overrides, it.style)
+                if "rate" not in it.overrides:
+                    _, delivery_rate = resolve_delivery_pacing(
+                        delivery_source, default_pause_sec=0.0, default_rate=voice.rate
+                    )
+                    voice = replace(voice, rate=delivery_rate)
                 wav_path = tts.get(text, voice)
                 audio = read_wav(wav_path)
                 raw_words = read_words(wav_path)
@@ -106,8 +153,13 @@ def build_timeline(lesson: Lesson, style: dict[str, Any], tts: TTS,
                 for c in it.cues:
                     cues[c] = t
                 if it.timer:
-                    timers.append((t, t + it.duration))
-                t += it.duration + (p["timer_pad"] if it.timer else 0)
+                    thinking_pause, _ = resolve_delivery_pacing(
+                        delivery_source, default_pause_sec=it.duration
+                    )
+                    timers.append((t, t + thinking_pause))
+                else:
+                    thinking_pause = it.duration
+                t += thinking_pause + (p["timer_pad"] if it.timer else 0)
                 prev = None
         t += min(carry, float(p["slide_end_max"])) + float(p["slide_end_pad"])
         slides.append({"start": start, "end": t, "cues": cues, "segs": segs, "timers": timers})
