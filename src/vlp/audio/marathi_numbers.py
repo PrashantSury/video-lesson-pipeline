@@ -22,7 +22,7 @@ assert len(_UNDER_100) == 100
 _HUNDREDS = {1: "एकशे", 2: "दोनशे", 3: "तीनशे", 4: "चारशे", 5: "पाचशे", 6: "सहाशे", 7: "सातशे", 8: "आठशे",
              9: "नऊशे"}
 _DEV = str.maketrans("०१२३४५६७८९", "0123456789")
-_NUMBER = re.compile(r"[0-9०-९]+")
+_NUMBER = re.compile(r"[0-9०-९]+(?:,[0-9०-९]{2,3})+|[0-9०-९]+")
 
 _ORDINAL_STEMS: dict[int, tuple[str, str, str]] = {
     # (feminine, masculine, neuter)
@@ -91,7 +91,7 @@ def spell_digits(text: str) -> str:
     text = spell_ordinals(text)
 
     def word(match: re.Match[str]) -> str:
-        digits = match.group(0).translate(_DEV)
+        digits = match.group(0).translate(_DEV).replace(",", "")
         if len(digits) > 9 or (len(digits) > 1 and digits.startswith("0")):
             return " ".join(_UNDER_100[int(d)] for d in digits)
         return number_words(int(digits))
