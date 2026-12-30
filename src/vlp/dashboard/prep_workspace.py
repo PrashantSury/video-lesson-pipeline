@@ -826,6 +826,21 @@ def build_field_diagnostics(
                 "code": "missing_options",
                 "message": f"Question {n} needs at least 2 options in printed order.",
             })
+        else:
+            from vlp.qa.truth_verifier import verify_slide_truth_all_subjects
+
+            truth_res = verify_slide_truth_all_subjects(
+                {**m, "id": f"Q{n}", "kind": "mcq"},
+                subject=str(template.get("subject") or ""),
+                language=str(template.get("language") or "mr"),
+            )
+            for terr in truth_res.get("errors") or []:
+                diagnostics.append({
+                    "field": f"mcqs[{n}].answer",
+                    "severity": "blocking" if terr.get("severity") == "blocking" else "warning",
+                    "code": str(terr.get("code") or "truth_check_failed"),
+                    "message": str(terr.get("message") or "MCQ verification failed."),
+                })
         if not ans_set:
             diagnostics.append({
                 "field": f"mcqs[{n}].answer",
