@@ -291,7 +291,7 @@ def _editor_diagnostics(
         slide_id = ""
         for marker in ("Slide ", "MCQ ", "Practice slide "):
             if message.startswith(marker):
-                candidate = message.removeprefix(marker).partition(" ")[0]
+                candidate = message.removeprefix(marker).partition(" ")[0].rstrip(":,;.")
                 if candidate in targets:
                     slide_id = candidate
                 break
