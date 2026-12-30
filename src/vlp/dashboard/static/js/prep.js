@@ -1024,6 +1024,14 @@ export function renderObjectiveDetail(data, handlers = {}) {
   const themeInput = el("input", null, "select");
   themeInput.id = "prep-upgrade-theme";
   themeInput.placeholder = "Theme override (optional)";
+  const themeList = el("datalist");
+  themeList.id = "prep-upgrade-theme-list";
+  for (const tName of ["light_whiteboard", "chai_hybrid", "chai_slate", "clear_sky", "forest_study", "lilac_notes", "whiteboard", "cards"]) {
+    const opt = el("option");
+    opt.value = tName;
+    themeList.append(opt);
+  }
+  themeInput.setAttribute("list", themeList.id);
   const voiceInput = el("input", null, "select");
   voiceInput.id = "prep-upgrade-voice";
   voiceInput.placeholder = "Voice override (optional)";
@@ -1039,7 +1047,7 @@ export function renderObjectiveDetail(data, handlers = {}) {
     theme: themeInput.value.trim(),
     voice: voiceInput.value.trim(),
   }, upgradeResult);
-  modeRow.append(modeSelect, themeInput, voiceInput, previewUpgradeBtn);
+  modeRow.append(modeSelect, themeInput, themeList, voiceInput, previewUpgradeBtn);
   upgradeCard.append(modeRow, upgradeResult);
 
   const grid = el("div", null, "prep-grid");

@@ -466,7 +466,7 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
         if why_steps:
             first_cue = str(why_steps[0]["cue"])
             # Give multi-step MCQ explanations enough vertical room across all subjects/languages.
-            box_h = 212.0
+            box_h = 204.0
 
             def why_variant(t: float, cues: dict[str, float]) -> int:
                 idx = _active_why_index(t, cues)
@@ -506,7 +506,7 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                     draw_markup(im, f_txt, 34, cy + li * lh, ln, th.ink, **th.mark())
                 return im
 
-            els.append(Element("why", first_cue, th.X0, 810, dr_why, variant=why_variant))
+            els.append(Element("why", first_cue, th.X0, 804, dr_why, variant=why_variant))
         elif why:
             els.append(_block(ctx, "why", "why", why, 895, 110, size=46, colour="black", centre=True))
     return els
