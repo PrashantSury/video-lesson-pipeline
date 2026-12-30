@@ -13,7 +13,30 @@ reporting of deferred/unsupported capabilities (e.g. HyperFrames, Whisper, custo
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
+
+RevealMode = Literal["step_by_step", "example_first", "prompt_then_reveal", "staged_hints"]
+VisualRole = Literal["diagram_lead", "minimal_prompt", "scenario_card", "comparison_lead"]
+
+
+@dataclass(frozen=True)
+class DeliveryPolicy:
+    """Shared cross-engine contract describing how a teaching style should be delivered."""
+
+    thinking_pause_sec: float
+    speech_rate_offset: str
+    reveal_mode: RevealMode
+    visual_role: VisualRole
+    required_qa_checks: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "thinking_pause_sec": self.thinking_pause_sec,
+            "speech_rate_offset": self.speech_rate_offset,
+            "reveal_mode": self.reveal_mode,
+            "visual_role": self.visual_role,
+            "required_qa_checks": list(self.required_qa_checks),
+        }
 
 DEFERRED_CAPABILITIES: dict[str, str] = {
     "hyperframes": (
@@ -49,6 +72,7 @@ class TeachingStyle:
     narration_lead_mr: dict[str, str]
     narration_lead_en: dict[str, str]
     capabilities_required: tuple[str, ...]
+    delivery_policy: DeliveryPolicy
     notes: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -70,6 +94,7 @@ class TeachingStyle:
             "include_revision": self.include_revision,
             "stage_order": list(self.stage_order),
             "capabilities_required": list(self.capabilities_required),
+            "delivery_policy": self.delivery_policy.to_dict(),
             "notes": self.notes,
         }
 
@@ -110,6 +135,13 @@ TEACHING_STYLES: dict[str, TeachingStyle] = {
             "revision": "Let us quickly recap the key points.",
         },
         capabilities_required=("progressive_reveals", "cue_bindings", "mcq_walkthrough"),
+        delivery_policy=DeliveryPolicy(
+            thinking_pause_sec=3.0,
+            speech_rate_offset="+0%",
+            reveal_mode="step_by_step",
+            visual_role="diagram_lead",
+            required_qa_checks=("worked_example", "common_mistake"),
+        ),
     ),
     "visual_concept": TeachingStyle(
         style_id="visual_concept",
@@ -144,6 +176,13 @@ TEACHING_STYLES: dict[str, TeachingStyle] = {
             "revision": "Lock in these visual takeaways.",
         },
         capabilities_required=("pair_card_grid", "contextual_layouts", "cue_bindings"),
+        delivery_policy=DeliveryPolicy(
+            thinking_pause_sec=3.0,
+            speech_rate_offset="-5%",
+            reveal_mode="example_first",
+            visual_role="comparison_lead",
+            required_qa_checks=("worked_example", "visual_anchor"),
+        ),
     ),
     "storytelling": TeachingStyle(
         style_id="storytelling",
@@ -178,6 +217,13 @@ TEACHING_STYLES: dict[str, TeachingStyle] = {
             "revision": "Keep these key takeaways in mind.",
         },
         capabilities_required=("progressive_reveals", "cue_bindings"),
+        delivery_policy=DeliveryPolicy(
+            thinking_pause_sec=2.5,
+            speech_rate_offset="-5%",
+            reveal_mode="step_by_step",
+            visual_role="scenario_card",
+            required_qa_checks=("worked_example",),
+        ),
     ),
     "exam_coaching": TeachingStyle(
         style_id="exam_coaching",
@@ -212,6 +258,13 @@ TEACHING_STYLES: dict[str, TeachingStyle] = {
             "revision": "Check off this exam-day checklist.",
         },
         capabilities_required=("mcq_walkthrough", "solving_guidance", "practice_pause"),
+        delivery_policy=DeliveryPolicy(
+            thinking_pause_sec=4.0,
+            speech_rate_offset="+0%",
+            reveal_mode="prompt_then_reveal",
+            visual_role="comparison_lead",
+            required_qa_checks=("common_mistake", "mcq_walkthrough"),
+        ),
     ),
     "quiz": TeachingStyle(
         style_id="quiz",
@@ -246,6 +299,13 @@ TEACHING_STYLES: dict[str, TeachingStyle] = {
             "revision": "Quick summary of what we practiced.",
         },
         capabilities_required=("practice_pause", "mcq_walkthrough", "solving_guidance"),
+        delivery_policy=DeliveryPolicy(
+            thinking_pause_sec=6.0,
+            speech_rate_offset="+0%",
+            reveal_mode="prompt_then_reveal",
+            visual_role="minimal_prompt",
+            required_qa_checks=("thinking_pause", "mcq_walkthrough"),
+        ),
     ),
     "contextual_hybrid": TeachingStyle(
         style_id="contextual_hybrid",
@@ -280,6 +340,13 @@ TEACHING_STYLES: dict[str, TeachingStyle] = {
             "revision": "Here is your quick revision checklist.",
         },
         capabilities_required=("progressive_reveals", "pair_card_grid", "mcq_walkthrough", "practice_pause", "cue_bindings"),
+        delivery_policy=DeliveryPolicy(
+            thinking_pause_sec=4.0,
+            speech_rate_offset="+0%",
+            reveal_mode="step_by_step",
+            visual_role="diagram_lead",
+            required_qa_checks=("worked_example", "common_mistake"),
+        ),
     ),
 }
 
@@ -303,8 +370,16 @@ def recommend_teaching_style(
     objective_title: str = "",
     source_mode: str = "",
     language: str = "mr",
+    exam: str = "",
+    class_level: str = "",
 ) -> dict[str, Any]:
-    """Deterministically recommend a teaching style for a syllabus objective."""
+    """Deterministically recommend a teaching style for a syllabus objective.
+
+    ``exam`` and ``class_level`` are accepted for forward-compatible exam-profile routing;
+    when omitted (or unmapped), existing subject/concept rules remain the fallback.
+    """
+    _exam_key = exam.strip().lower()
+    _class_key = class_level.strip().lower()
     subj = subject.strip().lower()
     fam = concept_family.strip().lower()
     title = objective_title.strip().lower()
@@ -352,6 +427,9 @@ def recommend_teaching_style(
         "unsupported_styles": unsupported,
         "deferred_capabilities": dict(DEFERRED_CAPABILITIES),
         "language": language,
+        "exam": _exam_key,
+        "class_level": _class_key,
+        "delivery_policy": TEACHING_STYLES[recommended].delivery_policy.to_dict(),
     }
 
 
@@ -363,6 +441,8 @@ def resolve_teaching_style(
     objective_title: str = "",
     source_mode: str = "",
     language: str = "mr",
+    exam: str = "",
+    class_level: str = "",
 ) -> tuple[TeachingStyle, dict[str, Any]]:
     """Resolve an explicit style override or 'auto' recommendation.
 
@@ -374,6 +454,8 @@ def resolve_teaching_style(
         objective_title=objective_title,
         source_mode=source_mode,
         language=language,
+        exam=exam,
+        class_level=class_level,
     )
     requested = (style_id or "auto").strip().lower()
     if not requested or requested == "auto":
@@ -382,4 +464,10 @@ def resolve_teaching_style(
     if requested not in TEACHING_STYLES:
         valid = ", ".join(sorted(TEACHING_STYLES))
         raise TeachingStyleError(f"Unknown teaching style '{style_id}'. Supported styles: auto, {valid}.")
-    return TEACHING_STYLES[requested], {**rec, "selected_style": requested, "auto_selected": False}
+    chosen = TEACHING_STYLES[requested]
+    return chosen, {
+        **rec,
+        "selected_style": requested,
+        "auto_selected": False,
+        "delivery_policy": chosen.delivery_policy.to_dict(),
+    }
