@@ -74,3 +74,39 @@ def test_notebook_panels_render_diff_table_hero_and_corner_grid() -> None:
         ctx,
     )
     assert grid is not None and grid.size == (640, 420)
+
+    chapter = render_plan_diagram(
+        {
+            "render_spec": {
+                "kind": "chapter_divider",
+                "number": 2,
+                "title": "पुढचे पद शोधणे",
+                "subtitle": "सराव प्रश्न १",
+            }
+        },
+        720,
+        360,
+        ctx,
+    )
+    assert chapter is not None and chapter.size == (720, 360)
+
+    agenda = render_plan_diagram(
+        {
+            "render_spec": {
+                "kind": "agenda_tips",
+                "title": "आजच्या सत्राचा आढावा",
+                "layout": "grid",
+                "items": [
+                    {"icon": "lightbulb", "text": "संकल्पना आणि नियम"},
+                    {"icon": "target", "text": "पुढचे पद शोधणे"},
+                    {"icon": "warning_shield", "text": "चुकीचे पद ओळखणे"},
+                    {"icon": "magnifier", "text": "अंकांच्या जोड्या"},
+                    {"icon": "trophy_star", "text": "वेटेज आणि टिप्स"},
+                ],
+            }
+        },
+        760,
+        420,
+        ctx,
+    )
+    assert agenda is not None and agenda.size == (760, 420)

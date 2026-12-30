@@ -274,7 +274,13 @@ def _extra_diagram(spec: dict[str, Any], w: int, h: int, ctx: Any, icon_keys: li
 
 
 def render_plan_diagram(plan: dict[str, Any], w: int, h: int, ctx: Any) -> Image.Image | None:
-    from vlp.render.notebook_panels import draw_answer_hero, draw_corner_grid, draw_diff_table
+    from vlp.render.notebook_panels import (
+        draw_agenda_tips,
+        draw_answer_hero,
+        draw_chapter_divider,
+        draw_corner_grid,
+        draw_diff_table,
+    )
     from vlp.render.v2_layouts import draw_diagram_panel
 
     spec = diagram_spec_from_plan(plan)
@@ -287,6 +293,10 @@ def render_plan_diagram(plan: dict[str, Any], w: int, h: int, ctx: Any) -> Image
         return draw_answer_hero(spec, w, h, ctx)
     if kind == "corner_grid":
         return draw_corner_grid(spec, w, h, ctx)
+    if kind == "chapter_divider":
+        return draw_chapter_divider(spec, w, h, ctx)
+    if kind == "agenda_tips":
+        return draw_agenda_tips(spec, w, h, ctx)
     icons = [str(k) for k in (plan.get("icon_keys") or [])]
     extra = _extra_diagram(spec, w, h, ctx, icons)
     if extra is not None:

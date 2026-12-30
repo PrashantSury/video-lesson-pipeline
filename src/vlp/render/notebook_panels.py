@@ -185,3 +185,103 @@ def draw_corner_grid(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.Im
         cf, cl, _ = fit(ctx.book, center_label, cr * 1.65, cr * 1.3, 28, max_lines=1, where="nb-grid-center")
         cf.draw(im, (mid_x, mid_y), cl[0], ink, "mm")
     return im
+
+
+def draw_chapter_divider(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.Image | None:
+    """Render a bold numbered chapter-divider card (1..5) matching bright whiteboard style."""
+    title = str(spec.get("title") or "").strip()
+    if not title:
+        return None
+    number = str(spec.get("number") or "1").strip()
+    subtitle = str(spec.get("subtitle") or "").strip()
+
+    th = ctx.theme
+    bg, ink, border, muted = _card_colors(th)
+    accent_palette = (th.colour("orange"), th.colour("blue"), th.colour("green"), th.colour("red"))
+    try:
+        idx = max(0, int(number) - 1)
+    except ValueError:
+        idx = 0
+    acc = accent_palette[idx % len(accent_palette)]
+
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    shapes.rrect(im, (4, 4, w - 4, h - 4), 28, fill=(*bg, 252), outline=(*border, 230), width=4)
+
+    # Left bold accent band with giant chapter number
+    band_w = max(130, int(w * 0.28))
+    shapes.rrect(im, (14, 14, band_w, h - 14), 22, fill=(*acc, 235))
+    nf, nl, _ = fit(ctx.book, number, band_w - 30, h - 60, 128, max_lines=1, where="nb-ch-num")
+    nf.draw(im, ((14 + band_w) / 2, h / 2), nl[0], (255, 255, 255), "mm")
+
+    # Right title + optional subtitle
+    tx0 = band_w + 34
+    tw = max(80.0, w - tx0 - 30)
+    tf, tl, tlh = fit(ctx.book, title, tw, h * 0.48, 44, max_lines=2, where="nb-ch-title")
+    cy = h / 2 - (22 if subtitle else 0)
+    y_start = cy - (len(tl) - 1) * tlh / 2
+    for i, line in enumerate(tl):
+        tf.draw(im, (tx0, y_start + i * tlh), line, ink, "lm")
+    if subtitle:
+        sf, sl, _ = fit(ctx.book, subtitle, tw, 52, 24, max_lines=1, where="nb-ch-sub")
+        sf.draw(im, (tx0, y_start + len(tl) * tlh + 18), sl[0], muted, "lm")
+    return im
+
+
+def draw_agenda_tips(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.Image | None:
+    """Render icon-paired Agenda or Strategy Tips cards using VLP's built-in vector icons."""
+    from vlp.render.icons import ICON_KEYS, draw_icon
+
+    raw_items = spec.get("items") or []
+    items: list[tuple[str, str]] = []
+    default_icons = ("lightbulb", "target", "warning_shield", "trophy_star", "book_open", "check_badge")
+    for i, entry in enumerate(raw_items[:6]):
+        if isinstance(entry, dict):
+            label = str(entry.get("text") or entry.get("title") or "").strip()
+            icon_key = str(entry.get("icon") or default_icons[i % len(default_icons)]).strip()
+        else:
+            label = str(entry or "").strip()
+            icon_key = default_icons[i % len(default_icons)]
+        if label:
+            if icon_key not in ICON_KEYS:
+                icon_key = default_icons[i % len(default_icons)]
+            items.append((icon_key, label))
+    if not items:
+        return None
+
+    th = ctx.theme
+    bg, ink, border, _muted = _card_colors(th)
+    hi = th.colour("orange")
+    accent = th.colour("blue")
+
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    shapes.rrect(im, (4, 4, w - 4, h - 4), 24, fill=(*bg, 252), outline=(*border, 225), width=4)
+
+    top = 26.0
+    title = str(spec.get("title") or "").strip()
+    if title:
+        tf, tl, _ = fit(ctx.book, title, w - 48, 46, 28, max_lines=1, where="nb-agenda-title")
+        tf.draw(im, (w / 2, 42), tl[0], accent, "mm")
+        top = 80.0
+
+    pad_x = 24.0
+    pad_b = 20.0
+    gap = 12.0
+    cols = 2 if str(spec.get("layout") or "").lower() == "grid" or len(items) >= 5 else 1
+    rows = (len(items) + cols - 1) // cols
+    cell_w = (w - 2 * pad_x - gap * (cols - 1)) / cols
+    cell_h = max(48.0, (h - top - pad_b - gap * (rows - 1)) / rows)
+    icon_sz = int(max(24, min(46, cell_h * 0.62)))
+
+    for i, (icon_key, label) in enumerate(items):
+        r, c = divmod(i, cols)
+        x0 = pad_x + c * (cell_w + gap)
+        y0 = top + r * (cell_h + gap)
+        tint = hi if i % 2 == 0 else accent
+        shapes.rrect(im, (x0, y0, x0 + cell_w, y0 + cell_h), 16,
+                     fill=(*tint, 34), outline=(*border, 200), width=3)
+        im.alpha_composite(draw_icon(icon_key, icon_sz), (int(x0 + 14), int(y0 + (cell_h - icon_sz) / 2)))
+        tx = x0 + 14 + icon_sz + 14
+        tw = max(40.0, x0 + cell_w - tx - 14)
+        lf, ll, _ = fit(ctx.book, label, tw, cell_h - 10, 24, max_lines=2, where="nb-agenda-item")
+        lf.draw(im, (tx, y0 + cell_h / 2), "\n".join(ll), ink, "lm")
+    return im
