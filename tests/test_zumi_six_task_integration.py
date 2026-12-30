@@ -190,8 +190,8 @@ def test_cli_and_dashboard_use_same_syllabus_lesson_builder(tmp_path: Path) -> N
     assert cli_lesson["meta"]["pedagogy_stages"] == dash_lesson["meta"]["pedagogy_stages"]
 
 
-def test_missing_template_blocks_render_and_rerender_workflow(tmp_path: Path) -> None:
-    project = _make_project(tmp_path)
+def test_missing_template_blocks_render_and_rerender_workflow(unprepared_marathi_project: Project) -> None:
+    project = unprepared_marathi_project
     series = project.series("class4-scholarship-marathi")
     res = build_exam_lesson(series, "st-2-2", force=True)
     assert res["render_blocked"] is True

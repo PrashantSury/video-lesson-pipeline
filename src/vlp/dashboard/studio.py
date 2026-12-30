@@ -22,7 +22,7 @@ import yaml  # type: ignore[import-untyped]
 from vlp.ai.ollama_explainer import check_ollama_status
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import episode_details, human_review_summary, qa_details
-from vlp.dashboard.media import IDENT, PLAYABLE, asset_path, media_info
+from vlp.dashboard.media import IDENT, asset_path
 from vlp.dashboard.prep_workspace import (
     PrepWorkspaceError,
     backup_existing_revision,
@@ -185,12 +185,14 @@ def _topic_missing_count(series: Series, episode_id: str) -> int:
     return missing
 
 
-def _summarize_series_entry(project: Project, raw_entry: Mapping[str, Any]) -> dict[str, Any] | None:
+def _summarize_series_entry(
+    project: Project, raw_entry: Mapping[str, Any], loaded_series: dict[str, Series]
+) -> dict[str, Any] | None:
     series_key = str(raw_entry.get("series") or "").strip()
     if not series_key or not IDENT.fullmatch(series_key):
         return None
     try:
-        series = project.series(series_key)
+        series = loaded_series.get(series_key) or project.series(series_key)
     except (ConfigError, OSError, ValueError):
         return None
 
@@ -222,14 +224,8 @@ def _summarize_series_entry(project: Project, raw_entry: Mapping[str, Any]) -> d
         has_template = bool(obj.get("has_template"))
         missing_count = _topic_missing_count(series, ep_id) if has_template else 0
 
-        playable, thumb = media_info(series, ep_id, state if state in PLAYABLE else ("rendered" if has_video else state))
-        if not playable and asset_path(series, ep_id, "final.mp4") is not None:
-            playable = True
-        if not thumb:
-            thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, ep_id, n)), None)
-
-        qa = _safe_qa_details(project, series_key, ep_id)
-        qa_passed = bool(qa is not None and qa.get("status") == "recorded")
+        playable = asset_path(series, ep_id, "final.mp4") is not None
+        thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, ep_id, n)), None)
 
         if has_video or playable:
             status = "rendered"
@@ -254,7 +250,10 @@ def _summarize_series_entry(project: Project, raw_entry: Mapping[str, Any]) -> d
                 "has_video": bool(has_video or playable),
                 "video_url": f"/api/preview/{series_key}/{ep_id}/final.mp4" if (has_video or playable) else None,
                 "thumbnail_url": f"/api/preview/{series_key}/{ep_id}/{thumb}" if thumb else None,
-                "qa_passed": qa_passed,
+                # A recorded pipeline state cannot establish current QA.
+                # The selected topic checks the live registered video and report.
+                "qa_passed": False,
+                "qa_pending": bool(has_video or playable),
                 "missing_count": missing_count,
                 "state": state,
             }
@@ -301,11 +300,12 @@ def list_studio_series(
             except Exception as exc:  # pragma: no cover - defensive against partial source trees
                 log.warning("Series auto-discovery skipped: %s", exc)
 
-        catalog = list_prep_catalog(project, force_refresh=force_refresh)
+        loaded_series: dict[str, Series] = {}
+        catalog = list_prep_catalog(project, force_refresh=force_refresh, loaded_series=loaded_series)
         series_list: list[dict[str, Any]] = []
         for raw_entry in catalog.get("series") or []:
             if isinstance(raw_entry, Mapping):
-                summary = _summarize_series_entry(project, raw_entry)
+                summary = _summarize_series_entry(project, raw_entry, loaded_series)
                 if summary is not None:
                     series_list.append(summary)
 
@@ -317,7 +317,7 @@ def list_studio_series(
             **human_gate_flags(),
         }
 
-    return get_cached(cache_key, _compute, force=force_refresh)
+    return get_cached(cache_key, _compute, force=force_refresh, root=project.root)
 
 
 def create_studio_series(project: Project, payload: Mapping[str, Any]) -> dict[str, Any]:

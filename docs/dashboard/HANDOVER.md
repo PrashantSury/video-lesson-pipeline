@@ -340,3 +340,132 @@ The working tree includes uncommitted dashboard routes, planner links, snapshot,
 Lesson Prep, shared renderer and QA now use a single adaptive evidence placement calculation; long measured PDF lines reveal across the answer panel without changing stored figure directives or human verification. Existing readable side panels are retained. Verified with `ffmpeg 6.1.1`, fixed the 26pt `why_steps` wrong-option label `fit()` height (`30` → `40` px) caught in rendered frame inspection, and pushed to `main` (`dc92086`).
 
 Structured evidence drafting is now wired end-to-end (`src/vlp/evidence_drafter.py`, `prep_workspace.draft_evidence_for_objective`, `POST /api/v2/prep/evidence-draft`, `exam_lesson.py` provenance carry-through, and Lesson Prep UI in `prep.js`/`base.css` with `#prep-evidence-draft`, `.prep-evidence-box`, and editable `mcqs[n].evidence_quote`). Direct location questions run local matching first; inference and negative questions can request excerpt-only drafts from local Ollama or consent-gated Gemini/Groq, cached by source revision and strictly validated against candidate line IDs and allowlisted visual types. All drafts stay `NEEDS_REVIEW`. Remaining (external/gated): local owner-side Q15 preview with the gitignored official PDF and Marathi voice, and D6-gated HyperFrames evaluation.
+
+
+## Dashboard loading P0 ? 29 Dec 2026
+
+Owner requested P0 phases 1?3. Planner reuses curriculum, directory listings and PDF page text
+within a single Plan. Episode-specific evidence, matching and missing sections stay separate.
+The Dashboard cache times hits/misses at debug level. Planner, Studio, Prep catalog and Board
+check a project-wide file metadata fingerprint and skip publication after concurrent changes.
+Manual Refresh bypasses the cache. A 60-second TTL bounds stale data for changes outside the
+tracked roots, nested render scratch files, or edits preserving both timestamp and size.
+The fingerprint cost scales with the number of files. It is deliberately conservative across series.
+
+The three screens call /api/episode-index concurrently with full requests. Only Board uses
+recorded state and the cached snapshot query. The other previews contain registered topics,
+which may include series later filtered out of Studio. The full view owns readiness and actions.
+An untouched picker preserves existing preferences. A detached placeholder ignores late responses.
+
+Lifecycle coverage covers new lessons and existing recorded videos, configured series,
+and shared Planner, Studio, Prep and Board readers. Approval and Chunks retain fresh snapshots.
+No writes to lessons, reviewed revisions, video assets or gates are introduced. Rendering,
+narration and educational schema changes are inapplicable to this display-only work.
+
+Local backend sample, seconds, with source discovery excluded. Preview 0.015 for 73 topics,
+0.007 for 17 recorded episodes. Cold/warm Planner 1.264/0.103, Studio 1.755/0.261,
+Board 0.232/0.064. Earlier cold observations were 3.97, 1.55 and 0.64 respectively.
+Studio cold latency remains a follow-up. These measurements exclude browser paint and are
+sensitive to concurrent Windows test activity.
+
+Ruff and mypy passed (170 files). Twelve focused Python checks passed including cache,
+HTTP, syllabus status and views. Both Node dashboard_ui.mjs runs (full and --loading-only)
+passed using the existing optional happy-dom harness. Updated its default route, numeric shortcuts
+and selection expectation to match current navigation and the no-selection generation guard.
+The sandbox denied pytest temporary locks. Stopped the duplicate baseline and ran post-change
+pytest with normal temporary directory permissions. See output/p0-post.log for full results.
+
+
+### Verification follow-up, 30 Dec 2026
+
+The full run completed with 12 failures before follow-up edits. The original production PDF
+reader call shape was restored. Missing-evidence tests now isolate templates, PDFs and keys,
+and the Planner speed fixture exercises cold PDF hashing before timing both warmed series.
+The 26-test focused rerun passed including nine previously failing cases. The Windows
+review-history artifact test passed separately with a shorter temporary root.
+Two unresolved checks remain. The installed Tesseract returns text in the scanned PDF test
+that expects unavailable OCR. The real-paper integration expects page 3 for objective 2.2,
+but inventory reports MISSING for the local previous paper. Keep the assertion and human
+evidence gates intact. No complete suite rerun after the fixes. The full log is retained locally,
+and both large test scratch directories were cleaned. No live browser paint timings were taken.
+
+
+### Release verification ? 30 Dec 2026
+
+The final run supersedes the earlier open failures. Removing Unicode shaping joiners from
+candidate search copies made the previous-paper match on page 3 visible again without changing
+source text or approving evidence. The no-OCR test now simulates unavailable local OCR.
+The full suite passed with a short temporary path, 2,768 passed, 23 skipped, one fitz
+deprecation warning in 43m30s. Ruff, mypy, git diff --check and both Dashboard UI harness
+runs passed. Use a short Windows test root to accommodate nested history filenames.
+The two pre-existing series YAML edits were present locally during verification and excluded
+from the release. The requested next step is P1 read-request cancellation, timeout and retry
+behavior. Keep production writes and human review actions out of automatic retries.
+
+
+### P1 screen recovery ? 30 Dec 2026
+
+Owner selected option C. The initial Planner, Studio and Board reads share a navigation
+lifetime. Each detail attempt has 30 seconds including response decoding. Network errors,
+timeouts, malformed success responses, 408 and 5xx responses trigger one automatic retry
+after one second. Subsequent failures show a manual Retry button. The available preview
+and picker remain while waiting. Other client errors retain the existing validation path.
+
+Leaving or refreshing the view aborts pending browser reads and cancels retry waits.
+A server handler that has already started may finish independently. Preview failures
+remain non-blocking. No production writes, generation jobs, upgrades, approvals, media
+operations or background polling use this retry policy. The same screen logic covers
+all series and recorded videos. No changes to lesson content or rendering are involved.
+
+Both dashboard_ui.mjs runs passed (full and --loading-only). The offline DOM harness
+covers 1,200 rows, selected series retention, delayed previews, navigation cancellation,
+503 recovery, timeout during response decoding, manual recovery and validation errors.
+No live browser timing claim. Ruff, mypy (170 files), git diff --check and one P1
+post-change suite passed. The local output/p1-screen-check.log records 2,768 passed,
+23 skipped and one fitz deprecation warning in 36m19s. Future performance checks should
+measure cold and warm loads across increasing series, lesson and source counts.
+
+
+### P1 Dashboard scalability ? 30 Dec 2026
+
+The owner selected request-local series reuse and selected-video QA. Studio and Prep share
+one series object per cold catalog request. A cached Prep payload contains no live objects.
+If Studio misses but Prep hits, Studio loads each series once without reopening the manifest.
+Prep indexes recorded states once per series. Both catalog and Planner resolve lesson paths
+from the configured entry, including custom lesson paths. Planner skips extracted text
+path checks when there is no textbook status card to display.
+
+Studio topics report qa_pending for rendered videos and keep qa_passed false until
+the selected video returns recorded from /api/qa. The first selected video is checked
+automatically. Navigation, changed selections and stale responses cannot mark another
+video as passed. Other rows keep their render status without a QA badge. The existing
+topic and publish endpoints still check authoritative QA. No rendering, upload, source
+or approval workflow changed. New and imported episodes use the same readers.
+
+Run python -m pytest -s tests/test_dashboard_scale.py for repeatable synthetic measurements.
+The timing matrix uses a single configured series, planned state records, plain note files,
+and no discovery, OCR, real media or browser paint. Cold means the first view load after
+clearing Dashboard payload caches. Warm is the median of three subsequent reads.
+Tests enforce counts, cache reuse and state integrity rather than machine-specific times.
+
+| Episodes | Notes | Planner cold ms | Studio cold ms | Board cold ms | Preview cold ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 10 | 25 | 27 | 34 | 1 |
+| 100 | 100 | 40 | 51 | 45 | 1 |
+| 100 | 1,000 | 131 | 101 | 73 | 2 |
+| 500 | 1,000 | 321 | 376 | 170 | 4 |
+| 1,000 | 1,000 | 609 | 672 | 318 | 6 |
+
+At 1,000 episodes the previous cold sample was Planner 1,447 ms, Studio 6,663 ms,
+Board 236 ms. Board timings varied and its implementation was unchanged.
+Warm medians were Planner 20.3 ms, Studio 11.0 ms, Board 14.5 ms.
+The baseline profile attributed 18.8 of 22.7 instrumented Studio seconds to per-topic QA.
+The new regression checks one series load, one manifest read and zero eager QA reads.
+A second fixture covers colliding IDs across two series, a custom lesson and an imported video.
+The offline UI harness covers delayed, stale and recorded QA, changing topics and drafts.
+Limits include filesystem-dependent timings and full-list rendering on the client.
+
+Verification on 30 Dec 2026 passed Ruff, mypy (170 files), both Dashboard DOM harness
+runs and the full pytest suite. The local output/p1-scale-check.log reports 2,774 passed,
+23 skipped and one fitz deprecation warning. The two local series YAML edits were present
+during the run and remain outside the Dashboard changes. No human gates were exercised.

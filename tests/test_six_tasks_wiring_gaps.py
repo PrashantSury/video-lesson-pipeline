@@ -45,8 +45,8 @@ def _manual_draft(project: Project, episode: str) -> None:
     }, ensure_ascii=False), encoding="utf-8")
 
 
-def test_cli_script_builds_syllabus_lesson_not_empty_manual_draft(tmp_path: Path) -> None:
-    project = _project(tmp_path)
+def test_cli_script_builds_syllabus_lesson_not_empty_manual_draft(unprepared_marathi_project: Project) -> None:
+    project = unprepared_marathi_project
     message = Pipeline(project.series(SERIES)).script("st-2-2", None, offline=True)
     lesson = _lesson(project, "st-2-2")
     assert lesson["meta"]["lesson_mode"] == "syllabus_concept"
@@ -91,8 +91,15 @@ def _rows(project: Project) -> list[dict]:
     return snap["rows"], snap
 
 
-def test_planner_labels_blocked_subtopics_and_lists_subtopics_first(tmp_path: Path) -> None:
-    project = _project(tmp_path, textbook=True)
+def test_planner_labels_blocked_subtopics_and_lists_subtopics_first(unprepared_marathi_project: Project) -> None:
+    import pymupdf
+
+    project = unprepared_marathi_project
+    book = project.root / "sources/boards/balbharati/class-4/marathi/marathi/401060001.pdf"
+    book.parent.mkdir(parents=True, exist_ok=True)
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((72, 72), "Synthetic textbook without teacher explanations.")
+        doc.save(book)
     Pipeline(project.series(SERIES)).script("st-2-2", None, offline=True)
     rows, snap = _rows(project)
     by_id = {r["episode"]: r for r in rows}

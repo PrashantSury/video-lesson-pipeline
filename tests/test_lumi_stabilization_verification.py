@@ -27,7 +27,12 @@ KEY_REF = "msce-scholarship/class-4/paper-1/marathi/2026-A"
 def _project(tmp_path: Path) -> Project:
     (tmp_path / "config").mkdir()
     (tmp_path / "content" / "series").mkdir(parents=True)
-    shutil.copytree(REPO / "sources", tmp_path / "sources")
+    # Local PDFs and keys must not change the evidence available in a fixture.
+    for config in (REPO / "sources" / "msce-scholarship").rglob("*.yaml"):
+        if config.name in {"exam.yaml", "class.yaml", "paper.yaml"}:
+            target = tmp_path / config.relative_to(REPO)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(config, target)
     shutil.copy(REPO / "content" / "series" / f"{SERIES}.yaml", tmp_path / "content" / "series" / f"{SERIES}.yaml")
     return Project(tmp_path)
 

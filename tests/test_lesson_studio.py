@@ -82,7 +82,10 @@ def _make_project(tmp_path: Path) -> Project:
     return Project(tmp_path)
 
 
-def test_list_studio_series_returns_syllabus_series_and_topic_statuses(tmp_path: Path) -> None:
+def test_list_studio_series_returns_syllabus_series_and_topic_statuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("vlp.dashboard.studio.qa_details", lambda *_: pytest.fail("eager QA read"))
     project = _make_project(tmp_path)
     data = list_studio_series(project, discover=False)
     assert data["approve_enabled"] is False
@@ -99,6 +102,9 @@ def test_list_studio_series_returns_syllabus_series_and_topic_statuses(tmp_path:
     by_ep = {t["episode"]: t for t in ser["topics"]}
     assert by_ep["st-2-2"]["status"] == "rendered"
     assert by_ep["st-2-2"]["has_video"] is True
+    assert by_ep["st-2-2"]["qa_pending"] is True
+    assert by_ep["st-2-2"]["qa_passed"] is False
+    assert by_ep["st-2-1"]["qa_pending"] is False
     assert by_ep["st-2-2"]["video_url"] == "/api/preview/msce-c4-marathi/st-2-2/final.mp4"
     assert by_ep["st-2-2"]["thumbnail_url"] == "/api/preview/msce-c4-marathi/st-2-2/thumbnail.png"
     assert by_ep["st-2-1"]["status"] == "not_started"

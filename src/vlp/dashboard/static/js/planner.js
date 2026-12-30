@@ -786,7 +786,7 @@ const sorts = {position: "Production position", topic: "Topic", episode: "Lesson
 const pageKey = series => "planner-list." + series;
 const expandedBySeries = new Map();
 
-export async function showPlanner(container, preferredSeries = "", isCurrent = () => true, resetSeries = false) {
+export async function showPlanner(container, preferredSeries = "", isCurrent = () => true, resetSeries = false, choice = null) {
   const loadId = ++requestId;
   const query = new URLSearchParams(location.search);
   const series = resetSeries ? "" : preferredSeries || selectedSeries || query.get("series") || saved("planner-series");
@@ -795,9 +795,16 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
   container.replaceChildren(loading);
   try {
     const state = listState(pageKey(series), sorts);
-    const response = await fetch("/api/planner?" + new URLSearchParams({series, ...state}));
-    const data = await responseData(response);
+    const url = "/api/planner?" + new URLSearchParams({series, ...state, ...(choice?.refresh ? {refresh: "1"} : {})});
+    const data = choice?.reads ? await choice.reads.read(url, async response => {
+      const plan = await responseData(response);
+      if (!Array.isArray(plan?.rows)) throw new Error("Invalid Planner response");
+      return plan;
+    }) : await responseData(await fetch(url));
     if (loadId !== requestId || !container.isConnected || !isCurrent()) return;
+    if (choice?.series && choice.series !== data.series) {
+      return showPlanner(container, choice.series, isCurrent, false, {reads: choice.reads});
+    }
     selectedSeries = data.series;
     save("planner-series", data.series);
     renderPlanner(container, data, loadId, isCurrent, state, resetSeries);
@@ -807,7 +814,7 @@ export async function showPlanner(container, preferredSeries = "", isCurrent = (
     if (series && noSeries) {
       selectedSeries = "";
       save("planner-series", "");
-      return showPlanner(container, "", isCurrent, true);
+      return showPlanner(container, "", isCurrent, true, {reads: choice?.reads});
     }
     const message = el("p", noSeries ? "There is no series yet. Press New series to create the first one."
       : error.message || "Planner unavailable.", "planner-error");

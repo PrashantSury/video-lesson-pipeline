@@ -190,6 +190,30 @@ def workflow_jobs(
     return jobs
 
 
+def episode_index(project: Project, *, recorded: bool) -> dict[str, Any]:
+    """Fast navigation data only. No discovery, source inspection or gate decisions."""
+    rows: list[dict[str, Any]] = []
+    folder = project.root / "content/series"
+    for path in sorted(folder.glob("*.yaml")):
+        if path.is_symlink() or not IDENT.fullmatch(path.stem):
+            continue
+        try:
+            series = project.series(path.stem)
+            if not IDENT.fullmatch(series.name) or not series.out_dir.resolve().is_relative_to(project.output_dir.resolve()):
+                continue
+            topics = {item["id"]: item.get("topic") for item in series.data["episodes"]}
+            if recorded:
+                with StateStore(series.out_dir).open(read_only=True) as store:
+                    states = {ep.id: ep.state for ep in store.all()}
+            else:
+                states = dict.fromkeys(topics, "")
+            rows.extend({"series": path.stem, "episode": key, "topic": topics.get(key), "state": state}
+                        for key, state in states.items())
+        except (OSError, ConfigError, ValueError, KeyError, TypeError):
+            continue
+    return {"episodes": rows}
+
+
 def board_snapshot(project: Project) -> dict:
     """Report recorded states without running sync or touching approvals."""
     rows = []

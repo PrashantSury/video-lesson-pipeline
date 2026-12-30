@@ -1,5 +1,20 @@
 # VLP — Current Direction & Next Tasks
 
+## Dashboard P0 loading work (29 Dec 2026, main at 12f2498)
+
+Planner, Studio and Board now show an episode index while full details load.
+See [the Dashboard handover](dashboard/HANDOVER.md#dashboard-loading-p0--29-dec-2026)
+for measurements, constraints and verification. Final release checks passed on 30 Dec 2026
+with 2,768 passed, 23 skipped and one fitz deprecation warning. Both Dashboard DOM checks passed.
+P1 option C for initial screen reads is implemented locally on top of 864420f.
+The post-change suite passed on 30 Dec with 2,768 passed, 23 skipped and one warning.
+See the Dashboard handover for recovery checks. P1 scalability is also implemented locally.
+The final scale suite passed with 2,774 passed, 23 skipped and one fitz warning.
+See [scale results](dashboard/HANDOVER.md#p1-dashboard-scalability--30-dec-2026).
+The P1 changes remain separate from the published P0 commit. Next release check is
+a live browser walkthrough with representative series and source discovery enabled.
+The existing educational quality and production priorities below remain unchanged.
+
 ## 0A. Latest verified continuation (28 Dec 2026 — `main` `74eca85`)
 - `fix/contact-sheet-bugs` has been merged into `main`; the worktree was clean at the start of this slice.
 - Shared editor diagnostics now consume `educational_qa.check_lesson_structure_and_explanations()` through

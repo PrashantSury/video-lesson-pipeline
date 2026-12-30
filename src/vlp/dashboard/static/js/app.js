@@ -1,5 +1,7 @@
 import { mediaKey, save, saved, setRoute, setupNavigation } from "./navigation.js";
-import { istTime, batchRun } from "./navigation.js";
+import { istTime, batchRun, screenReads } from "./navigation.js";
+let activeReads;
+let studioSession;
 let stopBatch = () => {};
 import { showPrep } from "./prep.js";
 import { initTheme } from "./theme.js";
@@ -255,13 +257,53 @@ function renderHealth(container, checks) {
     </section>`;
 }
 
-async function loadSnapshot() {
+// The placeholder belongs to one load. A late response cannot overwrite a new view.
+async function previewEpisodes(container, view, choice) {
+  const placeholder = container.firstElementChild;
+  if (!placeholder) return;
   try {
-    const res = await fetch("/api/snapshot");
+    const response = await fetch("/api/episode-index?view=" + view, {signal: choice.reads.signal});
+    if (!response.ok) return;
+    const {episodes} = await response.json();
+    if (choice.reads.signal.aborted || placeholder.parentElement !== container || !episodes?.length) return;
+    const panel = document.createElement("section");
+    panel.className = "stat-card";
+    const heading = document.createElement("strong");
+    heading.textContent = titles[view] + " - Episode preview";
+    const list = document.createElement("ul");
+    const series = document.createElement("select");
+    series.className = "select";
+    series.setAttribute("aria-label", "Choose a series while details load");
+    series.add(new Option("All series", ""));
+    for (const key of new Set(episodes.map(row => row.series))) series.add(new Option(key, key));
+    const draw = () => {
+      list.replaceChildren();
+      for (const row of episodes.filter(row => !choice.series || row.series === choice.series)) {
+        const item = document.createElement("li");
+        item.textContent = [row.series, row.episode, row.topic, row.state].filter(Boolean).join(" / ");
+        list.append(item);
+      }
+    };
+    series.onchange = () => {
+      choice.series = series.value;
+      draw();
+    };
+    draw();
+    panel.append(heading, series, list);
+    placeholder.replaceWith(panel);
+  } catch { /* The full request owns error handling. */ }
+}
+
+async function loadSnapshot(refresh, reads) {
+  async function decode(res) {
     if (!res.ok) throw new Error("no snapshot endpoint yet");
     const data = await res.json();
     if (!Array.isArray(data?.episodes)) throw new Error("Invalid snapshot");
     return data;
+  }
+  try {
+    if (reads) return await reads.read("/api/snapshot?view=board" + (refresh ? "&refresh=1" : ""), decode);
+    return await decode(await fetch("/api/snapshot"));
   } catch {
     return null;
   }
@@ -294,18 +336,22 @@ function navigate(view, key, replace = false) {
   if (!replace) document.querySelector("#view-title").focus();
 }
 
-async function switchView(view) {
+async function switchView(view, refresh = false) {
+  activeReads?.cancel();
+  studioSession?.abort();
   const pending = revision + 1;
   try {
-    await loadView(view);
+    await loadView(view, refresh);
   } catch (error) {
     if (pending !== revision) return;
     console.error(error);
     viewMessage(document.getElementById("view-container"), "View unavailable. Retry the local dashboard.", true);
+  } finally {
+    if (pending === revision) activeReads?.cancel();
   }
 }
 
-async function loadView(view) {
+async function loadView(view, refresh) {
   document.body.classList.toggle("studio-mode", view === "studio");
   stopBatch();
   currentView = view;
@@ -326,11 +372,14 @@ async function loadView(view) {
   document.getElementById("view-title").textContent = titles[view] || view;
   const container = document.getElementById("view-container");
 
+  activeReads = ["board", "studio", "planner"].includes(view) ? screenReads(container) : null;
+  const choice = {refresh, reads: activeReads};
   releasePlayer(container);
   if (["board", "approval", "chunks"].includes(view)) {
     status.textContent = "Loading...";
     viewMessage(container, "Loading " + titles[view] + "…");
-    const data = await loadSnapshot();
+    if (view === "board") void previewEpisodes(container, view, choice);
+    const data = await loadSnapshot(refresh, choice.reads);
     if (request !== revision) return;
     if (!data) {
       status.textContent = "Unavailable";
@@ -361,7 +410,10 @@ async function loadView(view) {
       return;
     }
     const {renderBoard} = await import("./board.js");
-    if (request === revision) renderBoard(container, data.episodes, navigate);
+    if (request === revision) {
+      if (choice.series !== undefined) save("series", choice.series);
+      renderBoard(container, data.episodes, navigate);
+    }
   } else if (view === "health" || view === "quota") {
     viewMessage(container, "Loading " + titles[view] + "…");
     status.textContent = "Checking...";
@@ -403,10 +455,15 @@ async function loadView(view) {
     const { showStudio } = await import("./studio.js");
     if (request !== revision) return;
     status.textContent = "Lesson Studio";
-    await showStudio(container, {
+    studioSession = new AbortController();
+    const studioLoad = showStudio(container, {
+      signal: studioSession.signal,
+      choice,
       openAdmin: (target, targetKey = "") => navigate(target || "board", targetKey),
       isActive: () => request === revision && currentView === "studio",
     });
+    void previewEpisodes(container, view, choice);
+    await studioLoad;
   } else if (view === "prep") {
     status.textContent = "Lesson prep";
     await showPrep(container, () => request === revision && currentView === "prep", selectedMedia);
@@ -416,7 +473,9 @@ async function loadView(view) {
     if (request !== revision) return;
     stopBatch = planner.stopBatch;
     status.textContent = "Loading...";
-    await planner.showPlanner(container, "", () => request === revision && currentView === "planner");
+    const plannerLoad = planner.showPlanner(container, "", () => request === revision && currentView === "planner", false, choice);
+    void previewEpisodes(container, view, choice);
+    await plannerLoad;
     if (request === revision) status.textContent = container.querySelector('[role="alert"]')
       ? "Unavailable" : "Local planner";
   } else {
@@ -430,7 +489,7 @@ function init() {
     event.preventDefault();
     document.querySelector("#view-container").focus();
   };
-  document.getElementById("refresh-btn").addEventListener("click", () => switchView(currentView));
+  document.getElementById("refresh-btn").addEventListener("click", () => switchView(currentView, true));
   const notify = document.getElementById("notify-btn");
   try {
     const stored = JSON.parse(saved("notification-seen", "[]"));

@@ -295,7 +295,8 @@ class Plan:
         except LessonError as exc:
             self.syllabus = []
             self.syllabus_error = str(exc)
-        self.topics = {ep["id"]: str(ep.get("topic", "")) for ep in s.data["episodes"]}
+        episodes = {ep["id"]: ep for ep in s.data["episodes"]}
+        self.topics = {key: str(ep.get("topic", "")) for key, ep in episodes.items()}
         self.reserved_ids = {str(e) for e in [*states, *self.topics]}
         self.reserved = {e.casefold() for e in self.reserved_ids}
         self.suggested_prefix = suggest_prefix(list(self.topics), "lesson") if self.topics else "lesson-"
@@ -334,6 +335,7 @@ class Plan:
         self.textbooks: dict[str, dict[str, Any] | None] = {}
         self.exam_info: dict[str, dict[str, Any]] = {}
         series_textbook: bool | None = None  # looked up once, only when a lesson needs it
+        shared_reads: dict[Any, Any] = {}
         for e in self.ids:
             ep = states.get(e)
             run = ""
@@ -347,7 +349,8 @@ class Plan:
             provenance_error = bool(
                 ep and not ep.imported and ep.state in {"qa_passed", "approved"} and provenance is None
             )
-            lesson_exists = s.lesson_path(e).is_file()
+            lesson_path = s.lesson_path_for(episodes[e])
+            lesson_exists = lesson_path.is_file()
             template_exists = (s.subject_dir / "templates" / f"{e}.json").is_file()
             textbook_ready = False
             if not lesson_exists and not template_exists and IDENT.fullmatch(e):
@@ -361,7 +364,7 @@ class Plan:
             form: dict[str, Any] | None = None
             if lesson_exists:
                 try:
-                    lesson_data = json.loads(s.lesson_path(e).read_text(encoding="utf-8"))
+                    lesson_data = json.loads(lesson_path.read_text(encoding="utf-8"))
                     meta = lesson_data.get("meta", {})
                     draft = isinstance(meta, dict) and meta.get("status") == "draft"
                     untouched = is_untouched_draft(lesson_data)
@@ -446,7 +449,7 @@ class Plan:
             if ep is not None and ep.state == "approved" and not ep.imported and isinstance(
                     ep.data.get("approval"), dict):
                 try:
-                    drift = Lesson.load(s.lesson_path(e)).sha256() != ep.data["approval"].get("lesson_sha256")
+                    drift = Lesson.load(lesson_path).sha256() != ep.data["approval"].get("lesson_sha256")
                 except (OSError, ValueError, KeyError, TypeError, LessonError):
                     drift = None
             self.statuses[e] = derive_status(
@@ -470,8 +473,7 @@ class Plan:
                 ),
                 blocked=bool(blockers) and not lesson_exists,
             )
-            syllabus_ep = next((x for x in s.data.get("episodes", []) if isinstance(x, dict) and x.get("id") == e), None)
-            is_syllabus_subtopic = bool(isinstance(syllabus_ep, dict) and syllabus_ep.get("syllabus_objective_id"))
+            is_syllabus_subtopic = bool(episodes[e].get("syllabus_objective_id"))
             if textbook_ready and label == "Available" and not reason and not is_syllabus_subtopic:
                 self.statuses[e] = {
                     **self.statuses[e],
@@ -483,7 +485,7 @@ class Plan:
                 blocked_missing: list[str] | None = None
                 if lesson_exists and not lesson_error:
                     try:
-                        lesson_meta = json.loads(s.lesson_path(e).read_text(encoding="utf-8")).get("meta") or {}
+                        lesson_meta = json.loads(lesson_path.read_text(encoding="utf-8")).get("meta") or {}
                     except (OSError, ValueError, AttributeError):
                         lesson_meta = {}
                     if isinstance(lesson_meta, dict) and lesson_meta.get("lesson_mode") == "syllabus_concept":
@@ -558,7 +560,7 @@ class Plan:
                     ex["image_warning"] = "Check the saved images and their source files."
             if is_syllabus_subtopic:
                 try:
-                    status = exam_lesson.syllabus_dashboard_status(s, e, scan_pdfs=False)
+                    status = exam_lesson.syllabus_dashboard_status(s, e, scan_pdfs=False, shared_reads=shared_reads)
                 except (OSError, ValueError, KeyError, TypeError):
                     status = None
                 if status is not None:
@@ -1088,10 +1090,10 @@ class Plan:
         """What the textbook step did for this lesson, for its card (None when it never ran)."""
         try:
             status = textbook_lesson.read_status(self.series, e)
+            if not status:
+                return None
             has_text = textbook_lesson.source_text_path(self.series, e).is_file()
         except (OSError, ValueError):
-            return None
-        if not status:
             return None
         return {
             "step": status.get("step"), "label": status.get("label"), "chapter": status.get("chapter"),

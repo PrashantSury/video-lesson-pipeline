@@ -7,6 +7,7 @@ import json
 import zipfile
 from pathlib import Path
 
+import pytest
 import yaml
 
 from vlp.config import Project
@@ -133,7 +134,7 @@ def test_parse_json_roundtrip_and_sync_without_official_registry(tmp_path: Path)
     assert [e["id"] for e in updated["episodes"]] == ["st-1-1", "st-1-2", "st-2-1"]
 
 
-def test_parse_scanned_pdf_warns_without_fabricating() -> None:
+def test_parse_scanned_pdf_warns_without_fabricating(monkeypatch: pytest.MonkeyPatch) -> None:
     import fitz  # type: ignore[import-untyped]
 
     doc = fitz.open()
@@ -142,6 +143,7 @@ def test_parse_scanned_pdf_warns_without_fabricating() -> None:
     pdf_bytes = doc.tobytes()
     doc.close()
 
+    monkeypatch.setattr("vlp.sources.syllabus_import._run_local_ocr", lambda *_: ("", "OCR unavailable"))
     res = parse_syllabus_bytes("scanned.pdf", pdf_bytes)
     assert res["units"] == []
     assert res["extraction_method"] == "scanned_pdf_unextracted"
