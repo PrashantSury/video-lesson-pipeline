@@ -702,6 +702,115 @@ def auto_concept_diagrams(
     return {}
 
 
+_SERIES_LIST_RE = re.compile(r"([0-9०-९]+(?:\s*,\s*[0-9०-९]+){2,})(?:\s*,\s*\?)?")
+_FACTOR_PAIR_RE = re.compile(r"([0-9०-९]+)\s*[×x*]\s*([0-9०-९]+)")
+_SIMPLE_EQ_RE = re.compile(r"([0-9०-९]+(?:\s*[+\-−×x*÷/]\s*[0-9०-९]+)+)\s*=\s*([0-9०-९]+)")
+
+
+def auto_notebook_panels(
+    *,
+    concept_family: str,
+    template: Mapping[str, Any],
+    language: str,
+) -> dict[str, Record]:
+    """Derive deterministic notebook render_specs (diff_table, corner_grid, answer_hero) from authored examples.
+
+    Never invents numbers or answers; returns an empty dict when no suitable pattern is present.
+    """
+    fam = (concept_family or "").strip().lower()
+    lang_key = (language or "en").strip().lower()[:2]
+    ex = template.get("examples")
+    items = ex.get("items") if isinstance(ex, Mapping) else None
+    if not isinstance(items, list):
+        return {}
+    clean_items = [s.strip() for s in items if isinstance(s, str) and s.strip() and s.strip().upper() != "MISSING"]
+    if not clean_items:
+        return {}
+
+    panels: dict[str, Record] = {}
+
+    # 1. diff_table for IQ / number series
+    if fam in {"series", "iq_series", "number_series", "number_patterns", "reasoning"}:
+        for txt in clean_items:
+            m = _SERIES_LIST_RE.search(txt)
+            if not m:
+                continue
+            raw_terms = [t.strip() for t in m.group(1).split(",")]
+            vals: list[int] = []
+            for tok in raw_terms:
+                try:
+                    vals.append(int(tok.translate(_DEVANAGARI_DIGITS)))
+                except ValueError:
+                    vals = []
+                    break
+            if len(vals) < 3:
+                continue
+            terms = [str(v) for v in vals] + (["?"] if "?" in txt else [])
+            diffs = [f"{vals[i + 1] - vals[i]:+d}" for i in range(len(vals) - 1)]
+            title = {"mr": "फरकाचा तक्ता", "hi": "अंतर तालिका", "en": "Difference Table"}.get(lang_key, "Difference Table")
+            panels["concept"] = {
+                "kind": "diff_table",
+                "title": title,
+                "terms": terms[:8],
+                "diffs": diffs[:7],
+                "language": language,
+            }
+            break
+
+    # 2. corner_grid for multiplication / factor pairs sharing a common product
+    if fam in {"multiplication", "factors", "number_pairs", "arithmetic", "series", "iq_series"}:
+        by_product: dict[int, list[str]] = {}
+        for txt in clean_items:
+            for pm in _FACTOR_PAIR_RE.finditer(txt):
+                a = int(pm.group(1).translate(_DEVANAGARI_DIGITS))
+                b = int(pm.group(2).translate(_DEVANAGARI_DIGITS))
+                if a <= 0 or b <= 0:
+                    continue
+                prod = a * b
+                label = f"{a} × {b}"
+                lst = by_product.setdefault(prod, [])
+                if label not in lst:
+                    lst.append(label)
+        for prod, pairs in by_product.items():
+            if len(pairs) >= 3:
+                grid_title = {
+                    "mr": f"गुणाकार {prod} येणाऱ्या जोड्या",
+                    "hi": f"गुणनफल {prod} की जोड़ियाँ",
+                    "en": f"Pairs with Product {prod}",
+                }.get(lang_key, f"Pairs with Product {prod}")
+                panels.setdefault(
+                    "concept",
+                    {
+                        "kind": "corner_grid",
+                        "title": grid_title,
+                        "items": pairs[:4],
+                        "center": f"{prod} =",
+                        "language": language,
+                    },
+                )
+                break
+
+    # 3. answer_hero for explicit arithmetic equations in examples
+    if fam in {"arithmetic", "word_problems", "series", "iq_series", "number_series"}:
+        for txt in clean_items:
+            em = _SIMPLE_EQ_RE.search(txt)
+            if not em:
+                continue
+            expr = em.group(1).translate(_DEVANAGARI_DIGITS).strip()
+            ans = em.group(2).translate(_DEVANAGARI_DIGITS).strip()
+            hero_title = {"mr": "अचूक उत्तर", "hi": "सही उत्तर", "en": "Final Answer"}.get(lang_key, "Final Answer")
+            panels["examples"] = {
+                "kind": "answer_hero",
+                "title": hero_title,
+                "expression": f"{expr} =",
+                "answer": ans,
+                "language": language,
+            }
+            break
+
+    return panels
+
+
 def apply_visual_asset_selection(
     slides: list[Record],
     *,
@@ -725,6 +834,11 @@ def apply_visual_asset_selection(
     plan_src = pedagogy_plan if pedagogy_plan is not None else template.get("pedagogy_plan")
     signals = _pedagogy_signals(plan_src if isinstance(plan_src, Mapping) else None)
 
+    nb_panels = auto_notebook_panels(
+        concept_family=concept_family,
+        template=template,
+        language=language,
+    )
     counts = dict.fromkeys(ASSET_SOURCES, 0)
     per_slide: list[Record] = []
     for slide in slides:
@@ -738,6 +852,17 @@ def apply_visual_asset_selection(
             pedagogy_signals=signals,
             delivery_policy=delivery_policy,
         )
+        stage_key = str(slide.get("section_id") or slide.get("stage") or "")
+        if plan["selected_source"] == SOURCE_CONTEXTUAL_LAYOUT and stage_key in nb_panels and str(slide.get("kind")) == "text":
+            nb_spec = nb_panels[stage_key]
+            plan.update({
+                "selected_source": SOURCE_CODE_DIAGRAM,
+                "reason": f"Auto-routed notebook panel '{nb_spec['kind']}' from explicit example data.",
+                "fallback_action": "render_diagram",
+                "diagram": {"kind": nb_spec["kind"], "title": nb_spec.get("title") or ""},
+                "render_spec": dict(nb_spec),
+                "layout_family": "split_callout",
+            })
         slide["visual_asset_plan"] = plan
         counts[plan["selected_source"]] += 1
         if plan["selected_source"] == SOURCE_CODE_DIAGRAM:

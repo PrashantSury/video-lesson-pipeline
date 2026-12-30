@@ -60,6 +60,45 @@ def resolve_delivery_pacing(
     return float(pause), rate
 
 
+_ROLE_PROSODY: dict[str, tuple[int, int]] = {
+    # (rate_delta_pct, pitch_delta_hz)
+    "intro": (2, 2),
+    "q": (1, 2),
+    "ex": (-3, 0),
+    "ans": (-2, 3),
+    "recap": (-1, 1),
+    "n": (0, 0),
+}
+
+
+def _pitch_hz(raw: str) -> int:
+    text = (raw or "+0Hz").strip().lower().removesuffix("hz")
+    try:
+        return int(round(float(text)))
+    except ValueError:
+        return 0
+
+
+def build_voice_prosody(
+    role: str,
+    *,
+    base_rate: str = "+0%",
+    base_pitch: str = "+0Hz",
+    delivery_policy: Mapping[str, Any] | None = None,
+) -> tuple[str, str]:
+    """Compute warm role-based Edge TTS (rate, pitch) without altering legacy cache defaults."""
+    role_key = (role or "n").strip().lower()
+    r_delta, p_delta = _ROLE_PROSODY.get(role_key, (0, 0))
+    policy_rate = 0.0
+    if isinstance(delivery_policy, Mapping):
+        raw_offset = delivery_policy.get("speech_rate_offset")
+        if isinstance(raw_offset, str):
+            policy_rate = _rate_percent(raw_offset)
+    total_rate = int(round(_rate_percent(base_rate) + policy_rate + r_delta))
+    total_pitch = _pitch_hz(base_pitch) + p_delta
+    return f"{total_rate:+d}%", f"{total_pitch:+d}Hz"
+
+
 def _default_pause(it: Speech, p: dict[str, Any]) -> float:
     """Pause owed after a segment: explicit `|x` / pause_after, else by style, else by last character."""
     if it.pause_after is not None:
