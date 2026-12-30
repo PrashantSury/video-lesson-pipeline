@@ -1,207 +1,82 @@
-# AGENTS.md: how an AI agent runs this pipeline
+# AGENTS.md — VLP: autonomous, output-first development
 
-> Quality & integration: read and follow [`.agents/skills/vlp-end-to-end-quality-integration/SKILL.md`](.agents/skills/vlp-end-to-end-quality-integration/SKILL.md) before making edits.
-> It enforces subject-agnostic educational quality, source integrity, full engine/Dashboard integration, optional LLM orchestration, and output-based verification.
+## 1. Product goal and authority
 
-## Mandatory lifecycle integration (all development)
+VLP is an automated educational video generator, not a slide converter or an approval-driven workflow. One video should teach one syllabus concept well enough for a student to understand it, practise it and solve unfamiliar examination questions within its scope.
 
-Follow the [permanent five-dimensional integration gate and controlling execution order](docs/vlp-2.0/20-educational-quality-wiring.md#mandatory-lifecycle-integration-and-execution-order--25-dec-2026). Every applicable change must work for new production and existing video upgrades, supported series, shared workflows and lifecycle correctness. Preserve original revisions, reviewed content and human gates. Verify actual callers/consumers and upgrade paths; document justified N/A and runtime evidence before completion. The live NEXT_TASK controls remaining work; historical sprint starts do not override it.
+The normal experience is **select concept → generate or regenerate → watch final video → review and publish**. Support single and bulk generation, all supported series, and automatic discovery of new series. The finished MP4, not the quantity of code or documentation, is the primary deliverable.
 
+This file is the controlling repository development and local-production policy. It supersedes conflicting procedural approval requirements, intermediate human verification gates, historical sprint restrictions and mandatory documentation rituals in skills, plans and guides. Reconcile conflicting instructions and their runtime implementation rather than adding another policy layer. Use the existing VLP quality integration skill for useful technical and educational guidance, not to reintroduce superseded gates.
 
-Which job are you doing?
+## 2. Development autonomy
 
-- **Producing an episode:** read "Hard rules" and "The loop for one episode".
-- **Developing VLP:** read "Hard rules", then jump to [Development](#development-changing-vlp-itself).
+- Inspect the current branch, working tree, relevant code and actual output before changing anything. Read README and NEXT_TASK for orientation; consult other documentation only when relevant.
+- Within the authorized product scope, independently design, implement, refactor, test, integrate, repair and proceed to the next useful task. Do not request approval for routine engineering, visual choices, lesson drafts, testing, reversible changes or milestones. Learn by Building is optional when requested.
+- Reuse the existing unified pipeline, engines, schemas, renderers, providers and Dashboard. Prefer the smallest effective change; consolidate duplicate logic when justified. Do not add frameworks, engines, approval states, agents, abstraction layers, configuration or documentation merely to demonstrate progress.
+- Use existing capabilities when they improve the lesson; do not force every engine into every scene. Add a dependency only when justified, compatible, secure, appropriately licensed and tested. Keep the local-first baseline and optional AI.
+- Pause only for genuinely out-of-scope or irreversible actions, new costs, unauthorized external transfer or publication, or missing access that prevents independent work. Continue unaffected tasks. Do not repeatedly ask the owner to choose routine options or type “continue.”
+- Preserve unrelated work. For authorized implementation milestones, follow the owner's standing repository workflow: after release checks and scoped diff verification, commit, integrate/push to main when authorized and permitted by branch protection, verify the remote result, and proceed. Never force-push or bypass protection. A review-only request does not authorize edits or pushes.
 
-## Hard rules (never break these)
+## 3. One human publication gate
 
-1. **No upload without human approval.** Only a person runs `vlp signoff` and `vlp approve`
-   (`--by` is their name). Never run either on their behalf, and never edit `state.json` to fake
-   it. The CLI asks for the episode ID in an interactive terminal. The human-only
-   `VLP_ALLOW_NONINTERACTIVE_APPROVAL=1` override exists for non-interactive use and agents must
-   never set it. This is a guard rail. Never pass `--allow-public` unless the person asked for a
-   public upload in so many words.
-2. **Never public by default.** Leave `default_privacy` as `unlisted` (or `private`).
-3. **Never invent answers.** When a question comes from a past paper, set `question_ref` and use
-   the answer in `sources/.../answer-keys/`. If `vlp review` says the lesson contradicts a key,
-   fix the lesson: the key wins over you, the web and any book. If there is no key, the answer
-   stays `needs_review` until a human checks it.
-4. **Cite the web.** Every fact you take from the web must come from a research note (with its URL
-   and access date) and be listed in that slide's `research_refs` (`W1`, `W2`...). Web facts are
-   always `needs_review`.
-5. **Never commit secrets, outputs or sources content.** That covers `.env`, `client_secret*.json`,
-   tokens, `output/`, PDFs, extracted text and `web-research/`. `.gitignore` covers them; don't
-   force-add anything. Don't print keys.
-6. **Spoken numbers are words** in languages with `speech_rules.<lang>.forbid_digits` (Marathi by
-   default). Digits are fine on screen.
+Everything before final review is automated locally: source discovery, syllabus mapping, extraction, teaching preparation, answer checking, visual selection and creation, crop validation, narration, animation, repair, rendering, QA, batch processing and video upgrades. No human crop/diagram/lesson/draft approval is a prerequisite for local production. Do not stop a batch merely because another episode awaits final review.
 
-## Autopilot development
+The owner's only routine manual production responsibilities are:
 
-For structured offline lessons, use the [template guide](docs/autopilot/TEMPLATES.md).
-For Codex, Ollama or hybrid authoring, follow the [provider guide](docs/autopilot/PROVIDERS.md).
-Use synthetic test doubles for development. Keep external processing disabled until explicitly authorized for the source material.
-Keep input records in the subject's ignored templates folder. Preserve printed option order.
-For autopilot work, follow the [development guide](docs/autopilot/README.md).
-Reconcile the task checklist and handover with the working tree before editing.
-After each meaningful task, update progress and handover with test evidence,
-remaining gaps and the next action. Proposed commands are future specifications.
-All human-only gates above and below still apply.
+1. Review the completed local `final.mp4`, `contact-sheet.png`, `review.md` and any genuine unresolved review concerns.
+2. Confirm applicable reuse rights and final content readiness in that review; personally run `vlp signoff` and `vlp approve` (or the equivalent explicitly human-controlled workflow).
+3. Publish to YouTube when ready. Never public by default; use unlisted or private unless explicitly requested otherwise.
 
-## Cold start
+Review warnings are not generation failures. Separate machine-validated content, unresolved final-review items and genuine errors. Automatically repair or safely replace problematic content. If essential evidence or a correct lesson cannot be produced after reasonable attempts, give a precise exception and preserve a clearly labeled preview if feasible; continue other lessons. Never call an incomplete, inaccurate or silent preview a successful finished video. Final approval and publication must remain blocked for unresolved critical errors or rights issues.
 
-```bash
-pip install -e ".[youtube,sources,dev,orchestration]"
-vlp doctor
-ruff check src tests && mypy src/vlp && pytest -q   # same as CI
-```
+## 4. Autonomous lesson preparation
 
-## The loop for one episode
+- Resolve exam, class, paper, subject, medium and official syllabus objectives from the existing Source Master and series configuration. Automatically discover relevant sources, map coverage and fill gaps using authorized materials; use reliable web evidence when local sources are insufficient.
+- Build age-appropriate teaching, not textbook summaries or generic slide templates. Include relevant foundations, clear explanation, contextual examples, worked methods, common mistakes and corrections, exam-style questions, why correct and incorrect options differ, unseen independent practice and meaningful revision.
+- Adapt pedagogy to Mathematics, IQ, Marathi, English, Science, GK and all supported subjects. Display necessary supporting material (passage, poem, dialogue, advertisement, pattern, graph, problem or diagram) before and during dependent questions; highlight exact evidence during explanation. Use permitted material or create an equivalent original exercise when needed; never explain a source question without its supporting context.
+- Retain official question references and printed option order. Available official answer keys are authoritative; contradictions must be corrected, not hidden. For unkeyed items, independently solve and cross-check against evidence; mark genuinely original questions as original with recorded validation and retain the final-review flag where required. Do not require human verification to produce a locally validated practice question. Replace unresolved items with sound equivalents rather than inventing confidence or an official key.
+- Record web sources with URL, access date and slide-level research references. Cross-check facts; retain review flags for the final review, not as an intermediate approval prerequisite. No fabricated facts, evidence, objective coverage, exam frequency or answers.
+- Use existing teaching strategies, source intelligence, depth profiles and optional AI orchestration where they genuinely improve content. AI assistance is optional, not mandatory. Prefer validated deterministic/local fallback; avoid redundant model calls and unauthorized paid services or external transfer of source material.
+- Educational depth determines duration: typically 3–6 minutes, longer where necessary. Do not truncate passages, explanations, worked examples or practice to fit a rigid time target. Do not pad a simple lesson or accelerate speech unnaturally.
 
-```bash
-vlp plan     --series S                 # orders episodes; registers them as planned
-vlp research --series S EP              # sources/ first; the web only if sources don't cover it
-vlp script   --series S EP              # writes a scaffold + EP.brief.md checklist (provider manual)
-#   -> you write content/lessons/S/EP.json (see docs/LESSON_FORMAT.md), remove meta.status, run script again
-vlp review   --series S EP              # fix every ERROR; read output/S/EP/review.md
-vlp render   --series S EP              # output/S/EP/final.mp4, thumbnail, captions, contact sheet
-vlp qa       --series S EP              # fix every FAIL in qa.json, then re-render
-vlp --dry-run upload --series S EP      # show the person exactly what would be uploaded
-```
+## 5. Contextual visuals are mandatory where they teach
 
-Then stop and tell the person what needs their sign-off, using the `needs_review` list from `vlp review`
-or `vlp status`, and ask them to approve. The upload happens only after they approve.
+VLP must automatically decide what students need to see and produce it through existing visual tools. Use relevant textbook crops, permitted contextual images, original illustrations, icons, charts, place-value diagrams, number lines, geometry, patterns, maps, process flows, comparisons, tables and other visual demonstrations. Choose visuals based on teaching purpose, not decoration or arbitrary quotas. Do not use text-only slides as the default substitute for an essential visual.
 
-### Videos that already exist (import)
+- Automatically locate, extract, crop, associate with the correct slide, validate and place useful source visuals. Machine-check source identity, page, crop bounds, completeness, legibility, labels, relevance, aspect ratio, and placement. Track source/page, asset hash, provenance, validation and rights status using existing metadata. Revalidate when source, crop or settings change.
+- Distinguish machine validation from human publication confirmation. Never forge a human signature, alter human-owned verification records to imitate approval, assert unknown rights as permitted, or equate attribution with permission. Use documented rights/permissions for reuse; authorized private previews may show material within their permitted scope and flag outstanding publication rights. Where intended use is not supported, automatically choose a suitable licensed asset or create an original educational diagram from facts without copying protected expression. Do not block production just because a particular crop is unavailable.
+- Route existing programmatic visual capabilities (for example place_value, diff_table, corner_grid, answer_hero, chapter_divider, agenda_tips) when pedagogically appropriate. Extend existing primitives only when necessary. No generative image provider is required; use configured and authorized visual providers where useful.
+- A crop proposal, diagram spec, icon key or visual_asset_plan is not a rendered visual. Follow **need → selected asset → renderer placement → visible frame → QA**. If a visual cannot fit, reflow/split the scene, resize with readable labels, choose a different layout, or generate an appropriate substitute. Do not silently drop teaching-critical visuals. Verify actual frames, not only metadata.
+- Use natural teacher-like narration and measured audio timing. Reveal the relevant object, number, step, phrase or highlighted evidence when spoken. Give age-appropriate reading and thinking time before revealing answers. Avoid repeated generic cards, decorative animations, unreadable text, clipping, overlap and missing glyphs.
 
-If the person already has finished videos, do **not** re-render them. Import them:
+## 6. One production path, automatic recovery
 
-```bash
-vlp --dry-run import --series S path/to/upload/     # parent folder: every subfolder, sorted; or a single episode folder
-vlp import --series S path/to/upload/
-vlp qa --series S                                   # file checks (ffprobe, limits, thumbnail); fix FAILs in the files and re-import
-vlp mark-uploaded --series S EP VIDEO_ID            # a video the person already uploaded by hand: skipped from then on
-```
+Use the same applicable preparation, visual, render and QA services for Lesson Studio, Planner, Batch and CLI. The workflow is source/prepare → compose/enrich → validate/repair → render → QA → local video; final human publication is separate. Use existing commands and interfaces; check actual CLI help and callers rather than inventing commands.
 
-Folder per episode: `<ep>.mp4` (or `final.mp4`), optional `thumbnail.png|jpg`, `title.txt`, `description.txt`,
-`tags.txt` (comma separated), `captions.srt`, and/or `metadata.json` (`title`, `description`, `tags`,
-`needs_review` notes). Imported episodes start at `rendered` with a `needs_review` item that only the person
-can sign off, then follow the same `qa -> signoff -> approve -> upload` gate. Changing any file later revokes
-the approval. Windows example: `vlp import --series class4-english C:\yt\upload`. Never run `signoff` or
-`approve` for them, and never guess a video id for `mark-uploaded`: ask.
+- New generation and full upgrades must run the latest applicable improvements, not merely re-render stale JSON. Render-only and slide/chunk edits preserve authored content; reuse valid media/cache, invalidate affected artifacts, restitch and re-QA. Preserve originals, episode IDs, teacher corrections, reviewed versions and source evidence; automatically create a safe new revision when requested.
+- Automatically retry recoverable failures with bounded attempts. Reconcile abandoned jobs, expired locks and stale paused batches safely; never cancel active work or intentionally paused runs indiscriminately. Isolate real failures by lesson; continue the rest of the batch and show a plain-English error with the next action.
+- When a runtime gate conflicts with this policy, fix its root cause in the existing production path, not a state-file bypass. Inspect visual_asset_router, visual_assets, crop/figure verification, lesson composition, renderer asset_plan, prep/Studio eligibility, review/QA, batch, and upgrade consumers as applicable. Separate production eligibility from publishing eligibility.
+- Update conflicting skills, documentation and obsolete intermediate-gate tests together with actual runtime changes. Preserve human publication controls, source integrity and regression coverage. Changing this Markdown file alone is not an implementation.
 
-### Fixing one slide (chunks)
+## 7. Hard boundaries
 
-Each slide is a chunk (`output/S/EP/chunks/NN_id.mp4`). To change one, never re-render the whole episode:
+1. **No unauthorized upload.** Only a person runs signoff and approve; agents must never impersonate them, fake approval in state.json, or set VLP_ALLOW_NONINTERACTIVE_APPROVAL=1. Never pass --allow-public without explicit authorization. Changes to approved artifacts invalidate approval as appropriate.
+2. No fabricated human review, rights, official sources, answers or QA evidence. Never bypass valid correctness, data integrity or security checks; fix defects and revalidate.
+3. Never commit secrets, credentials, outputs, source PDFs, extracted private text or gitignored sources content. Keep source processing local unless authorized otherwise. Preserve original sources and user work; do not destructively migrate or delete data.
+4. Use the configured spoken-number rules (Marathi numbers spoken as words when forbid_digits applies), preserve language accuracy, and distinguish local previews from publish-ready voiced videos.
 
-```bash
-vlp chunks list   --series S EP                       # ids, status cached/dirty/custom, time ranges
-vlp chunks export --series S EP --chunk ID --out DIR   # DIR/NN_ID.json: edit only its "slide" object
-vlp chunks apply  --series S EP DIR/NN_ID.json         # validates, writes the lesson, re-renders that chunk, re-stitches
-vlp chunks update --series S EP ID --from-file slide.json   # same for one chunk (bare slide JSON works too)
-vlp chunks replace --series S EP ID clip.mp4           # person-supplied video in place of the slide
-vlp chunks restore --series S EP ID
-vlp render --series S EP --chunk ID --no-stitch        # preview just that chunk's MP4
-```
+## 8. Output-driven development and completion
 
-PowerShell: the same commands, e.g. `vlp chunks apply --series S EP C:\edit\03_flow.json`. Rules: if `apply` refuses
-(validation errors, or "changed after you exported it"), fix that and re-export; do not edit the lesson JSON by hand
-around it. Any change to `final.mp4` resets the episode to `rendered`, revoking `qa_passed` and `approved`: run
-`vlp qa` again and ask the person to sign off and approve again. Do not run `signoff` or `approve` yourself. Give a
-slide `"id": "name"` before using `replace`, so its clip keeps matching if the heading is edited. `render` is
-incremental by default; use `--force` only if you suspect a stale cache.
+Do not restart historical sprints or build speculative infrastructure. Fix the largest observable deficiency first:
 
-### Research: your own web tool comes first
+**Observe actual video → trace root cause → improve existing runtime → regenerate → inspect and compare → verify → continue.**
 
-If you have your own web-search or browse tool, **use it** instead of the built-in keyless search:
+Start with available Class 4 Mathematics ST-1-1 / ST-1-3 and Marathi ST-1-1, then verify reuse on a poem, vocabulary and IQ lesson as appropriate. Benchmark against the user's desired teacher-like, visually rich educational experience, not copied third-party assets. No pilot-specific hardcoding.
 
-1. `vlp research --series S EP --agent` writes `<topic>.request.md` into
-   `sources/<exam>/<class>/<paper>/<subject>/web-research/`.
-2. Search with your tool. Write `<topic>.md` in that folder, with one block per source:
+Use existing QA, add focused regressions, and run relevant integration/browser and render tests. Establish a baseline once; run focused checks during iteration, and full `ruff check src tests`, `mypy src/vlp`, `pytest -q` and applicable frontend checks at coherent release milestones/before integration. Do not repeatedly run identical full suites on unchanged code or weaken tests to pass.
 
-   ```
-   ### W1 <page title>
-   - URL: https://...
-   - Accessed: 2026-12-09T10:30+05:30
-   - Provider: agent
-   - Snippet: <what the page actually says, quoted or closely paraphrased>
-   ```
-3. `vlp research --series S EP --import <that .md>` records it (every finding is `needs_review`).
-4. In the lesson, set `"meta": {"research": "<path to the .md>"}` and `research_refs` on slides.
+For each meaningful fix, demonstrate the actual applicable Dashboard/CLI caller, downstream consumption and visible or audible output improvement. Inspect final.mp4, contact sheet, narration/audio, timing, review and QA where accessible. No false claims of watching/listening, no fabricated scores, no claim of student mastery based on automated tests. If real materials or media are inaccessible, say so; synthetic tests are complementary, not proof of educational quality.
 
-Without your own tool, `vlp research` searches Wikipedia, then DuckDuckGo (and Brave if `BRAVE_API_KEY` is
-set), and writes the same files. `--offline` never touches the web; `--web` searches it even if
-local sources match. Prefer official sources (board or exam-body sites) and record what they say.
-Don't paraphrase a fact into something they don't say.
+Keep a concise NEXT_TASK entry: problem, change, before/after evidence, tests, remaining issue and next action. Update other documentation only when meaningfully affected. A feature is done when the intended improvement works in production and is observable in representative output; not when a module, test, endpoint or sprint is merely completed.
 
-### Self-review before handing over
-
-* Open `output/S/EP/contact-sheet.png` (one still per slide plus the answer reveal). Look for cut or
-  overlapping text, wrong highlights and unreadable colours.
-* `qa.json` must pass. `layout.json` must have no `missing_glyphs` and no `overflow`.
-  `drawn_symbols` and `fallback_font_chars` are fine.
-* Read `script.md` aloud in your head: one idea per phrase, short sentences, natural pauses.
-
-## Lesson format and figures
-
-See [docs/LESSON_FORMAT.md](docs/LESSON_FORMAT.md) for slide kinds, `say` cues, and figure fields. The synthetic sample `content/lessons/example/ex01.json` shows every feature.
-
-Human-only figure gates (never break):
-
-Agents may prepare [textbook directives and crops](docs/TEXTBOOK_VISUALS.md) but must never mark
-anything verified. Agents must never run verify or reject against real episodes.
-Only a human may confirm a crop and its reuse terms in an interactive terminal. A rejection requires
-a new crop and fresh verification. Changes to the source, PNG, extraction settings or provenance
-invalidate verification. Figure verification never signs off or approves an episode.
-
-Prepare missing proposals with `vlp sources crop --series S EP --pending-only`. Check
-`vlp sources figures list --series S EP` and `vlp sources figures preview --series S EP --lines`.
-Keep human-owned `.verification.json` files untouched. Preserve the saved plan's slide IDs.
-After generation check the figure items in review.md, including the intended slide and reuse terms.
-
-## Where things are
-
-| path | what |
-|---|---|
-| `config/*.example.yaml` | copy to `channel.yaml` (required for upload), `style.yaml`, `llm.yaml` |
-| `content/series/<S>.yaml` | episode list, sources pointer, labels, playlist, per-series style |
-| `content/lessons/<S>/<EP>.json` | lessons (gitignored except the example) |
-| `sources/<exam>/<class>/<paper>/<subject>/` | the user's material plus `index.json` and `web-research/` (gitignored) |
-| `sources/inbox/` | drop folder: `vlp sources ingest` (preview with `vlp --dry-run sources ingest`) files PDFs into the tree above and indexes them |
-| `sources/<exam>/exam.yaml` `official_sources` | official sites only (preview with `--dry-run`); only `authority: exam_authority` may file answer-key PDFs; downloads stage in `sources/inbox/fetch-<run-id>/` (`--resume`); key JSON is written only by `vlp sources key` after a human checks the PDF |
-| `output/<S>/state.json` | episode states, review items, upload checkpoints. Don't edit it by hand. |
-| `output/<S>/<EP>/` | `final.mp4, thumbnail.png, captions.srt, metadata.json, qa.json, review.md, script.md, contact-sheet.png` |
-| `src/vlp/` | code; `pipeline.py` orchestrates and `cli.py` is the command line |
-
-If something fails, the message says what to do. The full log is `output/vlp.log`.
-
-## Check reading assets before handoff
-
-Read [Textbook visuals](docs/TEXTBOOK_VISUALS.md). Check review warnings and qa.json _warnings against actual frames. Confirm printed pages, generated citations and any series rights.licence_no with the person. Keep an authored youtube.sources_note intact. Attribution is not permission. Textbook reuse terms are the user's responsibility.
-
-
-## Development (changing VLP itself)
-
-Must read: this file, [README.md](README.md), [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/NEXT_TASK.md](docs/NEXT_TASK.md). For VLP 2.0 work (P0), also read [docs/vlp-2.0/README.md](docs/vlp-2.0/README.md) the [VLP 2.0 execution plan](docs/vlp-2.0/19-execution-plan.md) and the [VLP 2.0 handoff](docs/vlp-2.0/17-development-handoff.md) before implementing changes. Follow the execution plan's preflight, ordered authorized packages and phase exit gates; use `docs/NEXT_TASK.md` as the live resume pointer. Sprints 11/12 are historical requirements, not active sprints. The next implementation sprint is 14 only after readiness and owner approval.
-Read when relevant: [docs/autopilot/sprint-10/REQUIREMENTS.md](docs/autopilot/sprint-10/REQUIREMENTS.md), [docs/autopilot/sprint-10/PROGRESS.md](docs/autopilot/sprint-10/PROGRESS.md), [docs/autopilot/ARCHITECTURE.md](docs/autopilot/ARCHITECTURE.md), [docs/autopilot/DECISIONS.md](docs/autopilot/DECISIONS.md), [docs/autopilot/HANDOVER.md](docs/autopilot/HANDOVER.md) and [docs/dashboard/HANDOVER.md](docs/dashboard/HANDOVER.md). Prior chats are unnecessary.
-
-Verify before and after every change (exactly what CI runs):
-
-```bash
-pip install -e ".[youtube,sources,dev,orchestration]"
-ruff check src tests && mypy src/vlp && pytest -q
-```
-
-Development hard rules:
-
-1. Code wins over docs. Reconcile branch, HEAD, working tree, code and tests with the documented status. Preserve unrelated work.
-2. Design first. Explain the business need, walk through the existing flow, then follow [Learn by Building](docs/engineering-learning/README.md): the owner attempts the design before you present alternatives and a focused proposal. Wait for approval before implementing. Never silently expand scope.
-3. Only Approved decisions in [DECISIONS.md](docs/autopilot/DECISIONS.md) bind. Do not act on a Proposed decision or settle open architecture yourself.
-4. Do not touch `.github/workflows`, exam YAMLs, source PDFs or `sources/` contents unless the approved task says so. Do not move or delete source files.
-5. No new dependencies and no mandatory AI/LLM service without an approved decision. Keep processing local-first and deterministic.
-6. No completion without evidence. Report the real output of the verify command, explain failures, and never claim a test passed that you did not run.
-7. Close the loop. After each part update the ledger, decisions, known issues, learning notes, handover and [docs/NEXT_TASK.md](docs/NEXT_TASK.md).
-8. Every human-only gate in "Hard rules" above still applies.
-
-### Sprint 10 branch workflow
-
-Owner-authorised standing workflow: reuse the single `sprint-10` branch for every Sprint 10 part (no per-part branches). When a part is approved and implemented, the verify command passes, and the diff contains only the intended changes: commit, push `sprint-10`, integrate into `main`, then verify both remote refs. Keep working on `sprint-10`. Never force-push; reconcile any divergence instead. This permission covers only the approved part. It does not cover workflows, unapproved scope or any human-only gate.
+When implementing this policy, prioritize (1) remove intermediate human dependencies and make eligibility consistent, (2) fix source/answer/teaching completeness, (3) ensure contextual visual placement and synchronized narration, (4) verify new generation, bulk and upgrades through real production paths. Continue within authorized scope without waiting for approval of each phase.
