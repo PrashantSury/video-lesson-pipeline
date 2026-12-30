@@ -653,7 +653,10 @@ def evaluate_educational_qa(
         blocking.append(Finding("g1a_numeric_mismatch", "blocking", mismatch_msg))
     if lesson is not None:
         for st_finding in check_lesson_structure_and_explanations(lesson):
-            blocking.append(st_finding)
+            if st_finding.severity == "review":
+                review.append(st_finding)
+            else:
+                blocking.append(st_finding)
         g1a = check_g1a_numeric_consistency(lesson)
         for finding in g1a.findings:
             blocking.append(Finding("g1a_numeric_mismatch", "blocking", finding.message))
@@ -768,6 +771,30 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
     slides = [s for s in (lesson.get("slides") or []) if isinstance(s, Mapping)]
     raw_meta = lesson.get("meta")
     meta: Mapping[str, Any] = raw_meta if isinstance(raw_meta, Mapping) else {}
+
+    policy = meta.get("delivery_policy")
+    if isinstance(policy, Mapping):
+        required = policy.get("required_qa_checks")
+        stages = {str(s.get(key)) for s in slides for key in ("stage", "section_id")}
+        pause = policy.get("thinking_pause_sec")
+        satisfied = {
+            "worked_example": "examples" in stages,
+            "common_mistake": "common_mistake" in stages,
+            "mcq_walkthrough": any(s.get("kind") == "mcq" for s in slides),
+            "thinking_pause": isinstance(pause, (float, int)) and not isinstance(pause, bool) and pause > 0,
+            "visual_anchor": any(
+                isinstance(plan := s.get("visual_asset_plan"), Mapping)
+                and plan.get("selected_source") in ("code_diagram", "textbook_crop")
+                for s in slides
+            ),
+        }
+        if isinstance(required, (list, tuple)):
+            for check, passed in satisfied.items():
+                if check in required and not passed:
+                    findings.append(Finding(
+                        f"missing_{check}", "review",
+                        f"Teaching style calls for a {check.replace('_', ' ')}. Check the lesson before approval.",
+                    ))
 
     for sl in slides:
         sid = str(sl.get("id") or "?")

@@ -341,6 +341,7 @@ def plan_slide_visual_asset(
     crops: Sequence[Any] = (),
     diagram_requests: Mapping[str, Record] | None = None,
     pedagogy_signals: Mapping[str, Record] | None = None,
+    delivery_policy: Mapping[str, Any] | None = None,
 ) -> Record:
     subject_key = normalize_subject_key(subject, language)
     intent_raw = slide.get("visual_intent")
@@ -350,6 +351,8 @@ def plan_slide_visual_asset(
     signal = signals.get(str(slide.get("stage") or "")) or signals.get(str(slide.get("pedagogy_stage") or ""))
     candidates: list[Record] = []
     fallback_notes: list[str] = []
+    policy_raw = delivery_policy if delivery_policy is not None else slide.get("delivery_policy")
+    policy = policy_raw if isinstance(policy_raw, Mapping) else {}
 
     # 1. Verified textbook crop
     crop_evals = [evaluate_crop(c, slide) for c in _crop_candidates_for_slide(slide, crops)]
@@ -372,6 +375,18 @@ def plan_slide_visual_asset(
         "deferred": dict(DEFERRED_ASSET_SOURCES),
         "auto_verified": False,
     }
+    for key in ("visual_role", "reveal_mode"):
+        if policy.get(key) is not None:
+            plan[key] = policy[key]
+    question_kinds = {"mcq", "practice", "quiz"}
+    if (
+        policy.get("visual_role") == "minimal_prompt"
+        and (
+            str(slide.get("kind") or "").lower() in question_kinds
+            or str(slide.get("stage") or "").lower() in question_kinds
+        )
+    ):
+        plan["defer_visual_to_reveal"] = True
     if signal:
         plan["pedagogy_visual_intent"] = dict(signal)
 
@@ -602,6 +617,7 @@ def apply_visual_asset_selection(
     language: str,
     concept_family: str = "",
     pedagogy_plan: Mapping[str, Any] | None = None,
+    delivery_policy: Mapping[str, Any] | None = None,
 ) -> Record:
     """Attach ``visual_asset_plan`` to each slide and return the lesson-level summary."""
     crops_raw = template.get("textbook_crops")
@@ -627,6 +643,7 @@ def apply_visual_asset_selection(
             crops=crops,
             diagram_requests=requests,
             pedagogy_signals=signals,
+            delivery_policy=delivery_policy,
         )
         slide["visual_asset_plan"] = plan
         counts[plan["selected_source"]] += 1
