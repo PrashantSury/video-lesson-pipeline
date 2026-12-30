@@ -1738,6 +1738,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     selectEpisode.checked = selection.selected.has(row.episode);
     selectEpisode.addEventListener("change", () => {
       selection.toggle(row.episode, selectEpisode.checked);
+      if (selectEpisode.checked) renderInspector(row);
       updateGenerateButton();
     });
     selectCell.append(selectEpisode);
@@ -1745,6 +1746,11 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     tr.append(el("td", String(row.position)));
     const lesson = document.createElement("td");
     lesson.append(el("strong", row.topic), el("code", row.episode, "planner-episode"));
+    lesson.style.cursor = "pointer";
+    lesson.addEventListener("click", (event) => {
+      if (event.target.closest("button, a, input, summary, details")) return;
+      renderInspector(row);
+    });
     if (row.next_action) lesson.append(el("small", row.next_action, "planner-next-action"));
     const warnings = distinctMessages([row.image_warning, row.reason, ...(row.quality_warnings || [])])
       .filter(text => text !== row.next_action);
