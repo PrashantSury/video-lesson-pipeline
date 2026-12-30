@@ -97,7 +97,7 @@ _TRUTH_FIELDS: dict[str, tuple[str, ...]] = {
     "concept": ("heading", "points", "body", "explanation"),
     "examples": ("heading", "points", "body", "explanation"),
     "common_mistake": ("heading", "points", "body", "explanation", "common_mistake"),
-    "mcq": ("q", "options", "answer", "method", "why_right", "why_wrong", "thinking_seconds"),
+    "mcq": ("q", "options", "answer", "method", "why_right", "why_wrong"),
 }
 
 
@@ -129,6 +129,8 @@ def test_whiteboard_and_quiz_keep_identical_truth_and_render_cleanly(tmp_path: P
     quiz = _build("quiz")
 
     assert _core_truth(whiteboard) == _core_truth(quiz)
+    assert [s["thinking_seconds"] for s in whiteboard["slides"] if s["kind"] == "mcq"] == [3, 3]
+    assert [s["thinking_seconds"] for s in quiz["slides"] if s["kind"] == "mcq"] == [6, 6]
     assert [item["q"] for item in _core_truth(whiteboard)["mcq"]] == [
         item["q"] for item in _pilot_template()["mcqs"]
     ]
