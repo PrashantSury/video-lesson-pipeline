@@ -216,20 +216,45 @@ def _extra_diagram(spec: dict[str, Any], w: int, h: int, ctx: Any, icon_keys: li
                          fill=(*(hi if i == 0 else accent), 230))
             lf.draw(im, (px, py), node[:14], (255, 255, 255), "mm")
     elif kind == "comparison":
-        left = [str(x) for x in (spec.get("left") or [])][:4] if isinstance(spec.get("left"), list) else []
-        right = [str(x) for x in (spec.get("right") or [])][:4] if isinstance(spec.get("right"), list) else []
+        from vlp.render.text import fit as fit_text
+
+        raw_left = spec.get("left") if isinstance(spec.get("left"), list) else spec.get("left_items")
+        raw_right = spec.get("right") if isinstance(spec.get("right"), list) else spec.get("right_items")
+        left = [str(x) for x in (raw_left or []) if str(x).strip()][:4] if isinstance(raw_left, list) else []
+        right = [str(x) for x in (raw_right or []) if str(x).strip()][:4] if isinstance(raw_right, list) else []
         if not left and not right:
-            nodes = [str(n) for n in (spec.get("nodes") or [])]
+            nodes = [str(n) for n in (spec.get("nodes") or []) if str(n).strip()]
             left, right = nodes[0::2][:4], nodes[1::2][:4]
         if not left and not right:
             return None
         mid = w / 2
-        shapes.rrect(im, (24, top + 8, mid - 10, h - 26), 16, fill=(*hi, 50), outline=(*hi, 230), width=3)
-        shapes.rrect(im, (mid + 10, top + 8, w - 24, h - 26), 16, fill=(*accent, 40), outline=(*accent, 230), width=3)
-        for items, x in ((left, (24 + mid - 10) / 2), (right, (mid + 10 + w - 24) / 2)):
-            step = (h - 26 - top - 8) / max(1, len(items))
+        wrong_col = th.colour("red")
+        right_col = th.colour("green")
+        hdr_h = 46.0
+        left_title = str(spec.get("left_title") or "×").strip()
+        right_title = str(spec.get("right_title") or "✓").strip()
+        box_top = top + 10
+        box_bot = h - 26
+        shapes.rrect(im, (22, box_top, mid - 10, box_bot), 16, fill=(*wrong_col, 42), outline=(*wrong_col, 225), width=3)
+        shapes.rrect(im, (mid + 10, box_top, w - 22, box_bot), 16, fill=(*right_col, 38), outline=(*right_col, 225), width=3)
+        shapes.rrect(im, (22, box_top, mid - 10, box_top + hdr_h), 14, fill=(*wrong_col, 215))
+        shapes.rrect(im, (mid + 10, box_top, w - 22, box_top + hdr_h), 14, fill=(*right_col, 215))
+        for title_txt, col_x0, col_x1 in ((left_title, 22, mid - 10), (right_title, mid + 10, w - 22)):
+            hf, hl, _ = fit_text(ctx.book, title_txt, col_x1 - col_x0 - 16, hdr_h - 6, 22, max_lines=1, where="vap-cmp-hdr")
+            hf.draw(im, ((col_x0 + col_x1) / 2, box_top + hdr_h / 2), hl[0], (255, 255, 255), "mm")
+        body_top = box_top + hdr_h + 10
+        body_h = max(40.0, box_bot - body_top - 10)
+        for items, col_x0, col_x1 in ((left, 22, mid - 10), (right, mid + 10, w - 22)):
+            if not items:
+                continue
+            step = body_h / len(items)
+            max_w = max(40.0, col_x1 - col_x0 - 24)
             for i, txt in enumerate(items):
-                lf.draw(im, (x, top + 8 + step * i + step / 2), txt[:18], ink, "mm")
+                tf, tl, tlh = fit_text(ctx.book, txt, max_w, max(24.0, step - 8), 22, max_lines=3, where="vap-cmp-item")
+                cy_item = body_top + step * i + step / 2
+                y_start = cy_item - (len(tl) - 1) * tlh / 2
+                for li, line in enumerate(tl):
+                    tf.draw(im, ((col_x0 + col_x1) / 2, y_start + li * tlh), line, ink, "mm")
     else:  # vector_icons
         spec_keys = spec.get("icon_keys")
         raw_keys: list[Any] = spec_keys if isinstance(spec_keys, list) else list(icon_keys)

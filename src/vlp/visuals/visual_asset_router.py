@@ -532,6 +532,62 @@ def _first_example_pair(template: Mapping[str, Any]) -> tuple[str, str] | None:
     return None
 
 
+def _number_grouping_steps(num: int, language: str) -> list[str]:
+    """Break a 2..6 digit integer into real Indian/standard reading groups for concept_flow."""
+    lang_key = (language or "en").strip().lower()[:2]
+    lakhs, rem = divmod(num, 100_000)
+    thousands, rem = divmod(rem, 1000)
+    hundreds, tens_ones = divmod(rem, 100)
+    labels = {
+        "mr": ("लक्ष", "हजार", "शतक", "एकक"),
+        "hi": ("लाख", "हज़ार", "सैकड़ा", "इकाई"),
+        "en": ("L", "Th", "H", "O"),
+    }
+    l_lbl, th_lbl, h_lbl, o_lbl = labels.get(lang_key, labels["en"])
+    steps: list[str] = [str(num)]
+    if lakhs:
+        steps.append(f"{lakhs} {l_lbl}")
+    if thousands:
+        steps.append(f"{thousands} {th_lbl}")
+    if hundreds:
+        steps.append(f"{hundreds} {h_lbl}")
+    if tens_ones or len(steps) == 1:
+        steps.append(f"{tens_ones} {o_lbl}")
+    return steps[:4]
+
+
+def _extract_mistake_contrast(template: Mapping[str, Any], language: str) -> tuple[list[str], list[str]] | None:
+    """Build (wrong_items, right_items) only from real authored common_mistake points."""
+    cm = template.get("common_mistake")
+    points = cm.get("points") if isinstance(cm, Mapping) else None
+    if not isinstance(points, list):
+        return None
+    wrong: list[str] = []
+    right: list[str] = []
+    for raw in points:
+        if not isinstance(raw, str):
+            continue
+        txt = raw.strip()
+        if not txt or txt.upper() == "MISSING":
+            continue
+        # Match Marathi "नव्हे तर" / English "instead of" contrasts explicitly
+        if "नव्हे तर" in txt:
+            left_s, right_s = txt.split("नव्हे तर", 1)
+            wrong.append(left_s.strip()[:36])
+            right.append(right_s.strip().rstrip(".")[:36])
+        elif "ऐवजी" in txt:
+            left_s, right_s = txt.split("ऐवजी", 1)
+            wrong.append(left_s.strip()[:36])
+            right.append(right_s.strip().rstrip(".")[:36])
+        elif "instead of" in txt.lower():
+            idx = txt.lower().index("instead of")
+            right.append(txt[:idx].strip()[:36])
+            wrong.append(txt[idx + 10:].strip().rstrip(".")[:36])
+    if wrong and right:
+        return wrong[:3], right[:3]
+    return None
+
+
 def auto_concept_diagrams(
     *,
     concept_family: str,
@@ -594,18 +650,55 @@ def auto_concept_diagrams(
                 }
             }
     if fam == "number_system":
+        out: dict[str, Record] = {}
         pv_num = _first_place_value_number(template)
+        lang_key = (language or "en").strip().lower()[:2]
         if pv_num is not None:
-            lang_key = (language or "en").strip().lower()[:2]
             title_tmpl = _PLACE_VALUE_TITLES.get(lang_key, _PLACE_VALUE_TITLES["en"])
-            return {
-                "concept": {
-                    "kind": "place_value",
-                    "title": title_tmpl.format(num=pv_num),
-                    "params": {"number": pv_num},
-                }
+            out["concept"] = {
+                "kind": "place_value",
+                "title": title_tmpl.format(num=pv_num),
+                "params": {"number": pv_num},
             }
-        return {}
+            group_title = {
+                "mr": "गट करून वाचन",
+                "hi": "समूह बनाकर पठन",
+                "en": "Reading Groups",
+            }.get(lang_key, "Reading Groups")
+            step_labels = _number_grouping_steps(pv_num, language)
+            step_nums = ["१", "२", "३", "४"] if lang_key in ("mr", "hi") else ["1", "2", "3", "4"]
+            out["examples"] = {
+                "kind": "timeline",
+                "title": group_title,
+                "params": {
+                    "events": [
+                        {"date": step_nums[i], "title": lbl}
+                        for i, lbl in enumerate(step_labels)
+                    ],
+                },
+            }
+        contrast = _extract_mistake_contrast(template, language)
+        if contrast is not None:
+            left_items, right_items = contrast
+            cmp_title = {
+                "mr": "चूक विरुद्ध योग्य",
+                "hi": "गलत बनाम सही",
+                "en": "Wrong vs Right",
+            }.get(lang_key, "Wrong vs Right")
+            w_role = "× चूक" if lang_key == "mr" else "× Wrong"
+            r_role = "✓ योग्य" if lang_key == "mr" else "✓ Right"
+            out["common_mistake"] = {
+                "kind": "language_structure",
+                "title": cmp_title,
+                "params": {
+                    "sentence": f"{left_items[0]}  →  {right_items[0]}",
+                    "tokens": [
+                        {"text": left_items[0], "role": w_role},
+                        {"text": right_items[0], "role": r_role},
+                    ],
+                },
+            }
+        return out
     return {}
 
 

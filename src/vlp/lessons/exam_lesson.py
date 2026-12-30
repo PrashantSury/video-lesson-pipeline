@@ -1999,9 +1999,13 @@ def build_syllabus_concept_lesson(
         "accent": "green",
     }
     if ex_layout == "split_callout":
+        ex_tip_body = (
+            ex_expl if (not ex_miss and ex_expl and ex_expl.strip() != (ex_body[0] if ex_body else "").strip())
+            else (ex_body[-1] if len(ex_body) > 1 else ex_heading)
+        )
         ex_intent["callout"] = {
             "title": "लक्षात ठेवा" if language == "mr" else "Remember",
-            "body": ex_body[0] if ex_body else ex_heading,
+            "body": ex_tip_body,
             "accent": "green",
         }
     slides_by_stage["examples"] = [{
