@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from vlp.qa.math_verifier import verify_mcq_math
@@ -472,3 +473,184 @@ def verify_slide_truth_all_subjects(
         "errors": [e.to_dict() for e in review_errors],
         "expected": expected_hint,
     }
+
+
+_TRAILING_OCR_NOISE_RE = re.compile(r"(\?)\s+[कखगघABCDabcd]\s*$")
+_ASCII_TO_DEV = str.maketrans("0123456789", "०१२३४५६७८९")
+
+
+def _format_indian(value: int, *, devanagari: bool = False) -> str:
+    s = str(value)
+    if len(s) <= 3:
+        out = s
+    else:
+        head, tail = s[:-3], s[-3:]
+        groups: list[str] = []
+        while len(head) > 2:
+            groups.append(head[-2:])
+            head = head[:-2]
+        if head:
+            groups.append(head)
+        out = ",".join(reversed(groups)) + "," + tail
+    return out.translate(_ASCII_TO_DEV) if devanagari else out
+
+
+def _repair_place_value_text(text: str) -> tuple[str, bool]:
+    """Fix wrong numeric definitions of Indian place-value units inside a single text string."""
+    changed = False
+    out = text
+    for unit, expected in _MR_UNIT_VALUES:
+        pat = rf"([\"'\u2018\u2019\u201c\u201d]?{re.escape(unit)}[\"'\u2018\u2019\u201c\u201d]?\s*म्हणजे\s*)([0-9०-९][0-9०-९,]*)"
+
+        def _repl(m: re.Match[str], _exp: int = expected) -> str:
+            nonlocal changed
+            raw_num = m.group(2)
+            ascii_digits = raw_num.translate(_DEV_TO_ASCII).replace(",", "")
+            try:
+                actual = int(ascii_digits)
+            except ValueError:
+                return m.group(0)
+            if actual == _exp:
+                return m.group(0)
+            changed = True
+            use_dev = any("\u0966" <= ch <= "\u096f" for ch in raw_num)
+            return m.group(1) + _format_indian(_exp, devanagari=use_dev)
+
+        out = re.sub(pat, _repl, out)
+    return out, changed
+
+
+def auto_repair_mcq_from_sources(
+    mcq: dict[str, Any],
+    *,
+    sources_root: Path | None = None,
+    subject: str = "",
+    language: str = "mr",
+) -> list[dict[str, Any]]:
+    """Deterministically repair an MCQ from authoritative official keys and Layer 1 truth checks.
+
+    Works across any series/subject. Never forges human verification or overrides an official key.
+    Returns a list of repair records describing every change applied in place.
+    """
+    repairs: list[dict[str, Any]] = []
+
+    # 1. Strip unambiguous trailing OCR noise on question stems (e.g. '? क').
+    raw_q = mcq.get("q")
+    if isinstance(raw_q, str):
+        cleaned_q = _TRAILING_OCR_NOISE_RE.sub(r"\1", raw_q.strip())
+        if cleaned_q != raw_q and cleaned_q != raw_q.strip():
+            mcq["q"] = cleaned_q
+            repairs.append({"field": "q", "code": "ocr_trailing_noise", "source": "deterministic_cleanup"})
+
+    # 2. Authoritative official answer key ALWAYS wins (blank or mismatching answer).
+    qref = mcq.get("question_ref")
+    qref_key = str(qref.get("key") or "").strip() if isinstance(qref, Mapping) else ""
+    qref_q = qref.get("q") if isinstance(qref, Mapping) else None
+    has_qref = bool(qref_key) and str(qref_q or "").strip() != ""
+    official_matched = False
+    if has_qref and sources_root is not None:
+        from vlp.sources import answer_keys
+
+        try:
+            check = answer_keys.check_slide(sources_root, mcq)
+        except (answer_keys.AnswerKeyError, OSError, ValueError):
+            check = None
+        if check is not None and check.status == "match":
+            official_matched = True
+        elif check is not None and check.status == "mismatch" and check.accepted:
+            accepted = check.accepted
+            old_ans = mcq.get("answer")
+            new_ans: int | list[int] = accepted[0] if len(accepted) == 1 else list(accepted)
+            mcq["answer"] = new_ans
+            official_matched = True
+            repairs.append({
+                "field": "answer",
+                "code": "official_answer_key_sync",
+                "source": "official_answer_key",
+                "key": qref_key,
+                "q": qref_q,
+                "before": old_ans,
+                "after": new_ans,
+            })
+            ww = mcq.get("why_wrong")
+            if isinstance(ww, dict):
+                ans_set = set(accepted)
+                for k in list(ww.keys()):
+                    try:
+                        if int(k) in ans_set:
+                            ww.pop(k, None)
+                            repairs.append({
+                                "field": f"why_wrong.{k}",
+                                "code": "stale_why_wrong_for_accepted_option",
+                                "source": "official_answer_key",
+                            })
+                    except (TypeError, ValueError):
+                        continue
+
+    # 3. Repair wrong numeric definitions of Indian place-value units in explanations.
+    if isinstance(mcq.get("why_right"), str):
+        fixed_wr, did_change = _repair_place_value_text(mcq["why_right"])
+        if did_change:
+            mcq["why_right"] = fixed_wr
+            repairs.append({"field": "why_right", "code": "place_value_unit_mismatch", "source": "truth_verifier"})
+    ww = mcq.get("why_wrong")
+    if isinstance(ww, dict):
+        for k, val in list(ww.items()):
+            if isinstance(val, str):
+                fixed_v, did_change = _repair_place_value_text(val)
+                if did_change:
+                    ww[k] = fixed_v
+                    repairs.append({"field": f"why_wrong.{k}", "code": "place_value_unit_mismatch", "source": "truth_verifier"})
+
+    # 4. Repair contradictory descriptor claims in why_wrong when why_right confirms the descriptor.
+    options_raw = mcq.get("options")
+    right_txt = str(mcq.get("why_right") or "")
+    ans_val = mcq.get("answer")
+    ans_set = set(ans_val) if isinstance(ans_val, list) else ({ans_val} if isinstance(ans_val, int) else set())
+    if isinstance(options_raw, list) and isinstance(ww, dict) and right_txt:
+        for i, option in enumerate(options_raw, 1):
+            if i in ans_set:
+                continue
+            key_str = str(i)
+            wrong_txt = str(ww.get(key_str) or "")
+            opt_txt = str(option).strip()
+            if opt_txt and conflicting_descriptor_reason(opt_txt, right_txt, wrong_txt):
+                m_ref = re.search(r"(\S+साठी) वापरलेल[ेा] नाही", wrong_txt)
+                ref_phrase = m_ref.group(1) if m_ref else "उताऱ्यात"
+                ww[key_str] = (
+                    f"उताऱ्यात '{opt_txt}' हे विशेषण {ref_phrase} वापरले आहे, "
+                    f"त्यामुळे पर्याय {i} बरोबर उत्तर नाही."
+                )
+                repairs.append({
+                    "field": f"why_wrong.{key_str}",
+                    "code": "contradictory_descriptor",
+                    "source": "truth_verifier",
+                })
+
+    # 5. For unreferenced/original questions only, align answer to uniquely computed truth_verifier result.
+    if not has_qref and not official_matched and isinstance(options_raw, list):
+        tv = verify_slide_truth_all_subjects(
+            {**mcq, "kind": "mcq"}, subject=subject, language=language
+        )
+        expected = tv.get("expected")
+        blocking_codes = {e.get("code") for e in tv.get("errors") or [] if e.get("severity") == "blocking"}
+        if expected is not None and blocking_codes & {"mcq_arithmetic_mismatch", "iq_number_series_mismatch"}:
+            exp_int = _to_int(str(expected))
+            if exp_int is not None:
+                matches = [
+                    idx
+                    for idx, opt in enumerate(options_raw, 1)
+                    if _to_int(re.sub(r"[^0-9०-९\-]", "", str(opt))) == exp_int
+                ]
+                if len(matches) == 1:
+                    old_ans = mcq.get("answer")
+                    mcq["answer"] = matches[0]
+                    repairs.append({
+                        "field": "answer",
+                        "code": "truth_verifier_answer_sync",
+                        "source": "truth_verifier",
+                        "before": old_ans,
+                        "after": matches[0],
+                    })
+
+    return repairs

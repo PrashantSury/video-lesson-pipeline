@@ -329,10 +329,38 @@ def _compute_missing_report(
     return report
 
 
-def _recompute_record_statuses(record: dict[str, Any]) -> dict[str, Any]:
-    """Recompute field_statuses, missing_report, review_status, and render_eligible from template."""
+def _recompute_record_statuses(
+    record: dict[str, Any],
+    *,
+    sources_root: Path | None = None,
+) -> dict[str, Any]:
+    """Auto-repair MCQs from official keys/truth_verifier and recompute statuses and eligibility."""
     template = record["template"]
     field_statuses: dict[str, str] = dict(record.get("field_statuses") or {})
+    auto_repairs: list[dict[str, Any]] = []
+    subject = str(record.get("subject") or "")
+    language = str(record.get("language") or "mr")
+
+    mcqs_pre = template.get("mcqs") if isinstance(template.get("mcqs"), list) else []
+    if mcqs_pre:
+        from vlp.qa.truth_verifier import auto_repair_mcq_from_sources
+
+        for idx, mcq in enumerate(mcqs_pre):
+            if not isinstance(mcq, dict):
+                continue
+            item_repairs = auto_repair_mcq_from_sources(
+                mcq, sources_root=sources_root, subject=subject, language=language
+            )
+            for rep in item_repairs:
+                auto_repairs.append({"mcq": idx, **rep})
+                if rep.get("code") == "official_answer_key_sync":
+                    field_statuses[f"mcqs.{idx}.answer"] = "VERIFIED"
+                elif rep.get("code") == "stale_why_wrong_for_accepted_option":
+                    field_statuses[f"mcqs.{idx}.{rep['field']}"] = "NOT_APPLICABLE"
+                elif rep.get("source") == "truth_verifier" and rep.get("field", "").startswith("why_wrong."):
+                    field_statuses[f"mcqs.{idx}.{rep['field']}"] = "DETERMINISTICALLY_PREPARED"
+    if auto_repairs:
+        record["auto_repairs"] = auto_repairs
 
     for sec in ("concept", "examples", "common_mistake"):
         sec_data = template.get(sec) if isinstance(template.get(sec), dict) else {}
@@ -1091,7 +1119,7 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         "prepared_at": now_iso(),
         "prepared_path": prep_path.as_posix(),
     }
-    _recompute_record_statuses(record)
+    _recompute_record_statuses(record, sources_root=series.sources_root)
     if sources_changed:
         record["approval_invalidated"] = _invalidate_stale_approval(
             series,
@@ -1247,7 +1275,7 @@ def save_teacher_field_edits(
     record["last_edited_by"] = str(reviewer or "teacher")
     record["last_edited_at"] = now_iso()
     record["stale_bank_items"] = []
-    _recompute_record_statuses(record)
+    _recompute_record_statuses(record, sources_root=series.sources_root)
 
     prep_path = prepared_objective_path(series, episode_id)
     atomic_write_json(prep_path, record)

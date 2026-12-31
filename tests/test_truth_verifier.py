@@ -120,3 +120,67 @@ def test_marathi_place_value_unit_definition_catches_dashalaksh_error() -> None:
     res_ok = verify_slide_truth_all_subjects(fixed, subject="maths", language="mr")
     assert res_ok["status"] != "error_blocked"
     assert "place_value_unit_definitions" in res_ok["checks"]
+
+
+def test_auto_repair_syncs_official_key_and_fixes_contradictions(tmp_path) -> None:
+    from vlp.qa.truth_verifier import auto_repair_mcq_from_sources
+
+    key_path = tmp_path / "exam/class-4/paper-1/marathi/answer-keys/2026-A.json"
+    key_path.parent.mkdir(parents=True)
+    key_path.write_text('{"answers": {"16": [1, 2]}}', encoding="utf-8")
+
+    mcq = {
+        "q": "कोणते विशेषण पक्ष्यासाठी आलेले नाही? क",
+        "options": ["चिमुकला", "तरतरीत", "सुंदर", "निळा"],
+        "answer": "",
+        "question_ref": {"key": "exam/class-4/paper-1/marathi/2026-A", "q": 16},
+        "why_right": "'सुंदर' आणि 'निळा' हे शब्द पक्ष्यासाठी वापरले आहेत.",
+        "why_wrong": {
+            "2": "stale wrong entry for accepted option",
+            "3": "उताऱ्यात सुंदर हे विशेषण पक्ष्यासाठी वापरलेले नाही.",
+            "4": "उताऱ्यात निळा हे विशेषण पक्ष्यासाठी वापरलेले नाही.",
+        },
+    }
+    repairs = auto_repair_mcq_from_sources(mcq, sources_root=tmp_path, subject="marathi", language="mr")
+    assert mcq["q"] == "कोणते विशेषण पक्ष्यासाठी आलेले नाही?"
+    assert mcq["answer"] == [1, 2]
+    assert "2" not in mcq["why_wrong"]
+    assert "verified_by" not in mcq
+    assert any(r["code"] == "official_answer_key_sync" for r in repairs)
+    assert any(r["code"] == "contradictory_descriptor" for r in repairs)
+    res = verify_slide_truth_all_subjects({**mcq, "kind": "mcq"}, subject="marathi", language="mr")
+    assert res["status"] != "error_blocked"
+
+
+def test_auto_repair_fixes_place_value_and_local_maths_iq_without_overriding_qref() -> None:
+    from vlp.qa.truth_verifier import auto_repair_mcq_from_sources
+
+    maths_mcq = {
+        "q": "१२ × ५ = ?",
+        "options": ["50", "60", "55", "65"],
+        "answer": 1,
+        "why_wrong": {"4": '"दशलक्ष" म्हणजे १०,००,००,०००.'},
+    }
+    repairs = auto_repair_mcq_from_sources(maths_mcq, subject="maths", language="mr")
+    assert maths_mcq["answer"] == 2
+    assert maths_mcq["why_wrong"]["4"] == '"दशलक्ष" म्हणजे १०,००,०००.'
+    assert any(r["code"] == "place_value_unit_mismatch" for r in repairs)
+    assert any(r["code"] == "truth_verifier_answer_sync" for r in repairs)
+
+    iq_mcq = {
+        "q": "Complete the series: 2, 5, 8, 11, ?",
+        "options": ["13", "14", "15", "16"],
+        "answer": 1,
+    }
+    auto_repair_mcq_from_sources(iq_mcq, subject="iq", language="en")
+    assert iq_mcq["answer"] == 2
+
+    # Must NEVER override an official question_ref answer locally without a key file.
+    referenced = {
+        "q": "१२ × ५ = ?",
+        "options": ["50", "60", "55", "65"],
+        "answer": 1,
+        "question_ref": {"key": "exam/class-4/paper-1/maths/2026-A", "q": 5},
+    }
+    auto_repair_mcq_from_sources(referenced, subject="maths", language="mr")
+    assert referenced["answer"] == 1
