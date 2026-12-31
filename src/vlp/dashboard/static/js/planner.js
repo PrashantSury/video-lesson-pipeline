@@ -2133,6 +2133,12 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     const missingParts = Array.isArray(syl?.missing_part_labels) ? syl.missing_part_labels : [];
     const missingSources = Array.isArray(syl?.missing_sources) ? syl.missing_sources : [];
     const head = el("div", null, "planner-inspector-head");
+    if (selection.selected.size >= 2) {
+      const backBtn = el("button", `← Back to selected (${selection.selected.size})`, "btn btn-compact");
+      backBtn.type = "button";
+      backBtn.addEventListener("click", () => renderSelectedInspector());
+      inspector.append(backBtn);
+    }
     head.append(el("strong", row.episode + " · " + (row.topic || "")));
     inspector.append(head);
     const statusText = row.display_status || row.status || "planned";
