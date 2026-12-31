@@ -1743,7 +1743,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     selectEpisode.checked = selection.selected.has(row.episode);
     selectEpisode.addEventListener("change", () => {
       selection.toggle(row.episode, selectEpisode.checked);
-      if (selectEpisode.checked) renderInspector(row);
+      renderSelectedInspector(selectEpisode.checked ? row : null);
       updateGenerateButton();
     });
     selectCell.append(selectEpisode);
@@ -2198,6 +2198,36 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     } else if (missingSources.length) {
       inspector.append(el("small", "Missing sources: " + missingSources.map(k => SYLLABUS_SOURCE_LABEL[k] || k).join(", "), "planner-summary"));
     }
+  }
+  function renderSelectedInspector(fallbackRow = null) {
+    const picked = (data.rows || []).filter(r => selection.selected.has(r.episode));
+    if (picked.length < 2) {
+      renderInspector(picked[0] || fallbackRow || data.rows?.[0] || null);
+      return;
+    }
+    inspector.replaceChildren();
+    const head = el("div", null, "planner-inspector-head");
+    head.append(el("strong", `Selected units (${picked.length})`));
+    inspector.append(head);
+    const list = el("ul", null, "planner-inspector-selected-list");
+    for (const r of picked) {
+      const li = document.createElement("li");
+      li.className = "planner-inspector-selected-item";
+      const info = el("div");
+      info.append(el("strong", `${r.episode} · ${r.topic || ""}`));
+      const meta = el("p", null, "planner-summary");
+      meta.append(statusPill(r.display_status || r.status || "planned"));
+      if (r.unit) meta.append(document.createTextNode(` · ${r.unit}`));
+      const bCount = Array.isArray(r.syllabus_lesson?.missing_part_labels) ? r.syllabus_lesson.missing_part_labels.length : 0;
+      if (bCount) meta.append(document.createTextNode(` · ${bCount} blocker(s)`));
+      info.append(meta);
+      const btn = el("button", "Inspect", "btn btn-compact");
+      btn.type = "button";
+      btn.addEventListener("click", () => renderInspector(r));
+      li.append(info, btn);
+      list.append(li);
+    }
+    inspector.append(list);
   }
   renderInspector(data.rows?.[0] || null);
   workspace.side.append(inspector);

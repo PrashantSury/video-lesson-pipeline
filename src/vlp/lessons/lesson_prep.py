@@ -362,6 +362,22 @@ def _recompute_record_statuses(
     if auto_repairs:
         record["auto_repairs"] = auto_repairs
 
+    mapped_pre = record.get("mapped_questions") if isinstance(record.get("mapped_questions"), list) else []
+    if mapped_pre:
+        from vlp.qa.truth_verifier import clean_ocr_noise
+
+        for mq in mapped_pre:
+            if not isinstance(mq, dict):
+                continue
+            for qkey in ("question", "q"):
+                if isinstance(mq.get(qkey), str):
+                    mq[qkey] = clean_ocr_noise(mq[qkey], is_option=False)
+            if isinstance(mq.get("options"), list):
+                mq["options"] = [
+                    clean_ocr_noise(o, is_option=True) if isinstance(o, str) else o
+                    for o in mq["options"]
+                ]
+
     for sec in ("concept", "examples", "common_mistake"):
         sec_data = template.get(sec) if isinstance(template.get(sec), dict) else {}
         list_key = "items" if sec == "examples" else "points"

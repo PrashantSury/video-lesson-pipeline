@@ -184,3 +184,13 @@ def test_auto_repair_fixes_place_value_and_local_maths_iq_without_overriding_qre
     }
     auto_repair_mcq_from_sources(referenced, subject="maths", language="mr")
     assert referenced["answer"] == 1
+
+
+def test_clean_ocr_noise_strips_trailing_stem_and_option_garbage() -> None:
+    from vlp.qa.truth_verifier import clean_ocr_noise
+
+    assert clean_ocr_noise("समान अर्थाचा शब्द? कः") == "समान अर्थाचा शब्द?"
+    assert clean_ocr_noise("विशेषण आलेले नाही? क") == "विशेषण आलेले नाही?"
+    assert clean_ocr_noise("हळू ४६)", is_option=True) == "हळू"
+    assert clean_ocr_noise("आईने हळद लावली. २ %६> ४४६: ४४६)", is_option=True) == "आईने हळद लावली."
+    assert clean_ocr_noise("सुंदर", is_option=True) == "सुंदर"

@@ -475,8 +475,23 @@ def verify_slide_truth_all_subjects(
     }
 
 
-_TRAILING_OCR_NOISE_RE = re.compile(r"(\?)\s+[कखगघABCDabcd]\s*$")
+_TRAILING_OCR_NOISE_RE = re.compile(r"(\?)\s+[कखगघABCDabcd][ः:]?\s*$")
+_TRAILING_OPT_GARBAGE_RE = re.compile(
+    r"(?:\s+[०-९0-9]+\s*[%<>:#|]+\s*.*|\s+[०-९0-9]{1,3}\))\s*$"
+)
 _ASCII_TO_DEV = str.maketrans("0123456789", "०१२३४५६७८९")
+
+
+def clean_ocr_noise(text: str, *, is_option: bool = False) -> str:
+    """Remove unambiguous trailing PDF/OCR artifacts from question stems and options."""
+    if not isinstance(text, str):
+        return text
+    cleaned = text.strip()
+    if is_option:
+        cleaned = _TRAILING_OPT_GARBAGE_RE.sub("", cleaned).strip()
+    else:
+        cleaned = _TRAILING_OCR_NOISE_RE.sub(r"\1", cleaned).strip()
+    return cleaned
 
 
 def _format_indian(value: int, *, devanagari: bool = False) -> str:
@@ -534,13 +549,28 @@ def auto_repair_mcq_from_sources(
     """
     repairs: list[dict[str, Any]] = []
 
-    # 1. Strip unambiguous trailing OCR noise on question stems (e.g. '? क').
+    # 1. Strip unambiguous trailing OCR noise on question stems and options.
     raw_q = mcq.get("q")
     if isinstance(raw_q, str):
-        cleaned_q = _TRAILING_OCR_NOISE_RE.sub(r"\1", raw_q.strip())
+        cleaned_q = clean_ocr_noise(raw_q, is_option=False)
         if cleaned_q != raw_q and cleaned_q != raw_q.strip():
             mcq["q"] = cleaned_q
             repairs.append({"field": "q", "code": "ocr_trailing_noise", "source": "deterministic_cleanup"})
+    raw_opts = mcq.get("options")
+    if isinstance(raw_opts, list):
+        new_opts: list[Any] = []
+        opts_changed = False
+        for opt in raw_opts:
+            if isinstance(opt, str):
+                cleaned_opt = clean_ocr_noise(opt, is_option=True)
+                if cleaned_opt and cleaned_opt != opt.strip():
+                    opts_changed = True
+                    new_opts.append(cleaned_opt)
+                    continue
+            new_opts.append(opt)
+        if opts_changed:
+            mcq["options"] = new_opts
+            repairs.append({"field": "options", "code": "ocr_trailing_noise", "source": "deterministic_cleanup"})
 
     # 2. Authoritative official answer key ALWAYS wins (blank or mismatching answer).
     qref = mcq.get("question_ref")
