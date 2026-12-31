@@ -109,6 +109,12 @@ def _crop_candidates_for_slide(slide: Record, crops: Sequence[Any]) -> list[Reco
             continue
         if sid in wanted_slides or section in wanted_sections:
             out.append(dict(crop))
+    # Automatically reuse a verified, permitted lesson crop on the hook slide when unassigned.
+    if not out and (section.lower() == "hook" or str(slide.get("kind") or "").lower() == "hook"):
+        for crop in crops:
+            if isinstance(crop, Mapping) and evaluate_crop(dict(crop), slide)["usable"]:
+                out.append(dict(crop))
+                break
     return out
 
 

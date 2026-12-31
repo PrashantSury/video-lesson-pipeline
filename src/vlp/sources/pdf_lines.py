@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import io
 import re
-import shutil
 import subprocess
 import unicodedata
 from dataclasses import dataclass
@@ -87,21 +86,26 @@ def lines_for(page: Any, lang: str | None) -> list[Line]:
         return native(page)
     if not re.fullmatch(r"[A-Za-z0-9_]+(?:\+[A-Za-z0-9_]+)*", lang):
         raise LessonError("invalid --ocr-lang, try mar+eng")
-    if not shutil.which("tesseract"):
+    from vlp.sources.textbook import tesseract_command, tesseract_env
+
+    cmd = tesseract_command()
+    if not cmd:
         raise LessonError("Install Tesseract and add tesseract to PATH or use --bbox without --ocr-lang")
+    env = tesseract_env()
     check_size(page.rect.width * 300 / 72 + 2, page.rect.height * 300 / 72 + 2)
     try:
-        langs = subprocess.run(["tesseract", "--list-langs"], capture_output=True, check=True, timeout=30)
+        langs = subprocess.run([cmd, "--list-langs"], capture_output=True, check=True, timeout=30, env=env)
         if not set(lang.split("+")) <= set(langs.stdout.decode("utf8", "replace").split()):
             raise LessonError(f"Install Tesseract language data for {lang} and check tesseract --list-langs")
         # Tesseract sees the displayed raster already. Do not rotate TSV coordinates again.
         pix = page.get_pixmap(dpi=300)
         out = subprocess.run(
-            ["tesseract", "stdin", "stdout", "-l", lang, "-c", "tessedit_create_tsv=1"],
+            [cmd, "stdin", "stdout", "-l", lang, "-c", "tessedit_create_tsv=1"],
             input=pix.tobytes("png"),
             capture_output=True,
             check=True,
             timeout=300,
+            env=env,
         )
         return parse_tsv(out.stdout.decode("utf8", "replace"), 300)
     except (OSError, subprocess.SubprocessError) as exc:
