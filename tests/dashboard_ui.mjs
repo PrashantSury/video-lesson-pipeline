@@ -126,6 +126,11 @@ let plannerData = {
 let releaseBoard;
 const firstBoard = new Promise(resolve => { releaseBoard = resolve; });
 globalThis.fetch = async (url, options = {}) => {
+  if (url.startsWith("/api/voices?")) return {ok:true, json:async()=>({
+    selected:"mr-gemini-kore", presets:["Kore","Charon","Algieba","Orus","Fenrir","Sulafat"].map(name=>({
+      id:"mr-gemini-"+name.toLowerCase(), label:"Gemini "+name, description:"Marathi"
+    }))
+  })};
   if (url.startsWith("/api/snapshot?view=board")) await firstBoard;
   paths.push(url);
   let data;
@@ -730,7 +735,10 @@ if (process.argv.includes("--loading-only")) {
   assert.match($(".lesson-drawer").textContent, /Themes unavailable\. Your current settings will be used\./);
   assert.equal($('.lesson-drawer .video-themes input[value=""]').checked, true);
   assert.equal($(".lesson-drawer .video-actions .btn-primary").disabled, false);
-  $(".lesson-drawer .video-actions button").click();
+  const narration = $(".lesson-drawer .video-actions select");
+  assert.equal(narration.value, "mr-gemini-kore");
+  assert.equal(narration.options.length, 7);
+  $(".lesson-drawer .video-actions .btn:not(.btn-compact):not(.btn-primary)").click();
   assert.equal(document.activeElement, detailsOpener);
   // Off-page placement notice: lesson-10 loaded (page 0), lesson-11 not loaded
   $("#planner-start").dispatchEvent(new Event("submit",{cancelable:true}));

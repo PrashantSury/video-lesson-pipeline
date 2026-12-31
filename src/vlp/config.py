@@ -292,6 +292,15 @@ class Series:
     def style(self) -> dict[str, Any]:
         return deep_merge(self.project.style(), self.data.get("style"))
 
+    @property
+    def voice_preset(self) -> str:
+        if self.data.get("voice_preset"):
+            return str(self.data["voice_preset"])
+        voice = self.style().get("voices", {}).get(self.language, {})
+        if voice.get("provider") == "gemini":
+            return f"{self.language}-gemini-{voice['voice'].lower()}"
+        return ""
+
     def episode(self, episode_id: str) -> dict[str, Any]:
         for ep in self.data["episodes"]:
             if ep["id"] == episode_id:

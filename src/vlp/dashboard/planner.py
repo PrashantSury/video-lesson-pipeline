@@ -840,6 +840,15 @@ class Plan:
                     self.skipped.append({"episode": episode, "reason": reason})
             if not ready:
                 raise PlanError("Nothing was started. " + " ".join(item["reason"] for item in self.skipped))
+            if voice == "edge":
+                from vlp.audio.voice_presets import get_voice_preset, missing_voice_key
+
+                preset = get_voice_preset(self.series.voice_preset)
+                if preset and preset["provider"] in ("google", "gemini", "grok"):
+                    voice = preset["provider"]
+                    missing = missing_voice_key(voice)
+                    if missing:
+                        raise PlanError(f"Set {missing} in .env and restart VLP.")
             return WorkflowStore(self.db).start(self.path, ready, config={"tts": voice})
         if action == "check_lesson":
             self.result = self.check(e)

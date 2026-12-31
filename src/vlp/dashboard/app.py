@@ -464,7 +464,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         try:
                             s = project.series(series_key)
                             lang = s.language or lang
-                            selected_id = str(s.data.get("voice_preset") or "")
+                            selected_id = s.voice_preset
                         except (ConfigError, OSError, ValueError):
                             pass
                     presets = list_voice_presets(lang)
@@ -1694,7 +1694,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
         def post_voices_series(self) -> None:
             import yaml  # type: ignore[import-untyped]
 
-            from vlp.audio.voice_presets import apply_voice_preset, get_voice_preset
+            from vlp.audio.voice_presets import apply_voice_preset, get_voice_preset, missing_voice_key
 
             payload = self._read_source_json()
             if payload is None:
@@ -1713,10 +1713,21 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.json_reply(404, {"error": "Series not found."})
                 return
             try:
+                expected = payload.get("revision")
+                if expected and Plan(project, series_key).rev != expected:
+                    self.json_reply(409, {"error": "Planner changed. Refresh before saving a voice."})
+                    return
                 raw = yaml.safe_load(series_path.read_text(encoding="utf-8")) or {}
                 if not isinstance(raw, dict):
                     raw = {}
                 lang = str(raw.get("language") or preset.get("lang") or "mr")
+                if lang.lower()[:2] != preset["lang"]:
+                    self.json_reply(400, {"error": "Voice language does not match series."})
+                    return
+                missing = missing_voice_key(preset["provider"])
+                if missing:
+                    self.json_reply(400, {"error": f"Set {missing} in .env and restart VLP."})
+                    return
                 raw["voice_preset"] = preset["id"]
                 raw_style = raw.get("style")
                 style_dict: dict[str, Any] = dict(raw_style) if isinstance(raw_style, dict) else {}
@@ -1729,7 +1740,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             except (OSError, ValueError, yaml.YAMLError) as exc:
                 self.json_reply(500, {"error": f"Could not save voice preset: {exc}"})
                 return
-            self.json_reply(200, {"ok": True, "series": series_key, "preset": preset["id"], "label": preset["label"]})
+            self.json_reply(200, {"ok": True, "series": series_key, "preset": preset["id"],
+                                  "label": preset["label"], "revision": Plan(project, series_key).rev})
 
         def post_v2_prep_cloud_fill(self) -> None:
             from vlp.dashboard.prep_workspace import fill_missing_explanations_with_cloud

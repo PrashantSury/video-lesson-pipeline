@@ -1,7 +1,7 @@
 """Text-to-speech providers behind one small interface, with an on-disk cache.
 
 Providers: edge (default, free, unofficial Microsoft Edge read-aloud service), google (Google Cloud
-Text-to-Speech, key-based), elevenlabs (key-based), silent (offline tone stand-in for tests/dry runs).
+Text-to-Speech), gemini (Flash TTS), grok, elevenlabs and silent (offline test tone).
 Every provider returns a WAV file at 48 kHz mono with leading/trailing silence trimmed.
 """
 
@@ -14,6 +14,8 @@ import os
 import re
 import shutil
 import subprocess
+import time
+import urllib.error
 import urllib.request
 import wave
 from dataclasses import dataclass, replace
@@ -228,10 +230,13 @@ class GoogleProvider(Provider):
         if not key:
             raise TTSError("GOOGLE_TTS_API_KEY is not set (put it in .env)")
         lang = "-".join(voice.voice.split("-")[:2])
-        body = {"input": {"text": text}, "voice": {"languageCode": lang, "name": voice.voice},
+        body: dict[str, Any] = {"input": {"text": text}, "voice": {"languageCode": lang, "name": voice.voice},
                 "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": SR,
                                 "speakingRate": round(1 + _percent(voice.rate), 3),
                                 "pitch": float(voice.pitch.rstrip("Hz")) / 10}}
+        if "-Chirp3-HD-" in voice.voice:
+            body["audioConfig"].pop("pitch")
+            body["audioConfig"].pop("speakingRate")
         raw = retry(lambda: _post_json("https://texttospeech.googleapis.com/v1/text:synthesize",
                                        body, {"X-Goog-Api-Key": key}), what="google-tts")
         tmp = out_wav.with_suffix(".part.wav")
@@ -263,6 +268,84 @@ class ElevenLabsProvider(Provider):
             tmp.unlink(missing_ok=True)
 
 
+GEMINI_MODEL = "gemini-3.1-flash-tts-preview"
+GEMINI_VOICES = ("Kore", "Charon", "Algieba", "Orus", "Fenrir", "Sulafat")
+
+
+class GeminiProvider(Provider):
+    """Gemini Flash TTS returns mono signed 16-bit little-endian PCM."""
+
+    name = "gemini"
+
+    def synth(self, text: str, voice: Voice, out_wav: Path) -> None:
+        key = os.getenv("GEMINI_API_KEY")
+        if not key:
+            raise TTSError("Set GEMINI_API_KEY in .env and restart VLP.")
+        if voice.voice not in GEMINI_VOICES:
+            raise TTSError("Select a Gemini narration voice for this language.")
+        prompt = ("Read only the following Marathi lesson in a warm, natural Maharashtrian "
+                  "schoolteacher voice at a measured pace, pausing briefly after the question.\n")
+        body = {"contents": [{"parts": [{"text": prompt + text}]}],
+                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
+                    "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice.voice}}}}}
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+        for attempt in range(2):
+            try:
+                raw = _post_json(url, body, {"x-goog-api-key": key})
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429:
+                    if attempt == 0:
+                        time.sleep(60)
+                        continue
+                    raise TTSError("Gemini speech quota reached. Retry later or select an Edge voice.") from exc
+                raise TTSError(f"Gemini speech request failed (HTTP {exc.code}). Check API access.") from exc
+        try:
+            candidate = json.loads(raw)["candidates"][0]
+            if candidate.get("finishReason", "STOP") != "STOP":
+                raise ValueError("Incomplete speech")
+            audio = next(part["inlineData"] for part in candidate["content"]["parts"] if "inlineData" in part)
+            mime = audio["mimeType"].lower().replace(" ", "").split(";")
+            pcm = base64.b64decode(audio["data"], validate=True)
+            if (mime[0] != "audio/l16" or "rate=24000" not in mime or not pcm or len(pcm) % 2
+                    or any(m.startswith("channels=") and m != "channels=1" for m in mime)):
+                raise ValueError("Invalid PCM")
+        except (KeyError, IndexError, StopIteration, TypeError, ValueError) as exc:
+            raise TTSError("Gemini did not return complete speech audio.") from exc
+        tmp = out_wav.with_suffix(".pcm.wav")
+        try:
+            with wave.open(str(tmp), "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", "NONE"))
+                wav.writeframes(pcm)
+            ffmpeg_to_wav(tmp, out_wav)
+            if not read_wav(out_wav).size:
+                raise TTSError("Gemini returned silent audio.")
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+class GrokProvider(Provider):
+    """Naksh for English narration."""
+
+    name = "grok"
+
+    def synth(self, text: str, voice: Voice, out_wav: Path) -> None:
+        key = os.environ.get("XAI_API_KEY")
+        if not key:
+            raise TTSError("Set XAI_API_KEY in .env for Grok speech")
+        if voice.voice != "naksh" or any("\u0900" <= ch <= "\u097f" for ch in text):
+            raise TTSError("Grok Naksh is configured for English only")
+        body = {"text": text, "voice_id": voice.voice, "language": "en",
+                "speed": max(0.7, min(1.5, 1 + _percent(voice.rate)))}
+        raw = _post_json("https://api.grok.com/v1/tts", body, {"Authorization": f"Bearer {key}"})
+        tmp = out_wav.with_suffix(".part.mp3")
+        try:
+            tmp.write_bytes(raw)
+            ffmpeg_to_wav(tmp, out_wav)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
 class SilentProvider(Provider):
     """Offline stand-in: a soft tone whose length follows the text. Never use for real videos."""
 
@@ -275,7 +358,8 @@ class SilentProvider(Provider):
         write_wav(out_wav, sig.astype(np.float32))
 
 
-PROVIDERS: dict[str, type[Provider]] = {p.name: p for p in (EdgeProvider, GoogleProvider, ElevenLabsProvider,
+PROVIDERS: dict[str, type[Provider]] = {p.name: p for p in (EdgeProvider, GoogleProvider, GeminiProvider, GrokProvider,
+                                                            ElevenLabsProvider,
                                                             SilentProvider)}
 
 
@@ -295,6 +379,8 @@ class TTS:
 
     def path_for(self, text: str, voice: Voice) -> Path:
         provider = self.force_provider or voice.provider
+        if provider == "gemini":
+            return self.cache_dir / (sha256_bytes(f"{GEMINI_MODEL}|mr-v1|{voice.voice}|{text}".encode()) + ".wav")
         if provider == "edge":
             # key on the spoken form so a readability change re-synthesises cached phrases
             text = marathi_tts_readable(text, voice.voice)
@@ -311,7 +397,9 @@ class TTS:
         part = out.with_suffix(".tmp.wav")
         log.debug("tts %s %s %s %s: %s", voice.provider, voice.voice, voice.rate, voice.pitch, text[:50])
         words = text.rstrip("?").split()
-        if voice.style == "q" and voice.lift and len(words) >= 3:
+        if (self.force_provider or voice.provider) == "gemini":
+            self._provider("gemini").synth(text, voice, part)
+        elif voice.style == "q" and voice.lift and len(words) >= 3:
             # question lift: the last two words are spoken 4% slower and `lift` Hz higher
             head, tail = " ".join(words[:-2]), " ".join(words[-2:]) + "?"
             lifted = replace(voice, rate=f"{_num(voice.rate) - 4:+d}%", pitch=f"{_num(voice.pitch) + voice.lift:+d}Hz")

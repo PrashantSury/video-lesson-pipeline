@@ -55,7 +55,7 @@ def _load_env(root: Path) -> None:
             os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
-TTS_CHOICES = ["edge", "google", "elevenlabs", "silent"]
+TTS_CHOICES = ["edge", "google", "gemini", "grok", "elevenlabs", "silent"]
 THEME_HELP = "render with this theme (overrides the episode JSON and series theme; see `vlp themes`)"
 
 

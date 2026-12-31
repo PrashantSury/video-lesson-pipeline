@@ -66,3 +66,9 @@ The original dark frames and QA reports disagreed with the intended teaching.
 - Run full release suite (`ruff check src tests`, `mypy src/vlp`, `pytest -q`, `tests/*.mjs`)
   and push `main` once authorized/verified.
 
+
+### Cloud voice selection
+Planner previously forced Edge. Marathi Google presets and English Grok Naksh now use series routing and cached public demos. All five demos decoded. Ruff, mypy, JS syntax and focused voice tests passed. The one Windows long-path failure in the broader Planner/voice/orchestrator selection passed with a short temp root. Live Google Cloud and Grok synthesis remain unverified. Set GOOGLE_TTS_API_KEY and XAI_API_KEY locally before testing real narration. Marathi Naksh remains unverified.
+
+### Gemini Marathi narration
+The Planner drawer previously offered only real/silent mode at the top. It now lists six Gemini voices and saves the selected series voice with a refreshed Planner revision. Local Marathi default and both active Class 4 series use Kore. Verified six live preview decodes, a cached 8.52 s Kore maths clip and all six selections through a temporary Dashboard with a two-lesson queue. Focused tests, Dashboard JS, Ruff and mypy passed. The full run had two failures. Both passed in the focused rerun after binding each question to its own source slides and including light_whiteboard in the gallery and scene checks. Gemini previews use the local output/voice-audition/gemini WAVs, excluded from git. Check quota during the first full Gemini episode render.

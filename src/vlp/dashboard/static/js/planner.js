@@ -1083,14 +1083,25 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   voiceRow.append(voiceSelect, previewVoiceBtn);
   voiceBox.append(voiceRow, voiceMsg);
 
+  let voiceReady = false;
+  let savedPreset = "";
   fetch("/api/voices?series=" + encodeURIComponent(series || "")).then(r => r.json()).then(payload => {
     const presets = Array.isArray(payload.presets) ? payload.presets : [];
     voiceSelect.replaceChildren();
     for (const p of presets) {
-      voiceSelect.add(new Option(`${p.label} — ${p.description}`, p.id));
+      const option = new Option(`${p.label} — ${p.description}`, p.id);
+      option.dataset.missing = p.missing_key || "";
+      voiceSelect.add(option);
     }
-    const remembered = saved("planner-voice-preset." + series, "") || payload.selected || (presets[0]?.id || "");
+    const remembered = payload.selected || (presets[0]?.id || "");
     if (remembered && presets.some(p => p.id === remembered)) voiceSelect.value = remembered;
+    savedPreset = voiceSelect.value;
+    voiceReady = !!savedPreset;
+    if (drawer) {
+      voiceSelect.add(new Option("Silent preview", "silent"));
+      voiceSelect.value = drawer.voice.value === "silent" ? "silent" : savedPreset;
+      previewVoiceBtn.disabled = voiceSelect.value === "silent";
+    }
     voiceMsg.textContent = presets.length ? `${presets.length} voice options available. Selection is saved for this series.` : "";
   }).catch(() => {
     voiceSelect.replaceChildren(new Option("Default voice", ""));
@@ -1099,29 +1110,46 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
 
   voiceSelect.addEventListener("change", async () => {
     const pid = voiceSelect.value;
+    audioPlayer.pause();
+    previewVoiceBtn.disabled = pid === "silent";
+    if (pid === "silent") {
+      voiceMsg.textContent = "Silent preview only. Series narration stays unchanged.";
+      return;
+    }
     if (!pid || !series) return;
-    save("planner-voice-preset." + series, pid);
+    const missing = voiceSelect.selectedOptions[0]?.dataset.missing;
+    if (missing) {
+      voiceMsg.textContent = `Preview only. Set ${missing} in .env and restart VLP. Series voice unchanged.`;
+      return;
+    }
+    voiceSelect.disabled = true;
     voiceMsg.textContent = "Saving voice for this series…";
     try {
       const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
       const res = await fetch("/api/voices/series", {
         method: "POST",
         headers: {"Content-Type": "application/json", "X-VLP-Token": token},
-        body: JSON.stringify({series, preset: pid}),
+        body: JSON.stringify({series, preset: pid, revision: plan.revision}),
       });
-      voiceMsg.textContent = res.ok ? "Voice saved for this series." : "Could not save voice.";
-    } catch {
-      voiceMsg.textContent = "Could not save voice.";
+      const result = await responseData(res);
+      if (result.revision) plan.revision = result.revision;
+      savedPreset = pid;
+      voiceMsg.textContent = "Voice saved for this series.";
+    } catch (error) {
+      voiceMsg.textContent = error.message || "Could not save voice. Previous voice restored.";
+      voiceSelect.value = savedPreset;
+    } finally {
+      voiceSelect.disabled = false;
     }
   });
 
   previewVoiceBtn.addEventListener("click", () => {
     const pid = voiceSelect.value;
     if (!pid) return;
-    voiceMsg.textContent = "Playing voice sample…";
+    if (!voiceSelect.selectedOptions[0]?.dataset.missing) voiceMsg.textContent = "Playing voice sample…";
     audioPlayer.src = "/api/voices/preview/" + encodeURIComponent(pid);
     audioPlayer.play().catch(() => {
-      voiceMsg.textContent = "Voice preview needs internet (Edge TTS).";
+      voiceMsg.textContent = "Voice sample unavailable. Check your connection and retry.";
     });
   });
 
@@ -1140,7 +1168,7 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   content.append(el("h3", "Draft slide previews"), frames, empty, offPageNote, voiceBox, themes);
   const opener = drawer?.opener || document.activeElement;
   if (drawer) {
-    const {row, details, voice, home} = drawer;
+    const {row, details, home} = drawer;
     const wasOpen = details.open;
     const info = el("p", [row.episode, row.display_status || row.status].filter(Boolean).join(" · "));
     const themeMeta = row.theme
@@ -1158,17 +1186,14 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
     if (themeLine) content.prepend(themeLine);
     if (row.next_action) content.prepend(el("p", row.next_action, "drawer-next"));
     content.append(el("h3", "Lesson tools"), tools);
-    const narration = voice.cloneNode(true);
-    narration.removeAttribute("id");
-    narration.value = voice.value;
     const label = el("label", "Voice ");
-    label.append(narration);
-    narration.onchange = () => { drawer.voiceValue = narration.value; };
-    drawer.voiceValue = narration.value;
+    label.append(voiceSelect);
+    voiceBox.remove();
+    content.prepend(voiceMsg);
     back.textContent = "Close";
     confirm.textContent = "Make video";
     confirm.disabled = !drawer.selectable;
-    if (drawer.selectable) actions.prepend(label);
+    actions.prepend(label, previewVoiceBtn);
     dialog.append(title, info, actions, status, content);
     dialog.addEventListener("close", () => {
       details.append(tools);
@@ -1180,6 +1205,7 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   }
   view.append(dialog);
   dialog.addEventListener("close", () => {
+    audioPlayer.pause();
     dialog.remove();
     if (opener?.isConnected && typeof opener.focus === "function") opener.focus({preventScroll: true});
   });
@@ -1227,6 +1253,15 @@ function confirmVideos(view, plan, episodes, crops, generate, drawer = null) {
   let savedCount = 0;
   confirm.onclick = async () => {
     if (confirm.disabled) return;
+    if (voiceSelect.disabled || !voiceReady) {
+      status.textContent = "Wait for voice settings to load or save. Reopen if loading failed.";
+      return;
+    }
+    if (voiceSelect.value !== "silent" && voiceSelect.value !== savedPreset) {
+      status.textContent = "This voice is preview only. Choose a configured voice before generating.";
+      return;
+    }
+    if (drawer) drawer.voiceValue = voiceSelect.value === "silent" ? "silent" : "edge";
     const theme = options.querySelector("input:checked").value;
     confirm.disabled = back.disabled = themes.disabled = true;
     content.inert = true;
@@ -1575,7 +1610,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
   voice.name = "voice";
   voice.className = "select";
   for (const [value, label] of [
-    ["edge", "Real voice (needs internet; can be approved)"],
+    ["edge", "Use series narration voice"],
     ["silent", "Silent preview (cannot be approved)"],
   ]) {
     const option = el("option", label);

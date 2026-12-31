@@ -1,15 +1,16 @@
-"""Platform-wide voice preset catalog for Edge TTS across languages.
-
-Reuses ``vlp.tts.marathi_tts_readable`` and ``edge_tts`` with persistent disk
-caching for short sample previews. Zero extra dependencies and zero API keys required.
-"""
+"""Voice presets with cached Edge previews and public cloud voice demos."""
 
 from __future__ import annotations
 
 import asyncio
 import copy
+import os
+import subprocess
+import urllib.request
 from pathlib import Path
 from typing import Any
+
+from vlp.audio.tts import GEMINI_VOICES
 
 _PRESETS_BY_LANG: dict[str, list[dict[str, str]]] = {
     "mr": [
@@ -163,6 +164,31 @@ _PRESETS_BY_LANG: dict[str, list[dict[str, str]]] = {
     ],
 }
 
+_CLOUD_KEYS = {"gemini": "GEMINI_API_KEY", "google": "GOOGLE_TTS_API_KEY", "grok": "XAI_API_KEY"}
+
+
+def missing_voice_key(provider: str) -> str:
+    key = _CLOUD_KEYS.get(provider, "")
+    return key if key and not os.getenv(key, "").strip() else ""
+
+
+for _voice in ("Chirp3-HD-Charon", "Chirp3-HD-Fenrir", "Chirp3-HD-Orus", "Wavenet-B"):
+    _PRESETS_BY_LANG["mr"].append({
+        **_PRESETS_BY_LANG["mr"][0], "id": "mr-google-" + _voice.lower(),
+        "label": "Google · " + _voice, "voice": "mr-IN-" + _voice,
+        "provider": "google", "description": "Free monthly quota, then paid",
+    })
+_PRESETS_BY_LANG["en"].append({
+    **_PRESETS_BY_LANG["en"][0], "id": "en-grok-naksh", "label": "Grok · Naksh",
+    "voice": "naksh", "provider": "grok", "description": "English · metered API", "rate": "+0%",
+})
+
+_PRESETS_BY_LANG["mr"][:0] = [
+    {**_PRESETS_BY_LANG["mr"][0], "id": "mr-gemini-" + name.lower(), "provider": "gemini",
+     "voice": name, "label": "Gemini · " + name, "description": tone}
+    for name, tone in zip(GEMINI_VOICES, ("Firm", "Informative", "Smooth", "Steady", "Energetic", "Warm"), strict=True)
+]
+
 _PRESET_INDEX: dict[str, dict[str, str]] = {
     item["id"]: {**item, "lang": lang}
     for lang, items in _PRESETS_BY_LANG.items()
@@ -174,7 +200,7 @@ def list_voice_presets(lang: str = "mr") -> list[dict[str, str]]:
     """Return curated voice presets for a language (falls back to English)."""
     key = (lang or "en").strip().lower()[:2]
     items = _PRESETS_BY_LANG.get(key) or _PRESETS_BY_LANG["en"]
-    return [dict(item) for item in items]
+    return [{**item, "missing_key": missing_voice_key(item["provider"])} for item in items]
 
 
 def get_voice_preset(preset_id: str) -> dict[str, str] | None:
@@ -218,6 +244,16 @@ def render_voice_preview_mp3(preset_id: str, cache_dir: Path | None = None) -> b
             data = disk_path.read_bytes()
             if data:
                 return data
+    if preset["provider"] == "gemini":
+        if cache_dir is None or len(cache_dir.parents) < 2:
+            raise ValueError("Gemini preview folder unavailable")
+        sample = cache_dir.parents[1] / "voice-audition" / "gemini" / (preset["voice"] + ".wav")
+        if not sample.is_file() or sample.is_symlink():
+            raise ValueError("Local Gemini preview not installed")
+        return subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(sample), "-f", "mp3", "pipe:1"],
+            stdout=subprocess.PIPE, check=True, timeout=20,
+        ).stdout
     import edge_tts
 
     from vlp.audio.tts import marathi_tts_readable
@@ -240,7 +276,19 @@ def render_voice_preview_mp3(preset_id: str, cache_dir: Path | None = None) -> b
                 chunks.extend(chunk["data"])
         return bytes(chunks)
 
-    audio = asyncio.run(_run())
+    # Preview requests must never spend cloud synthesis credits.
+    if preset["provider"] == "google":
+        url = "https://docs.cloud.google.com/static/text-to-speech/docs/audio/" + preset["voice"] + ".wav"
+        with urllib.request.urlopen(url, timeout=20) as response:
+            audio = subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0", "-f", "mp3", "pipe:1"],
+                input=response.read(), stdout=subprocess.PIPE, check=True, timeout=20,
+            ).stdout
+    elif preset["provider"] == "grok":
+        with urllib.request.urlopen("https://docs.x.ai/assets/audio/voice_naksh.mp3", timeout=20) as response:
+            audio = response.read()
+    else:
+        audio = asyncio.run(_run())
     if disk_path is not None and audio:
         try:
             disk_path.parent.mkdir(parents=True, exist_ok=True)

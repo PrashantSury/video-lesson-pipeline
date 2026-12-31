@@ -38,6 +38,17 @@ class Pipeline:
         self.theme_override = check_theme(theme, "--theme") if theme else None
         self.store = StateStore(series.out_dir)
 
+    @property
+    def _voice_override(self) -> str | None:
+        # A saved cloud preset applies to its language only, including in batch render hashes.
+        if self.tts_provider in ("google", "gemini", "grok"):
+            from vlp.audio.voice_presets import get_voice_preset
+
+            preset = get_voice_preset(self.series.voice_preset)
+            if preset and preset["provider"] == self.tts_provider:
+                return None
+        return self.tts_provider
+
     # ---- helpers
     def lesson(self, ep_id: str) -> Lesson:
         return Lesson.load(self.series.lesson_path(ep_id))
@@ -126,7 +137,7 @@ class Pipeline:
             ):
                 raise StateError("render voice provider provenance is unavailable")
             providers = {voice["provider"] for voice in voice_configs}
-        allowed = {"edge", "google", "elevenlabs", "silent"}
+        allowed = {"edge", "google", "gemini", "grok", "elevenlabs", "silent"}
         if not providers or not providers.issubset(allowed):
             raise StateError("render voice provider provenance is unavailable")
         ordered = sorted(providers)
@@ -154,7 +165,7 @@ class Pipeline:
             return None
         providers = provenance["tts_providers"]
         stitched = manifest.get("stitched")
-        allowed = {"edge", "google", "elevenlabs", "silent"}
+        allowed = {"edge", "google", "gemini", "grok", "elevenlabs", "silent"}
         if (
             not isinstance(providers, list) or not providers
             or any(not isinstance(provider, str) or provider not in allowed for provider in providers)
@@ -640,8 +651,8 @@ class Pipeline:
         cdir = self.ep_dir(ep_id) / "chunks"
         infos = chunks.derive(lesson.slides)
         customs = chunks.load_custom(cdir)
-        provenance = self._tts_provenance(style, self.tts_provider)
-        ctx = chunks.hash_context(lesson.data, style, theme, self._logo(), self.tts_provider)
+        provenance = self._tts_provenance(style, self._voice_override)
+        ctx = chunks.hash_context(lesson.data, style, theme, self._logo(), self._voice_override)
         ctx["tts_provenance"] = provenance
         hashes = []
         line_boxes = {}
@@ -706,7 +717,7 @@ class Pipeline:
         check_current(self.series, ep_id, plan["lesson"])
         lesson, style, theme, cdir = plan["lesson"], plan["style"], plan["theme"], plan["cdir"]
         infos, customs, hashes, manifest = plan["infos"], plan["customs"], plan["hashes"], plan["manifest"]
-        provenance = self._tts_provenance(style, self.tts_provider)
+        provenance = self._tts_provenance(style, self._voice_override)
         picked = {chunks.resolve(s, infos).index for s in chunk or []}
         out = self.ep_dir(ep_id)
         work = out / "work"
@@ -727,7 +738,7 @@ class Pipeline:
             log.warning("%s: replacement clip '%s' matches no slide id any more (kept in %s); give the slide that id "
                         "or run `vlp chunks restore`", ep_id, stray, chunks.custom_dir(cdir))
         fps = int(style["video"]["fps"])
-        tts = TTS(self.project.output_dir / ".cache" / "tts", self.tts_provider)
+        tts = TTS(self.project.output_dir / ".cache" / "tts", self._voice_override)
         clips = {k: (customs[i.id]["frames"], read_wav(chunks.custom_dir(cdir) / f"{i.id}.wav"))
                  for k, i in enumerate(infos) if i.id in customs}
         from vlp.qa.timeline_qa_adapter import build_lesson_cues_summary

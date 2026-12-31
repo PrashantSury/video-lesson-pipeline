@@ -8,7 +8,7 @@ from typing import Any
 from vlp.orchestrator.recovery import decide
 
 STAGES = {"script", "review", "validate", "qa", "preview", "render", "reconcile", "stop"}
-PROVIDERS = {"template", "manual", "silent", "edge", "ollama", "codex"}
+PROVIDERS = {"template", "manual", "silent", "edge", "google", "gemini", "grok", "ollama", "codex"}
 EXTRA = {"PROTECTED", "RETRY_LIMIT", "CHECK_VIDEO", "MISSING_LESSON", "REIMPORT", "TTS_REQUIRED"}
 STATUSES = {"queued", "running", "retry_wait", "paused", "needs_input", "failed", "ready_for_review", "skipped"}
 

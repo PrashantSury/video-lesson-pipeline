@@ -516,3 +516,34 @@ def test_planner_cross_page_http(project):
             conn.close()
         finally:
             server.shutdown()
+
+
+def test_gemini_planner_switch_and_queue(project, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "offline-test")
+    with create_server(project, "", 0, ZoneInfo("UTC")) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+            conn.request("GET", "/ui/")
+            token = re.search(rb'name="csrf-token" content="([^"]+)"', conn.getresponse().read()).group(1).decode()
+            headers = {"Origin": f"http://127.0.0.1:{server.server_port}", "X-VLP-Token": token,
+                       "Content-Type": "application/json"}
+            rev = Plan(project, "example").rev
+            for name in ("Charon", "Algieba", "Orus", "Fenrir", "Sulafat", "Kore"):
+                pid = "mr-gemini-" + name.lower()
+                payload = json.dumps({"series": "example", "preset": pid, "revision": rev})
+                conn.request("POST", "/api/voices/series", payload, headers)
+                reply = conn.getresponse()
+                result = json.loads(reply.read())
+                assert reply.status == 200, result
+                rev = result["revision"]
+                plan = Plan(project, "example")
+                assert plan.rev == rev
+                assert plan.series.style()["voices"]["mr"]["voice"] == name
+            run = plan.change(dict(rev=rev, action="run_selected", voice="edge", episodes='["ex01","ex02"]'))
+            assert WorkflowStore(plan.db).run(run)["tts"] == "gemini"
+            conn.close()
+        finally:
+            server.shutdown()
+            worker.join()

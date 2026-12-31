@@ -188,7 +188,8 @@ class Uploader:
             if (
                 meta.get("preview_only") is not False
                 or not isinstance(providers, list) or not providers
-                or any(not isinstance(item, str) or item not in {"edge", "google", "elevenlabs"} for item in providers)
+                or any(not isinstance(item, str) or item not in {"edge", "google", "gemini", "grok", "elevenlabs"}
+                       for item in providers)
                 or providers != sorted(set(providers))
                 or provider != (providers[0] if len(providers) == 1 else "mixed")
             ):

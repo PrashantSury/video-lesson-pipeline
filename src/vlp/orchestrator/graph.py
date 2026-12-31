@@ -147,7 +147,10 @@ def perform(pipe: Pipeline, state: State) -> dict[str, str]:
             return diagnostics(errors).checkpoint()
         check_keys(pipe.lesson(name), pipe.series.sources_root)
     elif stage == "render":
-        if pipe.tts_provider not in ("edge", "silent"):
+        if pipe.tts_provider in ("google", "gemini", "grok"):
+            if pipe._voice_override is not None:
+                return {"status": "needs_input", "reason": "TTS_REQUIRED"}
+        elif pipe.tts_provider not in ("edge", "silent"):
             return {"status": "needs_input", "reason": "TTS_REQUIRED"}
         pipe.render(name)
     elif stage == "qa":

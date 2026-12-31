@@ -2,7 +2,7 @@
 
 from typing import Any
 
-_VOICE_PROVIDERS = {"edge", "google", "elevenlabs", "silent"}
+_VOICE_PROVIDERS = {"edge", "google", "gemini", "grok", "elevenlabs", "silent"}
 
 
 def validated_render_provenance(value: Any) -> dict[str, Any] | None:
