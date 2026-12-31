@@ -2565,6 +2565,18 @@ def build_syllabus_concept_lesson(
     for stage_key in style_obj.stage_order:
         slides.extend(slides_by_stage.get(stage_key, []))
 
+    # Place supporting source material (passage/poem/dialogue) right after concept across all series
+    # so learners see the source BEFORE worked examples, mistakes, and exam questions.
+    source_slides = [sl for sl in slides if sl.get("stage") == "source_material"]
+    if source_slides:
+        non_source = [sl for sl in slides if sl.get("stage") != "source_material"]
+        concept_idx = next(
+            (i for i, sl in enumerate(non_source) if sl.get("stage") == "concept" or sl.get("section_id") == "concept"),
+            -1,
+        )
+        insert_at = concept_idx + 1 if concept_idx >= 0 else 0
+        slides = [*non_source[:insert_at], *source_slides, *non_source[insert_at:]]
+
     # Visual Asset Selection: verified textbook crop > code-generated diagram > contextual layout.
     from vlp.visuals.visual_asset_router import apply_visual_asset_selection
 
