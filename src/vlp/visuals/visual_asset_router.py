@@ -817,6 +817,44 @@ def auto_notebook_panels(
     return panels
 
 
+def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Record | None:
+    """Build a deterministic sequence ``concept_flow`` diagram from a source_material slide's lines."""
+    if str(slide.get("stage") or "") != "source_material":
+        return None
+    raw_body = slide.get("body")
+    raw_lines: list[Any] = raw_body if isinstance(raw_body, list) else []
+    cleaned = [re.sub(r"\s+", " ", str(ln or "")).strip() for ln in raw_lines]
+    cleaned = [ln for ln in cleaned if ln and len(ln) >= 6]
+    if len(cleaned) < 2:
+        return None
+
+    def _short(text: str, limit: int = 34) -> str:
+        # Take the first clause/sentence fragment up to limit characters cleanly at a word boundary.
+        head = re.split(r"[।.!?]", text, maxsplit=1)[0].strip() or text
+        if len(head) <= limit:
+            return head
+        words = head[:limit].rsplit(" ", 1)[0].strip()
+        return words or head[:limit].strip()
+
+    # Sample up to 4 evenly spaced lines so sequence order is preserved for short or long passages.
+    if len(cleaned) <= 4:
+        picked = cleaned
+    else:
+        idxs = [round(i * (len(cleaned) - 1) / 3) for i in range(4)]
+        picked = [cleaned[i] for i in dict.fromkeys(idxs)]
+    nodes = [_short(ln) for ln in picked if _short(ln)]
+    if len(nodes) < 2:
+        return None
+    lang_key = (language or "en").lower()[:2]
+    title = {"mr": "मुख्य क्रम", "hi": "मुख्य क्रम", "en": "Key Sequence"}.get(lang_key, "Key Sequence")
+    return {
+        "kind": "concept_flow",
+        "title": title,
+        "language": language,
+        "nodes": nodes,
+    }
+
+
 def apply_visual_asset_selection(
     slides: list[Record],
     *,
@@ -869,6 +907,17 @@ def apply_visual_asset_selection(
                 "render_spec": dict(nb_spec),
                 "layout_family": "split_callout",
             })
+        if plan["selected_source"] == SOURCE_CONTEXTUAL_LAYOUT and str(slide.get("stage") or "") == "source_material":
+            flow_spec = auto_source_flow_diagram(slide, language=language)
+            if flow_spec is not None:
+                plan.update({
+                    "selected_source": SOURCE_CODE_DIAGRAM,
+                    "reason": "Auto-routed sequence concept_flow diagram from source_material lines.",
+                    "fallback_action": "render_diagram",
+                    "diagram": {"kind": "concept_flow", "title": flow_spec["title"]},
+                    "render_spec": flow_spec,
+                    "layout_family": "split_callout",
+                })
         slide["visual_asset_plan"] = plan
         counts[plan["selected_source"]] += 1
         if plan["selected_source"] == SOURCE_CODE_DIAGRAM:
