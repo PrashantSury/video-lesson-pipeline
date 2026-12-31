@@ -535,12 +535,17 @@ export function renderObjectiveDetail(data, handlers = {}) {
       rows: 4,
     });
     const ansVal = mcq?.answer;
-    const ansStr = (ansVal != null && String(ansVal).toUpperCase() !== "MISSING") ? String(ansVal) : "";
+    const ansIsList = Array.isArray(ansVal) && ansVal.length > 0;
+    const ansStr = ansIsList
+      ? ansVal.map(v => String(v).trim()).filter(Boolean).join(",")
+      : (ansVal != null && String(ansVal).toUpperCase() !== "MISSING") ? String(ansVal) : "";
+    const baseOpts = Array.from({length: Math.max(opts.length, 4)}, (_, i) => String(i + 1));
+    if (ansIsList && !baseOpts.includes(ansStr)) baseOpts.push(ansStr);
     editableFields.push({
       key: `mcqs[${n}].answer`,
       label: `Question ${n} — Correct option number`,
       value: ansStr,
-      selectOptions: Array.from({length: Math.max(opts.length, 4)}, (_, i) => String(i + 1)),
+      selectOptions: baseOpts,
       isInt: true,
     });
     const qref = mcq?.question_ref;
@@ -975,6 +980,8 @@ export function renderObjectiveDetail(data, handlers = {}) {
       }
       if (listKeys.has(k)) {
         edits[k] = trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      } else if (intKeys.has(k) && /^\d+(?:\s*,\s*\d+)+$/.test(trimmed)) {
+        edits[k] = trimmed.split(",").map(s => Number(s.trim()));
       } else if (intKeys.has(k) && /^\d+$/.test(trimmed)) {
         edits[k] = Number(trimmed);
       } else {
