@@ -78,7 +78,7 @@ def _fits_without_overlap(elements: list[Element], box: tuple[float, float, floa
 
 
 def _bottom_band_box(
-    elements: list[Element], width: float, height: float, x0: float, *, min_h: float = 160.0
+    elements: list[Element], width: float, height: float, x0: float, *, min_h: float = 220.0
 ) -> tuple[float, float, float, float] | None:
     """Return a free centered horizontal band below existing content when the right panel overlaps."""
     bottom = 276.0

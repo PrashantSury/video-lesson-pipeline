@@ -162,7 +162,7 @@ def test_asset_plan_reflows_to_bottom_band_when_right_panel_overlaps() -> None:
     _bx, by, bw, bh = box
     assert by >= 280.0 + 180.0
     assert by + bh <= 1080.0 - 92.0
-    assert bw >= 360.0 and bh >= 160.0
+    assert bw >= 360.0 and bh >= 220.0
 
     tall = Image.new("RGBA", (1400, 620), (255, 255, 255, 255))
     crowded = [Element("tall-text", None, 100.0, 280.0, lambda _v: tall)]
