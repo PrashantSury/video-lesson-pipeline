@@ -915,19 +915,8 @@ function syllabusActionStatus(episode, text, role = "status") {
   }
 }
 
-// One syllabus sub-topic: build its lesson, see sources and pages, see what is MISSING, make the video when allowed.
-function syllabusLessonBox(video, actions, series = "") {
+function appendSyllabusActions(box, video, actions, series) {
   const info = video.syllabus_lesson;
-  const box = el("div", null, "planner-syllabus-lesson");
-  box.dataset.episode = video.episode;
-  const missingSources = info.missing_sources || [];
-  const missingParts = info.missing_part_labels || [];
-  const summaryParts = [
-    "Lesson: " + (info.lesson_built ? "built" : "not built yet"),
-    "Teacher explanations: " + (info.teacher_template || "MISSING"),
-    missingParts.length ? missingParts.length + " part(s) missing" : "all parts present",
-  ];
-  box.append(el("p", summaryParts.join(" · "), "planner-syllabus-lesson-state"));
   const buttons = el("div", null, "planner-syllabus-actions");
   if (series) buttons.append(openInPrepBtn(series, video.episode));
   const build = el("button", info.build_label || "Build syllabus lesson", "btn planner-syllabus-build");
@@ -964,6 +953,22 @@ function syllabusLessonBox(video, actions, series = "") {
   actionStatus.setAttribute("role", "status");
   actionStatus.setAttribute("aria-live", "polite");
   box.append(actionStatus);
+}
+
+// One syllabus sub-topic: build its lesson, see sources and pages, see what is MISSING, make the video when allowed.
+function syllabusLessonBox(video, actions, series = "") {
+  const info = video.syllabus_lesson;
+  const box = el("div", null, "planner-syllabus-lesson");
+  box.dataset.episode = video.episode;
+  const missingSources = info.missing_sources || [];
+  const missingParts = info.missing_part_labels || [];
+  const summaryParts = [
+    "Lesson: " + (info.lesson_built ? "built" : "not built yet"),
+    "Teacher explanations: " + (info.teacher_template || "MISSING"),
+    missingParts.length ? missingParts.length + " part(s) missing" : "all parts present",
+  ];
+  box.append(el("p", summaryParts.join(" · "), "planner-syllabus-lesson-state"));
+  appendSyllabusActions(box, video, actions, series);
   // Tuck the raw source/status/page table behind a collapsed toggle so rows stay clean.
   const details = el("details", null, "planner-syllabus-details");
   details.append(el("summary", "Source details" + (missingSources.length ? ` (${missingSources.length} missing)` : "")));
@@ -2153,19 +2158,16 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     chk.type = "button";
     chk.addEventListener("click", () => change({action: "check_lesson", episode: row.episode}));
     act.append(chk);
-    if (syl && syl.can_build) {
-      const bld = el("button", syl.build_label || "Build syllabus lesson", "btn btn-compact");
-      bld.type = "button";
-      bld.addEventListener("click", () => startGeneration([row.episode], "textbook", syl.build_action || "script"));
-      act.append(bld);
-    }
-    if (syl && syl.can_make_video && row.can_run !== false) {
-      const mk = el("button", "Make video", "btn btn-compact btn-primary");
-      mk.type = "button";
-      mk.addEventListener("click", () => change({
-        action: "run_selected", episodes: JSON.stringify([row.episode]), voice: voice.value,
-      }, row.episode));
-      act.append(mk);
+    if (syl) {
+      const box = el("div", null, "planner-syllabus-lesson");
+      box.dataset.episode = row.episode;
+      appendSyllabusActions(box, row, {
+        build: (episode, action) => startGeneration([episode], "textbook", action, episode),
+        makeVideo: episode => change({
+          action: "run_selected", episodes: JSON.stringify([episode]), voice: voice.value,
+        }, episode),
+      }, "");
+      inspector.append(box);
     }
     if (row.lesson_exists && row.state !== "uploaded") {
       const ed = el("button", "Edit slides", "btn btn-compact");
@@ -2330,17 +2332,19 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     generationStatus.setAttribute("role", "alert");
   }
 
-  async function startGeneration(episodes, selectedProvider, selectedAction) {
+  async function startGeneration(episodes, selectedProvider, selectedAction, syllabusEpisode = null) {
     if (generating || !episodes.length) return;
     if (episodes.length > MAX_GENERATION_BATCH) {
       generationStatus.textContent = `Select at most ${MAX_GENERATION_BATCH} lessons at a time to create lessons or slide plans.`;
       generationStatus.setAttribute("role", "alert");
+      if (syllabusEpisode) syllabusActionStatus(syllabusEpisode, generationStatus.textContent, "alert");
       return;
     }
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
     if (!csrf || csrf === "__VLP_CSRF_TOKEN__") {
       generationStatus.textContent = "Reload the dashboard to refresh its security token.";
       generationStatus.setAttribute("role", "alert");
+      if (syllabusEpisode) syllabusActionStatus(syllabusEpisode, generationStatus.textContent, "alert");
       return;
     }
     generating = true;
@@ -2362,6 +2366,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
       }));
       generationStatus.textContent = `Started: ${PROVIDER_LABEL[selectedProvider] || selectedProvider}.`
         + (skipped.length ? " " + skipped.map(item => item.reason).join(" ") : "");
+      if (syllabusEpisode) syllabusActionStatus(syllabusEpisode, generationStatus.textContent);
       try {
         await loadJobs();
       } catch (error) {
@@ -2370,6 +2375,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
     } catch (error) {
       generationStatus.textContent = error.message || "The lesson could not be created.";
       generationStatus.setAttribute("role", "alert");
+      if (syllabusEpisode) syllabusActionStatus(syllabusEpisode, generationStatus.textContent, "alert");
     } finally {
       generating = false;
       updateGenerateButton();

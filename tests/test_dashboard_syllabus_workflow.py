@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -16,21 +15,8 @@ SERIES = "class4-scholarship-marathi"
 
 
 @pytest.fixture()
-def project(tmp_path: Path) -> Project:
-    for name in ("content", "config", "sources"):
-        if (REPO / name).is_dir():
-            shutil.copytree(REPO / name, tmp_path / name, ignore=shutil.ignore_patterns("__pycache__"))
-    lessons = tmp_path / "content" / "lessons" / SERIES
-    if lessons.exists():
-        shutil.rmtree(lessons)
-    proj = Project(tmp_path)
-    templates = proj.series(SERIES).subject_dir / "templates"
-    if templates.exists():
-        shutil.rmtree(templates)
-    prepared = proj.series(SERIES).subject_dir / "prepared"
-    if prepared.exists():
-        shutil.rmtree(prepared)
-    return proj
+def project(unprepared_marathi_project: Project) -> Project:
+    return unprepared_marathi_project
 
 
 def _snapshot(project: Project) -> dict:
@@ -93,6 +79,7 @@ def test_dashboard_javascript_has_syllabus_buttons_and_default_template() -> Non
     assert "Rebuild syllabus lesson" in js
     assert "Default template for anything missing" in js
     assert "Missing lesson parts: " in js
-    assert "if (syl && syl.can_build)" in js
-    assert 'startGeneration([row.episode], "textbook", syl.build_action || "script")' in js
+    assert "appendSyllabusActions(box, row," in js
+    assert "build.disabled = !info.can_build" in js
+    assert 'startGeneration([episode], "textbook", action, episode)' in js
     assert 'action: "run_selected"' in js

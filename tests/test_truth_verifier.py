@@ -6,6 +6,21 @@ from vlp.qa.educational_qa import check_lesson_structure_and_explanations
 from vlp.qa.truth_verifier import verify_slide_truth_all_subjects
 
 
+def test_official_key_does_not_certify_opposing_explanations() -> None:
+    slide = {
+        "id": "adjectives", "kind": "mcq", "q": "कोणते विशेषण आलेले नाही?",
+        "options": ["लहान", "पिवळा", "गोड", "मोठा"], "answer": [1, 4],
+        "answer_verification": {"status": "verified_official_key"},
+        "why_right": "'पिवळा' आणि 'गोड' हे शब्द आंब्यासाठी वापरले आहेत.",
+        "why_wrong": {"2": "उताऱ्यात पिवळा हा शब्द आंब्यासाठी वापरलेला नाही."},
+    }
+    result = verify_slide_truth_all_subjects(slide, subject="marathi")
+    assert result["status"] == "error_blocked"
+    assert any(error["code"] == "contradictory_descriptor" for error in result["errors"])
+    slide["why_wrong"] = {"2": "पिवळा हा शब्द पानासाठी वापरलेला नाही."}
+    assert verify_slide_truth_all_subjects(slide, subject="marathi")["status"] == "key_verified"
+
+
 def test_universal_mcq_checks_apply_to_all_subjects() -> None:
     dup = {
         "id": "sci-1",

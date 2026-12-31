@@ -1,46 +1,38 @@
-# VLP next tasks
+# VLP production handoff
 
-[AGENTS.md](../AGENTS.md) controls local production. This documentation update changes
-no runtime behavior. The next task is **VLP — Output Quality and Autonomous Production
-(M0–M6)**. The working sequence below follows AGENTS.md. Use the separate production
-prompt for exact milestone definitions and acceptance criteria.
+[AGENTS.md](../AGENTS.md) controls local production. Preserve local series edits, original
+revisions and teacher records. Only the owner confirms rights, signs off, approves and publishes.
 
-## Starting point on main at 884b8c3
+## M0 baseline (31 Dec 2026, starting at 2a0a0d0)
 
-- Planner discounts stale paused records for rendered and QA-passed episodes. Active
-  runs, protected episodes and unfinished paused jobs retain guards. Prep can recover
-  missing passage text from MCQs or source slides while preserving teacher edits.
-  The earlier Marathi ST-1-1 inspection recovered 591 characters as NEEDS_REVIEW.
-  This establishes neither on-screen evidence nor answer accuracy.
-- The visual router still requires human verification and permitted rights to select
-  a crop. Check whether fallback layouts actually teach the required content.
-  Trace missing answers separately from valid unkeyed questions through Prep,
-  Studio and QA before changing eligibility.
-- Existing work includes Dashboard loading improvements, editor diagnostics, passage
-  evidence drafts, diagram rendering, word timing with an estimated fallback and
-  steadier voice settings (cc30436). See the [Dashboard handover](dashboard/HANDOVER.md)
-  for historical measurements. No fresh test, browser or media run in this update.
+Preserved available benchmark MP4s, lesson JSON, contact sheets, timelines, QA and
+review files under ignored output/m0-baseline. Local lesson revisions are untracked.
+The original dark frames and QA reports disagreed with the intended teaching.
 
-## Execution priorities
+- Marathi ST-1-1 slide 8 denied the passage's description of the bird. The official
+  key accepts options 1 and 2. Distinguish the opening adjectives from the later
+  condition. Forced light_whiteboard Edge render showed the correction at 3:56.
+  Changed speech used a different cached WAV while unchanged speech reused its key.
+  The shared truth verifier now blocks conflicting modifier explanations even with a key.
+- Maths ST-1-1 measured 297.3 s (reported 303.2 s not reproduced). The 16% unit budget
+  allows 282 s. A 48 s method repeated the options. Shortened duplicate reasoning and
+  corrected the notation in the second worked example without changing the QA limit.
+- Maths ST-1-2 accepted the reading of 25,311 for 52,311. The current teacher lesson
+  already replaced this item. Regenerated 178.5 s video shows the 43,215 group question
+  and counts places from the right. Numeric QA warnings still need investigation.
+- Maths ST-1-3 has local syllabus and textbook PDFs but no baseline MP4. The three-slide
+  draft has missing explanations. Confirm relevant pages and build actual teaching.
+- Planner inspector now shares syllabus action controls and inline error reporting.
+  The paused-job and passage-backfill regressions passed. Slide Editor uses the shared
+  verifier and optional blind critic. Notebook panels are reachable via asset_plan,
+  which can still drop a routed visual on overlap or missing files.
 
-| Phase | Work and evidence |
-| --- | --- |
-| M0 | Preserve baseline revisions for Class 4 Maths ST-1-1 and ST-1-3 and Marathi ST-1-1. Inspect final.mp4, contact-sheet.png, review.md, narration, timing and QA. Record reproducible defects and missing artifacts. |
-| M1 | Align local eligibility across Prep, Studio, Planner, Batch and CLI. Separate machine validation, review warnings and critical failures. Recover stale jobs safely and continue unrelated episodes. |
-| M2 | Trace syllabus coverage and restore complete supporting context. Clean OCR, check printed options against official keys, independently solve unkeyed items and replace unresolved exercises. |
-| M3 | Replace filler with worked methods, mistake corrections, evidence for each option, validated unseen practice and revision. Test the syllabus-concept path as well as chapter lessons. |
-| M4 | Validate crops and provenance automatically within documented rights. Use licensed alternatives or original diagrams as needed. Verify actual placement, labels and evidence in question and explanation frames. |
-| M5 | Match spoken words and steps to reveals, preserve thinking time and check Marathi numbers, pronunciation and pacing. Compare voiced revisions at phone size. |
-| M6 | Exercise new, bulk, full upgrade and selective regeneration paths. Check revisions, caches, restitching and QA. Repeat on poem, vocabulary and IQ lessons. Run release and applicable browser checks and record before/after evidence. |
+## Next execution order
 
-## Regression targets from earlier reviews
-
-Earlier Marathi ST-1-1 QA passed despite disappearing passage evidence, OCR noise,
-contradictory option explanations and generic examples. Recheck slide 8 (निळा) and
-Maths ST-1-2 slide 4 (52,311 versus 25,311) against source evidence. Verify official
-Q15 with local PDFs and Marathi audio where available. These are historical leads,
-not findings from a new render.
-
-Repair and revalidate automatically. Isolate unresolved critical failures and label
-previews. Only the owner confirms reuse rights and readiness during final review,
-runs signoff and approval, and publishes. Pending review never stops other lessons.
+1. M1 align preparation, key and crop validation, local eligibility and bounded recovery.
+2. M2 restore evidence, methods, unseen practice and syllabus coverage across subjects.
+3. M3 check actual visual placement, diagram labels, evidence and phone readability.
+4. M4 synchronize steady narration and thinking time. Investigate 2.5 s pause warnings.
+5. M5 recheck actual frames, audio, correctness and automatic repairs against the baseline.
+6. M6 exercise Studio, Planner, Batch, CLI and editor revisions, full upgrades and cache
+   reuse. Verify poem, vocabulary and IQ transfer. Keep unresolved critical failures isolated.

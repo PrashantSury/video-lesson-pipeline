@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
-from pathlib import Path
 
 import pytest
 
@@ -14,7 +12,6 @@ from vlp.lessons.exam_lesson import build_exam_lesson
 from vlp.lessons.lesson import Lesson
 from vlp.manifest import StateStore
 
-REPO = Path(__file__).resolve().parents[1]
 SERIES = "class4-scholarship-marathi"
 
 TEACHER_TEMPLATE = {
@@ -36,14 +33,8 @@ TEACHER_TEMPLATE = {
 
 
 @pytest.fixture()
-def project(tmp_path: Path) -> Project:
-    for name in ("content", "config", "sources"):
-        if (REPO / name).is_dir():
-            shutil.copytree(REPO / name, tmp_path / name, ignore=shutil.ignore_patterns("__pycache__"))
-    lessons = tmp_path / "content" / "lessons" / SERIES
-    if lessons.exists():
-        shutil.rmtree(lessons)
-    project = Project(tmp_path)
+def project(unprepared_marathi_project: Project) -> Project:
+    project = unprepared_marathi_project
     series = project.series(SERIES)
     folder = series.subject_dir / "templates"
     folder.mkdir(parents=True, exist_ok=True)

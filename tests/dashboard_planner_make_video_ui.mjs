@@ -1,7 +1,7 @@
 // Planner "Videos by syllabus" card: Make video state and inline status/errors next to the buttons.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Window } from "/workspace/video-lesson-pipeline/output/phase6-checks/node_modules/happy-dom/lib/index.js";
+import { Window } from "../output/phase6-checks/node_modules/happy-dom/lib/index.js";
 
 const window = new Window({url: "http://127.0.0.1/ui/", settings: {
   disableJavaScriptFileLoading: true, disableCSSFileLoading: true, disableIframePageLoading: true,
@@ -92,7 +92,12 @@ document.body.append(host);
 await showPlanner(host, "class4");
 await tick();
 
-const card = episode => host.querySelector('.planner-syllabus-lesson[data-episode="' + episode + '"]');
+// The production table shares one inspector. Switch it just as a user would.
+const card = episode => {
+  const selector = '.planner-syllabus-lesson[data-episode="' + episode + '"]';
+  if (!host.querySelector(selector)) host.querySelector('[aria-label="Inspect ' + episode + '"]').click();
+  return host.querySelector(selector);
+};
 const makeBtn = episode => card(episode).querySelector(".planner-syllabus-video");
 const note = episode => card(episode).querySelector(".planner-syllabus-video-note").textContent;
 const inline = episode => card(episode).querySelector(".planner-syllabus-action-status");

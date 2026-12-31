@@ -1,6 +1,6 @@
 // Dashboard UI check for Task 3: grouped videos and automatic series wording.
 import assert from "node:assert/strict";
-import { Window } from "/workspace/video-lesson-pipeline/output/phase6-checks/node_modules/happy-dom/lib/index.js";
+import { Window } from "../output/phase6-checks/node_modules/happy-dom/lib/index.js";
 
 const window = new Window();
 globalThis.window = window;

@@ -26,6 +26,7 @@ class MockElement {
     this.listeners = {};
     this.classList = new ClassList(this);
   }
+  prepend(...nodes) { this.children.unshift(...nodes); }
   append(...nodes) {
     for (const n of nodes) {
       if (n == null) continue;
@@ -115,6 +116,7 @@ const withPassage = renderOllamaControls(
 );
 await flush();
 const enabledBtn = withPassage.querySelector("#prep-evidence-draft");
+await withPassage.find(e => e.textContent === "Check AI providers").onclick();
 assert.equal(enabledBtn.disabled, false);
 enabledBtn.onclick();
 assert(draftChoice !== null);

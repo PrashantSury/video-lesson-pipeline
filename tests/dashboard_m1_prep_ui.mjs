@@ -1,10 +1,16 @@
 // Dashboard UI checks for Milestone 1 Step G: Guided Prep Workspace + Bulk Prep.
 import assert from "node:assert/strict";
-import { Window } from "/workspace/video-lesson-pipeline/output/phase6-checks/node_modules/happy-dom/lib/index.js";
+import { Window } from "../output/phase6-checks/node_modules/happy-dom/lib/index.js";
 
 const window = new Window();
 globalThis.window = window;
 globalThis.document = window.document;
+globalThis.Option ??= function Option(label, value) {
+  const option = document.createElement("option");
+  option.textContent = label;
+  option.value = value;
+  return option;
+};
 
 const {
   renderStepBar,

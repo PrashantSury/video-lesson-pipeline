@@ -162,6 +162,25 @@ def _check_arithmetic_mcq(slide: Mapping[str, Any]) -> tuple[list[str], list[Tru
     return [], [], None
 
 
+def conflicting_descriptor_reason(option: str, right: str, wrong: str) -> bool:
+    """Match explicit opposing claims about the same modifier and referent."""
+    if not option.strip():
+        return False
+    denied = re.search(
+        rf"(?:^|\s)['‘]?{re.escape(option.strip())}['’]? (?:हे |हा )?(?:विशेषण |शब्द )?"
+        r"(\S+साठी) वापरलेल[ेा] नाही", wrong,
+    )
+    if not denied:
+        return False
+    for clause in re.split(r"[.;।!?]", right):
+        if (
+            re.search(rf"(?:^|[\s'‘]){re.escape(option.strip())}(?:['’\s,]|$)", clause)
+            and f"{denied[1]} वापरले आहेत" in clause
+        ):
+            return True
+    return False
+
+
 def _check_language_slide(slide: Mapping[str, Any]) -> tuple[list[str], list[TruthError]]:
     sid = str(slide.get("id") or "?")
     checks: list[str] = []
@@ -170,6 +189,16 @@ def _check_language_slide(slide: Mapping[str, Any]) -> tuple[list[str], list[Tru
     q = str(slide.get("q") or "").lower()
     options_raw = slide.get("options")
     ans = slide.get("answer")
+    wrong = slide.get("why_wrong")
+    if isinstance(options_raw, list) and isinstance(wrong, Mapping):
+        for i, option in enumerate(options_raw, 1):
+            if conflicting_descriptor_reason(
+                str(option), str(slide.get("why_right") or ""), str(wrong.get(str(i), wrong.get(i, ""))),
+            ):
+                errors.append(TruthError(
+                    "contradictory_descriptor", "blocking",
+                    f"MCQ {sid}: explanation for option {i} denies the description used in why_right.",
+                ))
     if (
         isinstance(options_raw, list)
         and isinstance(ans, int)

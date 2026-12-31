@@ -2687,7 +2687,7 @@ _LESSON_SECTIONS = ("concept", "examples", "common_mistake")
 
 def packaged_default_template_path() -> Path:
     """The packaged copy of the one shared default template."""
-    return Path(__file__).resolve().parent / "assets" / "templates" / "syllabus-lesson.default.json"
+    return Path(__file__).resolve().parents[1] / "assets" / "templates" / "syllabus-lesson.default.json"
 
 
 def subject_default_template_path(series: Series) -> Path:
@@ -2722,7 +2722,7 @@ def _default_template_label(series: Series | None = None) -> str:
         root = series.project.root
         if path.is_relative_to(root):
             return path.relative_to(root).as_posix()
-    repo = Path(__file__).resolve().parents[2]
+    repo = Path(__file__).resolve().parents[3]
     return path.relative_to(repo).as_posix() if path.is_relative_to(repo) else str(path)
 
 
