@@ -798,6 +798,30 @@ def build_field_diagnostics(
             })
             break
 
+    # Detect worked examples that merely repeat/paraphrase concept points.
+    concept_sec = template.get("concept")
+    c_points = concept_sec.get("points") if isinstance(concept_sec, Mapping) else None
+    if isinstance(c_points, list) and isinstance(ex_items, list) and c_points and ex_items:
+        _tok = re.compile(r"[\w\u0900-\u097f]{3,}", re.UNICODE)
+
+        def _stems(text: str) -> set[str]:
+            return {w.casefold()[:4] for w in _tok.findall(text)}
+
+        c_sets = [s for line in c_points if (s := _stems(str(line or "")))]
+        repeated = any(
+            len(es & cs) / len(es) >= 0.5
+            for ex in ex_items
+            if (es := _stems(str(ex or "")))
+            for cs in c_sets
+        )
+        if repeated:
+            diagnostics.append({
+                "field": "examples.items",
+                "severity": "warning",
+                "code": "examples_repeat_concept",
+                "message": "Worked examples repeat the concept points instead of showing concrete worked examples.",
+            })
+
     # 4. Positive revision takeaway check
     raw_cm = template.get("common_mistake")
     cm: Mapping[str, Any] = raw_cm if isinstance(raw_cm, Mapping) else {}
