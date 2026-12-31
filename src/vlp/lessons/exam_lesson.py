@@ -2086,6 +2086,7 @@ def build_syllabus_concept_lesson(
     # Preserved verbatim as visible slide(s) before dependent MCQs and linked as evidence.
     previous_source = ""
     source_count = 0
+    source_slide_ids: list[str] = []
     # Stage 4: MCQs (exact printed option order, verified answer, method, why_right, why_wrong)
     slides_by_stage["mcq"] = []
     raw_mcqs_val = template.get("mcqs")
@@ -2115,6 +2116,7 @@ def build_syllabus_concept_lesson(
             raw_source_kind, raw_source_text = main_source
         raw_source_kind = resolve_source_kind(raw_source_kind, resolved_concept_family)
         if raw_source_text and raw_source_text != previous_source:
+            source_slide_ids = []
             _src_spec = source_kind_spec(raw_source_kind)
             src_lines = strip_exam_boilerplate(reading_lines(raw_source_kind, raw_source_text))
             chunk_size = int(_src_spec["chunk_size"])
@@ -2122,6 +2124,7 @@ def build_syllabus_concept_lesson(
             _base_heading = str(_src_spec["heading_mr" if language == "mr" else "heading_en"])
             for _ci, _chunk in enumerate(src_chunks, 1):
                 source_count += 1
+                source_slide_ids.append(f"s00-source-{source_count}")
                 _heading = (
                     f"{_base_heading} ({_ci}/{len(src_chunks)})"
                     if len(src_chunks) > 1
@@ -2141,7 +2144,7 @@ def build_syllabus_concept_lesson(
                 for _li, _ltxt in enumerate(_chunk, 1):
                     _src_say.append(f"@b{_li} ex:{_spoken(_ltxt, language, subject=subject)}|0.35")
                 slides_by_stage[stage].append({
-                    "id": f"s00-source-{source_count}",
+                    "id": source_slide_ids[-1],
                     "kind": "text",
                     "language": language,
                     "stage": "source_material",
@@ -2365,6 +2368,7 @@ def build_syllabus_concept_lesson(
                     else {}
                 )
             ),
+            **({"source_slide_ids": list(source_slide_ids)} if raw_source_text else {}),
             "cue_bindings": mcq_cue_bindings,
             "thinking_seconds": int(m.get("thinking_seconds") or round(style_obj.delivery_policy.thinking_pause_sec)),
             "say": say,

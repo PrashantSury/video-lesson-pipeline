@@ -84,14 +84,18 @@ def test_two_sources_render_in_order_and_qa_detects_corruption(tmp_path):
                                   "concept_family": "comprehension_passage", "unit_weight": 24},
         source_inventory=[], language="en", subject="english")
     scenes = [s for s in data["slides"] if s["stage"] in {"source_material", "mcq"}]
-    assert [s["stage"] for s in scenes] == ["source_material", "mcq"] * 2
-    assert scenes[1]["why_steps"][0]["text"] == "Ada went to the park."
+    assert [s["stage"] for s in scenes] == ["source_material", "source_material", "mcq", "mcq"]
+    concept = next(i for i, s in enumerate(data["slides"]) if s["stage"] == "concept")
+    assert data["slides"][concept + 1:concept + 3] == scenes[:2]
+    assert "Ada went to the park." in scenes[0]["body"]
+    assert "Tom went to the lake." in scenes[1]["body"]
+    assert scenes[2]["why_steps"][0]["text"] == "Ada went to the park."
     assert scenes[3]["why_steps"][0]["text"] == "Tom went to the lake."
     assert not any("evidence" in f.code for f in check_lesson_structure_and_explanations(data))
     data.setdefault("labels", {}).setdefault("kinds", {})
     lesson = Lesson(tmp_path / "synthetic.json", data)
     compositor = Compositor(lesson, Project.find().style(), "chai_hybrid")
-    slide = compositor.build_slide(data["slides"].index(scenes[1]), {
+    slide = compositor.build_slide(data["slides"].index(scenes[2]), {
         "start": 0, "end": 10, "cues": {"q": 0, "ans": 2, "evidence1": 3, "method": 6}, "timers": []})
     evidence = compositor.frame(slide, 4).crop((150, 865, 1750, 990))
     method = compositor.frame(slide, 7).crop((150, 865, 1750, 990))

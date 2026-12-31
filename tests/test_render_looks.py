@@ -27,7 +27,8 @@ from vlp.render.thumbnail import render_thumbnail
 
 NEW = ["masterji", "amber_glow", "editorial_cream", "workbook", "classroom", "neon_blue", "chalkboard", "glass_purple"]
 STUDY = ["forest_study", "clear_sky", "lilac_notes", "exam_focus"]
-ALL = ["chai_hybrid", "chai_dark", "chai_light", *STUDY, *NEW, "whiteboard", "cards"]
+ALL = ["chai_hybrid", "chai_dark", "chai_light", "forest_study", "clear_sky", "light_whiteboard",
+       "lilac_notes", "exam_focus", *NEW, "whiteboard", "cards"]
 
 
 # ---------------------------------------------------------------- registry
@@ -44,7 +45,7 @@ def test_all_themes_are_registered_in_display_order():
 
 
 # ---------------------------------------------------------------- every scene type + thumbnail in every new theme
-@pytest.mark.parametrize("theme", NEW + STUDY)
+@pytest.mark.parametrize("theme", NEW + STUDY + ["light_whiteboard"])
 def test_every_scene_type_renders_in_each_new_theme(theme, tmp_path):
     report = RenderReport()
     comp = compositor(theme, report)

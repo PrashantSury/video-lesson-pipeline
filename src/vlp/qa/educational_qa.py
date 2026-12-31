@@ -944,13 +944,16 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
         if _is_comprehension_lesson(meta, lesson):
             has_passage = False
             visible: list[str] = []
+            readings: dict[str, str] = {}
             previous_was_source = False
             for scene in slides:
                 if scene.get("stage") == "source_material" or scene.get("kind") in {"passage", "poem", "dialogue"}:
                     if not previous_was_source:
                         visible.clear()
                     body = scene.get("body") or []
-                    visible.extend([body] if isinstance(body, str) else [str(x) for x in body])
+                    lines = [body] if isinstance(body, str) else [str(x) for x in body]
+                    visible.extend(lines)
+                    readings[str(scene.get("id"))] = " ".join(lines)
                     previous_was_source = True
                     has_passage |= bool(" ".join(visible).strip())
                     continue
@@ -958,7 +961,15 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                 if scene.get("kind") != "mcq":
                     continue
                 name = scene.get("id", "?")
-                shown = " ".join(" ".join(visible).split())
+                # Consecutive readings can belong to different questions. Legacy lessons use the preceding block.
+                refs = scene.get("source_slide_ids")
+                if refs is None:
+                    context = visible
+                elif isinstance(refs, list) and all(isinstance(ref, str) and ref in readings for ref in refs):
+                    context = [readings[ref] for ref in refs]
+                else:
+                    context = []
+                shown = " ".join(" ".join(context).split())
                 quotes = [str(step.get("text") or "") for step in scene.get("why_steps") or []
                           if isinstance(step, dict) and step.get("kind") == "evidence"]
                 if not quotes or any(not q.strip() or " ".join(q.split()) not in shown for q in quotes):
