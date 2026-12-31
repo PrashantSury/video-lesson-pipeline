@@ -1075,6 +1075,16 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                         "MCQ " + sid + " answer contradicts official answer key: "
                         + str(av.get("detail") if isinstance(av, Mapping) else ""),
                     ))
+                elif av_status in {"needs_review", "machine_validated"} and isinstance(av, Mapping):
+                    from vlp.qa.truth_verifier import local_answer_evidence
+
+                    evidence = local_answer_evidence(sl)
+                    if not evidence or av.get("local_check") != evidence:
+                        findings.append(Finding("unverified_answer", "blocking",
+                                                f"MCQ {sid} failed local answer revalidation."))
+                    elif has_qref:
+                        findings.append(Finding("unkeyed_question", "review",
+                                                f"MCQ {sid} was solved locally without an official key."))
                 elif av_status not in {"verified_official_key", "human_verified"}:
                     findings.append(Finding(
                         "unverified_answer",

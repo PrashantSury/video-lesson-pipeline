@@ -1661,11 +1661,13 @@ def _verify_syllabus_mcq_answer(
     *,
     sources_root: Path | None,
 ) -> tuple[dict[str, Any], list[str], list[str]]:
-    """Verify an MCQ's paper reference and official/human answer evidence.
+    """Verify an MCQ's paper reference and official, local or human evidence.
 
     An integer answer within the option range is NOT sufficient evidence of correctness.
     Returns (verification_record, missing_field_codes, error_messages).
     """
+    from vlp.qa.truth_verifier import local_answer_evidence
+
     missing: list[str] = []
     errors: list[str] = []
     ans = mcq.get("answer")
@@ -1750,6 +1752,10 @@ def _verify_syllabus_mcq_answer(
                 errors,
             )
         if check.status == "no_key":
+            evidence = local_answer_evidence(mcq)
+            if evidence and not answer_keys.key_path(sources_root, q_key).exists():
+                return ({"status": "needs_review", "key": q_key, "q": q_num,
+                         "detail": check.detail, "local_check": evidence}, missing, errors)
             missing.append(f"mcqs[{idx}].answer_key")
             errors.append(f"MCQ {idx}: {check.detail}")
             return (
@@ -1769,6 +1775,10 @@ def _verify_syllabus_mcq_answer(
     human = _human_verified_evidence(mcq)
     if human is not None:
         return (human, missing, errors)
+
+    evidence = local_answer_evidence(mcq)
+    if evidence and has_paper_ref:
+        return ({"status": "machine_validated", "local_check": evidence}, missing, errors)
 
     missing.append(f"mcqs[{idx}].answer_verification")
     errors.append(
@@ -2166,7 +2176,10 @@ def build_syllabus_concept_lesson(
         )
         missing_fields.extend(ver_missing)
         answer_errors.extend(ver_errors)
-        ans_verified = verification.get("status") in {"verified_official_key", "human_verified"}
+        ans_verified = (
+            verification.get("status") in {"verified_official_key", "human_verified"}
+            or bool(verification.get("local_check"))
+        )
         ans_set = (
             set(ans) if isinstance(ans, list) and ans_valid
             else ({ans} if isinstance(ans, int) and ans_valid else set())

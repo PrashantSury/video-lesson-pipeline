@@ -162,6 +162,59 @@ def _check_arithmetic_mcq(slide: Mapping[str, Any]) -> tuple[list[str], list[Tru
     return [], [], None
 
 
+def local_answer_evidence(item: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Independently solve a supported complete stem. Never trust a stored badge."""
+    from vlp.audio.marathi_numbers import number_words
+    from vlp.qa.math_verifier import parse_marathi_number_words
+
+    stem = _norm(str(item.get("q") or "")).translate(_DEV_TO_ASCII)
+    raw = item.get("options")
+    answer = item.get("answer")
+    if not isinstance(raw, list) or len(raw) < 2 or type(answer) is not int:
+        return None
+    options = [_norm(str(v)).translate(_DEV_TO_ASCII) for v in raw]
+    if len(set(options)) != len(options) or not 1 <= answer <= len(options):
+        return None
+    reading = re.fullmatch(r"([1-9][0-9]{1,5}) या संख्येचे (?:योग्य )?वाचन (?:काय|कोणते) आहे\s*\?", stem)
+    if reading:
+        target = int(reading[1])
+        values = [parse_marathi_number_words(opt) for opt in options]
+        if values.count(target) != 1 or options[answer - 1] != number_words(target) or values[answer - 1] != target:
+            return None
+        return {"rule": "number_reading", "expected": str(target)}
+    place = re.fullmatch(
+        r"([1-9][0-9]{1,5}) (?:या संख्येत|मध्ये) ([0-9]) (?:या अंकाची|ची) "
+        r"(स्थानिक|दर्शनी) किंमत (?:किती|कोणती)\s*\?", stem,
+    )
+    expanded = re.fullmatch(r"([1-9][0-9]{1,5}) या संख्येची विस्तारित मांडणी कोणती\s*\?", stem)
+    if expanded:
+        if not all(re.fullmatch(r"[0-9]{1,6}(?:\s*\+\s*[0-9]{1,6})+", opt) for opt in options):
+            return None
+        parts = [int(d) * 10**i for i, d in enumerate(reversed(expanded[1])) if d != "0"]
+        terms = [[int(t) for t in opt.split("+")] for opt in options]
+        if sorted(terms[answer - 1]) != sorted(parts) or sum(sum(t) == int(expanded[1]) for t in terms) != 1:
+            return None
+        return {"rule": "expanded_form", "expected": expanded[1]}
+    if not all(re.fullmatch(r"-?[0-9]{1,12}", opt) for opt in options):
+        return None
+    if len({int(opt) for opt in options}) != len(options):
+        return None
+    if place:
+        digits, digit, kind = place.groups()
+        if digits.count(digit) != 1:
+            return None
+        value = int(digit) * (10 ** digits[::-1].index(digit) if kind == "स्थानिक" else 1)
+        if int(options[answer - 1]) != value:
+            return None
+        return {"rule": "place_value" if kind == "स्थानिक" else "face_value", "expected": str(value)}
+    if not re.fullmatch(_ARITH_RE.pattern + r"\s*(?:=\s*\??|\?)", stem):
+        return None
+    checks, errors, expected = _check_arithmetic_mcq(item)
+    if errors or "arithmetic" not in checks:
+        return None
+    return {"rule": "arithmetic", "expected": expected}
+
+
 def conflicting_descriptor_reason(option: str, right: str, wrong: str) -> bool:
     """Match explicit opposing claims about the same modifier and referent."""
     if not option.strip():

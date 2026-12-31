@@ -904,14 +904,15 @@ def build_field_diagnostics(
             and str(raw_av.get("status") or "").strip().lower() == "human_verified"
             and bool(str(raw_av.get("verified_by") or raw_av.get("reviewer") or "").strip())
         )
-        if not has_qref and not has_human_av and ans_set:
+        from vlp.qa.truth_verifier import local_answer_evidence
+
+        if not has_qref and not has_human_av and ans_set and not local_answer_evidence(m):
             diagnostics.append({
                 "field": f"mcqs[{n}].answer",
                 "severity": "blocking",
                 "code": "unverified_answer",
                 "message": (
-                    f"Question {n} answer lacks an official answer-key check or human verification. "
-                    "Click 'Confirm answer (human)' after checking it."
+                    f"Question {n} could not be solved locally. Check the source or replace the question."
                 ),
             })
         why_right = str(m.get("why_right") or "").strip()

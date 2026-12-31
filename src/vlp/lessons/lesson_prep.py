@@ -241,9 +241,14 @@ def _compute_missing_report(
         for idx, mcq in enumerate(mcqs):
             if not isinstance(mcq, dict):
                 continue
+            from vlp.qa.truth_verifier import local_answer_evidence
+
+            local_check = local_answer_evidence(mcq)
             for sub in ("q", "options", "answer", "method", "why_right"):
                 fkey = f"mcqs.{idx}.{sub}"
                 status = field_statuses.get(fkey, "MISSING")
+                if sub == "answer" and status == "NEEDS_REVIEW" and local_check:
+                    continue
                 if status in ("MISSING", "CONFLICTING", "NEEDS_REVIEW"):
                     report.append({
                         "field": fkey,
@@ -300,13 +305,13 @@ def _compute_missing_report(
                     "field": f"mcqs.{idx}.answer_verification",
                     "status": "NEEDS_REVIEW",
                     "why_required": (
-                        "Answer must be verified against an official answer key or explicitly "
-                        "confirmed by a human reviewer ('Confirm answer (human)')."
+                        "Solved locally. Retain the answer for final review." if local_check else
+                        "Resolve the answer against the key or replace it with a validated question."
                     ),
                     "sources_searched": source_labels,
                     "candidate_content": [],
-                    "teacher_required": True,
-                    "blocks_render": True,
+                    "teacher_required": False,
+                    "blocks_render": not local_check,
                 })
 
     # Optional missing sources are reported transparently but NEVER block rendering.
