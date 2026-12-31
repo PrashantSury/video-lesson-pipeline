@@ -97,3 +97,26 @@ def test_iq_number_series_and_maths_arithmetic() -> None:
     lesson = {"id": "ex", "language": "mr", "meta": {"subject": "maths"}, "slides": [bad_arith]}
     findings = check_lesson_structure_and_explanations(lesson)
     assert any(f.code == "mcq_arithmetic_mismatch" and f.severity == "blocking" for f in findings)
+
+
+def test_marathi_place_value_unit_definition_catches_dashalaksh_error() -> None:
+    bad = {
+        "id": "s04-mcq-1",
+        "kind": "mcq",
+        "q": "४३२१५ वाचताना कोणते स्थान?",
+        "options": ["हजार", "दहा हजार", "लाख", "दशलक्ष"],
+        "answer": 1,
+        "why_wrong": {
+            "2": '"दहा हजार" म्हणजे १०,०००.',
+            "3": '"लाख" म्हणजे १,००,०००.',
+            "4": '"दशलक्ष" म्हणजे १०,००,००,०००, जे मोठे आहे.',
+        },
+    }
+    res = verify_slide_truth_all_subjects(bad, subject="maths", language="mr")
+    assert res["status"] == "error_blocked"
+    assert any(e["code"] == "place_value_unit_mismatch" and e["expected"] == "1000000" for e in res["errors"])
+
+    fixed = {**bad, "why_wrong": {**bad["why_wrong"], "4": '"दशलक्ष" म्हणजे १०,००,०००.'}}
+    res_ok = verify_slide_truth_all_subjects(fixed, subject="maths", language="mr")
+    assert res_ok["status"] != "error_blocked"
+    assert "place_value_unit_definitions" in res_ok["checks"]

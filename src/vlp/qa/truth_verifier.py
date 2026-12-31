@@ -321,6 +321,57 @@ def _check_iq_number_series(slide: Mapping[str, Any]) -> tuple[list[str], list[T
     return [], [], None
 
 
+_MR_UNIT_VALUES: tuple[tuple[str, int], ...] = (
+    ("दहा हजार", 10_000),
+    ("लाख", 100_000),
+    ("दशलक्ष", 1_000_000),
+    ("कोटी", 10_000_000),
+)
+
+
+def _check_place_value_unit_definitions(slide: Mapping[str, Any]) -> tuple[list[str], list[TruthError]]:
+    """Catch wrong numeric definitions of Indian place-value units in explanations (e.g. दशलक्ष = 10 crore)."""
+    sid = str(slide.get("id") or "?")
+    texts: list[str] = [str(slide.get("why_right") or "")]
+    ww = slide.get("why_wrong")
+    if isinstance(ww, Mapping):
+        texts.extend(str(v) for v in ww.values())
+    elif isinstance(ww, list):
+        texts.extend(str(v) for v in ww)
+    method = slide.get("method")
+    if isinstance(method, list):
+        texts.extend(str(v) for v in method)
+    elif isinstance(method, str):
+        texts.append(method)
+    body = slide.get("body")
+    if isinstance(body, list):
+        texts.extend(str(v) for v in body)
+
+    errors: list[TruthError] = []
+    checked = False
+    for text in texts:
+        if not text:
+            continue
+        norm_text = text.translate(_DEV_TO_ASCII)
+        for unit, expected in _MR_UNIT_VALUES:
+            pat = rf"[\"'\u2018\u2019\u201c\u201d]?{re.escape(unit)}[\"'\u2018\u2019\u201c\u201d]?\s*म्हणजे\s*([0-9][0-9,]*)"
+            for m in re.finditer(pat, norm_text):
+                raw_val = m.group(1).replace(",", "")
+                try:
+                    actual = int(raw_val)
+                except ValueError:
+                    continue
+                checked = True
+                if actual != expected:
+                    errors.append(TruthError(
+                        "place_value_unit_mismatch",
+                        "blocking",
+                        f"Slide {sid}: '{unit}' is defined as {actual:,}, expected {expected:,}.",
+                        expected=str(expected),
+                    ))
+    return (["place_value_unit_definitions"] if checked and not errors else []), errors
+
+
 def verify_slide_truth_all_subjects(
     slide: Mapping[str, Any],
     *,
@@ -354,6 +405,10 @@ def verify_slide_truth_all_subjects(
             checks.extend(a_checks)
             errors.extend(a_errors)
             expected_hint = expected_hint or a_exp
+
+            pv_checks, pv_errors = _check_place_value_unit_definitions(slide)
+            checks.extend(pv_checks)
+            errors.extend(pv_errors)
 
         if subj in {"", "iq", "mental_ability", "intelligence", "बुद्धिमत्ता"}:
             iq_checks, iq_errors, iq_exp = _check_iq_number_series(slide)

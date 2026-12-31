@@ -147,3 +147,23 @@ def test_contextual_plan_leaves_layout_unchanged(tmp_path: Path) -> None:
         if plan.get("selected_source") == "contextual_layout":
             names = _names(lesson, data, s["id"])
             assert not any(n.startswith("vap-") for n in names)
+
+
+def test_asset_plan_reflows_to_bottom_band_when_right_panel_overlaps() -> None:
+    from PIL import Image
+
+    from vlp.render.asset_plan import _choose_visual_box
+    from vlp.render.layouts import Element
+
+    wide = Image.new("RGBA", (1400, 180), (255, 255, 255, 255))
+    elements = [Element("wide-text", None, 100.0, 280.0, lambda _v: wide)]
+    box = _choose_visual_box(elements, 1720.0, 1080.0, 100.0)
+    assert box is not None
+    _bx, by, bw, bh = box
+    assert by >= 280.0 + 180.0
+    assert by + bh <= 1080.0 - 92.0
+    assert bw >= 360.0 and bh >= 160.0
+
+    tall = Image.new("RGBA", (1400, 620), (255, 255, 255, 255))
+    crowded = [Element("tall-text", None, 100.0, 280.0, lambda _v: tall)]
+    assert _choose_visual_box(crowded, 1720.0, 1080.0, 100.0) is None

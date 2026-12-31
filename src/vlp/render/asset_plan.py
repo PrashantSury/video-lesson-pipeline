@@ -77,6 +77,36 @@ def _fits_without_overlap(elements: list[Element], box: tuple[float, float, floa
     return True
 
 
+def _bottom_band_box(
+    elements: list[Element], width: float, height: float, x0: float, *, min_h: float = 160.0
+) -> tuple[float, float, float, float] | None:
+    """Return a free centered horizontal band below existing content when the right panel overlaps."""
+    bottom = 276.0
+    for el in elements:
+        if el.name in ("v2-stage-badge", "heading", *PANEL_NAMES):
+            continue
+        im = el.image(0)
+        bottom = max(bottom, el.y + im.height)
+    top = bottom + 20.0
+    avail_h = (height - 92.0) - top
+    if avail_h < min_h:
+        return None
+    band_w = min(width, max(360.0, width * 0.78))
+    band_h = min(avail_h, 320.0)
+    band_x = x0 + (width - band_w) / 2.0
+    return band_x, top, band_w, band_h
+
+
+def _choose_visual_box(
+    elements: list[Element], width: float, height: float, x0: float
+) -> tuple[float, float, float, float] | None:
+    """Prefer the right-hand visual panel; reflow to a free bottom band before dropping."""
+    box = _panel_box(elements, width, height, x0)
+    if _fits_without_overlap(elements, box):
+        return box
+    return _bottom_band_box(elements, width, height, x0)
+
+
 def _framed(content: Image.Image, w: int, h: int) -> Image.Image:
     """White rounded card with a soft shadow; content aspect-fitted inside."""
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -330,8 +360,8 @@ def apply_visual_asset_plan(slide: dict[str, Any], elements: list[Element], ctx:
                 sid, path,
             )
             return elements  # safe fallback: themed contextual layout
-        box = _panel_box(elements, float(ctx.width), float(th.H), float(th.X0))
-        if not _fits_without_overlap(elements, box):
+        box = _choose_visual_box(elements, float(ctx.width), float(th.H), float(th.X0))
+        if box is None:
             logger.warning(
                 "Dropped textbook_crop on slide %s: visual panel does not fit without overlapping content.",
                 sid,
@@ -347,8 +377,8 @@ def apply_visual_asset_plan(slide: dict[str, Any], elements: list[Element], ctx:
     if existing is not None and str(spec.get("kind")) in BASE_KINDS and str(spec.get("diagram_kind") or "") in (
             "", *BASE_KINDS):
         return elements  # already drawn by the contextual layout from visual_intent.diagram_spec
-    box = _panel_box(elements, float(ctx.width), float(th.H), float(th.X0))
-    if not _fits_without_overlap(elements, box):
+    box = _choose_visual_box(elements, float(ctx.width), float(th.H), float(th.X0))
+    if box is None:
         logger.warning(
             "Dropped code_diagram (kind=%s) on slide %s: visual panel does not fit without overlapping content.",
             spec.get("kind"), sid,

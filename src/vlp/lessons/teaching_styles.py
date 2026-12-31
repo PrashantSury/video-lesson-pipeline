@@ -218,7 +218,7 @@ TEACHING_STYLES: dict[str, TeachingStyle] = {
         },
         capabilities_required=("progressive_reveals", "cue_bindings"),
         delivery_policy=DeliveryPolicy(
-            thinking_pause_sec=2.5,
+            thinking_pause_sec=3.0,
             speech_rate_offset="-5%",
             reveal_mode="step_by_step",
             visual_role="scenario_card",

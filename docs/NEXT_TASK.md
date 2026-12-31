@@ -36,3 +36,33 @@ The original dark frames and QA reports disagreed with the intended teaching.
 5. M5 recheck actual frames, audio, correctness and automatic repairs against the baseline.
 6. M6 exercise Studio, Planner, Batch, CLI and editor revisions, full upgrades and cache
    reuse. Verify poem, vocabulary and IQ transfer. Keep unresolved critical failures isolated.
+
+## Progress on main (31 Dec 2026)
+
+- **M0 (`d8c51d3`)**: Committed baseline handoff, `conflicting_descriptor_reason` verifier,
+  and Planner inspector syllabus action controls.
+- **M1 (`ef6c180`)**: Committed independent `local_answer_evidence()` across `truth_verifier`,
+  `exam_lesson`, `lesson_prep`, `prep_workspace`, and `educational_qa`. Locally solved items
+  proceed without intermediate human answer approval; unkeyed official items remain
+  `needs_review`; official key mismatches still block. Crop router stays rights-safe and falls
+  back to code diagrams/contextual layouts.
+- **M3 (`asset_plan.py`)**: Added `_bottom_band_box()` / `_choose_visual_box()` reflow when
+  the right-hand visual panel overlaps existing text, instead of silently dropping routed
+  diagrams or permitted crops.
+- **M4 (`teaching_styles.py`)**: Raised `storytelling` `thinking_pause_sec` from `2.5` to
+  `3.0` to match `voice_sync_qa.DEFAULT_MIN_PRACTICE_PAUSE_MS` (resolves the 3 Marathi
+  ST-1-1 2500 ms practice-pause warnings).
+- **M5 (`truth_verifier.py`)**: Added `_check_place_value_unit_definitions()` catching wrong
+  Indian place-value unit definitions (such as `दशलक्ष = १०,००,००,०००` found in local
+  Maths ST-1-2 `s04-mcq-1` instead of `१०,००,०००`).
+
+## Remaining real content / verification work
+
+- Fix local Maths `st-1-2.json` (`दशलक्ष` definition, `स्थानक` typo, duplicate practice item)
+  and Maths `st-1-1.json` (duplicate `s05-practice`), and author full Maths `st-1-3` beyond
+  its 3-slide stub.
+- Regenerate representative voiced videos outside the sandbox (Edge TTS / Tesseract OCR
+  needed for full render + HTTP loopback tests) and inspect frames/audio.
+- Run full release suite (`ruff check src tests`, `mypy src/vlp`, `pytest -q`, `tests/*.mjs`)
+  and push `main` once authorized/verified.
+
