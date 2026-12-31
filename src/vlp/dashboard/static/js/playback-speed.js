@@ -70,15 +70,24 @@ export function bindPlaybackSpeed(media) {
   if (!media || bound.has(media)) return;
   bound.add(media);
   const reapply = () => { if (media.isConnected) applyPlaybackSpeed(media); };
-  for (const name of ["loadstart", "loadedmetadata", "loadeddata", "canplay", "play", "playing"]) {
-    media.addEventListener(name, reapply);
+  let loading = true;
+  media.addEventListener("loadstart", () => { loading = true; reapply(); });
+  for (const name of ["loadedmetadata", "loadeddata", "canplay", "play", "playing"]) {
+    media.addEventListener(name, () => { loading = false; reapply(); });
   }
   media.addEventListener("ratechange", () => {
     if (!media.isConnected) return;
     const wanted = chosenSpeed();
     if (media.playbackRate === wanted) { keepPitch(media); return; }
-    // The saved choice is the only source of truth, so an unexpected rate (for example a
-    // reset to 1x when a new source loads) is corrected back instead of being remembered.
+    // Allow deliberate changes from the native <video> speed menu (1.25x, 1.5x, etc.) once loaded;
+    // only snap back when a new source reload resets playbackRate.
+    const picked = listed(media.playbackRate);
+    if (!loading && media.readyState >= 1 && picked != null) {
+      keepPitch(media);
+      save(KEY, String(picked));
+      syncControls();
+      return;
+    }
     applyPlaybackSpeed(media, wanted);
   });
   applyPlaybackSpeed(media);
