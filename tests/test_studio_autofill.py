@@ -24,13 +24,24 @@ def _patch_pipeline(
     state = {"missing": 3}
 
     def fake_prepare(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        report = (
+            [{"field": "concept.points", "status": "MISSING"}]
+            if state["missing"] > 0
+            else []
+        )
         return {
             "status_summary": {"missing": state["missing"]},
             "video_status": {"protected": False, "video_exists": False, "lesson_exists": False},
+            "missing_report": report,
         }
 
     def fake_inspect(*_a: Any, **_kw: Any) -> dict[str, Any]:
-        return {"status_summary": {"missing": state["missing"]}, "blocking_fields": [], "missing_report": []}
+        report = (
+            [{"field": "concept.points", "status": "MISSING"}]
+            if state["missing"] > 0
+            else []
+        )
+        return {"status_summary": {"missing": state["missing"]}, "blocking_fields": [], "missing_report": report}
 
     def fake_auto_heal(*_a: Any, **_kw: Any) -> dict[str, Any]:
         return {"changed": False, "repairs": 0, "evidence_promoted": 0}
@@ -119,3 +130,65 @@ def test_auto_requires_cloud_consent_before_calling_cloud(monkeypatch: Any, tmp_
     assert calls == []
     assert res["steps"][1]["status"] == "attention"
     assert "consent" in res["steps"][1]["note"].lower()
+
+
+def test_auto_drafts_missing_mcq_when_only_mcqs_missing(monkeypatch: Any, tmp_path: Path) -> None:
+    calls: list[str] = []
+    mcq_calls: list[str] = []
+    state = {"missing": 1}
+
+    def fake_prepare(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {
+            "status_summary": {"missing": state["missing"]},
+            "video_status": {"protected": False, "video_exists": False, "lesson_exists": False},
+            "missing_report": [{"field": "mcqs", "status": "MISSING"}] if state["missing"] else [],
+        }
+
+    def fake_inspect(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        return {
+            "status_summary": {"missing": state["missing"]},
+            "blocking_fields": [],
+            "missing_report": [{"field": "mcqs", "status": "MISSING"}] if state["missing"] else [],
+        }
+
+    def fake_draft_mcq(*_a: Any, provider: str, consent: bool = False, **_kw: Any) -> dict[str, Any]:
+        mcq_calls.append(provider)
+        assert consent is True
+        state["missing"] = 0
+        return {"status": "drafted"}
+
+    _patch_pipeline(
+        monkeypatch,
+        ollama_available=False,
+        configured_cloud={"gemini": True, "groq": False, "openrouter": False},
+        cloud_calls=calls,
+    )
+    monkeypatch.setattr(studio, "prepare_objective_workspace", fake_prepare)
+    monkeypatch.setattr(studio, "inspect_objective", fake_inspect)
+    monkeypatch.setattr(studio, "draft_practice_mcq_for_objective", fake_draft_mcq)
+    monkeypatch.setattr(
+        studio,
+        "build_objective_lesson_preview",
+        lambda *_a, **_kw: {"status": "built", "render_eligible": state["missing"] == 0, "message": "Built"},
+    )
+    monkeypatch.setattr(
+        studio,
+        "check_video_production_eligibility",
+        lambda *_a, **_kw: {"eligible": state["missing"] == 0, "block_reasons": []},
+    )
+
+    res = studio.run_studio_topic_pipeline(
+        Project(root=tmp_path),
+        {
+            "series": "class4-scholarship-marathi",
+            "episode": "st-1-4",
+            "mode": "generate",
+            "ai_provider": "auto",
+            "cloud_consent": True,
+        },
+        queue_render_fn=lambda *_a: ("run-mcq", None),
+    )
+    assert calls == []
+    assert mcq_calls == ["gemini"]
+    assert res["status"] == "queued"
+    assert res["run_id"] == "run-mcq"

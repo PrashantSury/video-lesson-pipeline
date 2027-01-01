@@ -32,6 +32,7 @@ from vlp.dashboard.prep_workspace import (
     backup_existing_revision,
     build_objective_lesson_preview,
     check_video_production_eligibility,
+    draft_practice_mcq_for_objective,
     fill_missing_explanations_with_cloud,
     fill_missing_explanations_with_ollama,
     human_gate_flags,
@@ -854,6 +855,25 @@ def _auto_heal_prepared_objective(
     return {"changed": changed, "repairs": repairs, "evidence_promoted": promoted}
 
 
+def _needs_mcq_draft(prepared: Mapping[str, Any]) -> bool:
+    return any(
+        isinstance(entry, Mapping)
+        and str(entry.get("field") or "") == "mcqs"
+        and str(entry.get("status") or "").upper() == "MISSING"
+        for entry in (prepared.get("missing_report") or [])
+    )
+
+
+def _missing_non_mcq_count(prepared: Mapping[str, Any]) -> int:
+    return sum(
+        1
+        for entry in (prepared.get("missing_report") or [])
+        if isinstance(entry, Mapping)
+        and str(entry.get("field") or "") != "mcqs"
+        and str(entry.get("status") or "").upper() == "MISSING"
+    )
+
+
 def _collect_unresolved_fields(inspected: Mapping[str, Any]) -> list[dict[str, str]]:
     """Return a compact, deduplicated list of only genuinely blocking fields for inline Studio fixing."""
     out: list[dict[str, str]] = []
@@ -992,18 +1012,35 @@ def run_studio_topic_pipeline(
                 if _progress_cb is not None:
                     _progress_cb(2, f"Drafting {missing_count} missing field(s) with {label}…")
                 try:
-                    filled = fill_missing_explanations_with_ollama(
-                        project,
-                        series_key,
-                        episode_id,
-                        model=ollama_model or status.get("recommended_model"),
-                    )
-                    _auto_heal_prepared_objective(project, series_key, episode_id)
-                    prepared = inspect_objective(project, series_key, episode_id) if filled else filled
+                    drafted_n = 0
+                    if _missing_non_mcq_count(prepared) > 0:
+                        filled = fill_missing_explanations_with_ollama(
+                            project,
+                            series_key,
+                            episode_id,
+                            model=ollama_model or status.get("recommended_model"),
+                        )
+                        _auto_heal_prepared_objective(project, series_key, episode_id)
+                        prepared = inspect_objective(project, series_key, episode_id) if filled else filled
+                        drafted_n += len(filled.get("filled_fields") or filled.get("drafted_fields") or [])
+                    if _needs_mcq_draft(prepared):
+                        if _progress_cb is not None:
+                            _progress_cb(2, f"Drafting practice MCQ with {label}…")
+                        draft_practice_mcq_for_objective(
+                            project,
+                            series_key,
+                            episode_id,
+                            provider="ollama",
+                            model=ollama_model or status.get("recommended_model"),
+                            consent=False,
+                        )
+                        _auto_heal_prepared_objective(project, series_key, episode_id)
+                        prepared = inspect_objective(project, series_key, episode_id)
+                        drafted_n += 1
                     missing_count = int((prepared.get("status_summary") or {}).get("missing") or 0)
-                    drafted_n = len(filled.get("filled_fields") or filled.get("drafted_fields") or [])
                     total_drafted += drafted_n
-                    used_labels.append(label)
+                    if label not in used_labels:
+                        used_labels.append(label)
                 except PrepWorkspaceError as exc:
                     notes.append(f"Ollama skipped: {exc.message}")
             else:
@@ -1017,20 +1054,37 @@ def run_studio_topic_pipeline(
                 if _progress_cb is not None:
                     _progress_cb(2, f"Drafting {missing_count} missing field(s) with {label}…")
                 try:
-                    filled = fill_missing_explanations_with_cloud(
-                        project,
-                        series_key,
-                        episode_id,
-                        provider=cand,
-                        model=(cloud_model if cand == raw_ai_provider else None),
-                        consent=True,
-                    )
-                    _auto_heal_prepared_objective(project, series_key, episode_id)
-                    prepared = inspect_objective(project, series_key, episode_id) if filled else filled
+                    drafted_n = 0
+                    if _missing_non_mcq_count(prepared) > 0:
+                        filled = fill_missing_explanations_with_cloud(
+                            project,
+                            series_key,
+                            episode_id,
+                            provider=cand,
+                            model=(cloud_model if cand == raw_ai_provider else None),
+                            consent=True,
+                        )
+                        _auto_heal_prepared_objective(project, series_key, episode_id)
+                        prepared = inspect_objective(project, series_key, episode_id) if filled else filled
+                        drafted_n += len(filled.get("filled_fields") or filled.get("drafted_fields") or [])
+                    if _needs_mcq_draft(prepared):
+                        if _progress_cb is not None:
+                            _progress_cb(2, f"Drafting practice MCQ with {label}…")
+                        draft_practice_mcq_for_objective(
+                            project,
+                            series_key,
+                            episode_id,
+                            provider=cand,
+                            model=(cloud_model if cand == raw_ai_provider else None),
+                            consent=True,
+                        )
+                        _auto_heal_prepared_objective(project, series_key, episode_id)
+                        prepared = inspect_objective(project, series_key, episode_id)
+                        drafted_n += 1
                     missing_count = int((prepared.get("status_summary") or {}).get("missing") or 0)
-                    drafted_n = len(filled.get("filled_fields") or filled.get("drafted_fields") or [])
                     total_drafted += drafted_n
-                    used_labels.append(label)
+                    if label not in used_labels:
+                        used_labels.append(label)
                 except PrepWorkspaceError as exc:
                     notes.append(f"{label} skipped: {exc.message}")
 
