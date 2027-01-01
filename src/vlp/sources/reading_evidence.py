@@ -101,13 +101,15 @@ CONCEPT_FAMILY_SOURCE_KIND: dict[str, str] = {
 
 
 def resolve_source_kind(detected_kind: str, concept_family: str = "") -> str:
-    """Resolve canonical source kind using explicit detection first, then concept_family fallback."""
+    """Resolve canonical source kind using concept_family when explicit, else detected kind."""
     kind = (detected_kind or "").strip().lower()
     if kind == "source_passage":
         kind = "passage"
+    fam_kind = CONCEPT_FAMILY_SOURCE_KIND.get((concept_family or "").strip().lower())
+    if fam_kind in {"poem", "dialogue", "advertisement"}:
+        return fam_kind
     if kind in {"poem", "dialogue", "advertisement"}:
         return kind
-    fam_kind = CONCEPT_FAMILY_SOURCE_KIND.get((concept_family or "").strip().lower())
     if fam_kind:
         return fam_kind
     return kind if kind in SOURCE_KIND_SPECS else "source_material"
