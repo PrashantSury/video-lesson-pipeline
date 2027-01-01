@@ -305,7 +305,39 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
     if slide.get("tag"):
         els.append(_block(ctx, "tag", None, slide["tag"], 150, 80, size=40, colour="purple", centre=True))
     q_text = slide.get("q", "") + ("\n" + slide["q2"] if slide.get("q2") else "")
-    els.append(_block(ctx, "q", "q", q_text, 235, 230, size=62, colour="black", centre=True))
+    evidence = slide.get("figure_layout") == "evidence"
+    if not evidence and slide.get("kind") in ("mcq", "practice"):
+        q_multiline = "\n" in q_text.strip()
+        q_dark = _is_dark_theme(th)
+        q_fill = (27, 38, 64, 240) if q_dark else (255, 255, 255, 242)
+        q_border = (96, 165, 250, 210) if q_dark else (59, 130, 246, 185)
+        q_accent = (96, 165, 250, 255) if q_dark else (37, 99, 235, 255)
+        q_w, q_h = ctx.width, 240
+
+        def _draw_q_card(_: int, _t: str = q_text, _w: float = q_w, _h: float = q_h,
+                         _ml: bool = q_multiline, _fill: tuple[int, int, int, int] = q_fill,
+                         _bd: tuple[int, int, int, int] = q_border,
+                         _ac: tuple[int, int, int, int] = q_accent) -> Image.Image:
+            im = rgba(_w + 8, _h + 8)
+            shapes.rrect(im, (4, 4, _w, _h), 20, fill=_fill, outline=_bd, width=3)
+            # Crisp left accent stripe matching Chai/Whiteboard card language
+            shapes.rrect(im, (4, 16, 13, _h - 12), 5, fill=_ac)
+            pad_x = 44 if _ml else 36
+            max_lines = 6 if _ml else 4
+            font, lines, lh = fit(ctx.book, _t, _w - pad_x * 2, _h - 32, 54 if _ml else 58,
+                                  max_lines=max_lines, where="question")
+            y_start = _h / 2 + 4 - (len(lines) - 1) * lh / 2
+            for li, ln in enumerate(lines):
+                if _ml:
+                    draw_markup(im, font, pad_x, y_start + li * lh, ln, th.ink, **th.mark())
+                else:
+                    lw = markup_width(font, ln)
+                    draw_markup(im, font, max(pad_x, (_w - lw) / 2), y_start + li * lh, ln, th.ink, **th.mark())
+            return im
+
+        els.append(Element("q", "q", th.X0, 226, _draw_q_card))
+    else:
+        els.append(_block(ctx, "q", "q", q_text, 235, 230, size=62, colour="black", centre=True))
     options = slide.get("options", [])
     raw_answer = slide.get("answer")
     answers = (
@@ -313,7 +345,6 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
         else ([a for a in raw_answer if type(a) is int] if isinstance(raw_answer, list) else [])
     )
     answer_set = set(answers)
-    evidence = slide.get("figure_layout") == "evidence"
     with_figure = "figure" in slide
     cols = 1 if with_figure else (2 if len(options) > 2 else len(options))
     rows = (len(options) + cols - 1) // cols
