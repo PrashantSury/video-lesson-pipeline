@@ -547,13 +547,14 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                     ]
                     use_letters = all(quoted_letters)
                     # Only use the 2x2 clue grid when every step actually fits in 2 lines;
-                    # otherwise fall back cleanly to the full-width card (no manual shortening needed).
+                    # otherwise clear the probe overflow entries and fall back to the full-width card.
                     fits_grid = True
-                    try:
-                        for idx_chk, body_chk in enumerate(clean_rows):
-                            fit(ctx.book, body_chk, gw - 98, gh - 14, 30,
-                                line_gap=1.08, max_lines=2, where=f"why_clue {idx_chk}")
-                    except ValueError:
+                    saved_overflow = len(ctx.book.report.overflow)
+                    for idx_chk, body_chk in enumerate(clean_rows):
+                        fit(ctx.book, body_chk, gw - 98, gh - 14, 30,
+                            line_gap=1.08, max_lines=2, where=f"why_clue {idx_chk}")
+                    if len(ctx.book.report.overflow) > saved_overflow:
+                        del ctx.book.report.overflow[saved_overflow:]
                         fits_grid = False
                     if fits_grid:
                         for idx_g, body_ln in enumerate(clean_rows):
@@ -618,10 +619,10 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                         f_lbl = ctx.book.get(26, True)
                     f_lbl.draw(im, (34, 28), lbl, acc, "lm")
                     text_top = 48.0
-                avail_h = box_h - text_top - 14.0
+                avail_h = box_h - text_top - 8.0
                 f_txt, lines, lh = fit(
                     ctx.book, txt, ctx.width - 68, avail_h, 36,
-                    line_gap=1.12, max_lines=5, where=f"why_step {v}",
+                    line_gap=1.06, max_lines=6, where=f"why_step {v}",
                 )
                 cy = text_top + (avail_h - lh * len(lines)) / 2 + lh / 2
                 for li, ln in enumerate(lines):
