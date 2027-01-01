@@ -22,6 +22,21 @@ def test_icon_library_names_and_context() -> None:
     assert len({draw_icon(k, 96).tobytes() for k in ("bird", "bird_injured", "bird_flying", "bird_resting")}) == 4
 
 
+def test_full_passage_assigns_distinct_contextual_icons_without_flooding() -> None:
+    spec = auto_source_flow_diagram({
+        "stage": "source_material",
+        "body": [
+            "गव्हा-तांदळाचे थोडे दाणे खाण्यासाठी टोपलीत ठेवले.",
+            "खाऊन-पिऊन तो पक्षी दुसऱ्या दिवशी थोडा तरतरीत झाला.",
+            "हे पाहून आईने कौतुकाने त्या पक्ष्याला भिजवलेली डाळ खायला दिली.",
+            "त्याला ती फारच आवडली.",
+        ],
+    }, language="mr")
+    assert spec is not None
+    assert spec["title"] == "मुख्य क्रम"
+    assert spec["node_icons"] == [["fluent_sheaf_of_rice"], ["bird"], ["fluent_beans"], []]
+
+
 def test_filtered_lines_keep_original_cue_numbers() -> None:
     spec = auto_source_flow_diagram({
         "stage": "source_material",

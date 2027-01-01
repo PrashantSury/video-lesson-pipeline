@@ -29,7 +29,7 @@ from typing import Any
 
 from vlp.figures import image_mapping
 from vlp.lessons.teaching_styles import DEFERRED_CAPABILITIES
-from vlp.render.icons import ICON_KEYS, reading_focus, resolve_slide_icons
+from vlp.render.icons import ICON_KEYS, reading_focus, reading_icons, resolve_slide_icons
 from vlp.visual_diagrams import DIAGRAM_KINDS, generate_diagram
 from vlp.visual_diagrams.base import DiagramError
 from vlp.visuals.visual_assets import VisualAssetError, asset_record_from_crop_metadata, classify_fallback
@@ -856,7 +856,30 @@ def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Reco
     else:
         idxs = [round(i * (len(cleaned) - 1) / 3) for i in range(4)]
         picked = [cleaned[i] for i in dict.fromkeys(idxs)]
-    pairs = [(i, _short(line), [focus[i - 1]] if i - 1 in focus else []) for i, line in picked if _short(line)]
+    # Assign at most one distinct icon per step: keep reading_focus() state changes first,
+    # then fill remaining steps dynamically with an unused concrete icon from that line's text.
+    used_icons: set[str] = {focus[i - 1] for i, _ in picked if i - 1 in focus}
+    has_bird = any(k == "bird" or k.startswith("bird_") for k in used_icons)
+    pairs: list[tuple[int, str, list[str]]] = []
+    for i, line in picked:
+        label = _short(line)
+        if not label:
+            continue
+        if i - 1 in focus:
+            chosen = [focus[i - 1]]
+        else:
+            chosen = []
+            for key in reading_icons(line):
+                if key in used_icons:
+                    continue
+                if has_bird and (key == "bird" or key.startswith("bird_")):
+                    continue
+                chosen = [key]
+                used_icons.add(key)
+                if key == "bird" or key.startswith("bird_"):
+                    has_bird = True
+                break
+        pairs.append((i, label, chosen))
     nodes = [label for _, label, _ in pairs]
     if len(nodes) < 2:
         return None
@@ -932,6 +955,11 @@ def apply_visual_asset_selection(
         if plan["selected_source"] == SOURCE_CONTEXTUAL_LAYOUT and str(slide.get("stage") or "") == "source_material":
             flow_spec = auto_source_flow_diagram(slide, language=language)
             if flow_spec is not None:
+                merged_icons = list(plan.get("icon_keys") or [])
+                for row in flow_spec.get("node_icons") or []:
+                    for key in row:
+                        if key and key not in merged_icons:
+                            merged_icons.append(key)
                 plan.update({
                     "selected_source": SOURCE_CODE_DIAGRAM,
                     "reason": AUTO_READING_REASON,
@@ -939,6 +967,7 @@ def apply_visual_asset_selection(
                     "diagram": {"kind": "concept_flow", "title": flow_spec["title"]},
                     "render_spec": flow_spec,
                     "layout_family": "split_callout",
+                    "icon_keys": merged_icons,
                 })
         slide["visual_asset_plan"] = plan
         counts[plan["selected_source"]] += 1
