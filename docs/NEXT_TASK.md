@@ -67,6 +67,15 @@ The original dark frames and QA reports disagreed with the intended teaching.
   and push `main` once authorized/verified.
 
 
+### Cleaner reading slides
+
+Automatic reading panels previously crowded out labels with groups of icons.
+Keep text visible, show only the focused illustration during its cue and skip
+incidental nouns. The Marathi ST-1-1 preview in output/clean-icons shows one
+injured bird and a full-width second passage with no overflow or missing glyphs.
+Focused renderer and routing tests cover new series. Check the small original
+textbook crop for legibility during the next full lesson review.
+
 ### Shared classroom icons
 The 27 original icons mapped every bird to the same drawing. All series now share 1,588 packaged Fluent illustrations, the original icons and three additional bird poses. Marathi, Hindi and English matches feed vocabulary cards, passage rows and cue-timed diagrams. The ST-1-1 local preview reuses the existing Edge audio and shows the injured bird beside the source crop. See output/icon-build/gallery.html and Marathi-reading-preview.mp4. All 1,618 images were distinct at 56 px. Verified the wheel, Dashboard, focused rendering tests, Ruff and mypy. Word matching still needs review for ambiguous terms. Check the next full generation for missed nouns and pose changes.
 

@@ -264,6 +264,24 @@ class Compositor:
     def build_slide(self, index: int, timing: dict[str, Any]) -> BuiltSlide:
         """Lay out slide `index` (0-based) with its theme mode and background; no frames are drawn yet."""
         slide = self.lesson.slides[index]
+        if slide.get("stage") == "source_material":
+            from vlp.visuals.visual_asset_router import AUTO_READING_REASON, auto_source_flow_diagram
+
+            plan = slide.get("visual_asset_plan")
+            if (
+                isinstance(plan, dict)
+                and plan.get("reason") == AUTO_READING_REASON
+                and (slide.get("visual_intent") or {}).get("diagram_spec") == plan.get("render_spec")
+            ):
+                # Re-evaluate legacy automatically generated panels without modifying authored JSON.
+                intent = dict(slide.get("visual_intent") or {})
+                spec = auto_source_flow_diagram(slide, language=str(slide.get("language") or self.lesson.language))
+                if spec:
+                    intent["diagram_spec"] = spec
+                    slide = {**slide, "visual_intent": intent, "visual_asset_plan": {**plan, "render_spec": spec}}
+                else:
+                    intent.pop("diagram_spec", None)
+                    slide = {**slide, "visual_intent": intent, "visual_asset_plan": {}}
         label = slide.get("label", self.ctx.labels["kinds"].get(slide["kind"], ""))
         language = slide.get("language") or self.lesson.data.get("language")
         if str(language).strip().lower() == "mr":

@@ -248,8 +248,10 @@ def resolve_word_icon(text: str) -> str | None:
     cleaned = _clean_token(raw)
     if cleaned in _WORD_TO_ICON:
         return _WORD_TO_ICON[cleaned]
-    keys = _matched(raw, reading=False)
-    return keys[0] if keys else None
+    phrase = " ".join(_words(raw))
+    if not phrase or any(c.isdigit() for c in raw):
+        return None
+    return _WORD_TO_ICON.get(phrase) or _NAMES.get(phrase)
 
 
 def resolve_callout_icon(
@@ -286,6 +288,30 @@ def reading_icons(line: str) -> list[str]:
     return keys[:3]
 
 
+def reading_focus(lines: list[str]) -> dict[int, str]:
+    """Select the subject once, or show distinct changes of state at their own cues."""
+    candidates = [reading_icons(line) for line in lines]
+    changes: dict[int, str] = {}
+    for i, keys in enumerate(candidates):
+        if keys and keys[0] in _BIRD_POSES and keys[0] not in changes.values():
+            changes[i] = keys[0]
+    if changes:
+        return changes
+    # One-off mentions in running prose are weak evidence of a teaching need.
+    counts: dict[str, int] = {}
+    for keys in candidates:
+        for key in keys:
+            counts[key] = counts.get(key, 0) + 1
+    if counts:
+        best = max(counts.values())
+        leaders = [key for key, count in counts.items() if count == best]
+        if best >= 2 and len(leaders) == 1:
+            return {next(i for i, row in enumerate(candidates) if leaders[0] in row): leaders[0]}
+        if len(lines) == len(counts) == 1 and len(_words(lines[0])) <= 4:
+            return {0: leaders[0]}
+    return {}
+
+
 def resolve_slide_icons(slide: Mapping[str, Any]) -> list[str]:
     """Return ordered unique icon keys resolved for a slide (for visual_asset_plan metadata)."""
     found: list[str] = []
@@ -307,9 +333,9 @@ def resolve_slide_icons(slide: Mapping[str, Any]) -> list[str]:
         return found
     if stage == "source_material" and not intent_map.get("callout"):
         body = slide.get("body") or []
-        for line in ([body] if isinstance(body, str) else body):
-            for key in reading_icons(str(line)):
-                add(key)
+        lines = [body] if isinstance(body, str) else [str(line) for line in body]
+        for key in reading_focus(lines).values():
+            add(key)
         return found
 
     callout = intent_map.get("callout")
@@ -784,7 +810,7 @@ def _reading_art(key: str, size: int) -> Image.Image:
     return canvas.resize((size, size), Image.Resampling.LANCZOS)
 
 
-def resolve_step_icon(text: str, index: int = 0) -> str:
+def resolve_step_icon(text: str, index: int = 0) -> str | None:
     """Choose a meaningful pedagogy/concept icon for a diagram step card."""
     low = (text or "").strip().lower()
     if any(k in low for k in ("वाचन", "वाचा", "उतारा", "कविता", "read", "passage", "poem")):
@@ -799,14 +825,7 @@ def resolve_step_icon(text: str, index: int = 0) -> str:
         return "cross_badge"
     if any(k in low for k in ("मूळ", "समान", "word", "similar")):
         return "lightbulb"
-    objects = reading_icons(low)
-    if objects:
-        return objects[0]
-    for tok in low.replace(":", " ").replace("×", " ").split():
-        if tok in _WORD_TO_ICON:
-            return _WORD_TO_ICON[tok]
-    fallback = ("book_open", "question_badge", "magnifier", "check_badge")
-    return fallback[index % len(fallback)]
+    return resolve_word_icon(low)
 
 
 @lru_cache(maxsize=256)

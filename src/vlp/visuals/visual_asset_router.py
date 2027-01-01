@@ -29,7 +29,7 @@ from typing import Any
 
 from vlp.figures import image_mapping
 from vlp.lessons.teaching_styles import DEFERRED_CAPABILITIES
-from vlp.render.icons import ICON_KEYS, reading_icons, resolve_slide_icons
+from vlp.render.icons import ICON_KEYS, reading_focus, resolve_slide_icons
 from vlp.visual_diagrams import DIAGRAM_KINDS, generate_diagram
 from vlp.visual_diagrams.base import DiagramError
 from vlp.visuals.visual_assets import VisualAssetError, asset_record_from_crop_metadata, classify_fallback
@@ -818,6 +818,9 @@ def auto_notebook_panels(
     return panels
 
 
+AUTO_READING_REASON = "Auto-routed sequence concept_flow diagram from source_material lines."
+
+
 def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Record | None:
     """Build a deterministic sequence ``concept_flow`` diagram from a source_material slide's lines."""
     if str(slide.get("stage") or "") != "source_material":
@@ -828,6 +831,14 @@ def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Reco
     cleaned = [(i, line) for i, line in cleaned if len(line) >= 6]
     if len(cleaned) < 2:
         return None
+    focus = reading_focus([str(line) for line in raw_lines])
+    # Ordinary paragraphs should use the available width, without a second copy of the text.
+    ordered = sum(bool(re.match(
+        r"^(?:first|then|next|finally|afterwards|प्रथम|आधी|नंतर|त्यानंतर|शेवटी|पहले|फिर|अंत में)(?:\s|[,.:])",
+        line, re.IGNORECASE,
+    )) for _, line in cleaned)
+    if len(focus) < 2 and ordered < 2:
+        return None
 
     def _short(text: str, limit: int = 34) -> str:
         # Take the first clause/sentence fragment up to limit characters cleanly at a word boundary.
@@ -835,7 +846,7 @@ def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Reco
         if len(head) <= limit:
             return head
         words = head[:limit].rsplit(" ", 1)[0].strip()
-        return words or head[:limit].strip()
+        return (words or head[:limit].strip()) + "…"
 
     # Sample up to 4 evenly spaced lines so sequence order is preserved for short or long passages.
     if len(cleaned) <= 4:
@@ -843,7 +854,7 @@ def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Reco
     else:
         idxs = [round(i * (len(cleaned) - 1) / 3) for i in range(4)]
         picked = [cleaned[i] for i in dict.fromkeys(idxs)]
-    pairs = [(i, _short(line), reading_icons(line)) for i, line in picked if _short(line)]
+    pairs = [(i, _short(line), [focus[i - 1]] if i - 1 in focus else []) for i, line in picked if _short(line)]
     nodes = [label for _, label, _ in pairs]
     if len(nodes) < 2:
         return None
@@ -890,6 +901,11 @@ def apply_visual_asset_selection(
     counts = dict.fromkeys(ASSET_SOURCES, 0)
     per_slide: list[Record] = []
     for slide in slides:
+        previous = slide.get("visual_asset_plan")
+        if isinstance(previous, dict) and previous.get("reason") == AUTO_READING_REASON:
+            intent = slide.get("visual_intent")
+            if isinstance(intent, dict) and intent.get("diagram_spec") == previous.get("render_spec"):
+                intent.pop("diagram_spec", None)
         plan = plan_slide_visual_asset(
             slide,
             subject=subject,
@@ -916,7 +932,7 @@ def apply_visual_asset_selection(
             if flow_spec is not None:
                 plan.update({
                     "selected_source": SOURCE_CODE_DIAGRAM,
-                    "reason": "Auto-routed sequence concept_flow diagram from source_material lines.",
+                    "reason": AUTO_READING_REASON,
                     "fallback_action": "render_diagram",
                     "diagram": {"kind": "concept_flow", "title": flow_spec["title"]},
                     "render_spec": flow_spec,

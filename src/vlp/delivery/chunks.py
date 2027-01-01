@@ -32,7 +32,7 @@ from vlp.render.compositor import audio_args, encode_args
 from vlp.render.theme import theme_shows_progress
 from vlp.util import atomic_write_json, now_iso, read_json, sha256_file, sha256_json
 
-LAYOUT_REVISION = 3  # multilingual reading, sequence and vocabulary icons change rendered pixels
+LAYOUT_REVISION = 4  # text-first readings and cue-specific diagrams
 
 
 def local_segment(segment: dict[str, Any], origin: float) -> dict[str, Any]:

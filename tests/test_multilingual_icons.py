@@ -3,7 +3,7 @@ from pathlib import Path
 from vlp.config import Project
 from vlp.lessons.lesson import Lesson
 from vlp.render.compositor import Compositor
-from vlp.render.icons import ICON_KEYS, draw_icon, reading_icons, resolve_word_icon
+from vlp.render.icons import ICON_KEYS, draw_icon, reading_focus, reading_icons, resolve_step_icon, resolve_word_icon
 from vlp.visuals.visual_asset_router import apply_visual_asset_selection, auto_source_flow_diagram
 
 
@@ -31,12 +31,22 @@ def test_filtered_lines_keep_original_cue_numbers() -> None:
     assert spec["node_icons"] == [["bird_injured"], ["bird_flying"]]
 
 
+def test_incidental_words_do_not_fill_readings_with_icons() -> None:
+    lines = ["The boy saw the tree near the house.", "A girl walked to school."]
+    assert reading_focus(lines) == {}
+    assert auto_source_flow_diagram({"stage": "source_material", "body": lines}, language="en") is None
+    assert reading_focus(["The girl found an injured bird.", "The injured bird needed water."]) == {0: "bird_injured"}
+    assert resolve_step_icon("Two plus three") is None
+    assert resolve_word_icon("The bus was late") is None
+    assert resolve_word_icon("red apple") == "fluent_red_apple"
+
+
 def test_unregistered_series_renders_cued_art(tmp_path: Path) -> None:
     slides = [{"id": "story", "kind": "text", "stage": "source_material", "heading": "The bird",
                "body": ["The boy saw an injured bird.", "The bird flew away."],
                "visual_intent": {"layout_family": "split_callout"}}]
     result = apply_visual_asset_selection(slides, template={}, subject="future_subject", language="en")
-    assert {"bird_injured", "fluent_boy", "bird_flying"} <= set(result["icon_keys"])
+    assert result["icon_keys"] == ["bird_injured", "bird_flying"]
     lesson = Lesson(tmp_path / "demo.json", {"language": "en", "labels": {"kinds": {}}, "slides": slides})
     comp = Compositor(lesson, Project.find().style(), "chai_light")
     scene = comp.build_slide(0, {"start": 0, "end": 8, "cues": {"b1": 0, "b2": 4}, "timers": []})

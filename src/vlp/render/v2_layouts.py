@@ -12,7 +12,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.render import shapes
-from vlp.render.icons import ICON_KEYS, draw_icon, reading_icons, resolve_callout_icon, resolve_step_icon, resolve_word_icon
+from vlp.render.icons import ICON_KEYS, draw_icon, reading_focus, resolve_callout_icon, resolve_step_icon, resolve_word_icon
 from vlp.render.text import draw_markup, fit
 from vlp.render.theme import Colour, Theme
 
@@ -354,7 +354,7 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
             )
             gap = 28
             node_icons = spec.get("node_icons")
-            node_h = min(170 if node_icons else 104, (inner_h - gap * (len(nodes) - 1)) / max(1, len(nodes)))
+            node_h = min(112, (inner_h - gap * (len(nodes) - 1)) / max(1, len(nodes)))
             cur_y = top_y + (inner_h - (node_h * len(nodes) + gap * (len(nodes) - 1))) / 2
             icon_sz = max(36, min(64, int(node_h - 22)))
             visible = spec.get("_visible_nodes", len(nodes))
@@ -373,27 +373,23 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
                 cy = cur_y + node_h / 2
                 d.ellipse((46, cy - 17, 80, cy + 17), fill=(*nc, 255))
                 ctx.book.get(22, bold=True).draw(im, (63, cy), str(i + 1), _contrast_ink(nc), "mm")
-                # Step illustration icon on the right
+                # Keep every label readable. A single small illustration follows the active cue.
                 explicit = node_icons[i] if isinstance(node_icons, list) and i < len(node_icons) else None
-                keys = [k for k in explicit[:3] if isinstance(k, str) and k in ICON_KEYS] if isinstance(explicit, list) else []
-                if keys:
-                    # The adjacent reading already contains the complete sentence.
-                    spacing = (w - 140) / len(keys)
-                    size = max(16, int(min(node_h - 12, spacing - 10, 152)))
-                    for j, key in enumerate(keys):
-                        ix = int(94 + spacing * (j + 0.5) - size / 2)
-                        im.alpha_composite(draw_icon(key, size), (ix, int(cy - size / 2)))
-                else:
-                    ix = w - 40
-                    if not isinstance(explicit, list):
-                        icon_img = draw_icon(resolve_step_icon(txt, i), icon_sz)
-                        ix -= icon_sz
-                        im.alpha_composite(icon_img, (ix, int(cy - icon_sz / 2)))
-                    text_w = max(80.0, float(ix - 102))
-                    nf, nl, nlh = fit(ctx.book, txt, text_w, node_h - 14, 30, max_lines=2, where="v2-flow-node")
-                    ty0 = cy - (nlh * (len(nl) - 1)) / 2
-                    for li, line in enumerate(nl):
-                        nf.draw(im, (96, ty0 + li * nlh), line, ink, "lm")
+                icon = None
+                if isinstance(explicit, list):
+                    if spec.get("_active_node") == i and explicit and explicit[0] in ICON_KEYS:
+                        icon = explicit[0]
+                elif not node_icons:
+                    icon = resolve_step_icon(txt, i)
+                ix = w - 40
+                if icon:
+                    ix -= icon_sz
+                    im.alpha_composite(draw_icon(icon, icon_sz), (ix, int(cy - icon_sz / 2)))
+                text_w = max(80.0, float(ix - 102))
+                nf, nl, nlh = fit(ctx.book, txt, text_w, node_h - 14, 30, max_lines=2, where="v2-flow-node")
+                ty0 = cy - (nlh * (len(nl) - 1)) / 2
+                for li, line in enumerate(nl):
+                    nf.draw(im, (96, ty0 + li * nlh), line, ink, "lm")
                 if i < min(visible, len(nodes)) - 1:
                     ay0 = cur_y + node_h + 4
                     ay1 = cur_y + node_h + gap - 6
@@ -514,6 +510,11 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
     avail_h = bottom - top
     gap = 28.0
     full_reading = slide.get("stage") == "source_material" and not (intent.get("diagram_spec") or intent.get("callout"))
+    passage_crop = (
+        slide.get("stage") == "source_material"
+        and (slide.get("visual_asset_plan") or {}).get("selected_source") == "textbook_crop"
+    )
+    focus = reading_focus([str(line) for line in body]) if (full_reading or passage_crop) and "figure" not in slide else {}
     left_w = ctx.width if full_reading else ctx.width * 0.60
     right_w = ctx.width - left_w - gap
     right_x = th.X0 + left_w + gap
@@ -691,17 +692,11 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
                         draw_markup(im, f2, (rx0 + rx1) / 2, y2 + li * lh2, ln, ink, centre=True, **th.mark())
                     return im
 
-                diagram = intent.get("diagram_spec")
-                in_flow = isinstance(diagram, dict) and f"b{i}" in (diagram.get("node_cues") or [])
-                objects = reading_icons(active_txt) if slide.get("stage") == "source_material" and not in_flow else []
-                art_size = min(146 if full_reading else 88, max(24, int(row_h - 30)))
-                if not full_reading:
-                    objects = objects[:1]
-                reserved = len(objects) * (art_size + 14)
-                for j, obj in enumerate(objects):
-                    size = art_size if v == 1 else int(art_size * 0.82)
-                    x = int(w - reserved + j * (art_size + 14) + (art_size - size) / 2)
-                    im.alpha_composite(draw_icon(obj, size), (x, int((row_h - size) / 2)))
+                obj = focus.get(i - 1)
+                size = min(80, int(row_h - 30))
+                reserved = size + 18 if obj and size >= 40 else 0
+                if obj and reserved and v == 1:
+                    im.alpha_composite(draw_icon(obj, size), (int(w - reserved), int((row_h - size) / 2)))
                 f, ls, lh = fit(ctx.book, active_txt, w - 82 - reserved, row_h - 16, 42, where=f"v2-body {active_txt[:20]}")
                 cy = (row_h - lh * len(ls)) / 2 + lh / 2
                 for li, ln in enumerate(ls):
