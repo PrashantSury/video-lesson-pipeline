@@ -13,6 +13,21 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .nav-item:hover { background: var(--bg-hover); color: var(--text); }
 .nav-item.active { background: var(--warning-bg); color: var(--text); border-color: var(--border-strong); font-weight: 600; box-shadow: var(--shadow); }
 .nav-item.active .icon { color: var(--accent); }
+.batch-progress-wrap { margin: 8px 0 14px; }
+.batch-progress-meta { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+.batch-progress-meta strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.batch-progress-track { width: 100%; height: 10px; border-radius: 999px; background: var(--bg-hover); border: 1px solid var(--border); overflow: hidden; }
+.batch-progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.35s ease; }
+.batch-progress-fill.is-complete { background: var(--success); }
+.batch-progress-fill.is-error { background: var(--danger); }
+.batch-progress-fill.is-active { background: linear-gradient(90deg, var(--accent), #f3dfb8, var(--accent)); background-size: 200% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .batch-progress-fill.is-active { animation: batchShimmer 1.8s linear infinite; }
+  .batch-progress-fill.is-indeterminate { animation: batchSlide 1.5s ease-in-out infinite, batchShimmer 1.8s linear infinite; }
+}
+@keyframes batchShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@keyframes batchSlide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+
 .sidebar-footer { padding: 12px 16px; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); }
 .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--bg-elevated); }

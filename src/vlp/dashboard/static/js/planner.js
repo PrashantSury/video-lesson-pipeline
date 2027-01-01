@@ -2873,7 +2873,37 @@ export function batchPanel(run, {act = batchAction, poll = true, historical = fa
       stat.append(el("strong", String(count)));
       stats.append(stat);
     }
-    body.replaceChildren(heading, el("h3", "Overall progress"), stats,
+    const totalCount = ["Working", "Waiting", "Needs you", "Failed", "Ready", "Done"]
+      .reduce((sum, key) => sum + (counts[key] || 0), 0);
+    const finishedCount = (counts.Ready || 0) + (counts.Done || 0);
+    const activeRun = (counts.Working || 0) > 0 || (counts.Waiting || 0) > 0;
+    const pct = totalCount > 0 ? Math.round((finishedCount / totalCount) * 100) : 0;
+    const barWrap = el("div", null, "batch-progress-wrap");
+    const barMeta = el("div", null, "batch-progress-meta");
+    const stateLabel = activeRun
+      ? `Generating… ${finishedCount}/${totalCount} complete`
+      : (counts.Failed || 0) > 0
+        ? `Finished with ${counts.Failed} failure(s) · ${finishedCount}/${totalCount} complete`
+        : `${finishedCount}/${totalCount} complete`;
+    barMeta.append(el("span", stateLabel), el("strong", activeRun && finishedCount === 0 ? "Working…" : `${pct}%`));
+    const barTrack = el("div", null, "batch-progress-track");
+    barTrack.setAttribute("role", "progressbar");
+    barTrack.setAttribute("aria-valuemin", "0");
+    barTrack.setAttribute("aria-valuemax", "100");
+    barTrack.setAttribute("aria-valuenow", String(pct));
+    const barFill = el(
+      "div",
+      null,
+      "batch-progress-fill"
+        + (activeRun ? " is-active" : "")
+        + (activeRun && finishedCount === 0 ? " is-indeterminate" : "")
+        + (!activeRun && (counts.Failed || 0) > 0 ? " is-error" : "")
+        + (!activeRun && !(counts.Failed || 0) && totalCount > 0 && finishedCount === totalCount ? " is-complete" : ""),
+    );
+    barFill.style.width = activeRun && finishedCount === 0 ? "40%" : `${pct}%`;
+    barTrack.append(barFill);
+    barWrap.append(barMeta, barTrack);
+    body.replaceChildren(heading, el("h3", "Overall progress"), barWrap, stats,
       el("p", "Ready requires human review. Done means skipped and left unchanged.", "planner-batch-note"));
     for (const [label, title] of [["Working", "Now working"], ["Waiting", "Waiting queue"],
       ["Needs you", "Needs you"], ["Failed", "Failed"], ["Ready", "Ready for review"], ["Done", "Done"]]) {
