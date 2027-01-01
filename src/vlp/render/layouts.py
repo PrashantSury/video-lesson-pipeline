@@ -7,6 +7,7 @@ Cues used per kind (set them in `say` with @name):
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from copy import copy
 from dataclasses import dataclass
@@ -510,6 +511,81 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                 acc = th.colour(acc_name)
                 im = rgba(ctx.width, box_h)
                 dark_bg = (th.ink[0] + th.ink[1] + th.ink[2]) > 420
+                txt = str(step.get("text") or "").strip()
+                raw_lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+                if kind == "method" and 2 <= len(raw_lines) <= 4 and not wide_evidence:
+                    # C + D Hybrid: Left rich color-coded 2x2 clue grid + Right bold green Answer Hero pill
+                    palette_light = (
+                        ((37, 99, 235), (239, 246, 255)),   # Royal Blue
+                        ((217, 119, 6), (255, 251, 235)),   # Warm Amber
+                        ((2, 132, 199), (240, 249, 255)),   # Ocean Sky
+                        ((22, 163, 74), (240, 253, 244)),   # Emerald Green
+                    )
+                    palette_dark = (
+                        ((96, 165, 250), (30, 50, 92)),
+                        ((251, 191, 36), (78, 52, 18)),
+                        ((56, 189, 248), (18, 58, 78)),
+                        ((74, 222, 128), (20, 64, 42)),
+                    )
+                    pal = palette_dark if dark_bg else palette_light
+                    d_im = ImageDraw.Draw(im)
+                    show_hero = bool(answers and all(1 <= a <= len(options) for a in answers))
+                    hero_w = 370.0 if show_hero else 0.0
+                    hero_gap = 24.0 if show_hero else 0.0
+                    grid_w = ctx.width - hero_w - hero_gap - 8.0
+                    gx0, gy0 = 4.0, 10.0
+                    grid_h = box_h - 20.0
+                    cols_g = 2 if len(raw_lines) > 2 else len(raw_lines)
+                    rows_g = (len(raw_lines) + cols_g - 1) // cols_g
+                    gx_gap, gy_gap = 18.0, 14.0
+                    gw = (grid_w - gx_gap * (cols_g - 1)) / cols_g
+                    gh = (grid_h - gy_gap * (rows_g - 1)) / rows_g
+                    for idx_g, raw_ln in enumerate(raw_lines):
+                        rgb, bg_rgb = pal[idx_g % len(pal)]
+                        rr, cc = divmod(idx_g, cols_g)
+                        gx = gx0 + cc * (gw + gx_gap)
+                        gy = gy0 + rr * (gh + gy_gap)
+                        shapes.rrect(im, (gx, gy, gx + gw, gy + gh), 18,
+                                     fill=(*bg_rgb, 250), outline=(*rgb, 245), width=3)
+                        # Rich left accent stripe inside each clue card
+                        shapes.rrect(im, (gx, gy + 12, gx + 9, gy + gh - 12), 4, fill=(*rgb, 255))
+                        # Smart badge: quoted single letter if present, else step number
+                        body_ln = re.sub(r"^[0-9०-९]+[.)]\s*", "", raw_ln).strip() or raw_ln
+                        m_ltr = re.search(r"['‘\"]([\u0905-\u0939A-Za-z])['’\"]", body_ln)
+                        badge_txt = m_ltr.group(1) if m_ltr else str(idx_g + 1)
+                        b_rad = 22.0
+                        bcx, bcy = gx + 40.0, gy + gh / 2
+                        d_im.ellipse((bcx - b_rad, bcy - b_rad, bcx + b_rad, bcy + b_rad), fill=(*rgb, 255))
+                        bf = ctx.book.get(28, True)
+                        bf.draw(im, (bcx, bcy + 1), badge_txt, (255, 255, 255, 255), "mm")
+                        tf, tls, lh_g = fit(ctx.book, body_ln, gw - 86, gh - 14, 30,
+                                            line_gap=1.08, max_lines=2, where=f"why_clue {idx_g}")
+                        tcy = gy + (gh - lh_g * len(tls)) / 2 + lh_g / 2
+                        for li, ln in enumerate(tls):
+                            draw_markup(im, tf, gx + 72, tcy + li * lh_g, ln, th.ink, **th.mark())
+                    if show_hero:
+                        hx0 = gx0 + grid_w + hero_gap
+                        hx1 = ctx.width - 4.0
+                        hy0, hy1 = gy0, gy0 + grid_h
+                        shapes.rrect(im, (hx0, hy0, hx1, hy1), 22,
+                                     fill=(22, 163, 74, 255), outline=(21, 128, 61, 255), width=3)
+                        # Top accent gloss strip for richness
+                        shapes.rrect(im, (hx0 + 16, hy0 + 10, hx1 - 16, hy0 + 18), 4,
+                                     fill=(134, 239, 172, 180))
+                        hero_title = {"mr": "अचूक उत्तर", "hi": "सही उत्तर"}.get(
+                            str(slide.get("language") or "mr").lower()[:2],
+                            "अचूक उत्तर" if any("\u0900" <= c <= "\u097f" for c in str(slide.get("q") or "")) else "Correct Answer",
+                        )
+                        ht_f = ctx.book.get(28, True)
+                        ht_f.draw(im, ((hx0 + hx1) / 2, hy0 + 54), hero_title, (220, 252, 231, 255), "mm")
+                        ans_summary = ", ".join(f"({a}) {options[a - 1]}" for a in answers) + "  ✓"
+                        av_f, av_ls, av_lh = fit(ctx.book, ans_summary, hero_w - 32, grid_h - 82, 40,
+                                                 max_lines=2, where="why_hero_ans")
+                        avy = hy0 + 78 + ((grid_h - 86) - av_lh * len(av_ls)) / 2 + av_lh / 2
+                        for li, ln in enumerate(av_ls):
+                            draw_markup(im, av_f, (hx0 + hx1) / 2, avy + li * av_lh, ln,
+                                        (255, 255, 255, 255), centre=True)
+                    return im
                 card_bg = (30, 35, 48, 240) if dark_bg else (255, 255, 255, 242)
                 shapes.rrect(im, (4, 4, ctx.width - 4, box_h - 4), 18, fill=card_bg, outline=(*acc[:3], 220), width=3)
                 shapes.rrect(im, (4, 16, 14, box_h - 16), 5, fill=(*acc[:3], 245))
