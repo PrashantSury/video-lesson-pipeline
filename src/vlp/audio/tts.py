@@ -24,6 +24,7 @@ from typing import Any
 
 import numpy as np
 
+from vlp.config import ASSETS_DIR
 from vlp.util import log, retry, sha256_bytes
 
 SR = 48000
@@ -258,20 +259,27 @@ class EdgeProvider(Provider):
             if not cleaned or _PUNCT_ONLY_RE.fullmatch(cleaned):
                 continue
             seg_wav = out_wav.with_name(f"{out_wav.stem}.seg{idx}.wav")
-            try:
-                seg_words = self._synth_segment(
-                    cleaned,
-                    letter_voice if is_letter else voice,
-                    seg_wav,
-                )
-                pcm = read_wav(seg_wav)
-            finally:
-                seg_wav.unlink(missing_ok=True)
-            if is_letter:
-                pk = float(np.max(np.abs(pcm))) if len(pcm) else 0.0
-                if pk > 0.01:
-                    pcm = pcm * min(3.0, 0.80 / pk)
-            seg_dur = len(pcm) / SR
+            cached_letter = (ASSETS_DIR / "letters" / "mr" / f"{cleaned}.wav") if is_letter else None
+            seg_words: list[dict[str, Any]]
+            if cached_letter is not None and cached_letter.is_file():
+                pcm = read_wav(cached_letter)
+                seg_dur = len(pcm) / SR
+                seg_words = [{"word": cleaned, "t0": 0.0, "t1": seg_dur}]
+            else:
+                try:
+                    seg_words = self._synth_segment(
+                        cleaned,
+                        letter_voice if is_letter else voice,
+                        seg_wav,
+                    )
+                    pcm = read_wav(seg_wav)
+                finally:
+                    seg_wav.unlink(missing_ok=True)
+                if is_letter:
+                    pk = float(np.max(np.abs(pcm))) if len(pcm) else 0.0
+                    if pk > 0.01:
+                        pcm = pcm * min(3.0, 0.80 / pk)
+                seg_dur = len(pcm) / SR
             for w in seg_words:
                 merged_words.append({
                     "word": w["word"],
