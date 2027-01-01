@@ -160,9 +160,10 @@ _SINGLE_LETTER_RE = re.compile(
     r"(?=\s*[,.:;!?)'\"]|\s*$)"
 )
 _PUNCT_ONLY_RE = re.compile(r"^[\s,.:;!?()'\"—–-]+$")
-_LETTER_RATE = "-15%"
-_LETTER_PITCH = "+0Hz"
-_LETTER_GAP_S = 0.14
+_LETTER_RATE = "-35%"
+_LETTER_PITCH = "+8Hz"
+_LETTER_VOLUME = "+30%"
+_LETTER_GAP_S = 0.28
 
 
 def split_individual_letters(text: str) -> list[tuple[str, bool]]:
@@ -246,8 +247,8 @@ class EdgeProvider(Provider):
                     log.debug("could not save word boundaries for %s", out_wav.name)
             return
 
-        # Synthesize individual letters slowly with clear pitch; keep surrounding words at normal voice.
-        letter_voice = replace(voice, rate=_LETTER_RATE, pitch=_LETTER_PITCH)
+        # Synthesize individual letters slowly with clear pitch and loudness; keep surrounding words normal.
+        letter_voice = replace(voice, rate=_LETTER_RATE, pitch=_LETTER_PITCH, volume=_LETTER_VOLUME)
         chunks: list[np.ndarray] = []
         merged_words: list[dict[str, Any]] = []
         offset = 0.0
@@ -266,6 +267,10 @@ class EdgeProvider(Provider):
                 pcm = read_wav(seg_wav)
             finally:
                 seg_wav.unlink(missing_ok=True)
+            if is_letter:
+                pk = float(np.max(np.abs(pcm))) if len(pcm) else 0.0
+                if pk > 0.01:
+                    pcm = pcm * min(3.0, 0.80 / pk)
             seg_dur = len(pcm) / SR
             for w in seg_words:
                 merged_words.append({
