@@ -858,6 +858,9 @@ def draft_practice_mcq(
         "- 'method' must explain how to solve it step by step.\n"
         "- 'why_right' must explain why the correct option is right.\n"
         "- 'why_wrong' must be an object with keys for the 3 wrong option numbers explaining why EACH is wrong.\n"
+        "- For sentence-ordering / paragraph-coherence questions, verify every logical connector in the intended "
+        "order: use causal connectors (त्यामुळे, म्हणून, कारण, therefore, because) ONLY for genuine cause-effect; "
+        "use additive connectors (शिवाय, तसेच, आणि, also, moreover) for separate supporting points.\n"
         "- Return ONLY ONE valid JSON object with keys: q, options, answer, method, why_right, why_wrong"
         + (", supporting_passage" if (require_supporting or supporting_text.strip()) else "")
         + ". No markdown fences."

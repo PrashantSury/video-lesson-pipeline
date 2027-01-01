@@ -745,7 +745,8 @@ export async function showStudio(container, options = {}) {
               </div>
               ${st.unverified_mcqs.map(mcq => `
                 <div class="studio-mcq-card" data-mcq-index="${esc(mcq.index)}">
-                  <div class="studio-mcq-q"><strong>Q${Number(mcq.index) + 1}.</strong> ${esc(mcq.q)}</div>
+                  <label class="studio-mcq-q" for="studio-mcq-q-${esc(mcq.index)}"><strong>Q${Number(mcq.index) + 1}.</strong> Edit wording if needed:</label>
+                  <textarea class="studio-textarea" rows="4" id="studio-mcq-q-${esc(mcq.index)}" data-mcq-q="true" ${state.busy ? "disabled" : ""}>${esc(mcq.q)}</textarea>
                   <div class="studio-mcq-opts">
                     ${(mcq.options || []).map((opt, optIdx) => {
                       const val = optIdx + 1;
@@ -1267,8 +1268,13 @@ export async function showStudio(container, options = {}) {
       container.querySelectorAll("[data-mcq-index]").forEach(card => {
         const idx = Number(card.dataset.mcqIndex);
         const checked = card.querySelector("input[type='radio']:checked");
+        const qEl = card.querySelector("textarea[data-mcq-q]");
         if (Number.isInteger(idx) && checked) {
-          confirmations.push({ index: idx, answer: Number(checked.value) });
+          const entry = { index: idx, answer: Number(checked.value) };
+          if (qEl && String(qEl.value || "").trim()) {
+            entry.q = String(qEl.value).trim();
+          }
+          confirmations.push(entry);
         }
       });
       state.busy = true;

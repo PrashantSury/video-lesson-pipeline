@@ -925,6 +925,10 @@ def confirm_studio_mcq_answers(project: Project, payload: Mapping[str, Any]) -> 
         if not isinstance(mcq, dict):
             continue
         options = mcq.get("options") or []
+        edited_q = entry.get("q")
+        if isinstance(edited_q, str) and edited_q.strip() and edited_q.strip() != str(mcq.get("q") or "").strip():
+            mcq["q"] = edited_q.strip()
+            statuses[f"mcqs.{idx}.q"] = "TEACHER_VERIFIED"
         ans = entry.get("answer")
         if isinstance(ans, int) and not isinstance(ans, bool) and 1 <= ans <= max(1, len(options)):
             mcq["answer"] = ans
