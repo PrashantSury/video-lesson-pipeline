@@ -832,12 +832,14 @@ def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Reco
     if len(cleaned) < 2:
         return None
     focus = reading_focus([str(line) for line in raw_lines])
-    # Ordinary paragraphs should use the available width, without a second copy of the text.
+    # Ordinary short paragraphs should use the available width, without a second copy of the text.
     ordered = sum(bool(re.match(
         r"^(?:first|then|next|finally|afterwards|प्रथम|आधी|नंतर|त्यानंतर|शेवटी|पहले|फिर|अंत में)(?:\s|[,.:])",
         line, re.IGNORECASE,
     )) for _, line in cleaned)
-    if len(focus) < 2 and ordered < 2:
+    total_chars = sum(len(line) for _, line in cleaned)
+    is_full_passage = len(cleaned) >= 3 and total_chars >= 120
+    if len(focus) < 2 and ordered < 2 and not is_full_passage:
         return None
 
     def _short(text: str, limit: int = 34) -> str:
