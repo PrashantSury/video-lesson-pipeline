@@ -149,8 +149,8 @@ export async function showStudio(container, options = {}) {
       .finally(() => clearTimeout(timer));
   }
 
-  function setBanner(text, type = "info") {
-    state.banner = text ? { text, type } : null;
+  function setBanner(text, type = "info", linkHref = null, linkLabel = null) {
+    state.banner = text ? { text, type, linkHref, linkLabel } : null;
   }
 
   async function refreshSeries(preserveSelection = true, forceRefresh = false, reads = null) {
@@ -233,8 +233,24 @@ export async function showStudio(container, options = {}) {
     const url = `/api/studio/topics/status?series=${encodeURIComponent(seriesKey)}&episode=${encodeURIComponent(episodeId)}`;
     const data = await apiGet(url);
     if (!isActive()) return;
+    const wasRunning = Boolean(state.topicStatus?.pipeline_running || state.activeRunId);
     state.topicStatus = data;
-    const isRunning = (data.steps || []).some(step => step.status === "running");
+    const activeStep = (data.steps || []).find(step => step.status === "running");
+    const isRunning = Boolean(data.pipeline_running || activeStep);
+    const runId = data.run_id || state.activeRunId || null;
+    const batchHref = runId ? `#batch/${encodeURIComponent(runId)}` : null;
+    if (isRunning) {
+      const stepLabel = activeStep ? `Live: ${activeStep.label || activeStep.id || "Working"}…` : "Video generation in progress…";
+      setBanner(stepLabel, "info", batchHref, batchHref ? "Open Active Batch →" : null);
+    } else if (wasRunning && !isRunning) {
+      state.activeRunId = null;
+      const issue = data.steps?.find(step => step.status === "attention");
+      if (issue) {
+        setBanner(issue.note || "Generation paused — check details.", "error", batchHref, batchHref ? "View Batch →" : null);
+      } else {
+        setBanner("Video ready — preview updated below.", "success", batchHref, batchHref ? "View Batch →" : null);
+      }
+    }
     clearPoll();
     if (isRunning && state.stage === 2) {
       state.pollTimer = setTimeout(async () => {
@@ -281,13 +297,16 @@ export async function showStudio(container, options = {}) {
         if (Array.isArray(res.steps) && state.topicStatus) {
           state.topicStatus.steps = res.steps;
         }
-        if (res.status === "queued") {
+        if (res.status === "queued" || res.status === "running") {
+          state.activeRunId = res.run_id || null;
           if (res.run_id) rememberRun(res.run_id, seriesKey);
           setBanner(
             res.run_id
-              ? `Video generation started (batch ${res.run_id}). Preview will appear automatically when ready — or monitor in Admin → Batch.`
-              : "Video generation started. Preview will appear automatically when ready.",
+              ? `Video generation started (batch ${res.run_id}). Live progress updates automatically every 3s.`
+              : "Video generation started. Live progress updates automatically every 3s.",
             "success",
+            res.run_id ? `#batch/${encodeURIComponent(res.run_id)}` : null,
+            res.run_id ? "Open Active Batch →" : null,
           );
           clearPoll();
           state.pollTimer = setTimeout(() => loadTopicStatus(seriesKey, episodeId).then(render), 3000);
@@ -663,7 +682,7 @@ export async function showStudio(container, options = {}) {
     const st = state.topicStatus;
     const title = st?.title || top?.title || "Selected Topic";
     const code = st?.code || top?.code || "";
-    const hasVideo = Boolean(st?.has_video || top?.has_video);
+    const hasVideo = Boolean(st?.has_video ?? top?.has_video);
     const videoUrl = st?.video_url || top?.video_url;
     const steps = st?.steps || [
       { id: "prepare", label: "1. Preparing lesson content", status: "pending", note: "Ready" },
@@ -712,7 +731,9 @@ export async function showStudio(container, options = {}) {
         <section class="studio-card" aria-label="Generation Pipeline">
           <div class="studio-card-head">
             <h2 class="studio-card-title">Generation Pipeline</h2>
-            <span class="studio-card-sub">${hasVideo ? "Completed" : (state.busy ? "Running…" : "Ready")}</span>
+            <span class="studio-card-sub">${state.busy || st?.pipeline_running ? "Running…" :
+              steps.some(step => step.status === "attention") ? "Needs attention" :
+              hasVideo && qaPassed ? "Completed" : "Ready"}</span>
           </div>
 
           <div class="studio-pipeline-list">
@@ -1262,8 +1283,11 @@ export async function showStudio(container, options = {}) {
 
   function render() {
     if (!isActive()) return;
+    const bannerLink = state.banner?.linkHref && state.banner?.linkLabel
+      ? ` <a class="studio-banner-link" href="${esc(state.banner.linkHref)}">${esc(state.banner.linkLabel)}</a>`
+      : "";
     const bannerHtml = state.banner
-      ? `<div class="studio-banner is-${esc(state.banner.type)}" role="status">${esc(state.banner.text)}</div>`
+      ? `<div class="studio-banner is-${esc(state.banner.type)}" role="status">${esc(state.banner.text)}${bannerLink}</div>`
       : "";
     const selected = currentTopic();
     if (state.stage === 1 && selected?.has_video && selected !== qaTopic) {

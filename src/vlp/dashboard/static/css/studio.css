@@ -179,6 +179,15 @@ body.studio-mode .view-container {
   gap: 6px;
 }
 
+.studio-banner-link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
 .studio-settings-popover {
   position: absolute;
   top: calc(100% + 10px);
