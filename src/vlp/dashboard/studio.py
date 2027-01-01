@@ -747,9 +747,20 @@ def start_studio_topic_pipeline(
             _set_studio_job(
                 series_key,
                 episode_id,
-                status="queued" if res.get("run_id") else "done",
+                status="queued" if res.get("run_id") else (
+                    "error" if res.get("status") in {"busy", "error"} else str(res.get("status") or "done")
+                ),
                 active_step=4 if res.get("run_id") else 5,
-                detail=str(res.get("status") or "done"),
+                detail=str(
+                    (res.get("steps") or [{}, {}, {}, {}])[3].get("note")
+                    if not res.get("run_id") and len(res.get("steps") or []) >= 4
+                    else res.get("status") or "done"
+                ),
+                error=str(
+                    (res.get("steps") or [{}, {}, {}, {}])[3].get("note")
+                    if not res.get("run_id") and res.get("status") in {"busy", "error"} and len(res.get("steps") or []) >= 4
+                    else ""
+                ) or None,
                 elapsed_s=round(max(0.0, time.monotonic() - started), 1),
                 result=res,
             )

@@ -2230,7 +2230,27 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                                 "episodes": json.dumps([ep_id]),
                                 "voice": tts_voice or "edge",
                             }
-                            new_run_id = plan.change(change_fields)
+                            try:
+                                new_run_id = plan.change(change_fields)
+                            except PlanError as plan_exc:
+                                # Explicit Lesson Studio Regenerate allows re-rendering a qa_passed
+                                # (unapproved) lesson when only the "already passed QA" guard fired.
+                                ep_info = plan.info.get(ep_id) or {}
+                                ep_obj = ep_info.get("state")
+                                is_protected = ep_obj is not None and (
+                                    ep_obj.at_least("approved") or ep_obj.data.get("upload") or ep_obj.imported
+                                )
+                                if (
+                                    str(payload.get("mode") or "").lower() == "regenerate"
+                                    and "already passed QA with a real voice" in str(plan_exc)
+                                    and not is_protected
+                                    and not ep_info.get("generation_active")
+                                ):
+                                    new_run_id = WorkflowStore(plan.db).start(
+                                        plan.path, [ep_id], config={"tts": tts_voice or "edge"}
+                                    )
+                                else:
+                                    raise
                         if not new_run_id:
                             return None, "Production batch could not be queued for this topic."
                         child = subprocess.Popen(
@@ -2243,8 +2263,11 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         return None, "Another batch holds the project lock."
                     except (PlanError, PageError, ValueError, KeyError) as exc:
                         return None, str(exc)
-                    except (OSError, sqlite3.Error, WorkflowError):
-                        return None, "Workflow unavailable."
+                    except (OSError, sqlite3.Error, WorkflowError) as exc:
+                        import logging
+
+                        logging.getLogger(__name__).warning("Studio queue_render failed for %s/%s: %s", s_key, ep_id, exc)
+                        return None, f"Workflow unavailable: {exc}"
 
             use_background = bool(payload.get("background", True))
             try:
