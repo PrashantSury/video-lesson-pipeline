@@ -75,6 +75,8 @@ export async function showStudio(container, options = {}) {
     pullMessage: "",
     settings: {
       aiProvider: "ollama", // "ollama" | "gemini" | "groq" | "openrouter"
+      autoFillProvider: "auto", // "auto" | "ollama" | "gemini" | "groq" | "openrouter"
+      cloudConsent: false,
       visualEngine: "auto", // "auto" | "pillow_ffmpeg" | "hyperframes" | "manim"
       useOllama: true,
       ollamaModel: "",
@@ -291,6 +293,9 @@ export async function showStudio(container, options = {}) {
           teaching_style: state.settings.teachingStyle || undefined,
           use_ollama: state.settings.useOllama,
           ollama_model: state.settings.ollamaModel || undefined,
+          ai_provider: state.settings.autoFillProvider || "auto",
+          cloud_consent: Boolean(state.settings.cloudConsent),
+          cloud_model: state.settings.cloudModel || undefined,
         });
         if (!isActive()) return;
         state.topicStatus = res.topic || state.topicStatus;
@@ -759,15 +764,39 @@ export async function showStudio(container, options = {}) {
           </div>
 
           <div class="studio-pipeline-list">
-            ${steps.map(step => `
-              <div class="studio-pipe-step">
+            ${steps.map(step => {
+              const showAutoFill = step.id === "ollama" && step.status === "attention";
+              const afProvider = state.settings.autoFillProvider || "auto";
+              const afNeedsConsent = afProvider !== "ollama";
+              const cloudMap = state.cloud?.providers || {};
+              return `
+              <div class="studio-pipe-step${showAutoFill ? " has-autofill" : ""}">
                 <div>
                   <div class="studio-pipe-label">${esc(step.label)}</div>
                   <div class="studio-pipe-note">${esc(step.note)}</div>
+                  ${showAutoFill ? `
+                    <div class="studio-autofill-bar">
+                      <select id="studio-autofill-provider" class="studio-select studio-autofill-select" aria-label="AI Auto-fill Provider" ${state.busy ? "disabled" : ""}>
+                        <option value="auto"${afProvider === "auto" ? " selected" : ""}>Auto (Ollama → Gemini → Groq → OpenRouter)</option>
+                        <option value="ollama"${afProvider === "ollama" ? " selected" : ""}>Ollama (local${state.ollama?.available ? " · Ready" : " · Offline"})</option>
+                        <option value="gemini"${afProvider === "gemini" ? " selected" : ""}>Gemini (free${cloudMap.gemini?.configured ? "" : " · Key missing"})</option>
+                        <option value="groq"${afProvider === "groq" ? " selected" : ""}>Groq (free${cloudMap.groq?.configured ? "" : " · Key missing"})</option>
+                        <option value="openrouter"${afProvider === "openrouter" ? " selected" : ""}>OpenRouter (:free${cloudMap.openrouter?.configured ? "" : " · Key missing"})</option>
+                      </select>
+                      ${afNeedsConsent ? `
+                        <label class="studio-autofill-consent">
+                          <input type="checkbox" id="studio-autofill-consent"${state.settings.cloudConsent ? " checked" : ""}${state.busy ? " disabled" : ""}>
+                          Allow sending lesson text to selected free cloud AI
+                        </label>
+                      ` : ""}
+                      <button type="button" class="studio-btn studio-btn-primary studio-autofill-btn" id="studio-autofill-run-btn" ${state.busy ? "disabled" : ""}>Auto-fill &amp; Generate</button>
+                    </div>
+                  ` : ""}
                 </div>
                 <span class="studio-pipe-status is-${esc(step.status)}">${statusText(step.status)}</span>
               </div>
-            `).join("")}
+            `;
+            }).join("")}
           </div>
 
           <div class="studio-qa-banner ${qaPassed ? "" : "is-warn"}">
@@ -1187,6 +1216,30 @@ export async function showStudio(container, options = {}) {
         state.pullingModel = "";
         render();
       }
+    });
+
+    container.querySelector("#studio-autofill-provider")?.addEventListener("change", e => {
+      state.settings.autoFillProvider = e.target.value || "auto";
+      render();
+    });
+
+    container.querySelector("#studio-autofill-consent")?.addEventListener("change", e => {
+      state.settings.cloudConsent = Boolean(e.target.checked);
+    });
+
+    container.querySelector("#studio-autofill-run-btn")?.addEventListener("click", () => {
+      const ser = currentSeries();
+      const top = currentTopic();
+      if (!ser || !top) return;
+      const afProvider = state.settings.autoFillProvider || "auto";
+      if (afProvider !== "ollama" && !state.settings.cloudConsent && afProvider !== "auto") {
+        setBanner("Please check the consent box before sending lesson text to a cloud AI provider.", "info");
+        render();
+        return;
+      }
+      state.settings.useOllama = true;
+      const mode = (state.topicStatus?.has_video ?? top.has_video) ? "regenerate" : "generate";
+      openStage2(ser.series, top.episode, { runMode: mode });
     });
 
     container.querySelector("#studio-fix-retry-ai-btn")?.addEventListener("click", () => {

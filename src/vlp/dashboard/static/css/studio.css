@@ -914,3 +914,33 @@ body.studio-mode .view-container {
     grid-template-columns: 1fr;
   }
 }
+
+.studio-pipe-step.has-autofill {
+  align-items: flex-start;
+}
+
+.studio-autofill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.studio-autofill-select {
+  min-width: 220px;
+  flex: 1 1 220px;
+}
+
+.studio-autofill-consent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.studio-autofill-btn {
+  white-space: nowrap;
+}

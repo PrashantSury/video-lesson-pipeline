@@ -22,6 +22,7 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
+from vlp.ai.cloud_explainer import cloud_ai_status
 from vlp.ai.ollama_explainer import check_ollama_status
 from vlp.config import ConfigError, Project, Series
 from vlp.dashboard.artifacts import episode_details, human_review_summary, qa_details
@@ -31,6 +32,7 @@ from vlp.dashboard.prep_workspace import (
     backup_existing_revision,
     build_objective_lesson_preview,
     check_video_production_eligibility,
+    fill_missing_explanations_with_cloud,
     fill_missing_explanations_with_ollama,
     human_gate_flags,
     inspect_objective,
@@ -582,7 +584,7 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
     ollama_note = (
         "All explanation fields filled"
         if missing_count == 0
-        else f"{missing_count} field(s) missing — auto-fill with Ollama or edit"
+        else f"{missing_count} field(s) missing — click Auto-fill & Generate below"
     )
 
     steps = _build_pipeline_steps(
@@ -909,6 +911,12 @@ def run_studio_topic_pipeline(
     use_ollama = bool(payload.get("use_ollama", True))
     raw_model = payload.get("ollama_model")
     ollama_model = str(raw_model).strip() if isinstance(raw_model, str) and raw_model.strip() else None
+    raw_ai_provider = str(payload.get("ai_provider") or "auto").strip().lower() or "auto"
+    if raw_ai_provider not in {"auto", "ollama", "gemini", "groq", "openrouter"}:
+        raw_ai_provider = "auto"
+    cloud_consent = bool(payload.get("cloud_consent", False))
+    raw_cloud_model = payload.get("cloud_model")
+    cloud_model = str(raw_cloud_model).strip() if isinstance(raw_cloud_model, str) and raw_cloud_model.strip() else None
     tts = str(payload.get("tts") or "").strip()
 
     # Step 1: Prepare lesson content from sources/
@@ -940,7 +948,7 @@ def run_studio_topic_pipeline(
     summary = prepared.get("status_summary") or {}
     missing_count = int(summary.get("missing") or 0)
 
-    # Step 2: Optional Ollama auto-fill for MISSING fields only
+    # Step 2: Optional auto-fill for MISSING fields only (Auto: Ollama -> Gemini -> Groq -> OpenRouter :free)
     if _progress_cb is not None:
         _progress_cb(2, "Checking/auto-filling missing explanations…")
     ollama_state = "done"
@@ -950,9 +958,39 @@ def run_studio_topic_pipeline(
         else "All explanations already filled"
     )
     if missing_count > 0:
-        if use_ollama:
-            status = check_ollama_status()
-            if status.get("available"):
+        cloud_order = ("gemini", "groq", "openrouter")
+        provider_labels = {
+            "ollama": "local Ollama",
+            "gemini": "Gemini (free)",
+            "groq": "Groq (free)",
+            "openrouter": "OpenRouter (:free)",
+        }
+        cloud_providers = (cloud_ai_status().get("providers") or {})
+        candidates: list[str]
+        if raw_ai_provider == "auto":
+            candidates = (["ollama"] if use_ollama else []) + [
+                p for p in cloud_order if bool((cloud_providers.get(p) or {}).get("configured"))
+            ]
+        elif raw_ai_provider == "ollama":
+            candidates = ["ollama"] if use_ollama else []
+        else:
+            candidates = [raw_ai_provider]
+
+        notes: list[str] = []
+        total_drafted = 0
+        used_labels: list[str] = []
+        needs_consent = False
+        for cand in candidates:
+            if missing_count <= 0:
+                break
+            label = provider_labels.get(cand, cand)
+            if cand == "ollama":
+                status = check_ollama_status()
+                if not status.get("available"):
+                    notes.append("Ollama offline")
+                    continue
+                if _progress_cb is not None:
+                    _progress_cb(2, f"Drafting {missing_count} missing field(s) with {label}…")
                 try:
                     filled = fill_missing_explanations_with_ollama(
                         project,
@@ -960,26 +998,69 @@ def run_studio_topic_pipeline(
                         episode_id,
                         model=ollama_model or status.get("recommended_model"),
                     )
-                    # Phase 3: Re-validate and auto-repair whatever AI drafted before rebuilding slides.
                     _auto_heal_prepared_objective(project, series_key, episode_id)
                     prepared = inspect_objective(project, series_key, episode_id) if filled else filled
                     missing_count = int((prepared.get("status_summary") or {}).get("missing") or 0)
                     drafted_n = len(filled.get("filled_fields") or filled.get("drafted_fields") or [])
-                    ollama_state = "done" if missing_count == 0 else "attention"
-                    ollama_note = (
-                        f"Drafted {drafted_n} teaching field(s) with local Ollama"
-                        if drafted_n
-                        else "Checked with local Ollama"
-                    )
+                    total_drafted += drafted_n
+                    used_labels.append(label)
                 except PrepWorkspaceError as exc:
-                    ollama_state = "attention"
-                    ollama_note = f"Ollama skipped: {exc.message}"
+                    notes.append(f"Ollama skipped: {exc.message}")
             else:
-                ollama_state = "attention"
-                ollama_note = "Local Ollama is offline — fix inline below or start Ollama to auto-fill"
-        else:
+                configured = bool((cloud_providers.get(cand) or {}).get("configured"))
+                if not configured:
+                    notes.append(f"{label} key missing")
+                    continue
+                if not cloud_consent:
+                    needs_consent = True
+                    continue
+                if _progress_cb is not None:
+                    _progress_cb(2, f"Drafting {missing_count} missing field(s) with {label}…")
+                try:
+                    filled = fill_missing_explanations_with_cloud(
+                        project,
+                        series_key,
+                        episode_id,
+                        provider=cand,
+                        model=(cloud_model if cand == raw_ai_provider else None),
+                        consent=True,
+                    )
+                    _auto_heal_prepared_objective(project, series_key, episode_id)
+                    prepared = inspect_objective(project, series_key, episode_id) if filled else filled
+                    missing_count = int((prepared.get("status_summary") or {}).get("missing") or 0)
+                    drafted_n = len(filled.get("filled_fields") or filled.get("drafted_fields") or [])
+                    total_drafted += drafted_n
+                    used_labels.append(label)
+                except PrepWorkspaceError as exc:
+                    notes.append(f"{label} skipped: {exc.message}")
+
+        if missing_count == 0:
+            ollama_state = "done"
+            via = " + ".join(used_labels) if used_labels else "auto-fill"
+            ollama_note = (
+                f"Drafted {total_drafted} teaching field(s) with {via}"
+                if total_drafted
+                else f"All fields verified with {via}"
+            )
+        elif needs_consent and not used_labels:
+            ollama_state = "attention"
+            ollama_note = (
+                f"{missing_count} field(s) missing — allow cloud AI consent and click Auto-fill & Generate"
+            )
+        elif used_labels:
+            ollama_state = "attention"
+            ollama_note = (
+                f"Drafted {total_drafted} with {' + '.join(used_labels)}; {missing_count} field(s) still missing"
+            )
+        elif notes:
+            ollama_state = "attention"
+            ollama_note = f"{missing_count} field(s) missing — {' · '.join(notes[:2])}"
+        elif not use_ollama and raw_ai_provider == "ollama":
             ollama_state = "attention"
             ollama_note = f"{missing_count} field(s) missing (Ollama auto-fill turned off)"
+        else:
+            ollama_state = "attention"
+            ollama_note = f"{missing_count} field(s) missing — start Ollama or configure a free cloud key"
 
     # Step 3: Rebuild only after the previous revision has been preserved.
     if _progress_cb is not None:
