@@ -508,6 +508,157 @@ def _latest_production(project: Project, series: Series, episode: str) -> dict[s
     return dict(row) if row else {}
 
 
+def _sanitize_tree_homoglyphs(obj: Any) -> tuple[Any, int]:
+    """Recursively sanitize stray Cyrillic/Armenian lookalikes adjacent to Devanagari."""
+    from vlp.audio.speech import sanitize_devanagari_homoglyphs
+
+    if isinstance(obj, str):
+        cleaned = sanitize_devanagari_homoglyphs(obj)
+        return cleaned, (1 if cleaned != obj else 0)
+    if isinstance(obj, list):
+        total = 0
+        out_list: list[Any] = []
+        for item in obj:
+            c_item, n = _sanitize_tree_homoglyphs(item)
+            out_list.append(c_item)
+            total += n
+        return out_list, total
+    if isinstance(obj, dict):
+        total = 0
+        out_dict: dict[str, Any] = {}
+        for k, v in obj.items():
+            c_val, n = _sanitize_tree_homoglyphs(v)
+            out_dict[k] = c_val
+            total += n
+        return out_dict, total
+    return obj, 0
+
+
+def _auto_heal_lesson_translit_and_glyphs(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+) -> dict[str, int]:
+    """Auto-sanitize homoglyphs and auto-fill unmapped Latin words in a built lesson JSON."""
+    from vlp.audio.speech import fallback_latin_to_devanagari, leftover_latin
+    from vlp.lessons.lesson import Lesson
+    from vlp.util import atomic_write_json
+
+    try:
+        series = project.series(series_key)
+        lp = series.lesson_path(episode_id)
+        if not lp.is_file():
+            return {"sanitized": 0, "translit_added": 0}
+        data = json.loads(lp.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {"sanitized": 0, "translit_added": 0}
+    except (ConfigError, OSError, ValueError):
+        return {"sanitized": 0, "translit_added": 0}
+
+    data, sanitized = _sanitize_tree_homoglyphs(data)
+    translit_added = 0
+    if str(data.get("language") or "").lower()[:2] in {"mr", "hi"}:
+        style = project.style()
+        words = dict(data.get("translit") or {}) if isinstance(data.get("translit"), dict) else {}
+        spoken_mr = data.get("spoken_mr") if isinstance(data.get("spoken_mr"), dict) else None
+        base_lang = str(data.get("language") or "mr")
+        # Scan speech text across all slides and auto-register any unmapped English loanwords.
+        for sl in data.get("slides") or []:
+            if not isinstance(sl, dict):
+                continue
+            for item in sl.get("say") or []:
+                if not isinstance(item, str) or ":" not in item:
+                    continue
+                txt = item.split(":", 1)[1].split("|", 1)[0]
+                for missing_word in leftover_latin(
+                    base_lang, txt, style, words, base_lang=base_lang, lesson_spoken=spoken_mr
+                ):
+                    key = missing_word.lower()
+                    if key not in words:
+                        words[key] = fallback_latin_to_devanagari(missing_word)
+                        translit_added += 1
+        if translit_added:
+            data["translit"] = words
+        # Keep lesson valid by touching nothing else when clean
+        _ = Lesson  # keep import validated
+
+    if sanitized or translit_added:
+        atomic_write_json(lp, data)
+    return {"sanitized": sanitized, "translit_added": translit_added}
+
+
+def preflight_studio_topic(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+) -> list[str]:
+    """Run prep + educational QA + translit + glyph checks together and return ALL blockers."""
+    from vlp.audio.speech import leftover_latin
+    from vlp.lessons.lesson import Lesson
+    from vlp.qa.review import FontBook, lesson_glyph_problems
+
+    issues: list[str] = []
+    try:
+        elig = check_video_production_eligibility(project, series_key, episode_id)
+    except PrepWorkspaceError as exc:
+        return [exc.message]
+    if not elig.get("eligible"):
+        for r in elig.get("block_reasons") or []:
+            if r:
+                msg = (
+                    "MCQ answer needs verification — confirm below before rendering"
+                    if "answer_verification" in str(r)
+                    else str(r)
+                )
+                if msg not in issues:
+                    issues.append(msg)
+
+    try:
+        series = project.series(series_key)
+        lp = series.lesson_path(episode_id)
+    except ConfigError:
+        return issues
+    if not lp.is_file():
+        return issues
+
+    try:
+        data = json.loads(lp.read_text(encoding="utf-8"))
+        meta = data.get("meta") if isinstance(data, dict) else None
+        if isinstance(meta, Mapping) and meta.get("render_blocked"):
+            for f in meta.get("educational_qa_findings") or []:
+                if isinstance(f, Mapping) and str(f.get("severity") or "") == "blocking":
+                    msg = str(f.get("message") or f.get("code") or "")
+                    if msg and msg not in issues:
+                        issues.append(f"QA: {msg}")
+        lesson = Lesson.load(lp)
+        style = project.style()
+        words = dict(data.get("translit") or {}) if isinstance(data.get("translit"), dict) else {}
+        spoken_mr = data.get("spoken_mr") if isinstance(data.get("spoken_mr"), dict) else None
+        base_lang = str(data.get("language") or "mr")
+        unmapped: set[str] = set()
+        for sl in data.get("slides") or []:
+            if not isinstance(sl, dict):
+                continue
+            for item in sl.get("say") or []:
+                if not isinstance(item, str) or ":" not in item:
+                    continue
+                txt = item.split(":", 1)[1].split("|", 1)[0]
+                unmapped.update(
+                    leftover_latin(base_lang, txt, style, words, base_lang=base_lang, lesson_spoken=spoken_mr)
+                )
+        if unmapped:
+            issues.append(f"Translit: unmapped English word(s) {sorted(unmapped)}")
+        theme = str(((series.data.get("style") or {}).get("theme")) or "light_whiteboard")
+        glyph_probs = lesson_glyph_problems(lesson, FontBook(style, theme))
+        if glyph_probs:
+            bad = ", ".join(f"{ch!r}" for ch in list(glyph_probs)[:4])
+            issues.append(f"Glyph: missing glyph(s) {bad}")
+    except (OSError, ValueError, KeyError, ConfigError) as exc:
+        issues.append(f"Lesson check error: {exc}")
+
+    return issues
+
+
 def _built_lesson_block_reason(series: Series, episode_id: str) -> str:
     """Return the first blocking QA reason stored on the built lesson JSON, or empty string."""
     try:
@@ -584,29 +735,14 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         if missing_count > 0:
             render_note = f"{missing_count} explanation field(s) still missing"
         else:
-            try:
-                elig = check_video_production_eligibility(project, series_key, episode_id)
-            except PrepWorkspaceError:
-                elig = {"eligible": True, "block_reasons": []}
-            if elig.get("eligible"):
-                # Also check if the built lesson JSON itself is render_blocked by educational QA.
-                lesson_block = _built_lesson_block_reason(series, episode_id)
-                if lesson_block:
-                    render_state = "attention"
-                    render_note = lesson_block
-                else:
-                    render_note = "Ready to render"
+            pf_issues = preflight_studio_topic(project, series_key, episode_id)
+            if not pf_issues:
+                render_note = "Ready to render"
             else:
-                reasons = [str(r) for r in (elig.get("block_reasons") or []) if r]
                 render_state = "attention"
-                if any("answer_verification" in r for r in reasons):
-                    render_note = (
-                        "MCQ answer needs verification — confirm below before rendering"
-                    )
-                elif reasons:
-                    render_note = f"Blocked before render: {reasons[0]}"
-                else:
-                    render_note = "Lesson is not yet eligible to render — check Lesson Prep"
+                render_note = " · ".join(pf_issues[:3]) + (
+                    f" (+{len(pf_issues) - 3} more)" if len(pf_issues) > 3 else ""
+                )
 
     if active or blocked:
         qa_passed = False
@@ -1020,14 +1156,16 @@ def _auto_heal_prepared_objective(
                     promoted += 1
 
     before_tpl = json.dumps(template, sort_keys=True, ensure_ascii=False)
+    template, sanitized_n = _sanitize_tree_homoglyphs(template)
+    rec["template"] = template
     rec["field_statuses"] = statuses
     updated = lesson_prep._recompute_record_statuses(rec, sources_root=series.sources_root)
     repairs = len(updated.get("auto_repairs") or [])
     after_tpl = json.dumps(updated.get("template"), sort_keys=True, ensure_ascii=False)
-    changed = bool(promoted or repairs or before_tpl != after_tpl)
+    changed = bool(promoted or repairs or sanitized_n or before_tpl != after_tpl)
     if changed:
         atomic_write_json(prep_path, updated)
-    return {"changed": changed, "repairs": repairs, "evidence_promoted": promoted}
+    return {"changed": changed, "repairs": repairs, "evidence_promoted": promoted, "sanitized": sanitized_n}
 
 
 def _needs_mcq_draft(prepared: Mapping[str, Any]) -> bool:
@@ -1309,9 +1447,21 @@ def run_studio_topic_pipeline(
     except PrepWorkspaceError as exc:
         rebuild_note = exc.message
 
-    # Step 4: Eligibility & Render queue
+    # Step 3b: Auto-heal foreign-script homoglyphs and unmapped English loanwords on the built lesson JSON.
+    healed_lesson = _auto_heal_lesson_translit_and_glyphs(project, series_key, episode_id)
+    if healed_lesson["sanitized"] or healed_lesson["translit_added"]:
+        log.info(
+            "Studio auto-healed %s/%s (sanitized=%d, translit_added=%d)",
+            series_key,
+            episode_id,
+            healed_lesson["sanitized"],
+            healed_lesson["translit_added"],
+        )
+
+    # Step 4: Unified pre-flight check (prep + QA + translit + glyph) & Render queue
     if _progress_cb is not None:
-        _progress_cb(4, "Queueing voiceover & 1080p MP4 render…")
+        _progress_cb(4, "Running pre-flight checks & queueing video render…")
+    pf_issues = preflight_studio_topic(project, series_key, episode_id)
     try:
         elig = check_video_production_eligibility(project, series_key, episode_id)
     except PrepWorkspaceError as exc:
@@ -1323,7 +1473,9 @@ def run_studio_topic_pipeline(
     overall_status = "needs_content"
 
     if not rebuilt:
-        elig = {"eligible": False, "block_reasons": [rebuild_note]}
+        elig = {"eligible": False, "block_reasons": pf_issues or [rebuild_note]}
+    elif pf_issues:
+        elig = {"eligible": False, "block_reasons": pf_issues}
     if elig.get("eligible") and queue_render_fn is not None:
         queued_run_id, queue_err = queue_render_fn(series_key, episode_id, tts)
         if queued_run_id:

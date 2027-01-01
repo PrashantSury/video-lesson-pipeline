@@ -69,6 +69,77 @@ _SPACE_BEFORE_COMMA_RE = re.compile(r"\s+,")
 _DUP_COMMA_RE = re.compile(r",\s*,+")
 _CACHE: dict[str, dict[str, Any]] = {}
 
+# Common Cyrillic / Armenian homoglyphs that LLMs occasionally leak inside Devanagari words.
+_HOMOGLYPH_TO_DEVANAGARI: dict[str, str] = {
+    "\u0430": "ा",  # Cyrillic а -> Devanagari vowel sign aa
+    "\u0434": "द",  # Cyrillic д -> द
+    "\u0435": "े",  # Cyrillic е -> े
+    "\u043e": "ो",  # Cyrillic о -> ो
+    "\u0576": "न",  # Armenian ն -> न
+}
+_DEVA_ADJACENT_RE = re.compile(
+    r"(?<=[\u0900-\u097F])([\u0430\u0434\u0435\u043e\u0576])"
+    r"|([\u0430\u0434\u0435\u043e\u0576])(?=[\u0900-\u097F])"
+)
+
+
+def sanitize_devanagari_homoglyphs(text: str) -> str:
+    """Replace stray Cyrillic/Armenian homoglyphs only when adjacent to Devanagari characters."""
+    if not text or not any(ch in _HOMOGLYPH_TO_DEVANAGARI for ch in text):
+        return text
+    prev = text
+    while True:
+        updated = _DEVA_ADJACENT_RE.sub(
+            lambda m: _HOMOGLYPH_TO_DEVANAGARI.get(m.group(1) or m.group(2) or "", m.group(0)),
+            prev,
+        )
+        if updated == prev:
+            return updated
+        prev = updated
+
+
+_LATIN_DIGRAPHS: tuple[tuple[str, str], ...] = (
+    ("tion", "शन"), ("sion", "झन"), ("tch", "च"), ("sh", "श"), ("ch", "च"),
+    ("th", "थ"), ("ph", "फ"), ("kh", "ख"), ("gh", "घ"), ("dh", "ध"),
+    ("bh", "भ"), ("ng", "ंग"), ("ck", "क"), ("qu", "क्व"), ("oo", "ू"),
+    ("ee", "ी"), ("ai", "ै"), ("ou", "ाउ"), ("au", "ॉ"), ("ow", "ो"),
+)
+_LATIN_CHARS: dict[str, str] = {
+    "a": "ा", "b": "ब", "c": "क", "d": "ड", "e": "े", "f": "फ", "g": "ग",
+    "h": "ह", "i": "ि", "j": "ज", "k": "क", "l": "ल", "m": "म", "n": "न",
+    "o": "ो", "p": "प", "q": "क", "r": "र", "s": "स", "t": "ट", "u": "ु",
+    "v": "व्ह", "w": "व", "x": "क्स", "y": "य", "z": "झ",
+}
+_LATIN_INITIAL_VOWELS: dict[str, str] = {
+    "a": "अ", "e": "ए", "i": "इ", "o": "ओ", "u": "उ",
+}
+
+
+def fallback_latin_to_devanagari(word: str) -> str:
+    """Best-effort deterministic Latin->Devanagari fallback for unmapped loanwords."""
+    low = re.sub(r"[^a-z]", "", (word or "").lower())
+    if not low:
+        return word
+    out: list[str] = []
+    i = 0
+    while i < len(low):
+        matched = False
+        for src, dst in _LATIN_DIGRAPHS:
+            if low.startswith(src, i):
+                out.append(dst)
+                i += len(src)
+                matched = True
+                break
+        if matched:
+            continue
+        ch = low[i]
+        if i == 0 and ch in _LATIN_INITIAL_VOWELS:
+            out.append(_LATIN_INITIAL_VOWELS[ch])
+        else:
+            out.append(_LATIN_CHARS.get(ch, ""))
+        i += 1
+    return "".join(out) or word
+
 
 def _load_map(ref: str, root: Path | None = None) -> dict[str, Any]:
     if ref in _CACHE:
