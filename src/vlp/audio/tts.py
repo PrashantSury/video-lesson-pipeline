@@ -155,15 +155,45 @@ def align_words_to_wav(words: list[dict[str, Any]], wav_duration: float) -> list
     return aligned
 
 
+_SINGLE_LETTER_RE = re.compile(
+    r"(?<![\u0900-\u097F])([\u0905-\u0939])(?![\u0900-\u097F])"
+    r"(?=\s*[,.:;!?)'\"]|\s*$)"
+)
+_PUNCT_ONLY_RE = re.compile(r"^[\s,.:;!?()'\"—–-]+$")
+_LETTER_RATE = "-15%"
+_LETTER_PITCH = "+0Hz"
+_LETTER_GAP_S = 0.14
+
+
+def split_individual_letters(text: str) -> list[tuple[str, bool]]:
+    """Split text into ``(chunk, is_individual_letter)`` tuples for clear, slow letter TTS.
+
+    Only isolates standalone Devanagari letters used as labels or sequences (e.g. ``अ.``,
+    ``क, ब, अ, ड``, ``'क'``) without adding any extra words.
+    """
+    if not text or not _SINGLE_LETTER_RE.search(text):
+        return [(text, False)]
+    parts: list[tuple[str, bool]] = []
+    pos = 0
+    for m in _SINGLE_LETTER_RE.finditer(text):
+        if m.start() > pos:
+            parts.append((text[pos:m.start()], False))
+        parts.append((m.group(1), True))
+        pos = m.end()
+    if pos < len(text):
+        parts.append((text[pos:], False))
+    if not any(is_letter for _, is_letter in parts):
+        return [(text, False)]
+    return parts
+
+
 class EdgeProvider(Provider):
     name = "edge"
 
-    def synth(self, text: str, voice: Voice, out_wav: Path) -> None:
+    def _synth_segment(self, text: str, voice: Voice, out_wav: Path) -> list[dict[str, Any]]:
         import edge_tts
 
-        text = marathi_tts_readable(text, voice.voice)
         mp3 = out_wav.with_suffix(".part.mp3")
-        raw_words: list[dict[str, Any]] = []
 
         async def run() -> list[dict[str, Any]]:
             collected: list[dict[str, Any]] = []
@@ -199,14 +229,66 @@ class EdgeProvider(Provider):
             ffmpeg_to_wav(mp3, out_wav)
         finally:
             mp3.unlink(missing_ok=True)
-        if raw_words and out_wav.is_file():
+        return raw_words
+
+    def synth(self, text: str, voice: Voice, out_wav: Path) -> None:
+        text = marathi_tts_readable(text, voice.voice)
+        parts = split_individual_letters(text)
+        if len(parts) == 1 and not parts[0][1]:
+            raw_words = self._synth_segment(text, voice, out_wav)
+            if raw_words and out_wav.is_file():
+                try:
+                    wav_dur = len(read_wav(out_wav)) / SR
+                    aligned = align_words_to_wav(raw_words, wav_dur)
+                    if aligned:
+                        write_words(out_wav, aligned)
+                except (OSError, TTSError, wave.Error):
+                    log.debug("could not save word boundaries for %s", out_wav.name)
+            return
+
+        # Synthesize individual letters slowly with clear pitch; keep surrounding words at normal voice.
+        letter_voice = replace(voice, rate=_LETTER_RATE, pitch=_LETTER_PITCH)
+        chunks: list[np.ndarray] = []
+        merged_words: list[dict[str, Any]] = []
+        offset = 0.0
+        gap = np.zeros(int(SR * _LETTER_GAP_S), dtype=np.float32)
+        for idx, (seg_text, is_letter) in enumerate(parts):
+            cleaned = seg_text.strip()
+            if not cleaned or _PUNCT_ONLY_RE.fullmatch(cleaned):
+                continue
+            seg_wav = out_wav.with_name(f"{out_wav.stem}.seg{idx}.wav")
             try:
-                wav_dur = len(read_wav(out_wav)) / SR
-                aligned = align_words_to_wav(raw_words, wav_dur)
+                seg_words = self._synth_segment(
+                    cleaned,
+                    letter_voice if is_letter else voice,
+                    seg_wav,
+                )
+                pcm = read_wav(seg_wav)
+            finally:
+                seg_wav.unlink(missing_ok=True)
+            seg_dur = len(pcm) / SR
+            for w in seg_words:
+                merged_words.append({
+                    "word": w["word"],
+                    "t0": offset + float(w["t0"]),
+                    "t1": offset + float(w["t1"]),
+                })
+            chunks.append(pcm)
+            offset += seg_dur
+            if is_letter or idx < len(parts) - 1:
+                chunks.append(gap)
+                offset += _LETTER_GAP_S
+        if not chunks:
+            raw_words = self._synth_segment(text, voice, out_wav)
+            return
+        write_wav(out_wav, np.concatenate(chunks))
+        if merged_words:
+            try:
+                aligned = align_words_to_wav(merged_words, offset)
                 if aligned:
                     write_words(out_wav, aligned)
             except (OSError, TTSError, wave.Error):
-                log.debug("could not save word boundaries for %s", out_wav.name)
+                log.debug("could not save merged word boundaries for %s", out_wav.name)
 
 
 def _post_json(url: str, body: dict[str, Any], headers: dict[str, str], timeout: int = 60) -> bytes:
