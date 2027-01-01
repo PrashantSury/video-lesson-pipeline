@@ -168,6 +168,21 @@ body.studio-mode .view-container {
 }
 
 /* Settings popover */
+.studio-btn-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.studio-btn,
+.studio-ollama-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .studio-settings-popover {
   position: absolute;
   top: calc(100% + 10px);

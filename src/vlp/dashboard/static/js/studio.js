@@ -391,6 +391,15 @@ export async function showStudio(container, options = {}) {
 
     const currentTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
     const nextThemeLabel = currentTheme === "dark" ? "Light" : "Dark";
+    const iconSvg = (paths) =>
+      `<svg class="studio-btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+    const themeIcon = currentTheme === "dark"
+      ? iconSvg(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`)
+      : iconSvg(`<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>`);
+    const aiIcon = iconSvg(`<path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/>`);
+    const settingsIcon = iconSvg(`<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>`);
+    const adminIcon = iconSvg(`<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>`);
+    const chevronIcon = iconSvg(`<path d="M6 9l6 6 6-6"/>`);
 
     return `
       <header class="studio-header">
@@ -402,11 +411,12 @@ export async function showStudio(container, options = {}) {
         <div class="studio-header-right">
           <button type="button" class="studio-ollama-pill ${isAiReady ? "is-ready" : ""}" id="studio-ollama-pill">
             <span class="studio-ollama-dot" aria-hidden="true"></span>
-            ${checkedProviders ? esc(ollamaLabel) : "Check AI providers"}
+            ${aiIcon}
+            <span>${checkedProviders ? esc(ollamaLabel) : "Check AI providers"}</span>
           </button>
-          <button type="button" class="studio-btn studio-btn-subtle" id="studio-theme-toggle" aria-label="Switch to ${nextThemeLabel.toLowerCase()} theme">${nextThemeLabel} theme</button>
-          <button type="button" class="studio-btn studio-btn-subtle" id="studio-settings-btn" aria-expanded="${state.settingsOpen}">Settings</button>
-          <button type="button" class="studio-btn" id="studio-admin-btn">Admin ▾</button>
+          <button type="button" class="studio-btn studio-btn-subtle" id="studio-theme-toggle" aria-label="Switch to ${nextThemeLabel.toLowerCase()} theme">${themeIcon}<span>${nextThemeLabel} theme</span></button>
+          <button type="button" class="studio-btn studio-btn-subtle" id="studio-settings-btn" aria-expanded="${state.settingsOpen}">${settingsIcon}<span>Settings</span></button>
+          <button type="button" class="studio-btn" id="studio-admin-btn">${adminIcon}<span>Admin</span>${chevronIcon}</button>
 
           <div class="studio-settings-popover" id="studio-settings-popover" ${state.settingsOpen ? "" : "hidden"}>
             <h3>Studio Defaults</h3>
