@@ -111,7 +111,8 @@ def review(lesson: Lesson, style: dict[str, Any], sources_root: Path, theme: str
                                lesson.sha256()))
     book = FontBook(style, theme)
     for ch, where in lesson_glyph_problems(lesson, book).items():
-        res.errors.append(f"character {ch!r} (U+{ord(ch):04X}) has no glyph in any bundled font and no drawn "
+        codes = " ".join(f"U+{ord(c):04X}" for c in ch)
+        res.errors.append(f"character {ch!r} ({codes}) has no glyph in any bundled font and no drawn "
                           f"fallback; used at {', '.join(where[:3])}")
     return res
 
