@@ -179,6 +179,23 @@ body.studio-mode .view-container {
   gap: 6px;
 }
 
+.studio-inline-fix {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-inline-fix-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .studio-banner-link {
   color: inherit;
   font-weight: 600;

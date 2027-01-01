@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
+import json
 import logging
 import re
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -485,6 +488,23 @@ def _build_pipeline_steps(
     ]
 
 
+def _latest_production(project: Project, series: Series, episode: str) -> dict[str, Any]:
+    from contextlib import closing
+
+    path = project.output_dir / "autopilot.db"
+    if not path.is_file():
+        return {}
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        row = db.execute(
+            """SELECT run_id, status, stage, error_code, updated_utc, tts
+               FROM jobs JOIN runs USING(run_id) WHERE series=? AND episode=?
+               ORDER BY created_utc DESC, runs.rowid DESC LIMIT 1""",
+            (series.path.relative_to(project.root).as_posix(), episode),
+        ).fetchone()
+    return dict(row) if row else {}
+
+
 def get_studio_topic_status(project: Project, series_key: str, episode_id: str) -> dict[str, Any]:
     """Return Stage 2 preview & 5-step status for one topic."""
     if not IDENT.fullmatch(series_key) or not IDENT.fullmatch(episode_id):
@@ -514,7 +534,20 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
     needs_review_count = int(summary.get("needs_review") or 0)
     lesson_exists = bool(vid.get("lesson_exists"))
 
-    if has_video:
+    production = _latest_production(project, series, episode_id)
+    status = production.get("status")
+    active = status in ("queued", "running", "retry_wait")
+    blocked = status in ("needs_input", "failed", "paused")
+    checking = production.get("stage") in ("qa", "preview")
+    if (active or blocked) and not checking:
+        has_video = False
+        render_state = "running" if active else "attention"
+        render_note = "Rendering voiceover and slides…" if active else "Generation stopped. Check Batch History."
+        if production.get("error_code") == "TTS_REQUIRED":
+            render_note = f"Batch voice ({production['tts']}) no longer matches the series. Regenerate with the current voice."
+        elif blocked and production.get("error_code"):
+            render_note += f" ({production['error_code']})"
+    elif has_video:
         render_state = "done"
         render_note = "Preview video ready to watch"
     elif state in ("running", "queued", "rendering"):
@@ -524,7 +557,14 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         render_state = "pending"
         render_note = "Ready to render" if missing_count == 0 else f"{missing_count} explanation field(s) still missing"
 
-    if qa_passed:
+    if active or blocked:
+        qa_passed = False
+        checks_passed = 0
+        checks = []
+        qa_step_state = ("running" if active else "attention") if checking else "pending"
+        qa_status = qa_step_state
+        qa_note = ("Checking video" if active else "Check Batch History") if checking else "Waiting for a new video"
+    elif qa_passed:
         qa_step_state = "done"
         qa_note = f"Passed ({checks_passed}/{len(checks)} checks)" if checks else "All quality checks passed"
     elif qa_status == "failed":
@@ -560,6 +600,9 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
     job = get_studio_job_status(series_key, episode_id)
     pipeline_running = bool(job is not None and job.get("status") == "running")
     if pipeline_running and job is not None:
+        has_video = qa_passed = False
+        qa_status = "pending"
+        qa_note = "Waiting for a new video"
         active_idx = max(1, min(len(steps), int(job.get("active_step") or 1))) - 1
         for idx, step in enumerate(steps):
             if idx < active_idx:
@@ -568,13 +611,23 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
                 step["status"] = step["state"] = "running"
                 if job.get("detail"):
                     step["note"] = step["detail"] = str(job["detail"])
+            else:
+                step["status"] = step["state"] = "pending"
+                step["note"] = "Waiting for the previous step"
+    elif job and job.get("status") == "error" and not active:
+        has_video = qa_passed = False
+        idx = max(1, min(4, int(job.get("active_step") or 1))) - 1
+        steps[idx].update(status="attention", note=job.get("error") or "Generation stopped")
+        for step in steps[idx + 1:]:
+            step.update(status="pending", note="Waiting for the previous step")
     return {
         "series": series_key,
         "episode": episode_id,
         "title": str(obj.get("topic_title") or obj.get("title") or episode_id),
         "code": str(obj.get("objective_id") or episode_id),
-        "state": "running" if pipeline_running else state,
-        "pipeline_running": pipeline_running,
+        "state": "running" if pipeline_running or active else status if blocked else state,
+        "pipeline_running": pipeline_running or active,
+        "run_id": production.get("run_id"),
         "pipeline_job": (
             {
                 "status": job.get("status"),
@@ -694,9 +747,9 @@ def start_studio_topic_pipeline(
             _set_studio_job(
                 series_key,
                 episode_id,
-                status="done",
-                active_step=5,
-                detail=str(res.get("overall_status") or "done"),
+                status="queued" if res.get("run_id") else "done",
+                active_step=4 if res.get("run_id") else 5,
+                detail=str(res.get("status") or "done"),
                 elapsed_s=round(max(0.0, time.monotonic() - started), 1),
                 result=res,
             )
@@ -739,6 +792,88 @@ def start_studio_topic_pipeline(
         "steps": steps,
         **human_gate_flags(),
     }
+
+
+def _auto_heal_prepared_objective(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+) -> dict[str, Any]:
+    """Promote verbatim evidence drafts and run source/key/truth_verifier auto-repair."""
+    from vlp.lessons import lesson_prep
+    from vlp.util import atomic_write_json
+
+    try:
+        series = project.series(series_key)
+        prep_path = lesson_prep.prepared_objective_path(series, episode_id)
+        if not prep_path.is_file():
+            return {"changed": False, "repairs": 0, "evidence_promoted": 0}
+        rec = json.loads(prep_path.read_text(encoding="utf-8"))
+        if not isinstance(rec, dict) or not isinstance(rec.get("template"), dict):
+            return {"changed": False, "repairs": 0, "evidence_promoted": 0}
+    except (OSError, ValueError, KeyError):
+        return {"changed": False, "repairs": 0, "evidence_promoted": 0}
+
+    template = rec["template"]
+    statuses = dict(rec.get("field_statuses") or {})
+    promoted = 0
+    mcqs = template.get("mcqs")
+    if isinstance(mcqs, list):
+        for idx, mcq in enumerate(mcqs):
+            if not isinstance(mcq, dict):
+                continue
+            if not str(mcq.get("evidence_quote") or "").strip():
+                draft = mcq.get("evidence_draft")
+                quotes = draft.get("evidence_quotes") if isinstance(draft, dict) else None
+                if isinstance(quotes, list) and quotes and str(quotes[0] or "").strip():
+                    mcq["evidence_quote"] = str(quotes[0]).strip()
+                    statuses[f"mcqs.{idx}.evidence_quote"] = "DETERMINISTICALLY_PREPARED"
+                    promoted += 1
+
+    before_tpl = json.dumps(template, sort_keys=True, ensure_ascii=False)
+    rec["field_statuses"] = statuses
+    updated = lesson_prep._recompute_record_statuses(rec, sources_root=series.sources_root)
+    repairs = len(updated.get("auto_repairs") or [])
+    after_tpl = json.dumps(updated.get("template"), sort_keys=True, ensure_ascii=False)
+    changed = bool(promoted or repairs or before_tpl != after_tpl)
+    if changed:
+        atomic_write_json(prep_path, updated)
+    return {"changed": changed, "repairs": repairs, "evidence_promoted": promoted}
+
+
+def _collect_unresolved_fields(inspected: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Return a compact, deduplicated list of only genuinely blocking fields for inline Studio fixing."""
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    template_raw = inspected.get("template")
+    template: Mapping[str, Any] = template_raw if isinstance(template_raw, Mapping) else {}
+    for diag in inspected.get("field_diagnostics") or []:
+        if not isinstance(diag, Mapping) or diag.get("severity") != "blocking":
+            continue
+        field = str(diag.get("field") or "").strip()
+        if not field or field in seen:
+            continue
+        seen.add(field)
+        out.append({
+            "field": field,
+            "code": str(diag.get("code") or "blocking"),
+            "message": str(diag.get("message") or "Needs review before rendering."),
+            "current": "",
+        })
+    for entry in inspected.get("missing_report") or []:
+        if not isinstance(entry, Mapping) or not entry.get("blocks_render"):
+            continue
+        field = str(entry.get("field") or "").strip()
+        if not field or field in seen:
+            continue
+        seen.add(field)
+        out.append({
+            "field": field,
+            "code": str(entry.get("status") or "MISSING"),
+            "message": str(entry.get("why_required") or "Required field is missing."),
+            "current": str(template.get(field) or "") if isinstance(template.get(field), str) else "",
+        })
+    return out
 
 
 def run_studio_topic_pipeline(
@@ -785,6 +920,12 @@ def run_studio_topic_pipeline(
         if not backup_info.get("backed_up"):
             raise StudioError("No revision saved. Rebuild stopped.", status=409)
 
+    # Step 1b (Phase 1 & 3): Auto-promote verbatim evidence drafts and run source/key/truth_verifier auto-repair.
+    heal_before = _auto_heal_prepared_objective(project, series_key, episode_id)
+    if heal_before["changed"]:
+        with contextlib.suppress(PrepWorkspaceError):
+            prepared = inspect_objective(project, series_key, episode_id)
+
     summary = prepared.get("status_summary") or {}
     missing_count = int(summary.get("missing") or 0)
 
@@ -792,7 +933,11 @@ def run_studio_topic_pipeline(
     if _progress_cb is not None:
         _progress_cb(2, "Checking/auto-filling missing explanations…")
     ollama_state = "done"
-    ollama_note = "All explanations already filled"
+    ollama_note = (
+        f"Auto-healed {heal_before['repairs']} repair(s), {heal_before['evidence_promoted']} evidence quote(s)"
+        if (heal_before["repairs"] or heal_before["evidence_promoted"])
+        else "All explanations already filled"
+    )
     if missing_count > 0:
         if use_ollama:
             status = check_ollama_status()
@@ -804,8 +949,10 @@ def run_studio_topic_pipeline(
                         episode_id,
                         model=ollama_model or status.get("recommended_model"),
                     )
-                    prepared = filled
-                    missing_count = int((filled.get("status_summary") or {}).get("missing") or 0)
+                    # Phase 3: Re-validate and auto-repair whatever AI drafted before rebuilding slides.
+                    _auto_heal_prepared_objective(project, series_key, episode_id)
+                    prepared = inspect_objective(project, series_key, episode_id) if filled else filled
+                    missing_count = int((prepared.get("status_summary") or {}).get("missing") or 0)
                     drafted_n = len(filled.get("filled_fields") or filled.get("drafted_fields") or [])
                     ollama_state = "done" if missing_count == 0 else "attention"
                     ollama_note = (
@@ -818,7 +965,7 @@ def run_studio_topic_pipeline(
                     ollama_note = f"Ollama skipped: {exc.message}"
             else:
                 ollama_state = "attention"
-                ollama_note = "Local Ollama is offline — edit text or start Ollama to auto-fill"
+                ollama_note = "Local Ollama is offline — fix inline below or start Ollama to auto-fill"
         else:
             ollama_state = "attention"
             ollama_note = f"{missing_count} field(s) missing (Ollama auto-fill turned off)"
@@ -891,16 +1038,22 @@ def run_studio_topic_pipeline(
 
     topic_status = get_studio_topic_status(project, series_key, episode_id)
     blocking_fields: list[str] = []
+    unresolved_fields: list[dict[str, str]] = []
     try:
-        blocking_fields = list(inspect_objective(project, series_key, episode_id).get("blocking_fields") or [])
+        inspected_final = inspect_objective(project, series_key, episode_id)
+        blocking_fields = list(inspected_final.get("blocking_fields") or [])
+        unresolved_fields = _collect_unresolved_fields(inspected_final)
     except PrepWorkspaceError:
         blocking_fields = []
+        unresolved_fields = []
     return {
         "series": series_key,
         "episode": episode_id,
         "mode": mode,
         "status": overall_status,
         "blocking_fields": blocking_fields,
+        "unresolved_fields": unresolved_fields,
+        "auto_heal": heal_before,
         "run_id": run_id,
         "backup": backup_info,
         "steps": steps,

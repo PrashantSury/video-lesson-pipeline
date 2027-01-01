@@ -298,6 +298,7 @@ export async function showStudio(container, options = {}) {
           state.topicStatus.steps = res.steps;
         }
         if (res.status === "queued" || res.status === "running") {
+          state.unresolvedFields = [];
           state.activeRunId = res.run_id || null;
           if (res.run_id) rememberRun(res.run_id, seriesKey);
           setBanner(
@@ -311,14 +312,17 @@ export async function showStudio(container, options = {}) {
           clearPoll();
           state.pollTimer = setTimeout(() => loadTopicStatus(seriesKey, episodeId).then(render), 3000);
         } else if (res.status === "needs_content") {
+          state.unresolvedFields = Array.isArray(res.unresolved_fields) ? res.unresolved_fields : [];
           const rawMissing = Array.isArray(res.blocking_fields) && res.blocking_fields.length
             ? res.blocking_fields
             : (Array.isArray(res.missing_fields) && res.missing_fields.length
               ? res.missing_fields
               : (Array.isArray(state.topicStatus?.blocking_fields) ? state.topicStatus.blocking_fields : []));
-          const msg = rawMissing.length
-            ? `Still missing required fields: ${rawMissing.join(", ")}. Open Edit Text / Tweak Style → Full Editor (Admin) to complete them.`
-            : "Some required fields are still missing or need review (e.g. concept points, examples, common mistake points, or MCQs). Open Edit Text / Tweak Style → Full Editor (Admin) to complete them.";
+          const msg = state.unresolvedFields.length
+            ? `${state.unresolvedFields.length} item(s) could not be auto-fixed. Update them inline below and click Save & Regenerate.`
+            : rawMissing.length
+              ? `Still missing required fields: ${rawMissing.join(", ")}. Retry with Auto-Fill or fix inline below.`
+              : "A few required fields still need input. Retry with Auto-Fill or update them inline below.";
           setBanner(msg, "info");
         } else if (res.status === "busy") {
           const stepNote = Array.isArray(res.steps) ? String(res.steps[3]?.note || "").trim() : "";
@@ -726,6 +730,24 @@ export async function showStudio(container, options = {}) {
             <button type="button" class="studio-btn" id="studio-edit-drawer-btn" ${state.busy ? "disabled" : ""}>Edit Text / Tweak Style</button>
             <button type="button" class="studio-btn" id="studio-regenerate-btn" ${state.busy ? "disabled" : ""}>Regenerate Video</button>
           </div>
+          ${Array.isArray(state.unresolvedFields) && state.unresolvedFields.length ? `
+            <div class="studio-inline-fix" id="studio-inline-fix">
+              <div class="studio-inline-fix-head">
+                <strong>Quick Fix (${state.unresolvedFields.length}) — stay in Studio</strong>
+                <span class="studio-card-sub">Only unresolved items are shown. Everything else was auto-repaired.</span>
+              </div>
+              ${state.unresolvedFields.map((item, idx) => `
+                <div class="studio-field">
+                  <label for="studio-fix-${idx}">${esc(item.field)} <span class="studio-card-sub">· ${esc(item.message || item.code || "")}</span></label>
+                  <textarea class="studio-textarea" rows="2" id="studio-fix-${idx}" data-fix-field="${esc(item.field)}" placeholder="Enter value to resolve…">${esc(item.current || "")}</textarea>
+                </div>
+              `).join("")}
+              <div class="studio-action-row">
+                <button type="button" class="studio-btn studio-btn-primary" id="studio-fix-save-btn" ${state.busy ? "disabled" : ""}>Save &amp; Regenerate Video</button>
+                <button type="button" class="studio-btn" id="studio-fix-retry-ai-btn" ${state.busy ? "disabled" : ""}>Auto-Retry with AI</button>
+              </div>
+            </div>
+          ` : ""}
         </section>
 
         <section class="studio-card" aria-label="Generation Pipeline">
@@ -1163,6 +1185,47 @@ export async function showStudio(container, options = {}) {
         state.pullMessage = err?.message || `Could not install '${model}'.`;
       } finally {
         state.pullingModel = "";
+        render();
+      }
+    });
+
+    container.querySelector("#studio-fix-retry-ai-btn")?.addEventListener("click", () => {
+      const ser = currentSeries();
+      const top = currentTopic();
+      if (!ser || !top) return;
+      state.settings.useOllama = true;
+      openStage2(ser.series, top.episode, { runMode: "regenerate" });
+    });
+
+    container.querySelector("#studio-fix-save-btn")?.addEventListener("click", async () => {
+      const ser = currentSeries();
+      const top = currentTopic();
+      if (!ser || !top) return;
+      const edits = {};
+      container.querySelectorAll("[data-fix-field]").forEach(el => {
+        const key = el.dataset.fixField || "";
+        const val = String(el.value || "").trim();
+        if (!key || !val) return;
+        edits[key] = /^\d+(?:\s*,\s*\d+)+$/.test(val)
+          ? val.split(",").map(s => Number(s.trim()))
+          : (/^\d+$/.test(val) && key.endsWith(".answer") ? Number(val) : val);
+      });
+      if (!Object.keys(edits).length) {
+        setBanner("Enter a value for at least one unresolved field before saving.", "info");
+        render();
+        return;
+      }
+      try {
+        await apiPost("/api/v2/prep/save", {
+          series: ser.series,
+          episode: top.episode,
+          edits,
+          reviewer: "studio",
+        });
+        state.unresolvedFields = [];
+        openStage2(ser.series, top.episode, { runMode: "regenerate" });
+      } catch (err) {
+        setBanner(err?.message || "Could not save inline fix.", "error");
         render();
       }
     });
