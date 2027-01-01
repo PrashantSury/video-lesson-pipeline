@@ -546,50 +546,61 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                         for ln in clean_rows
                     ]
                     use_letters = all(quoted_letters)
-                    for idx_g, body_ln in enumerate(clean_rows):
-                        rgb, bg_rgb = pal[idx_g % len(pal)]
-                        rr, cc = divmod(idx_g, cols_g)
-                        gx = gx0 + cc * (gw + gx_gap)
-                        gy = gy0 + rr * (gh + gy_gap)
-                        shapes.rrect(im, (gx, gy, gx + gw, gy + gh), 18,
-                                     fill=(*bg_rgb, 250), outline=(*rgb, 245), width=3)
-                        # Rich left accent stripe inside each clue card
-                        shapes.rrect(im, (gx, gy + 12, gx + 9, gy + gh - 12), 4, fill=(*rgb, 255))
-                        # Consistent badge series: all quoted letters when every row has one, else 1..N
-                        badge_txt = quoted_letters[idx_g] if use_letters else str(idx_g + 1)
-                        b_rad = 21.0
-                        bcx, bcy = gx + 42.0, gy + gh / 2
-                        d_im.ellipse((bcx - b_rad, bcy - b_rad, bcx + b_rad, bcy + b_rad), fill=(*rgb, 255))
-                        bf = ctx.book.get(28, True)
-                        bf.draw(im, (bcx, bcy + 1), badge_txt, (255, 255, 255, 255), "mm")
-                        tf, tls, lh_g = fit(ctx.book, body_ln, gw - 98, gh - 14, 30,
-                                            line_gap=1.08, max_lines=2, where=f"why_clue {idx_g}")
-                        tcy = gy + (gh - lh_g * len(tls)) / 2 + lh_g / 2
-                        for li, ln in enumerate(tls):
-                            draw_markup(im, tf, gx + 80, tcy + li * lh_g, ln, th.ink, **th.mark())
-                    if show_hero:
-                        hx0 = gx0 + grid_w + hero_gap
-                        hx1 = ctx.width - 4.0
-                        hy0, hy1 = gy0, gy0 + grid_h
-                        shapes.rrect(im, (hx0, hy0, hx1, hy1), 22,
-                                     fill=(22, 163, 74, 255), outline=(21, 128, 61, 255), width=3)
-                        # Top accent gloss strip for richness
-                        shapes.rrect(im, (hx0 + 16, hy0 + 10, hx1 - 16, hy0 + 18), 4,
-                                     fill=(134, 239, 172, 180))
-                        hero_title = {"mr": "अचूक उत्तर", "hi": "सही उत्तर"}.get(
-                            str(slide.get("language") or "mr").lower()[:2],
-                            "अचूक उत्तर" if any("\u0900" <= c <= "\u097f" for c in str(slide.get("q") or "")) else "Correct Answer",
-                        )
-                        ht_f = ctx.book.get(28, True)
-                        ht_f.draw(im, ((hx0 + hx1) / 2, hy0 + 54), hero_title, (220, 252, 231, 255), "mm")
-                        ans_summary = ", ".join(f"({a}) {options[a - 1]}" for a in answers) + "  ✓"
-                        av_f, av_ls, av_lh = fit(ctx.book, ans_summary, hero_w - 32, grid_h - 82, 40,
-                                                 max_lines=2, where="why_hero_ans")
-                        avy = hy0 + 78 + ((grid_h - 86) - av_lh * len(av_ls)) / 2 + av_lh / 2
-                        for li, ln in enumerate(av_ls):
-                            draw_markup(im, av_f, (hx0 + hx1) / 2, avy + li * av_lh, ln,
-                                        (255, 255, 255, 255), centre=True)
-                    return im
+                    # Only use the 2x2 clue grid when every step actually fits in 2 lines;
+                    # otherwise fall back cleanly to the full-width card (no manual shortening needed).
+                    fits_grid = True
+                    try:
+                        for idx_chk, body_chk in enumerate(clean_rows):
+                            fit(ctx.book, body_chk, gw - 98, gh - 14, 30,
+                                line_gap=1.08, max_lines=2, where=f"why_clue {idx_chk}")
+                    except ValueError:
+                        fits_grid = False
+                    if fits_grid:
+                        for idx_g, body_ln in enumerate(clean_rows):
+                            rgb, bg_rgb = pal[idx_g % len(pal)]
+                            rr, cc = divmod(idx_g, cols_g)
+                            gx = gx0 + cc * (gw + gx_gap)
+                            gy = gy0 + rr * (gh + gy_gap)
+                            shapes.rrect(im, (gx, gy, gx + gw, gy + gh), 18,
+                                         fill=(*bg_rgb, 250), outline=(*rgb, 245), width=3)
+                            # Rich left accent stripe inside each clue card
+                            shapes.rrect(im, (gx, gy + 12, gx + 9, gy + gh - 12), 4, fill=(*rgb, 255))
+                            # Consistent badge series: all quoted letters when every row has one, else 1..N
+                            badge_txt = quoted_letters[idx_g] if use_letters else str(idx_g + 1)
+                            b_rad = 21.0
+                            bcx, bcy = gx + 42.0, gy + gh / 2
+                            d_im.ellipse((bcx - b_rad, bcy - b_rad, bcx + b_rad, bcy + b_rad), fill=(*rgb, 255))
+                            bf = ctx.book.get(28, True)
+                            bf.draw(im, (bcx, bcy + 1), badge_txt, (255, 255, 255, 255), "mm")
+                            tf, tls, lh_g = fit(ctx.book, body_ln, gw - 98, gh - 14, 30,
+                                                line_gap=1.08, max_lines=2, where=f"why_clue {idx_g}")
+                            tcy = gy + (gh - lh_g * len(tls)) / 2 + lh_g / 2
+                            for li, ln in enumerate(tls):
+                                draw_markup(im, tf, gx + 80, tcy + li * lh_g, ln, th.ink, **th.mark())
+                        if show_hero:
+                            hx0 = gx0 + grid_w + hero_gap
+                            hx1 = ctx.width - 4.0
+                            hy0, hy1 = gy0, gy0 + grid_h
+                            shapes.rrect(im, (hx0, hy0, hx1, hy1), 22,
+                                         fill=(22, 163, 74, 255), outline=(21, 128, 61, 255), width=3)
+                            # Top accent gloss strip for richness
+                            shapes.rrect(im, (hx0 + 16, hy0 + 10, hx1 - 16, hy0 + 18), 4,
+                                         fill=(134, 239, 172, 180))
+                            is_deva = any("\u0900" <= c <= "\u097f" for c in str(slide.get("q") or ""))
+                            hero_title = {"mr": "अचूक उत्तर", "hi": "सही उत्तर"}.get(
+                                str(slide.get("language") or "mr").lower()[:2],
+                                "अचूक उत्तर" if is_deva else "Correct Answer",
+                            )
+                            ht_f = ctx.book.get(28, True)
+                            ht_f.draw(im, ((hx0 + hx1) / 2, hy0 + 54), hero_title, (220, 252, 231, 255), "mm")
+                            ans_summary = ", ".join(f"({a}) {options[a - 1]}" for a in answers) + "  ✓"
+                            av_f, av_ls, av_lh = fit(ctx.book, ans_summary, hero_w - 32, grid_h - 82, 40,
+                                                     max_lines=2, where="why_hero_ans")
+                            avy = hy0 + 78 + ((grid_h - 86) - av_lh * len(av_ls)) / 2 + av_lh / 2
+                            for li, ln in enumerate(av_ls):
+                                draw_markup(im, av_f, (hx0 + hx1) / 2, avy + li * av_lh, ln,
+                                            (255, 255, 255, 255), centre=True)
+                        return im
                 card_bg = (30, 35, 48, 240) if dark_bg else (255, 255, 255, 242)
                 shapes.rrect(im, (4, 4, ctx.width - 4, box_h - 4), 18, fill=card_bg, outline=(*acc[:3], 220), width=3)
                 shapes.rrect(im, (4, 16, 14, box_h - 16), 5, fill=(*acc[:3], 245))
