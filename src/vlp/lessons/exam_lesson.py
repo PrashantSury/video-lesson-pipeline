@@ -3174,9 +3174,7 @@ def build_syllabus_episode_lesson(
         for slide, request in zip(lesson["slides"], requests, strict=True):
             if request and "evidence_review" not in slide["provenance"]:
                 prepare_slide_crop(series, episode, slide, request)
-    from vlp.sources.passage_evidence import prepare_passage_crop
-
-    prepare_passage_crop(series, episode, lesson)
+    # Keep rendered concept_flow sequence diagrams on source_material slides (do not overwrite with scan crops).
     lesson["meta"]["generated_by"] = "syllabus_concept"
     if lesson_path.is_file():
         backup = series.episode_dir(episode) / "previous-lesson.json"
