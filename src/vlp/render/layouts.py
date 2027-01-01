@@ -540,7 +540,13 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                     gx_gap, gy_gap = 18.0, 14.0
                     gw = (grid_w - gx_gap * (cols_g - 1)) / cols_g
                     gh = (grid_h - gy_gap * (rows_g - 1)) / rows_g
-                    for idx_g, raw_ln in enumerate(raw_lines):
+                    clean_rows = [re.sub(r"^[0-9०-९]+[.)]\s*", "", ln).strip() or ln for ln in raw_lines]
+                    quoted_letters = [
+                        (m.group(1) if (m := re.search(r"['‘\"]([\u0905-\u0939A-Za-z])['’\"]", ln)) else "")
+                        for ln in clean_rows
+                    ]
+                    use_letters = all(quoted_letters)
+                    for idx_g, body_ln in enumerate(clean_rows):
                         rgb, bg_rgb = pal[idx_g % len(pal)]
                         rr, cc = divmod(idx_g, cols_g)
                         gx = gx0 + cc * (gw + gx_gap)
@@ -549,20 +555,18 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                                      fill=(*bg_rgb, 250), outline=(*rgb, 245), width=3)
                         # Rich left accent stripe inside each clue card
                         shapes.rrect(im, (gx, gy + 12, gx + 9, gy + gh - 12), 4, fill=(*rgb, 255))
-                        # Smart badge: quoted single letter if present, else step number
-                        body_ln = re.sub(r"^[0-9०-९]+[.)]\s*", "", raw_ln).strip() or raw_ln
-                        m_ltr = re.search(r"['‘\"]([\u0905-\u0939A-Za-z])['’\"]", body_ln)
-                        badge_txt = m_ltr.group(1) if m_ltr else str(idx_g + 1)
-                        b_rad = 22.0
-                        bcx, bcy = gx + 40.0, gy + gh / 2
+                        # Consistent badge series: all quoted letters when every row has one, else 1..N
+                        badge_txt = quoted_letters[idx_g] if use_letters else str(idx_g + 1)
+                        b_rad = 21.0
+                        bcx, bcy = gx + 42.0, gy + gh / 2
                         d_im.ellipse((bcx - b_rad, bcy - b_rad, bcx + b_rad, bcy + b_rad), fill=(*rgb, 255))
                         bf = ctx.book.get(28, True)
                         bf.draw(im, (bcx, bcy + 1), badge_txt, (255, 255, 255, 255), "mm")
-                        tf, tls, lh_g = fit(ctx.book, body_ln, gw - 86, gh - 14, 30,
+                        tf, tls, lh_g = fit(ctx.book, body_ln, gw - 98, gh - 14, 30,
                                             line_gap=1.08, max_lines=2, where=f"why_clue {idx_g}")
                         tcy = gy + (gh - lh_g * len(tls)) / 2 + lh_g / 2
                         for li, ln in enumerate(tls):
-                            draw_markup(im, tf, gx + 72, tcy + li * lh_g, ln, th.ink, **th.mark())
+                            draw_markup(im, tf, gx + 80, tcy + li * lh_g, ln, th.ink, **th.mark())
                     if show_hero:
                         hx0 = gx0 + grid_w + hero_gap
                         hx1 = ctx.width - 4.0
