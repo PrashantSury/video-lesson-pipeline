@@ -140,6 +140,11 @@ def prepare_passage_crop(
     if src_slide is None:
         return {"status": "not_applicable", "detail": "Lesson has no source_material slide."}
 
+    # Preserve crisp rendered concept_flow sequence diagrams when already routed; do not overwrite with a scan crop.
+    existing_vap = src_slide.get("visual_asset_plan")
+    if isinstance(existing_vap, dict) and existing_vap.get("selected_source") == "code_diagram":
+        return {"status": "skipped_diagram", "detail": "Keeping rendered concept_flow diagram on source_material slide."}
+
     # Locate the source PDF & page from provenance.supporting_passage on any slide.
     prov_src: dict[str, Any] | None = None
     for sl in slides:
