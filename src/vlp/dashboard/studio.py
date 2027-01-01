@@ -508,6 +508,29 @@ def _latest_production(project: Project, series: Series, episode: str) -> dict[s
     return dict(row) if row else {}
 
 
+def _built_lesson_block_reason(series: Series, episode_id: str) -> str:
+    """Return the first blocking QA reason stored on the built lesson JSON, or empty string."""
+    try:
+        lp = series.lesson_path(episode_id)
+        if not lp.is_file():
+            return ""
+        data = json.loads(lp.read_text(encoding="utf-8"))
+        meta = data.get("meta") if isinstance(data, dict) else None
+        if not isinstance(meta, Mapping) or not meta.get("render_blocked"):
+            return ""
+        findings = meta.get("educational_qa_findings") or []
+        blocking = [
+            str(f.get("message") or f.get("code") or "")
+            for f in findings
+            if isinstance(f, Mapping) and str(f.get("severity") or "") == "blocking"
+        ]
+        if blocking:
+            return f"Blocked by QA: {blocking[0]}"
+        return "Built lesson is marked render_blocked — rebuild or fix flagged items in Lesson Prep"
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
 def get_studio_topic_status(project: Project, series_key: str, episode_id: str) -> dict[str, Any]:
     """Return Stage 2 preview & 5-step status for one topic."""
     if not IDENT.fullmatch(series_key) or not IDENT.fullmatch(episode_id):
@@ -566,7 +589,13 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
             except PrepWorkspaceError:
                 elig = {"eligible": True, "block_reasons": []}
             if elig.get("eligible"):
-                render_note = "Ready to render"
+                # Also check if the built lesson JSON itself is render_blocked by educational QA.
+                lesson_block = _built_lesson_block_reason(series, episode_id)
+                if lesson_block:
+                    render_state = "attention"
+                    render_note = lesson_block
+                else:
+                    render_note = "Ready to render"
             else:
                 reasons = [str(r) for r in (elig.get("block_reasons") or []) if r]
                 render_state = "attention"
