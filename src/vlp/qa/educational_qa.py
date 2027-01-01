@@ -1009,7 +1009,7 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                     if prac_items and prac_items == example_items:
                         findings.append(Finding(
                             "duplicate_examples_practice",
-                            "blocking",
+                            "review",
                             f"Practice slide {sl.get('id') or '?'} repeats the exact items from the examples slide.",
                         ))
 
