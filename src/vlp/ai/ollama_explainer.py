@@ -440,7 +440,9 @@ def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], langu
         "For Indian place-value units, always use exact values: दहा हजार = 10,000, लाख = 1,00,000, "
         "दशलक्ष = 10,00,000, कोटी = 1,00,00,000. "
         "Omit unsupported fields if evidence is insufficient. Never infer a fact from the answer key alone.\n"
-        f"Write every value in {lang}. Use simple words suitable for school students.\n"
+        f"Write every value in {lang}. Use simple, age-appropriate words and contextually exact phrasing "
+        "(never use foreign-script lookalike characters such as Cyrillic or Armenian inside Devanagari words, "
+        "and double-check every Marathi/Hindi spelling and conjunct like ण्य, क्ष, ज्ञ).\n"
         + opposite_rule
         + list_rule
         + example_rule
