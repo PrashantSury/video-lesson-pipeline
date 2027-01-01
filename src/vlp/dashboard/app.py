@@ -723,6 +723,9 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             if post_path == "/api/studio/topics/run":
                 self.post_studio_topic_run()
                 return
+            if post_path == "/api/studio/topics/confirm-mcqs":
+                self.post_studio_topic_confirm_mcqs()
+                return
             if post_path == "/api/syllabus/parse":
                 self.post_syllabus_parse()
                 return
@@ -2208,6 +2211,19 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 return
             invalidate_cache()
             self.json_reply(201 if result.get("created") else 200, result)
+
+        def post_studio_topic_confirm_mcqs(self) -> None:
+            from vlp.dashboard.studio import confirm_studio_mcq_answers
+
+            payload = self._read_source_json()
+            if payload is None:
+                return
+            try:
+                result = confirm_studio_mcq_answers(project, payload)
+            except StudioError as exc:
+                self.json_reply(exc.status, {"error": exc.message, **human_gate_flags()})
+                return
+            self.json_reply(200, result)
 
         def post_studio_topic_run(self) -> None:
             nonlocal child

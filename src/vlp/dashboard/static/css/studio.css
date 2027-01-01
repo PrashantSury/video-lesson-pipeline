@@ -944,3 +944,57 @@ body.studio-mode .view-container {
 .studio-autofill-btn {
   white-space: nowrap;
 }
+
+.studio-mcq-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  margin-top: 8px;
+}
+
+.studio-mcq-q {
+  white-space: pre-wrap;
+  line-height: 1.5;
+  font-size: 13px;
+}
+
+.studio-mcq-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px;
+}
+
+.studio-mcq-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.studio-mcq-opt.is-selected {
+  border-color: var(--accent, #d99b43);
+}
+
+.studio-mcq-why {
+  line-height: 1.45;
+}
+
+.studio-mcq-confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.studio-mcq-confirm-bar .studio-input {
+  flex: 1 1 200px;
+}

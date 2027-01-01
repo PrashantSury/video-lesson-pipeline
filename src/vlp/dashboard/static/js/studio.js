@@ -737,6 +737,34 @@ export async function showStudio(container, options = {}) {
             <button type="button" class="studio-btn" id="studio-edit-drawer-btn" ${state.busy ? "disabled" : ""}>Edit Text / Tweak Style</button>
             <button type="button" class="studio-btn" id="studio-regenerate-btn" ${state.busy ? "disabled" : ""}>Regenerate Video</button>
           </div>
+          ${Array.isArray(st?.unverified_mcqs) && st.unverified_mcqs.length ? `
+            <div class="studio-inline-fix studio-mcq-verify" id="studio-mcq-verify">
+              <div class="studio-inline-fix-head">
+                <strong>Confirm MCQ Answer${st.unverified_mcqs.length > 1 ? `s (${st.unverified_mcqs.length})` : ""} before rendering</strong>
+                <span class="studio-card-sub">Check each AI-drafted question below. Fix the option if needed, enter your name, then click Confirm &amp; Render.</span>
+              </div>
+              ${st.unverified_mcqs.map(mcq => `
+                <div class="studio-mcq-card" data-mcq-index="${esc(mcq.index)}">
+                  <div class="studio-mcq-q"><strong>Q${Number(mcq.index) + 1}.</strong> ${esc(mcq.q)}</div>
+                  <div class="studio-mcq-opts">
+                    ${(mcq.options || []).map((opt, optIdx) => {
+                      const val = optIdx + 1;
+                      const checked = Number(mcq.answer) === val ? " checked" : "";
+                      return `<label class="studio-mcq-opt${checked ? " is-selected" : ""}">
+                        <input type="radio" name="studio-mcq-ans-${esc(mcq.index)}" value="${val}"${checked} ${state.busy ? "disabled" : ""}>
+                        <span>(${val}) ${esc(opt)}</span>
+                      </label>`;
+                    }).join("")}
+                  </div>
+                  ${mcq.why_right ? `<div class="studio-card-sub studio-mcq-why"><strong>Why right:</strong> ${esc(mcq.why_right)}</div>` : ""}
+                </div>
+              `).join("")}
+              <div class="studio-mcq-confirm-bar">
+                <input type="text" class="studio-input" id="studio-mcq-verifier" placeholder="Verified by (your name)" aria-label="Verified by" value="${esc(state.verifierName || "")}" ${state.busy ? "disabled" : ""}>
+                <button type="button" class="studio-btn studio-btn-primary" id="studio-mcq-confirm-btn" ${state.busy ? "disabled" : ""}>Confirm Answer${st.unverified_mcqs.length > 1 ? "s" : ""} &amp; Render Video</button>
+              </div>
+            </div>
+          ` : ""}
           ${Array.isArray(state.unresolvedFields) && state.unresolvedFields.length ? `
             <div class="studio-inline-fix" id="studio-inline-fix">
               <div class="studio-inline-fix-head">
@@ -1216,6 +1244,51 @@ export async function showStudio(container, options = {}) {
         state.pullMessage = err?.message || `Could not install '${model}'.`;
       } finally {
         state.pullingModel = "";
+        render();
+      }
+    });
+
+    container.querySelector("#studio-mcq-verifier")?.addEventListener("input", e => {
+      state.verifierName = e.target.value || "";
+    });
+
+    container.querySelector("#studio-mcq-confirm-btn")?.addEventListener("click", async () => {
+      const ser = currentSeries();
+      const top = currentTopic();
+      if (!ser || !top) return;
+      const verifier = String(container.querySelector("#studio-mcq-verifier")?.value || "").trim();
+      if (!verifier) {
+        setBanner("Enter your name in 'Verified by' to confirm the MCQ answer(s).", "info");
+        render();
+        return;
+      }
+      state.verifierName = verifier;
+      const confirmations = [];
+      container.querySelectorAll("[data-mcq-index]").forEach(card => {
+        const idx = Number(card.dataset.mcqIndex);
+        const checked = card.querySelector("input[type='radio']:checked");
+        if (Number.isInteger(idx) && checked) {
+          confirmations.push({ index: idx, answer: Number(checked.value) });
+        }
+      });
+      state.busy = true;
+      setBanner("Saving confirmation and starting video render…", "info");
+      render();
+      try {
+        const res = await apiPost("/api/studio/topics/confirm-mcqs", {
+          series: ser.series,
+          episode: top.episode,
+          verified_by: verifier,
+          confirmations,
+        });
+        if (!isActive()) return;
+        if (res.topic) state.topicStatus = res.topic;
+        state.busy = false;
+        const mode = (state.topicStatus?.has_video ?? top.has_video) ? "regenerate" : "generate";
+        openStage2(ser.series, top.episode, { runMode: mode });
+      } catch (err) {
+        state.busy = false;
+        setBanner(err.message || "Could not confirm MCQ answers.", "error");
         render();
       }
     });

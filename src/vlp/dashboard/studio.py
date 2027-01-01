@@ -572,7 +572,7 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
                 render_state = "attention"
                 if any("answer_verification" in r for r in reasons):
                     render_note = (
-                        "MCQ answer needs verification (official key or human check in Lesson Prep) before rendering"
+                        "MCQ answer needs verification — confirm below before rendering"
                     )
                 elif reasons:
                     render_note = f"Blocked before render: {reasons[0]}"
@@ -642,6 +642,9 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         steps[idx].update(status="attention", note=job.get("error") or "Generation stopped")
         for step in steps[idx + 1:]:
             step.update(status="pending", note="Waiting for the previous step")
+    unverified_mcqs: list[dict[str, Any]] = []
+    if missing_count == 0 and not has_video:
+        unverified_mcqs = _collect_unverified_mcqs(project, series_key, episode_id)
     return {
         "series": series_key,
         "episode": episode_id,
@@ -666,6 +669,7 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         "thumbnail_url": f"/api/preview/{series_key}/{episode_id}/{thumb}" if thumb else None,
         "missing_count": missing_count,
         "needs_review_count": needs_review_count,
+        "unverified_mcqs": unverified_mcqs,
         "source_review": obj.get("source_review"),
         "recommended_teaching_style": rec["recommended_style"],
         "steps": steps,
@@ -823,6 +827,125 @@ def start_studio_topic_pipeline(
         "active_step": 1,
         "detail": "Preparing lesson content & reading source PDFs (first scan is cached)…",
         "steps": steps,
+        **human_gate_flags(),
+    }
+
+
+def _collect_unverified_mcqs(
+    project: Project,
+    series_key: str,
+    episode_id: str,
+) -> list[dict[str, Any]]:
+    """Return MCQs blocked on answer_verification so the owner can confirm them in Studio."""
+    from vlp.lessons import lesson_prep
+
+    try:
+        elig = check_video_production_eligibility(project, series_key, episode_id)
+    except PrepWorkspaceError:
+        return []
+    reasons = [str(r) for r in (elig.get("block_reasons") or []) if r]
+    blocked_idxs = {
+        int(m.group(1))
+        for r in reasons
+        if (m := re.fullmatch(r"mcqs\.(\d+)\.answer_verification", r))
+    }
+    if not blocked_idxs:
+        return []
+    try:
+        series = project.series(series_key)
+        prep_path = lesson_prep.prepared_objective_path(series, episode_id)
+        if not prep_path.is_file():
+            return []
+        rec = json.loads(prep_path.read_text(encoding="utf-8"))
+        mcqs = (rec.get("template") or {}).get("mcqs") if isinstance(rec, dict) else None
+        if not isinstance(mcqs, list):
+            return []
+    except (OSError, ValueError, KeyError):
+        return []
+    out: list[dict[str, Any]] = []
+    for idx in sorted(blocked_idxs):
+        if idx < 0 or idx >= len(mcqs) or not isinstance(mcqs[idx], Mapping):
+            continue
+        item = mcqs[idx]
+        options = [str(opt) for opt in (item.get("options") or [])]
+        raw_ans = item.get("answer")
+        answer = int(raw_ans) if isinstance(raw_ans, int) and not isinstance(raw_ans, bool) else 1
+        out.append({
+            "index": idx,
+            "q": str(item.get("q") or ""),
+            "options": options,
+            "answer": answer,
+            "method": str(item.get("method") or ""),
+            "why_right": str(item.get("why_right") or ""),
+            "source": str(item.get("source") or item.get("paper_ref") or "draft"),
+        })
+    return out
+
+
+def confirm_studio_mcq_answers(project: Project, payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Record explicit owner confirmation for one or more unverified MCQ answers."""
+    from vlp.lessons import lesson_prep
+    from vlp.util import atomic_write_json
+
+    series_key = str(payload.get("series") or "").strip()
+    episode_id = str(payload.get("episode") or "").strip()
+    verifier = str(payload.get("verified_by") or "").strip()
+    confirmations = payload.get("confirmations")
+    if not IDENT.fullmatch(series_key) or not IDENT.fullmatch(episode_id):
+        raise StudioError("Choose a valid series and topic.", status=400)
+    if not verifier or verifier.upper() == "MISSING":
+        raise StudioError("Enter your name in 'Verified by' to confirm MCQ answers.", status=400)
+    if not isinstance(confirmations, list) or not confirmations:
+        raise StudioError("Select at least one MCQ to confirm.", status=400)
+
+    try:
+        series = project.series(series_key)
+    except ConfigError as exc:
+        raise StudioError(str(exc), status=404) from exc
+    prep_path = lesson_prep.prepared_objective_path(series, episode_id)
+    if not prep_path.is_file():
+        raise StudioError("Prepared objective file not found.", status=404)
+    try:
+        rec = json.loads(prep_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise StudioError("Could not read prepared objective.", status=500) from exc
+    mcqs = (rec.get("template") or {}).get("mcqs") if isinstance(rec, dict) else None
+    if not isinstance(mcqs, list):
+        raise StudioError("No MCQs found for this topic.", status=400)
+
+    statuses = dict(rec.get("field_statuses") or {})
+    confirmed = 0
+    for entry in confirmations:
+        if not isinstance(entry, Mapping):
+            continue
+        idx = entry.get("index")
+        if not isinstance(idx, int) or isinstance(idx, bool) or idx < 0 or idx >= len(mcqs):
+            continue
+        mcq = mcqs[idx]
+        if not isinstance(mcq, dict):
+            continue
+        options = mcq.get("options") or []
+        ans = entry.get("answer")
+        if isinstance(ans, int) and not isinstance(ans, bool) and 1 <= ans <= max(1, len(options)):
+            mcq["answer"] = ans
+            statuses[f"mcqs.{idx}.answer"] = "TEACHER_VERIFIED"
+        mcq["answer_verification"] = {
+            "status": "human_verified",
+            "verified_by": verifier,
+            "detail": f"Confirmed in Lesson Studio by {verifier}",
+        }
+        statuses[f"mcqs.{idx}.answer_verification"] = "TEACHER_VERIFIED"
+        confirmed += 1
+
+    if not confirmed:
+        raise StudioError("No matching MCQs were updated.", status=400)
+
+    rec["field_statuses"] = statuses
+    updated = lesson_prep._recompute_record_statuses(rec, sources_root=series.sources_root)
+    atomic_write_json(prep_path, updated)
+    return {
+        "confirmed": confirmed,
+        "topic": get_studio_topic_status(project, series_key, episode_id),
         **human_gate_flags(),
     }
 
