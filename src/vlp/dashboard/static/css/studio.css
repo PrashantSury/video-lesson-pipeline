@@ -2,18 +2,14 @@
    Uses the exact CSS custom properties from themes.css so Studio and Admin stay visually identical
    across Light (chai_light), Dark (chai_dark), and High-Contrast modes. */
 
-body.studio-mode .sidebar,
+/* Keep the shared VLP Chai Workspace sidebar visible in Lesson Studio; only hide the outer topbar. */
 body.studio-mode .topbar {
   display: none !important;
 }
 
-body.studio-mode .app {
-  display: block;
-}
-
 body.studio-mode .main {
-  margin-left: 0;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
