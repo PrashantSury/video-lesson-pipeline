@@ -178,6 +178,9 @@ class Compositor:
             start = self._start(el, s)
             if t < start or (el.until_cue is not None and t >= s.cues.get(el.until_cue, math.inf)):
                 continue
+            # Never leave the standalone answer banner overlapping behind an active explanation panel.
+            if el.name == "ans" and any(o.name == "why" and t >= self._start(o, s) for o in s.elements):
+                continue
             variant = el.variant_at(t, s.cues)
             if s.image_cache is not None:
                 ckey = (id(el), variant)
