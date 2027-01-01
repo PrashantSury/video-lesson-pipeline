@@ -1,0 +1,322 @@
+name: msce-scholarship-class-7-paper-2-english
+language: mr
+audience: Class 7 students preparing for MSCE Scholarship (Std 4 PSE / Std 7 UPS;
+  Std 5 PUP / Std 8 PSS) (English)
+style:
+  qa:
+    duration_min: 180
+    duration_max: 420
+sources:
+  exam: msce-scholarship
+  class: class-7
+  paper: paper-2
+  subject: english
+episodes:
+- id: st-1-1
+  syllabus_objective_id: '1.1'
+  unit: Vocabulary
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.1 Writing words using clues and contextual meanings of the words.
+  subtopic: Writing words using clues and contextual meanings of the words.
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-1-2
+  syllabus_objective_id: '1.2'
+  unit: Vocabulary
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: '1.2 Singular and Plural : Opposite and Similar meaning words.'
+  subtopic: 'Singular and Plural : Opposite and Similar meaning words.'
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-1-3
+  syllabus_objective_id: '1.3'
+  unit: Vocabulary
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.3 Word Formation
+  subtopic: Word Formation
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-1-4
+  syllabus_objective_id: '1.4'
+  unit: Vocabulary
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.4 Phrases
+  subtopic: Phrases
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-1-5
+  syllabus_objective_id: '1.5'
+  unit: Vocabulary
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.5 Writing one word substitute for the clue provided.
+  subtopic: Writing one word substitute for the clue provided.
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-1-6
+  syllabus_objective_id: '1.6'
+  unit: Vocabulary
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.6 Figures of speech (Simile, Metaphor, Personification, hyperbole)
+  subtopic: Figures of speech (Simile, Metaphor, Personification, hyperbole)
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-1-7
+  syllabus_objective_id: '1.7'
+  unit: Vocabulary
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.7 Homophones
+  subtopic: Homophones
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-1
+  syllabus_objective_id: '2.1'
+  unit: Word Puzzles
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.1 Crossword puzzles, Riddles
+  subtopic: Crossword puzzles, Riddles
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-2
+  syllabus_objective_id: '2.2'
+  unit: Word Puzzles
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.2 Grid
+  subtopic: Grid
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-1
+  syllabus_objective_id: '3.1'
+  unit: Language Study
+  unit_weight: 24.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.1 Sentence Formation
+  subtopic: Sentence Formation
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-2
+  syllabus_objective_id: '3.2'
+  unit: Language Study
+  unit_weight: 24.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.2 Types of Sentences
+  subtopic: Types of Sentences
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-3
+  syllabus_objective_id: '3.3'
+  unit: Language Study
+  unit_weight: 24.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.3 Parts of speech
+  subtopic: Parts of speech
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-4
+  syllabus_objective_id: '3.4'
+  unit: Language Study
+  unit_weight: 24.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.4 Modal auxiliaries
+  subtopic: Modal auxiliaries
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-5
+  syllabus_objective_id: '3.5'
+  unit: Language Study
+  unit_weight: 24.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.5 Tenses - Simple, Progressive, Perfect (Present, Past, Future)
+  subtopic: Tenses - Simple, Progressive, Perfect (Present, Past, Future)
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-4-1
+  syllabus_objective_id: '4.1'
+  unit: Grammar (Transformation of Sentences)
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.1 Punctuation
+  subtopic: Punctuation
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-4-2
+  syllabus_objective_id: '4.2'
+  unit: Grammar (Transformation of Sentences)
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.2 Direct - Indirect Speech (Only Statements)
+  subtopic: Direct - Indirect Speech (Only Statements)
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-4-3
+  syllabus_objective_id: '4.3'
+  unit: Grammar (Transformation of Sentences)
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.3 Degree (Statements)
+  subtopic: Degree (Statements)
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-1
+  syllabus_objective_id: '5.1'
+  unit: Creative Writing
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.1 Short Note
+  subtopic: Short Note
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-2
+  syllabus_objective_id: '5.2'
+  unit: Creative Writing
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.2 Dialogue
+  subtopic: Dialogue
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-3
+  syllabus_objective_id: '5.3'
+  unit: Creative Writing
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.3 Slogans
+  subtopic: Slogans
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-4
+  syllabus_objective_id: '5.4'
+  unit: Creative Writing
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.4 Advertisements
+  subtopic: Advertisements
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-5
+  syllabus_objective_id: '5.5'
+  unit: Creative Writing
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.5 News
+  subtopic: News
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-6
+  syllabus_objective_id: '5.6'
+  unit: Creative Writing
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.6 E-mail
+  subtopic: E-mail
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-7
+  syllabus_objective_id: '5.7'
+  unit: Creative Writing
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.7 Websites
+  subtopic: Websites
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-8
+  syllabus_objective_id: '5.8'
+  unit: Creative Writing
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.8 Stock Expressions
+  subtopic: Stock Expressions
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-6-1
+  syllabus_objective_id: '6.1'
+  unit: Reading Skills
+  unit_weight: 20.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.1 Prose (60 to 70 words)
+  subtopic: Prose (60 to 70 words)
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-1
+  syllabus_objective_id: '7.1'
+  unit: Miscellaneous
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.1 Games
+  subtopic: Games
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-2
+  syllabus_objective_id: '7.2'
+  unit: Miscellaneous
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.2 Clock
+  subtopic: Clock
+  textbook_role: examples_only
+  syllabus_source: ups-std7-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted

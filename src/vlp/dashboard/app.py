@@ -83,6 +83,7 @@ from vlp.dashboard.series_setup import (
     discover_series_from_sources,
     ensure_series_from_sources,
     series_files,
+    series_syllabus_lessons,
     sync_series_syllabus_episodes,
     textbook_chapters,
     textbook_destination,
@@ -363,13 +364,18 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                         json.dumps(get_cached(f"setup:catalog:{project.root}", lambda: catalog(project), ttl=30.0)).encode(),
                     )
                     return
-                if path in ("/api/setup/chapters", "/api/setup/files"):
+                if path in ("/api/setup/chapters", "/api/setup/files", "/api/setup/syllabus"):
                     key = query.get("series", [""])[0]
                     chosen = series_or_none(project, key) if IDENT.fullmatch(key) else None
                     if chosen is None:
                         self.send(400, "application/json", b'{"error":"Select an existing series."}')
                         return
-                    listing = textbook_chapters(chosen) if path == "/api/setup/chapters" else series_files(chosen)
+                    if path == "/api/setup/chapters":
+                        listing = textbook_chapters(chosen)
+                    elif path == "/api/setup/syllabus":
+                        listing = series_syllabus_lessons(chosen)
+                    else:
+                        listing = series_files(chosen)
                     self.send(200, "application/json", json.dumps({"series": key, **listing}).encode())
                     return
                 if path in ("/api/textbook-text", "/api/lesson-image"):

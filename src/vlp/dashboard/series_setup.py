@@ -220,10 +220,19 @@ def create_series(
     )
     if has_local_syllabus:
         try:
-            initialize_series_for_preparation(project, key)
+            init = initialize_series_for_preparation(project, key)
         except (SetupError, OSError, ValueError, yaml.YAMLError) as exc:
             log.warning("Series initialization failed for %s: %s", key, exc)
             return key, True, f"Series {key} created, but initialization failed: {exc}"
+        ep_count = int(init.get("syllabus_episodes_count") or 0)
+        if ep_count > 0:
+            return key, True, f"Series {key} created with {ep_count} syllabus lesson(s)."
+        return (
+            key,
+            True,
+            f"Series {key} created. No structured syllabus lessons could be auto-extracted from the local syllabus "
+            "file (for example, a scanned PDF) — upload a CSV/XLSX/JSON/text syllabus or add lessons manually.",
+        )
     return key, True, f"Series {key} created."
 
 
@@ -368,6 +377,117 @@ def chapter_records(series: Series, refs: list[str]) -> list[dict[str, Any]]:
     return [found[r] for r in refs]
 
 
+def _exam_official_links(sources_root: Path, exam: str) -> list[str]:
+    """Collect official exam website links recorded in sources/<exam>/exam.yaml."""
+    if not exam or not SLUG.fullmatch(exam):
+        return []
+    exam_yaml = sources_root / exam / "exam.yaml"
+    if not exam_yaml.is_file() or exam_yaml.is_symlink():
+        return []
+    data = _yaml(exam_yaml)
+    links: list[str] = []
+    seen: set[str] = set()
+
+    def _add(url: Any) -> None:
+        if not isinstance(url, str):
+            return
+        cleaned = url.strip()
+        if not (cleaned.startswith("https://") or cleaned.startswith("http://")):
+            return
+        if cleaned not in seen:
+            seen.add(cleaned)
+            links.append(cleaned)
+
+    for src in data.get("official_sources") or []:
+        if not isinstance(src, dict):
+            continue
+        doc_types = src.get("document_types") or []
+        for entry in src.get("entry_urls") or []:
+            if not isinstance(entry, dict):
+                continue
+            kinds = entry.get("kinds") or doc_types
+            if not kinds or "syllabus" in kinds:
+                _add(entry.get("url"))
+    for link in data.get("links") or []:
+        _add(link)
+    return links
+
+
+def series_syllabus_lessons(series: Series) -> dict[str, Any]:
+    """Official syllabus objectives for a series, matching Syllabus coverage and citing official sites."""
+    from vlp.sources.syllabus import curriculum, subtopic_episode_id
+
+    try:
+        mapping = series_mapping(series)
+    except SetupError as exc:
+        return {
+            "objectives": [],
+            "subject_weight": None,
+            "official_links": [],
+            "syllabus_files": [],
+            "problem": str(exc),
+        }
+
+    official_links = _exam_official_links(series.sources_root, mapping["exam"])
+    syl_dir = series.subject_dir / "syllabus"
+    syllabus_files: list[str] = []
+    if syl_dir.is_dir() and not syl_dir.is_symlink():
+        syllabus_files = sorted(
+            p.name for p in syl_dir.iterdir()
+            if p.is_file() and not p.is_symlink()
+            and p.suffix.lower() in (".pdf", ".json", ".txt", ".md")
+            and p.name.lower() != "readme.md"
+        )
+
+    rows = curriculum(series)
+    episodes_data = [e for e in (series.data.get("episodes") or []) if isinstance(e, dict)]
+    existing_obj_ids = {str(e.get("syllabus_objective_id") or e.get("objective_id") or "") for e in episodes_data}
+    existing_ep_ids = {str(e.get("id") or "") for e in episodes_data}
+
+    objectives: list[dict[str, Any]] = []
+    for r in rows:
+        obj_id = str(r.get("id") or "")
+        ep_id = str(r.get("episode_id") or subtopic_episode_id(obj_id))
+        linked_eps = sorted(str(k) for k in (r.get("lessons") or {}))
+        already = bool(linked_eps) or obj_id in existing_obj_ids or ep_id in existing_ep_ids
+        objectives.append({
+            "id": obj_id,
+            "episode_id": ep_id,
+            "topic": str(r.get("topic") or ""),
+            "objective": str(r.get("objective") or ""),
+            "unit_weight": r.get("unit_weight"),
+            "weight": r.get("weight"),
+            "source": str(r.get("source") or ""),
+            "line": r.get("line"),
+            "verification_status": str(r.get("verification_status") or ""),
+            "already": already,
+            "episodes": linked_eps,
+        })
+
+    subject_weight = rows[0].get("subject_weight") if rows else None
+    problem: str | None = None
+    if not objectives:
+        if syllabus_files:
+            problem = (
+                "No structured syllabus objectives could be extracted from "
+                + ", ".join(syllabus_files)
+                + ". Upload a CSV/XLSX/JSON/text syllabus or check the official exam site links below."
+            )
+        else:
+            problem = (
+                "No syllabus file is on this PC for this series yet. "
+                "Add one with Add PDF → Syllabus or check the official exam site links below."
+            )
+    return {
+        "scope": {**mapping, "language": series.language},
+        "objectives": objectives,
+        "subject_weight": subject_weight,
+        "official_links": official_links,
+        "syllabus_files": syllabus_files,
+        "problem": problem,
+    }
+
+
 def series_files(series: Series) -> dict[str, Any]:
     """'Files this series uses': linked shared textbooks plus the files in the series' exam folder."""
     try:
@@ -473,15 +593,24 @@ def _scope_language(
     return _infer_language(subject)
 
 
-def sync_series_syllabus_episodes(project: Project, key: str) -> list[str]:
-    """Make one series list one episode per official syllabus sub-topic.
+def sync_series_syllabus_episodes(
+    project: Project,
+    key: str,
+    *,
+    prune_non_syllabus: bool = True,
+) -> list[str]:
+    """Make one series list one episode per official syllabus sub-topic in syllabus order.
 
-    Removes duplicate episodes (for example lesson-0201 / lesson-0302) and repairs known OCR
-    mistakes in episode topics, then adds any missing syllabus sub-topic episodes. Existing
-    episodes and lesson files are otherwise kept. Returns plain notes of what changed.
+    Preserves existing syllabus episode entries (and any approved/uploaded episodes), removes
+    unapproved non-syllabus lessons when ``prune_non_syllabus=True``, and keeps
+    ``planner-order.json`` aligned with the official syllabus order. Returns plain notes.
     """
+    import json
+
+    from vlp.manifest import StateStore
     from vlp.sources.syllabus import syllabus_episodes_for_scope
     from vlp.sources.textbook import deduplicate_episode_entries, repair_text
+    from vlp.util import atomic_write_json
 
     path = project.root / "content" / "series" / f"{key}.yaml"
     if path.is_symlink() or not path.is_file():
@@ -497,28 +626,91 @@ def sync_series_syllabus_episodes(project: Project, key: str) -> list[str]:
     )
     if not wanted:
         return []
+
     notes: list[str] = []
     episodes = [dict(e) for e in (raw.get("episodes") or []) if isinstance(e, dict)]
     syllabus_eps = [e for e in episodes if e.get("syllabus_objective_id")]
     other_eps = [e for e in episodes if not e.get("syllabus_objective_id")]
-    kept_other, dropped = deduplicate_episode_entries(other_eps)
-    for item in dropped:
-        notes.append(f"Removed duplicate {item['dropped_id']} (same as {item['kept_id']}).")
-    for ep in kept_other:
-        if isinstance(ep.get("topic"), str):
-            fixed = repair_text(ep["topic"])
-            if fixed != ep["topic"]:
-                notes.append(f"Fixed OCR text in {ep.get('id')}: {ep['topic']} -> {fixed}.")
-                ep["topic"] = fixed
-    present = {str(e.get("syllabus_objective_id")) for e in syllabus_eps} | {str(e.get("id")) for e in syllabus_eps}
-    added = [e for e in wanted if str(e["syllabus_objective_id"]) not in present and str(e["id"]) not in present]
-    if added:
-        notes.append(f"Added {len(added)} syllabus sub-topic lesson(s).")
-    # Syllabus sub-topics organize the videos; textbook lessons follow as examples only.
-    new_episodes = [*syllabus_eps, *added, *kept_other]
+
+    by_obj = {str(e.get("syllabus_objective_id")): e for e in syllabus_eps if e.get("syllabus_objective_id")}
+    by_id = {str(e.get("id")): e for e in syllabus_eps if e.get("id")}
+
+    ordered_syllabus: list[dict[str, Any]] = []
+    added_count = 0
+    for w in wanted:
+        obj_id = str(w["syllabus_objective_id"])
+        ep_id = str(w["id"])
+        existing = by_obj.get(obj_id) or by_id.get(ep_id)
+        if existing is not None:
+            bare_topic = f"{obj_id} {w['subtopic']}"
+            if existing.get("topic") == bare_topic and w["topic"] != bare_topic:
+                existing["topic"] = w["topic"]
+            ordered_syllabus.append(existing)
+        else:
+            ordered_syllabus.append(w)
+            added_count += 1
+    if added_count:
+        notes.append(f"Added {added_count} syllabus sub-topic lesson(s).")
+
+    kept_other: list[dict[str, Any]] = []
+    if other_eps:
+        if prune_non_syllabus:
+            state_path = project.output_dir / key / "state.json"
+            state_eps: dict[str, Any] = {}
+            if state_path.is_file() and not state_path.is_symlink():
+                try:
+                    state_data = json.loads(state_path.read_text(encoding="utf-8"))
+                    if isinstance(state_data, dict) and isinstance(state_data.get("episodes"), dict):
+                        state_eps = state_data["episodes"]
+                except (OSError, ValueError):
+                    state_eps = {}
+            store = StateStore(state_path) if state_path.is_file() and not state_path.is_symlink() else None
+            removed_ids: list[str] = []
+            for ep in other_eps:
+                ep_id = str(ep.get("id") or "")
+                protected = False
+                if store is not None and ep_id in state_eps:
+                    try:
+                        st = store.episode(ep_id)
+                        if st.at_least("approved") or st.data.get("upload") or st.imported:
+                            protected = True
+                    except (OSError, ValueError, KeyError):
+                        pass
+                if protected:
+                    kept_other.append(ep)
+                else:
+                    removed_ids.append(ep_id)
+            if removed_ids:
+                notes.append(f"Removed {len(removed_ids)} non-syllabus lesson(s): {', '.join(removed_ids)}.")
+        else:
+            kept_other, dropped = deduplicate_episode_entries(other_eps)
+            for item in dropped:
+                notes.append(f"Removed duplicate {item['dropped_id']} (same as {item['kept_id']}).")
+            for ep in kept_other:
+                if isinstance(ep.get("topic"), str):
+                    fixed = repair_text(ep["topic"])
+                    if fixed != ep["topic"]:
+                        notes.append(f"Fixed OCR text in {ep.get('id')}: {ep['topic']} -> {fixed}.")
+                        ep["topic"] = fixed
+
+    new_episodes = [*ordered_syllabus, *kept_other]
     if new_episodes != list(raw.get("episodes") or []):
+        if not added_count and not any(n.startswith("Removed") for n in notes):
+            notes.append("Reordered lessons to match official syllabus order.")
         raw["episodes"] = new_episodes
         path.write_text(yaml.safe_dump(raw, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
+
+    # Sync planner-order.json if present so Production order matches the official syllabus order.
+    order_path = project.output_dir / key / "planner-order.json"
+    if order_path.is_file() and not order_path.is_symlink():
+        desired_order = [str(e.get("id")) for e in new_episodes if e.get("id")]
+        try:
+            current_order = json.loads(order_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            current_order = None
+        if current_order != desired_order:
+            atomic_write_json(order_path, desired_order)
+            notes.append("Synced production order with official syllabus order.")
     return notes
 
 

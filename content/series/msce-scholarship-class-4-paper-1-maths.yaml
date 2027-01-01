@@ -3,15 +3,16 @@ language: mr
 audience: Class 4 students preparing for MSCE Scholarship (Std 4 PSE / Std 7 UPS;
   Std 5 PUP / Std 8 PSS) (Maths)
 style:
+  theme: light_whiteboard
   qa:
     duration_min: 180
     duration_max: 420
   voices:
     mr:
-      provider: gemini
-      voice: Kore
-      rate: +0%
-      pitch: +0Hz
+      provider: edge
+      voice: mr-IN-AarohiNeural
+      rate: +21%
+      pitch: -30Hz
       volume: +0%
 sources:
   exam: msce-scholarship
@@ -389,4 +390,4 @@ episodes:
   textbook_role: examples_only
   syllabus_source: pse-std4-marathi-medium-maths-syllabus.pdf
   syllabus_verification_status: verified_local_source
-voice_preset: mr-gemini-kore
+voice_preset: mr-aarohi-brisk

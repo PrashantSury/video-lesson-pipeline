@@ -1593,7 +1593,7 @@ function renderPlanner(container, data, viewId, isCurrent, state, resetSeries = 
       save("planner-series", key);
       void showPlanner(container, key, isCurrent);
     },
-    onAdd: refs => change({action: "add_chapters", chapters: JSON.stringify(refs)}),
+    onSyncSyllabus: () => change({action: "sync_syllabus"}),
   }));
   const libraryLink = el("a", "Open resource library", "btn");
   libraryLink.href = "#sources";

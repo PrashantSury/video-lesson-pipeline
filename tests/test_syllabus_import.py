@@ -209,3 +209,73 @@ def test_scanned_pdf_never_calls_vision_without_consent(monkeypatch: object) -> 
     assert with_consent["extraction_method"] == "vision_draft"
     assert with_consent["needs_review"] is True
     assert with_consent["row_count"] == 1
+
+
+def test_ensure_series_auto_populates_from_tabular_pdf_for_any_exam(tmp_path: Path) -> None:
+    """Any newly created series (non-MSCE) auto-populates lessons from a selectable-text PDF syllabus."""
+    import pymupdf
+
+    from vlp.dashboard.series_setup import ensure_series_from_sources
+
+    sources = tmp_path / "sources"
+    exam_dir = sources / "custom-olympiad"
+    subj_dir = exam_dir / "class-6" / "paper-1" / "science"
+    syl_dir = subj_dir / "syllabus"
+    syl_dir.mkdir(parents=True)
+    (exam_dir / "exam.yaml").write_text(
+        yaml.safe_dump({"name": "Custom Olympiad", "medium": "english"}, sort_keys=False),
+        encoding="utf-8",
+    )
+    (exam_dir / "class-6" / "class.yaml").write_text(
+        yaml.safe_dump({"label": "Class 6", "papers": ["paper-1"]}, sort_keys=False),
+        encoding="utf-8",
+    )
+    (exam_dir / "class-6" / "paper-1" / "paper.yaml").write_text(
+        yaml.safe_dump({"subjects": {"science": {"label": "Science"}}}, sort_keys=False),
+        encoding="utf-8",
+    )
+    (tmp_path / "content" / "series").mkdir(parents=True)
+
+    pdf_path = syl_dir / "custom-science-syllabus.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    lines = [
+        "Sr. No.",
+        "Unit",
+        "Sub Units",
+        "Weightage",
+        "1.",
+        "Matter",
+        "1. States of matter",
+        "2. Properties of solids and",
+        "liquids",
+        "40%",
+        "2.",
+        "Energy",
+        "1. Light and shadow",
+        "2. Simple circuits",
+        "60%",
+    ]
+    y = 72
+    for line in lines:
+        page.insert_text((72, y), line)
+        y += 18
+    doc.save(pdf_path)
+    doc.close()
+
+    project = Project(tmp_path)
+    key, created, msg = ensure_series_from_sources(
+        project, "custom-olympiad", "class-6", "paper-1", "science", "en"
+    )
+    assert created is True
+    assert "4 syllabus lesson(s)" in msg
+
+    series_data = yaml.safe_load((tmp_path / "content" / "series" / f"{key}.yaml").read_text(encoding="utf-8"))
+    eps = series_data["episodes"]
+    assert [e["id"] for e in eps] == ["st-1-1", "st-1-2", "st-2-1", "st-2-2"]
+    assert eps[1]["subtopic"] == "Properties of solids and liquids"
+    assert eps[0]["unit"] == "Matter"
+    assert eps[0]["unit_weight"] == 40.0
+    assert eps[2]["unit"] == "Energy"
+    assert eps[2]["unit_weight"] == 60.0
+    assert all(e["syllabus_verification_status"] == "pdf_text_extracted" for e in eps)

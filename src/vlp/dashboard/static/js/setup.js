@@ -48,6 +48,139 @@ export function bookLine(book) {
     : `${book.label} ✗ not on this PC yet — after creating the series, add it with Add PDF → Textbook`;
 }
 
+function syllabusImportWidget({idPrefix, getScope, seriesKey = "", heading = "Upload / update official syllabus (PDF, image, Excel .xlsx, CSV, JSON, TXT)", onSaved}) {
+  const sylBox = el("div", null, "planner-syllabus-import");
+  sylBox.append(el("strong", heading));
+  const sylInput = document.createElement("input");
+  sylInput.type = "file";
+  sylInput.id = `${idPrefix}-file`;
+  sylInput.accept = ".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.json,.txt,.md";
+  const sylParseBtn = el("button", "Parse syllabus", "btn");
+  sylParseBtn.type = "button";
+  sylParseBtn.id = `${idPrefix}-parse`;
+  const sylStatus = el("p", "", "planner-setup-status");
+  const sylPreview = el("div", null, "planner-syllabus-preview");
+  let parsedSyllabus = null;
+
+  function renderSyllabusPreview() {
+    sylPreview.replaceChildren();
+    if (!parsedSyllabus || !Array.isArray(parsedSyllabus.units)) return;
+    const totalW = parsedSyllabus.units.reduce((acc, u) => acc + (Number(u.weight) || 0), 0);
+    const count = parsedSyllabus.units.reduce((acc, u) => acc + (u.subtopics?.length || 0), 0);
+    const summary = el(
+      "p",
+      `Units: ${parsedSyllabus.units.length} · Sub-topics: ${count} · Total weight: ${Math.round(totalW * 100) / 100}%`,
+      "planner-setup-status",
+    );
+    sylPreview.append(summary);
+    for (const warn of parsedSyllabus.warnings || []) {
+      const wp = el("p", warn, "planner-setup-problem");
+      wp.setAttribute("role", "alert");
+      sylPreview.append(wp);
+    }
+    const list = el("ul", null, "planner-chapter-list");
+    parsedSyllabus.units.forEach((u, ui) => {
+      const li = el("li", null, "planner-chapter");
+      const titleIn = document.createElement("input");
+      titleIn.type = "text";
+      titleIn.value = u.title || "";
+      titleIn.setAttribute("aria-label", `Unit ${ui + 1} title`);
+      titleIn.addEventListener("input", () => { u.title = titleIn.value; });
+      const weightIn = document.createElement("input");
+      weightIn.type = "number";
+      weightIn.step = "0.5";
+      weightIn.style.width = "72px";
+      weightIn.value = String(u.weight ?? 0);
+      weightIn.setAttribute("aria-label", `Unit ${ui + 1} weight`);
+      weightIn.addEventListener("input", () => {
+        u.weight = Number(weightIn.value) || 0;
+        const tw = parsedSyllabus.units.reduce((acc, x) => acc + (Number(x.weight) || 0), 0);
+        summary.textContent = `Units: ${parsedSyllabus.units.length} · Sub-topics: ${count} · Total weight: ${Math.round(tw * 100) / 100}%`;
+      });
+      const subsArea = document.createElement("textarea");
+      subsArea.rows = Math.min(6, Math.max(2, (u.subtopics || []).length));
+      subsArea.style.width = "100%";
+      subsArea.value = (u.subtopics || []).map(st => st.title).join("\n");
+      subsArea.addEventListener("input", () => {
+        u.subtopics = subsArea.value.split("\n").map(t => t.trim()).filter(Boolean)
+          .map((title, si) => ({id: `${u.id || ui + 1}.${si + 1}`, title}));
+      });
+      li.append(titleIn, document.createTextNode(" Weight %: "), weightIn, subsArea);
+      list.append(li);
+    });
+    if (parsedSyllabus.units.length) {
+      const saveBtn = el("button", seriesKey ? "Save syllabus & sync lessons" : "Save syllabus & create/sync series", "btn btn-primary");
+      saveBtn.type = "button";
+      saveBtn.id = `${idPrefix}-save`;
+      saveBtn.addEventListener("click", async () => {
+        saveBtn.disabled = true;
+        sylStatus.textContent = "Saving syllabus and syncing lessons…";
+        try {
+          const scope = getScope();
+          const res = await fetch("/api/syllabus/save", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-VLP-CSRF": csrfToken()},
+            body: JSON.stringify({
+              token: csrfToken(),
+              exam: scope.exam,
+              class: scope.class,
+              paper: scope.paper,
+              subject: scope.subject,
+              language: scope.language,
+              series_key: seriesKey || "",
+              spec: {source: parsedSyllabus.source_name || "syllabus.json", units: parsedSyllabus.units},
+            }),
+          }).then(json);
+          sylStatus.textContent = res.message;
+          onSaved(res.series, res);
+        } catch (err) {
+          sylStatus.textContent = err.message;
+          sylStatus.setAttribute("role", "alert");
+          saveBtn.disabled = false;
+        }
+      });
+      sylPreview.append(list, saveBtn);
+    }
+  }
+
+  sylParseBtn.addEventListener("click", async () => {
+    const file = sylInput.files?.[0];
+    if (!file) {
+      sylStatus.textContent = "Choose a syllabus file first.";
+      return;
+    }
+    sylParseBtn.disabled = true;
+    sylStatus.textContent = `Parsing ${file.name}…`;
+    try {
+      const scope = getScope();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+      const b64 = btoa(binary);
+      parsedSyllabus = await fetch("/api/syllabus/parse", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-VLP-CSRF": csrfToken()},
+        body: JSON.stringify({
+          token: csrfToken(),
+          filename: file.name,
+          content_base64: b64,
+          language: scope.language || "mr",
+        }),
+      }).then(json);
+      const methodTag = parsedSyllabus.extraction_method ? ` (${parsedSyllabus.extraction_method})` : "";
+      sylStatus.textContent = `Parsed ${parsedSyllabus.row_count} sub-topics from ${parsedSyllabus.source_name}${methodTag}. Review below before saving.`;
+      renderSyllabusPreview();
+    } catch (err) {
+      sylStatus.textContent = err.message;
+      sylStatus.setAttribute("role", "alert");
+    } finally {
+      sylParseBtn.disabled = false;
+    }
+  });
+  sylBox.append(sylInput, sylParseBtn, sylStatus, sylPreview);
+  return sylBox;
+}
+
 export function newSeriesPanel(onCreated) {
   const box = el("section", null, "planner-new-series");
   box.id = "planner-new-series-panel";
@@ -116,137 +249,110 @@ export function newSeriesPanel(onCreated) {
     const textbooks = el("div", null, "planner-new-books-box");
     textbooks.append(el("strong", "Textbooks for this subject"), books);
 
-    // Optional format-agnostic syllabus upload (PDF / Excel .xlsx / CSV / JSON / TXT)
-    const sylBox = el("div", null, "planner-syllabus-import");
-    sylBox.append(el("strong", "Official syllabus (optional — PDF, image, Excel .xlsx, CSV, JSON, TXT)"));
-    const sylInput = document.createElement("input");
-    sylInput.type = "file";
-    sylInput.id = "planner-syllabus-file";
-    sylInput.accept = ".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.json,.txt,.md";
-    const sylParseBtn = el("button", "Parse syllabus", "btn");
-    sylParseBtn.type = "button";
-    sylParseBtn.id = "planner-syllabus-parse";
-    const sylStatus = el("p", "", "planner-setup-status");
-    const sylPreview = el("div", null, "planner-syllabus-preview");
-    let parsedSyllabus = null;
-
-    function renderSyllabusPreview() {
-      sylPreview.replaceChildren();
-      if (!parsedSyllabus || !Array.isArray(parsedSyllabus.units)) return;
-      const totalW = parsedSyllabus.units.reduce((acc, u) => acc + (Number(u.weight) || 0), 0);
-      const count = parsedSyllabus.units.reduce((acc, u) => acc + (u.subtopics?.length || 0), 0);
-      const summary = el(
-        "p",
-        `Units: ${parsedSyllabus.units.length} · Sub-topics: ${count} · Total weight: ${Math.round(totalW * 100) / 100}%`,
-        "planner-setup-status",
-      );
-      sylPreview.append(summary);
-      for (const warn of parsedSyllabus.warnings || []) {
-        const wp = el("p", warn, "planner-setup-problem");
-        wp.setAttribute("role", "alert");
-        sylPreview.append(wp);
-      }
-      const list = el("ul", null, "planner-chapter-list");
-      parsedSyllabus.units.forEach((u, ui) => {
-        const li = el("li", null, "planner-chapter");
-        const titleIn = document.createElement("input");
-        titleIn.type = "text";
-        titleIn.value = u.title || "";
-        titleIn.setAttribute("aria-label", `Unit ${ui + 1} title`);
-        titleIn.addEventListener("input", () => { u.title = titleIn.value; });
-        const weightIn = document.createElement("input");
-        weightIn.type = "number";
-        weightIn.step = "0.5";
-        weightIn.style.width = "72px";
-        weightIn.value = String(u.weight ?? 0);
-        weightIn.setAttribute("aria-label", `Unit ${ui + 1} weight`);
-        weightIn.addEventListener("input", () => {
-          u.weight = Number(weightIn.value) || 0;
-          const tw = parsedSyllabus.units.reduce((acc, x) => acc + (Number(x.weight) || 0), 0);
-          summary.textContent = `Units: ${parsedSyllabus.units.length} · Sub-topics: ${count} · Total weight: ${Math.round(tw * 100) / 100}%`;
-        });
-        const subsArea = document.createElement("textarea");
-        subsArea.rows = Math.min(6, Math.max(2, (u.subtopics || []).length));
-        subsArea.style.width = "100%";
-        subsArea.value = (u.subtopics || []).map(st => st.title).join("\n");
-        subsArea.addEventListener("input", () => {
-          u.subtopics = subsArea.value.split("\n").map(t => t.trim()).filter(Boolean)
-            .map((title, si) => ({id: `${u.id || ui + 1}.${si + 1}`, title}));
-        });
-        li.append(titleIn, document.createTextNode(" Weight %: "), weightIn, subsArea);
-        list.append(li);
-      });
-      if (parsedSyllabus.units.length) {
-        const saveBtn = el("button", "Save syllabus & create/sync series", "btn btn-primary");
-        saveBtn.type = "button";
-        saveBtn.id = "planner-syllabus-save";
-        saveBtn.addEventListener("click", async () => {
-          saveBtn.disabled = true;
-          sylStatus.textContent = "Saving syllabus and syncing lessons…";
-          try {
-            const res = await fetch("/api/syllabus/save", {
-              method: "POST",
-              headers: {"Content-Type": "application/json", "X-VLP-CSRF": csrfToken()},
-              body: JSON.stringify({
-                token: csrfToken(),
-                exam: exam.value,
-                class: klass.value,
-                paper: paper.value,
-                subject: subject.value,
-                language: language.value,
-                spec: {source: parsedSyllabus.source_name || "syllabus.json", units: parsedSyllabus.units},
-              }),
-            }).then(json);
-            sylStatus.textContent = res.message;
-            onCreated(res.series, res);
-          } catch (err) {
-            sylStatus.textContent = err.message;
-            sylStatus.setAttribute("role", "alert");
-            saveBtn.disabled = false;
-          }
-        });
-        sylPreview.append(list, saveBtn);
-      }
-    }
-
-    sylParseBtn.addEventListener("click", async () => {
-      const file = sylInput.files?.[0];
-      if (!file) {
-        sylStatus.textContent = "Choose a syllabus file first.";
-        return;
-      }
-      sylParseBtn.disabled = true;
-      sylStatus.textContent = `Parsing ${file.name}…`;
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        let binary = "";
-        for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
-        const b64 = btoa(binary);
-        parsedSyllabus = await fetch("/api/syllabus/parse", {
-          method: "POST",
-          headers: {"Content-Type": "application/json", "X-VLP-CSRF": csrfToken()},
-          body: JSON.stringify({
-            token: csrfToken(),
-            filename: file.name,
-            content_base64: b64,
-            language: language.value,
-          }),
-        }).then(json);
-        const methodTag = parsedSyllabus.extraction_method ? ` (${parsedSyllabus.extraction_method})` : "";
-        sylStatus.textContent = `Parsed ${parsedSyllabus.row_count} sub-topics from ${parsedSyllabus.source_name}${methodTag}. Review below before saving.`;
-        renderSyllabusPreview();
-      } catch (err) {
-        sylStatus.textContent = err.message;
-        sylStatus.setAttribute("role", "alert");
-      } finally {
-        sylParseBtn.disabled = false;
-      }
+    const sylBox = syllabusImportWidget({
+      idPrefix: "planner-syllabus",
+      heading: "Official syllabus (optional — PDF, image, Excel .xlsx, CSV, JSON, TXT)",
+      getScope: () => ({
+        exam: exam.value,
+        class: klass.value,
+        paper: paper.value,
+        subject: subject.value,
+        language: language.value,
+      }),
+      onSaved: (seriesKey, res) => onCreated(seriesKey, res),
     });
-    sylBox.append(sylInput, sylParseBtn, sylStatus, sylPreview);
 
     box.append(examLabel, classLabel, paperLabel, subjectLabel, languageLabel, textbooks, sylBox, create);
   }).catch(error => {
     status.textContent = error.message;
+    status.setAttribute("role", "alert");
+  });
+  return box;
+}
+
+export function syllabusLessonsPanel(series, onSync) {
+  const box = el("section", null, "planner-textbook-lessons");
+  box.id = "planner-syllabus-lessons";
+  box.append(el("h3", "Lessons from the syllabus"));
+  const status = el("p", "Loading official syllabus objectives…", "planner-setup-status");
+  status.setAttribute("role", "status");
+  box.append(status);
+  fetch("/api/setup/syllabus?series=" + encodeURIComponent(series)).then(json).then(data => {
+    const objectives = data.objectives || [];
+    if (data.problem) {
+      const problem = el("p", data.problem, "planner-setup-problem");
+      problem.setAttribute("role", "alert");
+      box.append(problem);
+    }
+    if (!objectives.length) {
+      status.textContent = "No syllabus objectives found for this series yet.";
+    } else {
+      const missing = objectives.filter(item => !item.already);
+      const weightNote = data.subject_weight == null ? "" : ` · Subject weight ${data.subject_weight}%`;
+      status.textContent = missing.length
+        ? `${objectives.length} official syllabus objectives${weightNote} · ${missing.length} not added yet.`
+        : `All ${objectives.length} official syllabus objectives are in this series${weightNote}.`;
+      const list = el("ol", null, "planner-chapter-list");
+      for (const item of objectives) {
+        const row = el("li", null, "planner-chapter");
+        const title = [item.id, item.topic, item.objective]
+          .filter((x, i, a) => x && a.indexOf(x) === i)
+          .join(" · ");
+        row.append(el("strong", title));
+        const notes = [
+          item.already ? "added" : "not added yet",
+          item.weight != null ? `${item.weight}%` : (item.unit_weight != null ? `unit ${item.unit_weight}%` : ""),
+          item.episodes?.length ? item.episodes.join(", ") : "",
+          item.source ? item.source : "",
+        ].filter(Boolean);
+        if (notes.length) row.append(el("small", " · " + notes.join(" · "), "planner-chapter-note"));
+        list.append(row);
+      }
+      box.append(list);
+      const syncBtn = el(
+        "button",
+        missing.length ? `Sync ${missing.length} missing syllabus lesson(s)` : "Sync lessons from syllabus",
+        "btn btn-primary",
+      );
+      syncBtn.type = "button";
+      syncBtn.id = "planner-sync-syllabus";
+      syncBtn.addEventListener("click", () => {
+        syncBtn.disabled = true;
+        status.textContent = "Syncing lessons from official syllabus…";
+        onSync();
+      });
+      box.append(syncBtn);
+    }
+    if (data.scope?.exam && data.scope?.class && data.scope?.paper && data.scope?.subject) {
+      box.append(syllabusImportWidget({
+        idPrefix: "planner-existing-syllabus",
+        seriesKey: series,
+        heading: objectives.length
+          ? "Update official syllabus (PDF, image, Excel .xlsx, CSV, JSON, TXT)"
+          : "Upload official syllabus (PDF, image, Excel .xlsx, CSV, JSON, TXT)",
+        getScope: () => data.scope,
+        onSaved: () => onSync(),
+      }));
+    }
+    if (data.official_links?.length) {
+      const refs = el("div", null, "planner-syllabus-note");
+      refs.append(el("strong", "Official exam syllabus references"));
+      refs.append(el("p", "Official syllabi can change — verify against these official sites when updating:"));
+      const linksList = el("ul");
+      for (const url of data.official_links) {
+        const li = el("li");
+        const a = el("a", url);
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        li.append(a);
+        linksList.append(li);
+      }
+      refs.append(linksList);
+      box.append(refs);
+    }
+  }).catch(error => {
+    status.textContent = error.message || "Could not load the official syllabus.";
     status.setAttribute("role", "alert");
   });
   return box;
@@ -327,8 +433,8 @@ export function lessonsPanel(series, onAdd) {
   return box;
 }
 
-// The first step of the Planner, in order: New series, Lessons from the textbook, then Make videos below.
-export function startHere({series = "", lessonCount = 0, onCreated, onAdd, openLessons = false, syllabusSubtopics = 0}) {
+// The first step of the Planner, in order: New series, Lessons from the syllabus, then Make videos below.
+export function startHere({series = "", lessonCount = 0, onCreated, onSyncSyllabus, openLessons = false, syllabusSubtopics = 0}) {
   const section = el("section", null, "planner-setup");
   section.id = "planner-setup";
   section.append(el("h2", "Start here"));
@@ -337,9 +443,7 @@ export function startHere({series = "", lessonCount = 0, onCreated, onAdd, openL
     syllabusSubtopics
       ? "Series: created automatically from the sources folder, with one lesson per syllabus sub-topic."
       : "New series: choose the exam, class, paper and subject.",
-    syllabusSubtopics
-      ? "Lessons from the textbook: optional. Textbook chapters are only examples for the syllabus lessons."
-      : "Lessons from the textbook: tick the chapters you want as lessons.",
+    "Lessons from the syllabus: review and sync lessons from the exam's official syllabus (check official site links for updates).",
     "Make videos: select lessons below and press Make videos for selected lessons.",
   ]) steps.append(el("li", step));
   section.append(steps);
@@ -359,17 +463,17 @@ export function startHere({series = "", lessonCount = 0, onCreated, onAdd, openL
     panel.replaceChildren();
     if (wasOpen) return;
     open.setAttribute("aria-expanded", "true");
-    panel.append(which === "new" ? newSeriesPanel(onCreated) : lessonsPanel(series, onAdd));
+    panel.append(which === "new" ? newSeriesPanel(onCreated) : syllabusLessonsPanel(series, onSyncSyllabus));
   };
   newButton.addEventListener("click", () => show("new"));
   if (series) {
-    lessonsButton = el("button", "Lessons from the textbook", "btn btn-primary");
+    lessonsButton = el("button", "Lessons from the syllabus", "btn btn-primary");
     lessonsButton.type = "button";
     lessonsButton.id = "planner-find-lessons";
     lessonsButton.setAttribute("aria-expanded", "false");
     lessonsButton.addEventListener("click", () => show("lessons"));
     buttons.append(lessonsButton);
-    if (!lessonCount) section.append(el("p", "This series has no lessons yet. Press Lessons from the textbook.",
+    if (!lessonCount) section.append(el("p", "This series has no lessons yet. Press Lessons from the syllabus.",
       "planner-setup-hint"));
     else if (syllabusSubtopics) section.append(el("p",
       "This series has one lesson for each of the " + syllabusSubtopics + " official syllabus sub-topics.",

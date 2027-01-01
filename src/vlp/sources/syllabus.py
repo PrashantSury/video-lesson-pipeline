@@ -383,6 +383,94 @@ def save_syllabus_json(path: Path, raw_spec: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+_PDF_SYLLABUS_CACHE: dict[tuple[str, int, int], list[Row]] = {}
+_MAX_AUTO_PDF_PAGES = 12
+_TOC_DOTS_RE = re.compile(r"\.{5,}")
+
+
+def _rows_from_pdf_syllabus(path: Path) -> list[Row]:
+    """Extract high-confidence syllabus rows from a subject-syllabus PDF text layer.
+
+    Exam-agnostic and intentionally strict: never auto-populates episodes from multi-page
+    information bulletins, prose guidelines, tables of contents, or PDFs with duplicate IDs.
+    No OCR or AI is invoked.
+    """
+    from vlp.sources.syllabus_import import _parse_tabular_unit_text
+
+    stat = path.stat()
+    cache_key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    cached = _PDF_SYLLABUS_CACHE.get(cache_key)
+    if cached is not None:
+        return deepcopy(cached)
+
+    def _reject() -> list[Row]:
+        _PDF_SYLLABUS_CACHE[cache_key] = []
+        return []
+
+    try:
+        import pymupdf  # type: ignore[import-untyped]
+
+        with pymupdf.open(path) as doc:
+            if doc.page_count == 0 or doc.page_count > _MAX_AUTO_PDF_PAGES:
+                return _reject()
+            full_text = "\n".join(str(page.get_text("text") or "") for page in doc)
+    except (OSError, ValueError, RuntimeError):
+        return _reject()
+
+    compact = re.sub(r"[\s|0-9]+|page", "", full_text, flags=re.I)
+    if len(compact) < 30:
+        return _reject()
+
+    rows: list[Row] = []
+    # Prefer strict tabular syllabus tables whose unit weights sum to ~100%.
+    tabular_units = _parse_tabular_unit_text(full_text)
+    if tabular_units:
+        weight_total = sum(float(u.get("weight") or 0.0) for u in tabular_units)
+        if not (99.0 <= weight_total <= 101.0):
+            return _reject()
+        if any(float(u.get("weight") or 0.0) <= 0.0 for u in tabular_units):
+            return _reject()
+        spec = normalize_syllabus_spec({"source": path.name, "units": tabular_units}, default_source=path.name)
+        rows = _rows_from_registered_syllabus(spec, local_source_present=True)
+    else:
+        # Otherwise accept only strictly formatted numbered objectives without TOC dot leaders.
+        try:
+            extracted = extract(full_text)
+        except LessonError:
+            return _reject()
+        if len(extracted) < 2:
+            return _reject()
+        for r in extracted:
+            r.setdefault("source", path.name)
+            r.setdefault("requires", [])
+            r.setdefault("lessons", {})
+            r.setdefault("episode_id", subtopic_episode_id(str(r["id"])))
+            r.setdefault("textbook_role", "examples_only")
+            r.setdefault(
+                "weight_source",
+                "official_subtopic" if r.get("weight") is not None else "unit_only",
+            )
+        rows = extracted
+
+    # Reject TOC lines, empty/blank IDs, and any duplicate episode IDs.
+    if not rows:
+        return _reject()
+    seen_ep_ids: set[str] = set()
+    for r in rows:
+        ep_id = str(r.get("episode_id") or "").strip()
+        if not ep_id or ep_id == "st-" or ep_id in seen_ep_ids:
+            return _reject()
+        if _TOC_DOTS_RE.search(str(r.get("topic") or "")) or _TOC_DOTS_RE.search(str(r.get("objective") or "")):
+            return _reject()
+        seen_ep_ids.add(ep_id)
+        r["discovered_from_sources"] = True
+        r["local_source_present"] = True
+        r["verification_status"] = "pdf_text_extracted"
+
+    _PDF_SYLLABUS_CACHE[cache_key] = deepcopy(rows)
+    return rows
+
+
 def official_syllabus_rows(
     exam: str,
     klass: str,
@@ -392,10 +480,11 @@ def official_syllabus_rows(
 ) -> list[Row]:
     """Read official syllabus sub-topics from sources/.../syllabus/ or the registered catalog.
 
-    Exam-agnostic: checks local structured files (syllabus.json / *.json, *.txt, *.md) in the
-    subject's syllabus/ folder first, then falls back to OFFICIAL_SYLLABI when the local syllabus
-    is a scanned PDF. Distinguishes registered catalog objectives ('registered_only') from
-    objectives backed by an actual local official syllabus file ('verified_local_source').
+    Exam-agnostic priority:
+      1. Local structured JSON (``syllabus.json`` / ``*.json``)
+      2. Local structured text (``*.txt`` / ``*.md``, excluding ``README.md``)
+      3. Local selectable-text PDF (``*.pdf``, no OCR/AI)
+      4. Registered catalog fallback (``OFFICIAL_SYLLABI``, for scanned PDFs)
     """
     subject_dir = (
         sources_root / exam / klass / paper / subject
@@ -441,6 +530,14 @@ def official_syllabus_rows(
                             "official_subtopic" if r.get("weight") is not None else "unit_only",
                         )
                     return extracted
+        for candidate in sorted(syl_dir.glob("*.pdf")):
+            if candidate.is_file() and not candidate.is_symlink():
+                try:
+                    pdf_rows = _rows_from_pdf_syllabus(candidate)
+                except (OSError, ValueError, LessonError):
+                    continue
+                if pdf_rows:
+                    return pdf_rows
 
     spec = OFFICIAL_SYLLABI.get((exam, klass, paper, subject))
     if spec is not None:
@@ -466,18 +563,28 @@ def syllabus_episodes_for_scope(
     sources_root: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Build one episode entry per official syllabus sub-topic (textbook chapters are examples only)."""
+    from collections import Counter
+
     rows = official_syllabus_rows(exam, klass, paper, subject, sources_root=sources_root)
+    sub_counts = Counter(" ".join(str(r["objective"]).split()).casefold() for r in rows)
     episodes: list[dict[str, Any]] = []
     for r in rows:
+        obj = str(r["objective"])
+        unit = str(r["topic"])
+        norm_obj = " ".join(obj.split()).casefold()
+        if sub_counts[norm_obj] > 1 and unit and unit.casefold() != norm_obj:
+            topic_label = f"{r['id']} {unit} — {obj}"
+        else:
+            topic_label = f"{r['id']} {obj}"
         entry: dict[str, Any] = {
             "id": str(r["episode_id"]),
             "syllabus_objective_id": str(r["id"]),
-            "unit": str(r["topic"]),
+            "unit": unit,
             "unit_weight": float(r.get("unit_weight") or r.get("weight") or 0.0),
             "weight": float(r["weight"]) if r.get("weight") is not None else None,
             "weight_source": str(r.get("weight_source") or "unit_only"),
-            "topic": f"{r['id']} {r['objective']}",
-            "subtopic": str(r["objective"]),
+            "topic": topic_label,
+            "subtopic": obj,
             "textbook_role": "examples_only",
             "syllabus_source": str(r.get("source") or ""),
             "syllabus_verification_status": str(r.get("verification_status") or "registered_only"),

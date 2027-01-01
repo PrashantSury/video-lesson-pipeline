@@ -219,6 +219,117 @@ def _run_local_ocr(png_bytes: bytes, ocr_lang: str) -> tuple[str, str]:
 
 _LOOSE_UNIT_RE = re.compile(r"^\s*(\d+)\s*[.)]\s+(.+)$")
 _LOOSE_SUB_RE = re.compile(r"^\s*(\d+(?:\.\d+)+)\s*[.)]?\s+(.+)$")
+_STANDALONE_NUM_RE = re.compile(r"^\s*(\d+)\s*[.)]\s*$")
+_STANDALONE_PCT_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*%\s*$")
+_PAGE_FOOTER_RE = re.compile(r"^\s*(?:\d+\s*\|\s*(?:p\s*a\s*g\s*e|page)|page\s+\d+(?:\s+of\s+\d+)?)\s*$", re.I)
+_TABLE_HEADER_TOKENS = {
+    "sr. no.", "sr.no.", "sr no", "sr no.", "s. no.", "s.no.", "no.",
+    "unit", "units", "unit name", "topic", "topics",
+    "sub unit", "sub units", "sub-unit", "sub-units", "subunit", "subunits",
+    "subtopic", "subtopics", "sub-topic", "sub-topics",
+    "weightage", "weight", "weightage (%)", "marks", "%",
+}
+
+
+def _parse_tabular_unit_text(text: str) -> list[dict[str, Any]]:
+    """Parse sequential table-extracted PDF text with standalone unit numbers and % weights.
+
+    Handles layouts such as::
+
+        Sr. No. / Unit / Sub Units / Weightage
+        1.
+        Letters of Alphabets
+        1. First sub-unit
+        2. Second sub-unit
+        04%
+
+    Exam-agnostic: relies only on structural cues (header keywords, standalone unit numbers,
+    numbered sub-units, and trailing percentage weights).
+    """
+    raw_lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not raw_lines:
+        return []
+
+    has_header = any(line.lower() in _TABLE_HEADER_TOKENS for line in raw_lines[:30])
+    pct_count = sum(1 for line in raw_lines if _STANDALONE_PCT_RE.match(line))
+    standalone_num_count = sum(1 for line in raw_lines if _STANDALONE_NUM_RE.match(line))
+    if not (has_header or (pct_count >= 2 and standalone_num_count >= 2)):
+        return []
+
+    units_list: list[dict[str, Any]] = []
+    current_unit: dict[str, Any] | None = None
+    reading_unit_title = False
+    unit_title_parts: list[str] = []
+    current_sub: dict[str, Any] | None = None
+
+    def _flush_unit() -> None:
+        nonlocal current_unit, reading_unit_title, unit_title_parts, current_sub
+        if current_unit is not None:
+            if unit_title_parts and not current_unit["title"]:
+                current_unit["title"] = re.sub(r"\s+", " ", " ".join(unit_title_parts)).strip()
+            if current_sub is not None:
+                current_sub["title"] = re.sub(r"\s+", " ", current_sub["title"]).strip()
+            if current_unit["title"] and current_unit["subtopics"]:
+                units_list.append(current_unit)
+        current_unit = None
+        reading_unit_title = False
+        unit_title_parts = []
+        current_sub = None
+
+    for line in raw_lines:
+        if _PAGE_FOOTER_RE.match(line) or line.lower() in _TABLE_HEADER_TOKENS:
+            continue
+
+        m_pct = _STANDALONE_PCT_RE.match(line)
+        if m_pct and current_unit is not None:
+            current_unit["weight"] = float(m_pct.group(1))
+            _flush_unit()
+            continue
+
+        m_unit_num = _STANDALONE_NUM_RE.match(line)
+        if m_unit_num:
+            _flush_unit()
+            current_unit = {"id": m_unit_num.group(1), "title": "", "weight": 0.0, "subtopics": []}
+            reading_unit_title = True
+            unit_title_parts = []
+            continue
+
+        if current_unit is None:
+            continue
+
+        m_dotted = _LOOSE_SUB_RE.match(line)
+        if m_dotted:
+            if reading_unit_title and unit_title_parts:
+                current_unit["title"] = re.sub(r"\s+", " ", " ".join(unit_title_parts)).strip()
+                reading_unit_title = False
+            if current_sub is not None:
+                current_sub["title"] = re.sub(r"\s+", " ", current_sub["title"]).strip()
+            current_sub = {"id": m_dotted.group(1), "title": m_dotted.group(2).strip()}
+            current_unit["subtopics"].append(current_sub)
+            continue
+
+        m_item = _LOOSE_UNIT_RE.match(line)
+        if m_item:
+            if reading_unit_title and unit_title_parts:
+                current_unit["title"] = re.sub(r"\s+", " ", " ".join(unit_title_parts)).strip()
+                reading_unit_title = False
+            if current_sub is not None:
+                current_sub["title"] = re.sub(r"\s+", " ", current_sub["title"]).strip()
+            st_num = m_item.group(1)
+            st_id = f"{current_unit['id']}.{st_num}"
+            current_sub = {"id": st_id, "title": m_item.group(2).strip()}
+            current_unit["subtopics"].append(current_sub)
+            continue
+
+        if reading_unit_title:
+            unit_title_parts.append(line)
+        elif current_sub is not None:
+            current_sub["title"] = f"{current_sub['title']} {line}".strip()
+
+    _flush_unit()
+    if len(units_list) >= 2 and all(u["subtopics"] for u in units_list):
+        return units_list
+    return []
 
 
 def _draft_units_from_text(text: str) -> list[dict[str, Any]]:
@@ -232,6 +343,10 @@ def _draft_units_from_text(text: str) -> list[dict[str, Any]]:
             return units
     except LessonError:
         pass
+
+    tabular_units = _parse_tabular_unit_text(text)
+    if tabular_units:
+        return tabular_units
 
     units_list: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None

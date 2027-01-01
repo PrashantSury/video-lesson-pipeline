@@ -11,7 +11,7 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
-from vlp.config import Project
+from vlp.config import Project, parse_yaml
 from vlp.dashboard.generation_jobs import GenerationStore
 from vlp.dashboard.inputs import record_topic_edit, resume_selection, topic_edits, unchanged_since
 from vlp.dashboard.lesson_form import (
@@ -34,6 +34,7 @@ from vlp.lessons.lesson import Lesson, LessonError
 from vlp.manifest import StateStore
 from vlp.orchestrator.checkpoints import WorkflowError, WorkflowStore
 from vlp.util import atomic_write_bytes, atomic_write_json
+from vlp.yaml_cache import load_yaml_cached
 
 # Codes that mean "a person must add or finish the lesson". Continue can only help once that is done.
 _CONTENT_CODES = ("DRAFT", "MISSING_LESSON")
@@ -243,7 +244,7 @@ class Plan:
         if not IDENT.fullmatch(s.name) or not s.out_dir.resolve().is_relative_to(project.output_dir.resolve()):
             raise ValueError("Invalid series name.")
         self.source = s.path.read_bytes()
-        if yaml.safe_load(self.source) != s.data:
+        if parse_yaml(self.source) != s.data:
             raise ValueError("Series changed. Refresh the planner.")
         self.path = s.path.relative_to(project.root).as_posix()
         self.order = s.out_dir / "planner-order.json"
@@ -266,6 +267,8 @@ class Plan:
         active = {
             episode: (status, run) for episode, (status, run) in latest_runs.items()
             if status not in ("failed", "ready_for_review", "skipped")
+            # A run pins its provider. Regeneration must use the current series voice.
+            and not (status == "needs_input" and reasons.get(episode) == "TTS_REQUIRED")
         }
         latest_jobs = {episode: status for episode, (status, _) in latest_runs.items()}
         edits = topic_edits(s)
@@ -1015,6 +1018,14 @@ class Plan:
             self._append_records(chapter_rows)
             self.result = {"message": f"Added {len(chapter_rows)} lesson{'s' if len(chapter_rows) != 1 else ''} "
                                       "from the textbook."}
+        elif action == "sync_syllabus":
+            from vlp.dashboard.series_setup import sync_series_syllabus_episodes
+
+            notes = sync_series_syllabus_episodes(Project(self.project_root), self.key)
+            self.result = {
+                "message": " ".join(notes) if notes else "All official syllabus lessons are already up to date.",
+                "notes": notes,
+            }
         else:
             raise ValueError("Invalid queue action.")
         return ""
@@ -1191,7 +1202,7 @@ class Plan:
                 series_catalog.append(_series_hierarchy(key, self.series.data, active=True))
                 continue
             try:
-                raw = yaml.safe_load((folder / f"{key}.yaml").read_bytes())
+                raw = load_yaml_cached(folder / f"{key}.yaml")
                 parsed = raw if isinstance(raw, dict) else None
             except (OSError, yaml.YAMLError, ValueError, TypeError):
                 parsed = None

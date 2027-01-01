@@ -1,0 +1,401 @@
+name: msce-scholarship-class-4-paper-2-intelligence
+language: mr
+audience: Class 4 students preparing for MSCE Scholarship (Std 4 PSE / Std 7 UPS;
+  Std 5 PUP / Std 8 PSS) (Intelligence)
+style:
+  qa:
+    duration_min: 180
+    duration_max: 420
+sources:
+  exam: msce-scholarship
+  class: class-4
+  paper: paper-2
+  subject: intelligence
+episodes:
+- id: st-1-1
+  syllabus_objective_id: '1.1'
+  unit: आकलन
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: '1.1 सूचनापालन : जोडाक्षरे, शब्द, अक्षर'
+  subtopic: 'सूचनापालन : जोडाक्षरे, शब्द, अक्षर'
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-2
+  syllabus_objective_id: '1.2'
+  unit: आकलन
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.2 संख्यामालिका
+  subtopic: संख्यामालिका
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-1-3
+  syllabus_objective_id: '1.3'
+  unit: आकलन
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.3 आकलन — इंग्रजी अक्षरमाला
+  subtopic: इंग्रजी अक्षरमाला
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-2-1
+  syllabus_objective_id: '2.1'
+  unit: वर्गीकरण
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.1 वर्गीकरण — शब्दसंग्रह
+  subtopic: शब्दसंग्रह
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-2-2
+  syllabus_objective_id: '2.2'
+  unit: वर्गीकरण
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.2 वर्गीकरण — आकृत्या
+  subtopic: आकृत्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-2-3
+  syllabus_objective_id: '2.3'
+  unit: वर्गीकरण
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.3 वर्गीकरण — संख्या
+  subtopic: संख्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-2-4
+  syllabus_objective_id: '2.4'
+  unit: वर्गीकरण
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.4 वर्गीकरण — इंग्रजी अक्षरमाला
+  subtopic: इंग्रजी अक्षरमाला
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-3-1
+  syllabus_objective_id: '3.1'
+  unit: समसंबंध
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.1 समसंबंध — शब्दसंग्रह
+  subtopic: शब्दसंग्रह
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-3-2
+  syllabus_objective_id: '3.2'
+  unit: समसंबंध
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.2 समसंबंध — आकृत्या
+  subtopic: आकृत्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-3-3
+  syllabus_objective_id: '3.3'
+  unit: समसंबंध
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.3 समसंबंध — संख्या
+  subtopic: संख्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-3-4
+  syllabus_objective_id: '3.4'
+  unit: समसंबंध
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.4 समसंबंध — इंग्रजी अक्षरमाला
+  subtopic: इंग्रजी अक्षरमाला
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-1
+  syllabus_objective_id: '4.1'
+  unit: क्रम ओळखणे
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.1 क्रम ओळखणे — संख्या
+  subtopic: संख्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-2
+  syllabus_objective_id: '4.2'
+  unit: क्रम ओळखणे
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.2 आकृत्यांची मालिका
+  subtopic: आकृत्यांची मालिका
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-3
+  syllabus_objective_id: '4.3'
+  unit: क्रम ओळखणे
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.3 चिन्हांची मालिका
+  subtopic: चिन्हांची मालिका
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-4-4
+  syllabus_objective_id: '4.4'
+  unit: क्रम ओळखणे
+  unit_weight: 10.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.4 चुकीचे पद ओळखणे (संख्या)
+  subtopic: चुकीचे पद ओळखणे (संख्या)
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-5-1
+  syllabus_objective_id: '5.1'
+  unit: गटाशी जुळणारे पद
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.1 गटाशी जुळणारे पद — शब्दसंग्रह
+  subtopic: शब्दसंग्रह
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-5-2
+  syllabus_objective_id: '5.2'
+  unit: गटाशी जुळणारे पद
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.2 गटाशी जुळणारे पद — आकृत्या
+  subtopic: आकृत्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-5-3
+  syllabus_objective_id: '5.3'
+  unit: गटाशी जुळणारे पद
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.3 गटाशी जुळणारे पद — संख्या
+  subtopic: संख्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-5-4
+  syllabus_objective_id: '5.4'
+  unit: गटाशी जुळणारे पद
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.4 गटाशी जुळणारे पद — इंग्रजी अक्षरमाला
+  subtopic: इंग्रजी अक्षरमाला
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-1
+  syllabus_objective_id: '6.1'
+  unit: जलप्रतिबिंब
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.1 जलप्रतिबिंब — आकृत्या
+  subtopic: आकृत्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-2
+  syllabus_objective_id: '6.2'
+  unit: जलप्रतिबिंब
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.2 जलप्रतिबिंब — अंक
+  subtopic: अंक
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-6-3
+  syllabus_objective_id: '6.3'
+  unit: जलप्रतिबिंब
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.3 जलप्रतिबिंब — अक्षरे
+  subtopic: अक्षरे
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-7-1
+  syllabus_objective_id: '7.1'
+  unit: आरशातील प्रतिमा
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.1 आरशातील प्रतिमा — आकृत्या
+  subtopic: आकृत्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-7-2
+  syllabus_objective_id: '7.2'
+  unit: आरशातील प्रतिमा
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.2 आरशातील प्रतिमा — अंक
+  subtopic: अंक
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-7-3
+  syllabus_objective_id: '7.3'
+  unit: आरशातील प्रतिमा
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.3 आरशातील प्रतिमा — अक्षरे
+  subtopic: अक्षरे
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-8-1
+  syllabus_objective_id: '8.1'
+  unit: समान पद ओळखणे
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 8.1 समान पद ओळखणे — आकृत्या
+  subtopic: आकृत्या
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-9-1
+  syllabus_objective_id: '9.1'
+  unit: तर्कसंगती व अनुमान
+  unit_weight: 14.0
+  weight: null
+  weight_source: unit_only
+  topic: '9.1 भाषिक : वय, तुलना, नावात बदल, नाती.'
+  subtopic: 'भाषिक : वय, तुलना, नावात बदल, नाती.'
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-9-2
+  syllabus_objective_id: '9.2'
+  unit: तर्कसंगती व अनुमान
+  unit_weight: 14.0
+  weight: null
+  weight_source: unit_only
+  topic: '9.2 अभाषिक : आकृत्या मोजणे - त्रिकोण, चौकोन, चौरस, आयत, रेषाखंड, कोन, घनाकृती
+    ठोकळे इत्यादी.'
+  subtopic: 'अभाषिक : आकृत्या मोजणे - त्रिकोण, चौकोन, चौरस, आयत, रेषाखंड, कोन, घनाकृती
+    ठोकळे इत्यादी.'
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-10-1
+  syllabus_objective_id: '10.1'
+  unit: कूटप्रश्न
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 10.1 रांगेतील स्थान
+  subtopic: रांगेतील स्थान
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-10-2
+  syllabus_objective_id: '10.2'
+  unit: कूटप्रश्न
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 10.2 दिशा
+  subtopic: दिशा
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-10-3
+  syllabus_objective_id: '10.3'
+  unit: कूटप्रश्न
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 10.3 दिनदर्शिका
+  subtopic: दिनदर्शिका
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-10-4
+  syllabus_objective_id: '10.4'
+  unit: कूटप्रश्न
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 10.4 वेन आकृती
+  subtopic: वेन आकृती
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-10-5
+  syllabus_objective_id: '10.5'
+  unit: कूटप्रश्न
+  unit_weight: 18.0
+  weight: null
+  weight_source: unit_only
+  topic: 10.5 चौरस, वर्तुळ, त्रिकोण इत्यादी आकृत्यांमधील संख्या.
+  subtopic: चौरस, वर्तुळ, त्रिकोण इत्यादी आकृत्यांमधील संख्या.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-11-1
+  syllabus_objective_id: '11.1'
+  unit: सांकेतिक भाषा
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 11.1 शब्द, संख्या, चिन्हे यांचा परस्पर वापर
+  subtopic: शब्द, संख्या, चिन्हे यांचा परस्पर वापर
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source
+- id: st-12-1
+  syllabus_objective_id: '12.1'
+  unit: विशेष प्रश्न
+  unit_weight: 2.0
+  weight: null
+  weight_source: unit_only
+  topic: 12.1 भावनिक व सामाजिक बुध्दिमत्ता
+  subtopic: भावनिक व सामाजिक बुध्दिमत्ता
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
+  syllabus_verification_status: verified_local_source

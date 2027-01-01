@@ -1,0 +1,421 @@
+name: msce-scholarship-class-4-paper-2-english
+language: en
+audience: Class 4 students preparing for MSCE Scholarship (Std 4 PSE / Std 7 UPS;
+  Std 5 PUP / Std 8 PSS) (English)
+style:
+  qa:
+    duration_min: 180
+    duration_max: 420
+sources:
+  exam: msce-scholarship
+  class: class-4
+  paper: paper-2
+  subject: english
+episodes:
+- id: st-1-1
+  syllabus_objective_id: '1.1'
+  unit: Letters of Alphabets
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.1 Associating the name of a letter with its sound.
+  subtopic: Associating the name of a letter with its sound.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-1-2
+  syllabus_objective_id: '1.2'
+  unit: Letters of Alphabets
+  unit_weight: 4.0
+  weight: null
+  weight_source: unit_only
+  topic: 1.2 Formation of words using given alphabets.
+  subtopic: Formation of words using given alphabets.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-1
+  syllabus_objective_id: '2.1'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.1 Correlating words with pictures (action words, describing words)
+  subtopic: Correlating words with pictures (action words, describing words)
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-2
+  syllabus_objective_id: '2.2'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.2 Rhyming words
+  subtopic: Rhyming words
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-3
+  syllabus_objective_id: '2.3'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.3 Opposite words
+  subtopic: Opposite words
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-4
+  syllabus_objective_id: '2.4'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.4 Word register
+  subtopic: Word register
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-5
+  syllabus_objective_id: '2.5'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.5 Finding small words from the given bigger word.
+  subtopic: Finding small words from the given bigger word.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-6
+  syllabus_objective_id: '2.6'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.6 Contracted Forms
+  subtopic: Contracted Forms
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-7
+  syllabus_objective_id: '2.7'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.7 Dictionary Skills
+  subtopic: Dictionary Skills
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-8
+  syllabus_objective_id: '2.8'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.8 Parts of human body, plants, animals.
+  subtopic: Parts of human body, plants, animals.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-9
+  syllabus_objective_id: '2.9'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.9 Names of birds and animals, their living places and sounds.
+  subtopic: Names of birds and animals, their living places and sounds.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-10
+  syllabus_objective_id: '2.10'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.10 Comparisons (as.... as....)
+  subtopic: Comparisons (as.... as....)
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-2-11
+  syllabus_objective_id: '2.11'
+  unit: Vocabulary
+  unit_weight: 28.0
+  weight: null
+  weight_source: unit_only
+  topic: 2.11 Names of colours, things, shapes, vegetables, fruits, games.
+  subtopic: Names of colours, things, shapes, vegetables, fruits, games.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-1
+  syllabus_objective_id: '3.1'
+  unit: Punctuation Marks
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.1 Capitalization
+  subtopic: Capitalization
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-2
+  syllabus_objective_id: '3.2'
+  unit: Punctuation Marks
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.2 Comma
+  subtopic: Comma
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-3
+  syllabus_objective_id: '3.3'
+  unit: Punctuation Marks
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.3 Full stop
+  subtopic: Full stop
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-4
+  syllabus_objective_id: '3.4'
+  unit: Punctuation Marks
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.4 Question Mark
+  subtopic: Question Mark
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-5
+  syllabus_objective_id: '3.5'
+  unit: Punctuation Marks
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.5 Apostrophe
+  subtopic: Apostrophe
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-3-6
+  syllabus_objective_id: '3.6'
+  unit: Punctuation Marks
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 3.6 Exclamation mark
+  subtopic: Exclamation mark
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-4-1
+  syllabus_objective_id: '4.1'
+  unit: Numerical Information
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.1 Days of the week.
+  subtopic: Days of the week.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-4-2
+  syllabus_objective_id: '4.2'
+  unit: Numerical Information
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.2 Months of the year.
+  subtopic: Months of the year.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-4-3
+  syllabus_objective_id: '4.3'
+  unit: Numerical Information
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.3 Cardinal, Ordinal numbers.
+  subtopic: Cardinal, Ordinal numbers.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-4-4
+  syllabus_objective_id: '4.4'
+  unit: Numerical Information
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 4.4 Showing the directions and subdirections, Map reading.
+  subtopic: Showing the directions and subdirections, Map reading.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-1
+  syllabus_objective_id: '5.1'
+  unit: Creative Thinking
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.1 Writing familiar / related words with the given clues or pictures.
+  subtopic: Writing familiar / related words with the given clues or pictures.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-2
+  syllabus_objective_id: '5.2'
+  unit: Creative Thinking
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.2 Mottos, Messages.
+  subtopic: Mottos, Messages.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-3
+  syllabus_objective_id: '5.3'
+  unit: Creative Thinking
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.3 Solving puzzles with the given clues.
+  subtopic: Solving puzzles with the given clues.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-5-4
+  syllabus_objective_id: '5.4'
+  unit: Creative Thinking
+  unit_weight: 12.0
+  weight: null
+  weight_source: unit_only
+  topic: 5.4 Solving riddles with the given clues.
+  subtopic: Solving riddles with the given clues.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-6-1
+  syllabus_objective_id: '6.1'
+  unit: Stock Expressions
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.1 Greetings.
+  subtopic: Greetings.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-6-2
+  syllabus_objective_id: '6.2'
+  unit: Stock Expressions
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 6.2 Correlation between instructions, expressions and pictures.
+  subtopic: Correlation between instructions, expressions and pictures.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-1
+  syllabus_objective_id: '7.1'
+  unit: Grammar
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.1 Nouns
+  subtopic: Nouns
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-2
+  syllabus_objective_id: '7.2'
+  unit: Grammar
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.2 Pronouns
+  subtopic: Pronouns
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-3
+  syllabus_objective_id: '7.3'
+  unit: Grammar
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.3 Adverbs
+  subtopic: Adverbs
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-4
+  syllabus_objective_id: '7.4'
+  unit: Grammar
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.4 Prepositions
+  subtopic: Prepositions
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-5
+  syllabus_objective_id: '7.5'
+  unit: Grammar
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.5 Articles
+  subtopic: Articles
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-6
+  syllabus_objective_id: '7.6'
+  unit: Grammar
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.6 Tenses (Simple Present, Simple Past, Simple Future)
+  subtopic: Tenses (Simple Present, Simple Past, Simple Future)
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-7-7
+  syllabus_objective_id: '7.7'
+  unit: Grammar
+  unit_weight: 16.0
+  weight: null
+  weight_source: unit_only
+  topic: 7.7 Singular and Plural.
+  subtopic: Singular and Plural.
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
+- id: st-8-1
+  syllabus_objective_id: '8.1'
+  unit: Comprehension
+  unit_weight: 8.0
+  weight: null
+  weight_source: unit_only
+  topic: 8.1 Prose (Upto 20 words)
+  subtopic: Prose (Upto 20 words)
+  textbook_role: examples_only
+  syllabus_source: pse-std4-marathi-medium-english-third-language-syllabus.pdf
+  syllabus_verification_status: pdf_text_extracted
