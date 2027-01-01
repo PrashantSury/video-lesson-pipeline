@@ -558,7 +558,26 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         render_note = "Rendering voiceover and slides…"
     else:
         render_state = "pending"
-        render_note = "Ready to render" if missing_count == 0 else f"{missing_count} explanation field(s) still missing"
+        if missing_count > 0:
+            render_note = f"{missing_count} explanation field(s) still missing"
+        else:
+            try:
+                elig = check_video_production_eligibility(project, series_key, episode_id)
+            except PrepWorkspaceError:
+                elig = {"eligible": True, "block_reasons": []}
+            if elig.get("eligible"):
+                render_note = "Ready to render"
+            else:
+                reasons = [str(r) for r in (elig.get("block_reasons") or []) if r]
+                render_state = "attention"
+                if any("answer_verification" in r for r in reasons):
+                    render_note = (
+                        "MCQ answer needs verification (official key or human check in Lesson Prep) before rendering"
+                    )
+                elif reasons:
+                    render_note = f"Blocked before render: {reasons[0]}"
+                else:
+                    render_note = "Lesson is not yet eligible to render — check Lesson Prep"
 
     if active or blocked:
         qa_passed = False
