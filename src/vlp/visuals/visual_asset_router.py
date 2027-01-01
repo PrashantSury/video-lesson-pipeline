@@ -29,7 +29,7 @@ from typing import Any
 
 from vlp.figures import image_mapping
 from vlp.lessons.teaching_styles import DEFERRED_CAPABILITIES
-from vlp.render.icons import ICON_KEYS, resolve_slide_icons
+from vlp.render.icons import ICON_KEYS, reading_icons, resolve_slide_icons
 from vlp.visual_diagrams import DIAGRAM_KINDS, generate_diagram
 from vlp.visual_diagrams.base import DiagramError
 from vlp.visuals.visual_assets import VisualAssetError, asset_record_from_crop_metadata, classify_fallback
@@ -55,7 +55,8 @@ DEFERRED_ASSET_SOURCES: dict[str, str] = {
 
 REUSABLE_ASSET_LIBRARY_STATUS: dict[str, Any] = {
     "status": "built_in_vector_icons",
-    "vector_icon_count": len(ICON_KEYS),
+    "icon_count": len(ICON_KEYS),
+    "vector_icon_count": sum(not key.startswith("fluent_") for key in ICON_KEYS),
     "custom_characters": DEFERRED_CAPABILITIES["custom_characters"],
 }
 
@@ -823,8 +824,8 @@ def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Reco
         return None
     raw_body = slide.get("body")
     raw_lines: list[Any] = raw_body if isinstance(raw_body, list) else []
-    cleaned = [re.sub(r"\s+", " ", str(ln or "")).strip() for ln in raw_lines]
-    cleaned = [ln for ln in cleaned if ln and len(ln) >= 6]
+    cleaned = [(i, re.sub(r"\s+", " ", str(ln or "")).strip()) for i, ln in enumerate(raw_lines, 1)]
+    cleaned = [(i, line) for i, line in cleaned if len(line) >= 6]
     if len(cleaned) < 2:
         return None
 
@@ -842,7 +843,8 @@ def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Reco
     else:
         idxs = [round(i * (len(cleaned) - 1) / 3) for i in range(4)]
         picked = [cleaned[i] for i in dict.fromkeys(idxs)]
-    nodes = [_short(ln) for ln in picked if _short(ln)]
+    pairs = [(i, _short(line), reading_icons(line)) for i, line in picked if _short(line)]
+    nodes = [label for _, label, _ in pairs]
     if len(nodes) < 2:
         return None
     lang_key = (language or "en").lower()[:2]
@@ -852,6 +854,8 @@ def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Reco
         "title": title,
         "language": language,
         "nodes": nodes,
+        "node_icons": [keys for _, _, keys in pairs],
+        "node_cues": [f"b{i}" for i, _, _ in pairs],
     }
 
 

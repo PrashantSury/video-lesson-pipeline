@@ -12,7 +12,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from vlp.render import shapes
-from vlp.render.icons import draw_icon, reading_icons, resolve_callout_icon, resolve_step_icon, resolve_word_icon
+from vlp.render.icons import ICON_KEYS, draw_icon, reading_icons, resolve_callout_icon, resolve_step_icon, resolve_word_icon
 from vlp.render.text import draw_markup, fit
 from vlp.render.theme import Colour, Theme
 
@@ -353,12 +353,19 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
                 th.colour("green"),
             )
             gap = 28
-            node_h = min(104, (inner_h - gap * (len(nodes) - 1)) / max(1, len(nodes)))
+            node_icons = spec.get("node_icons")
+            node_h = min(170 if node_icons else 104, (inner_h - gap * (len(nodes) - 1)) / max(1, len(nodes)))
             cur_y = top_y + (inner_h - (node_h * len(nodes) + gap * (len(nodes) - 1))) / 2
             icon_sz = max(36, min(64, int(node_h - 22)))
+            visible = spec.get("_visible_nodes", len(nodes))
             for i, txt in enumerate(nodes):
+                if i >= visible:
+                    break
                 nc = step_palette[-1] if i == len(nodes) - 1 else step_palette[i % len(step_palette)]
                 nfill, nborder = _surface(th, nc, tint=0.16)
+                if spec.get("_active_node") == i:
+                    nfill, nborder = _surface(th, hi_col, tint=0.36)
+                    nc = hi_col
                 # Card body + colored left accent rail
                 shapes.rrect(im, (24, cur_y, w - 24, cur_y + node_h), 18, fill=(*nfill, 248), outline=(*nborder, 235), width=2)
                 shapes.rrect(im, (24, cur_y + 8, 34, cur_y + node_h - 8), 5, fill=(*nc, 255))
@@ -367,18 +374,27 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
                 d.ellipse((46, cy - 17, 80, cy + 17), fill=(*nc, 255))
                 ctx.book.get(22, bold=True).draw(im, (63, cy), str(i + 1), _contrast_ink(nc), "mm")
                 # Step illustration icon on the right
-                icon_key = resolve_step_icon(txt, i)
-                icon_img = draw_icon(icon_key, icon_sz)
-                ix = int(w - 40 - icon_sz)
-                iy = int(cy - icon_sz / 2)
-                im.alpha_composite(icon_img, (ix, iy))
-                # Step label (up to 2 lines without dropping line 2)
-                text_w = max(80.0, float(ix - 102))
-                nf, nl, nlh = fit(ctx.book, txt, text_w, node_h - 14, 30, max_lines=2, where="v2-flow-node")
-                ty0 = cy - (nlh * (len(nl) - 1)) / 2
-                for li, line in enumerate(nl):
-                    nf.draw(im, (96, ty0 + li * nlh), line, ink, "lm")
-                if i < len(nodes) - 1:
+                explicit = node_icons[i] if isinstance(node_icons, list) and i < len(node_icons) else None
+                keys = [k for k in explicit[:3] if isinstance(k, str) and k in ICON_KEYS] if isinstance(explicit, list) else []
+                if keys:
+                    # The adjacent reading already contains the complete sentence.
+                    spacing = (w - 140) / len(keys)
+                    size = max(16, int(min(node_h - 12, spacing - 10, 152)))
+                    for j, key in enumerate(keys):
+                        ix = int(94 + spacing * (j + 0.5) - size / 2)
+                        im.alpha_composite(draw_icon(key, size), (ix, int(cy - size / 2)))
+                else:
+                    ix = w - 40
+                    if not isinstance(explicit, list):
+                        icon_img = draw_icon(resolve_step_icon(txt, i), icon_sz)
+                        ix -= icon_sz
+                        im.alpha_composite(icon_img, (ix, int(cy - icon_sz / 2)))
+                    text_w = max(80.0, float(ix - 102))
+                    nf, nl, nlh = fit(ctx.book, txt, text_w, node_h - 14, 30, max_lines=2, where="v2-flow-node")
+                    ty0 = cy - (nlh * (len(nl) - 1)) / 2
+                    for li, line in enumerate(nl):
+                        nf.draw(im, (96, ty0 + li * nlh), line, ink, "lm")
+                if i < min(visible, len(nodes)) - 1:
                     ay0 = cur_y + node_h + 4
                     ay1 = cur_y + node_h + gap - 6
                     d.line([(w / 2, ay0), (w / 2, ay1)], fill=(*hi_col, 245), width=4)
@@ -391,10 +407,18 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
 def _diagram_element(ctx: Any, spec: dict[str, Any], x: float, y: float, w: float, h: float) -> Any:
     from vlp.render.layouts import Element
 
-    def dr(_: int) -> Image.Image:
-        return draw_diagram_panel(spec, int(w), int(h), ctx)
+    node_cues = spec.get("node_cues")
 
-    return Element("v2-diagram", None, x, y, dr, anim=True)
+    def active(t: float, cues: dict[str, float]) -> int:
+        if not isinstance(node_cues, list) or not all(isinstance(c, str) and c in cues for c in node_cues):
+            return 0  # No timing data: retain the complete static diagram.
+        return max((i for i, cue in enumerate(node_cues, 1) if cues[cue] <= t), default=-1)
+
+    def dr(v: int) -> Image.Image:
+        current = {**spec, "_active_node": v - 1, "_visible_nodes": max(0, v)} if v else spec
+        return draw_diagram_panel(current, int(w), int(h), ctx)
+
+    return Element("v2-diagram", None, x, y, dr, anim=True, variant=active if node_cues else None)
 
 
 def _vocab_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) -> list[Any]:
@@ -440,12 +464,17 @@ def _vocab_card_grid(slide: dict[str, Any], ctx: Any, intent: dict[str, Any]) ->
                 shapes.rrect(im, (4, 4, 16, card_h - 4), 8, fill=(*acc, 245))
                 if "pair" in row_data and isinstance(row_data["pair"], list) and len(row_data["pair"]) == 2:
                     word, meaning = str(row_data["pair"][0]), str(row_data["pair"][1])
-                    wf, wl, _w_lh = fit(ctx.book, word, card_w - 56, card_h * 0.42, 42, max_lines=1, where="v2-vocab-word")
+                    key = resolve_word_icon(word)
+                    size = int(min(108, card_h * 0.68)) if key else 0
+                    right = int(card_w - 28 - (size + 18 if key else 0))
+                    if key:
+                        im.alpha_composite(draw_icon(key, size), (int(card_w - 28 - size), int((card_h - size) / 2)))
+                    wf, wl, _w_lh = fit(ctx.book, word, right - 34, card_h * 0.42, 42, max_lines=1, where="v2-vocab-word")
                     draw_markup(im, wf, 34, card_h * 0.30, wl[0], acc, **th.mark())
                     d = ImageDraw.Draw(im)
-                    d.line([(34, card_h * 0.50), (card_w - 28, card_h * 0.50)], fill=(*br, 160), width=2)
+                    d.line([(34, card_h * 0.50), (right, card_h * 0.50)], fill=(*br, 160), width=2)
                     mf, ml, m_lh = fit(
-                        ctx.book, meaning, card_w - 56, card_h * 0.42, 34, bold=False, max_lines=2, where="v2-vocab-meaning",
+                        ctx.book, meaning, right - 34, card_h * 0.42, 34, bold=False, max_lines=2, where="v2-vocab-meaning",
                     )
                     my: float = card_h * 0.62 + (0.0 if len(ml) > 1 else m_lh * 0.12)
                     for li, line in enumerate(ml):
@@ -662,8 +691,12 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
                         draw_markup(im, f2, (rx0 + rx1) / 2, y2 + li * lh2, ln, ink, centre=True, **th.mark())
                     return im
 
-                objects = reading_icons(active_txt) if full_reading else []
-                art_size = min(174, max(32, int(row_h - 30)))
+                diagram = intent.get("diagram_spec")
+                in_flow = isinstance(diagram, dict) and f"b{i}" in (diagram.get("node_cues") or [])
+                objects = reading_icons(active_txt) if slide.get("stage") == "source_material" and not in_flow else []
+                art_size = min(146 if full_reading else 88, max(24, int(row_h - 30)))
+                if not full_reading:
+                    objects = objects[:1]
                 reserved = len(objects) * (art_size + 14)
                 for j, obj in enumerate(objects):
                     size = art_size if v == 1 else int(art_size * 0.82)

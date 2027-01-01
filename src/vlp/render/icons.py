@@ -1,4 +1,4 @@
-"""Reusable deterministic Pillow vector icon library (2x supersampled RGBA).
+"""Reusable Pillow icons, reading illustrations and packaged Fluent artwork.
 
 Zero external dependencies. Draws crisp, antialiased colorful icons for:
 - Antonym & vocabulary pair cards (sun, moon, happy, sad, check_badge, cross_badge,
@@ -10,10 +10,13 @@ Zero external dependencies. Draws crisp, antialiased colorful icons for:
 
 from __future__ import annotations
 
+import json
 import math
 import re
+import unicodedata
 from collections.abc import Mapping
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageDraw
@@ -50,7 +53,23 @@ PEDAGOGY_ICON_KEYS: tuple[str, ...] = (
     "magnifier",
 )
 
-ICON_KEYS: tuple[str, ...] = CONCEPT_ICON_KEYS + PEDAGOGY_ICON_KEYS
+_ASSETS = Path(__file__).resolve().parents[1] / "assets" / "icons"
+_CATALOG: dict[str, dict[str, Any]] = json.loads((_ASSETS / "catalog.json").read_text(encoding="utf-8"))
+_BIRD_POSES = ("bird_injured", "bird_flying", "bird_resting")
+ICON_KEYS = CONCEPT_ICON_KEYS + PEDAGOGY_ICON_KEYS + _BIRD_POSES + tuple(_CATALOG)
+
+
+@lru_cache(maxsize=4)
+def _sheet(index: int) -> Image.Image:
+    with Image.open(_ASSETS / f"{index:02}.webp") as sheet:
+        return sheet.convert("RGBA")
+
+
+def _fluent(key: str, size: int) -> Image.Image:
+    index = int(_CATALOG[key]["index"])
+    x, y = index % 8 * 160, index % 64 // 8 * 160
+    tile = _sheet(index // 64).crop((x, y, x + 160, y + 160))
+    return tile.resize((size, size), Image.Resampling.LANCZOS)
 
 _WORD_TO_ICON: dict[str, str] = {
     "bird": "bird", "birds": "bird", "पक्षी": "bird", "पक्ष्याला": "bird", "पक्ष्याने": "bird",
@@ -122,6 +141,103 @@ def _clean_token(text: str) -> str:
     return _MARKUP_RE.sub("", text or "").strip().lower()
 
 
+def _words(text: str) -> list[str]:
+    text = unicodedata.normalize("NFC", text.casefold()).replace("\u200d", "").replace("\u200c", "")
+    return re.findall(r"[a-z]+|[\u0900-\u0963\u0970-\u097f]+", text)
+
+
+# CLDR short names only. Matching every related keyword would turn abstract terms into unrelated pictures.
+_NAMES: dict[str, str] = {}
+for _key, _item in _CATALOG.items():
+    for _name in (_key[7:].replace("_", " "), *(_item.get(lang, "") for lang in ("en", "mr", "hi"))):
+        _label = " ".join(_words(_name))
+        if _label and not any(c.isdigit() for c in _name):
+            _NAMES.setdefault(_label, _key)
+
+_ALIASES = {
+    "child": "मूल मुले मुलं मुलांना बच्चे बच्चा children",
+    "boy": "मुलगा मुलाला मुलाने मुलाच्या मुलाकडे बालक लड़का लड़के boys",
+    "girl": "मुलगी मुलीने मुलीला मुलीच्या बालिका लड़की girls",
+    "teacher": "शिक्षक शिक्षिका गुरु अध्यापक teachers", "farmer": "शेतकरी किसान farmers",
+    "health_worker": "डॉक्टर वैद्य doctor", "school": "शाळा शाळेत शाळेच्या शाळेतून विद्यालय स्कूल",
+    "backpack": "दप्तर पिशवी बस्ता schoolbag", "straight_ruler": "पट्टी मोजपट्टी ruler",
+    "red_apple": "apple apples सफरचंद सफरचंदे सेब", "banana": "केळे केळी केला केले bananas",
+    "mango": "आंबा आंबे आम mangoes", "grapes": "द्राक्षे अंगूर", "tangerine": "संत्रे संत्री संतरा",
+    "glass_of_milk": "milk दूध", "ear_of_corn": "मका कणीस मक्का corn",
+    "basket": "टोपली टोपलीत टोपलीतून टोकरी", "beans": "डाळ कडधान्य दाल",
+    "sheaf_of_rice": "धान्य दाणे गहू तांदूळ गेहूँ grain grains", "cooked_rice": "भात चावल rice",
+    "sunflower": "सूर्यफूल सूरजमुखी", "test_tube": "परीक्षानळी परखनली", "magnet": "चुंबक",
+    "dog": "कुत्रा कुत्र्याने कुत्र्याला कुत्रे कुत्ता dogs", "cat": "मांजर मांजरीने मांजरीला बिल्ली cats",
+    "cow": "गाय गायी गाई गायीने cows", "ox": "बैल", "water_buffalo": "म्हैस भैंस buffalo",
+    "elephant": "हत्ती हत्तीने हाथी elephants", "rabbit": "ससा सशाने सशाला खरगोश rabbits",
+    "peacock": "मोर मोराने", "parrot": "पोपट पोपटाने तोता", "blackbird": "कावळा कावळ्याने कौआ crow",
+    "butterfly": "फुलपाखरू फुलपाखरे तितली butterflies", "fish": "मासा मासे मछली",
+    "horse": "घोडा घोडे घोड़ा horses", "lion": "सिंह शेर", "tiger": "वाघ बाघ",
+    "seedling": "रोप रोपटे रोपटं पौधा plant sapling", "blossom": "फूल फुलं फुले फूलों flower flowers",
+    "fallen_leaf": "पान पाने पत्ता leaf leaves", "cloud_with_rain": "पाऊस पावसात बारिश rain raining",
+    "cloud": "ढग ढगांनी बादल clouds", "rainbow": "इंद्रधनुष्य इंद्रधनुष",
+    "globe_showing_asia_australia": "पृथ्वी धरती earth globe", "microscope": "सूक्ष्मदर्शक",
+    "automobile": "मोटार कार car cars", "bicycle": "सायकल सायकलीने साइकिल cycle bike",
+    "train": "रेल्वे आगगाडी रेल", "sailboat": "होडी नौका नावेत boat", "airplane": "विमान विमानाने plane",
+    "soccer_ball": "चेंडू गेंद ball football", "cricket_game": "क्रिकेट",
+    "laptop": "संगणक कंप्यूटर computer", "person_running": "धावतो धावते धावला धावणे दौड़ना running",
+    "person_swimming": "पोहणे पोहतो पोहते तैरना swimming", "person_walking": "चालणे walking",
+}
+for _noun, _forms in _ALIASES.items():
+    _NAMES.update(dict.fromkeys(_forms.split(), "fluent_" + _noun))
+
+for _noun, _forms in {
+    "bird": "पक्ष्याचे पक्ष्याचा पक्ष्यांना पक्ष्याची पाखराला चिमणी चिड़िया",
+    "tree": "झाडाखाली झाडावर झाडाला झाडाच्या झाडावरून पेड़",
+    "water": "पाण्याने पाण्यात पाण्याचे पानी",
+    "house": "घरभर घराच्या घरातून",
+    "book_open": "पुस्तक पुस्तके किताब book books",
+}.items():
+    _WORD_TO_ICON.update(dict.fromkeys(_words(_forms), _noun))
+_READING_GROUPS = {"Animals & Nature", "People & Body", "Objects", "Travel & Places", "Food & Drink", "Activities"}
+_AMBIGUOUS = set(_words("पान पाने केले पर पट्टी नाव घरचा कळा bat bank key right left watch can orange fly light lightest"))
+_NAMES.update({"school bus": "fluent_bus", "school bag": "fluent_backpack", "train station": "fluent_station"})
+
+
+def _bird_pose(words: list[str], i: int) -> str:
+    if {"नाही", "नाहीत", "नव्हता", "नहीं", "not", "never"}.intersection(words[max(0, i - 3):i + 5]):
+        return "bird"
+    nearby = set(words[max(0, i - 2):i + 3])
+    if nearby.intersection({"जखमी", "घायाळ", "दुखापत", "जखमेवर", "घायल", "injured", "wounded", "hurt"}):
+        return "bird_injured"
+    if nearby.intersection({"उडणारा", "उडणारे", "उडाला", "उडाली", "उडतो", "उड़ता", "flying", "flew", "flies"}):
+        return "bird_flying"
+    if nearby.intersection({"बसलेला", "बसला", "बसली", "बसले", "बैठा", "perched", "rested", "resting", "sitting"}):
+        return "bird_resting"
+    return "bird"
+
+
+def _matched(text: str, *, reading: bool) -> list[str]:
+    words = _words(text)
+    result: list[str] = []
+    i = 0
+    while i < len(words):
+        for count in range(min(5, len(words) - i), 0, -1):
+            phrase = " ".join(words[i:i + count])
+            if reading and len(words) > 1 and phrase in _AMBIGUOUS:
+                continue
+            key = _WORD_TO_ICON.get(phrase) or _NAMES.get(phrase)
+            if not key:
+                continue
+            if key == "bird":
+                key = _bird_pose(words, i)
+            if (reading and key not in {"bird", *_BIRD_POSES, "tree", "water", "house", "sun", "moon", "book_open"}
+                    and _CATALOG.get(key, {}).get("category") not in _READING_GROUPS):
+                continue
+            if key not in result:
+                result.append(key)
+            i += count
+            break
+        else:
+            i += 1
+    return result
+
+
 def resolve_word_icon(text: str) -> str | None:
     """Resolve a Marathi or English vocabulary word/phrase to a deterministic icon key."""
     raw = (text or "").strip()
@@ -132,10 +248,8 @@ def resolve_word_icon(text: str) -> str | None:
     cleaned = _clean_token(raw)
     if cleaned in _WORD_TO_ICON:
         return _WORD_TO_ICON[cleaned]
-    for tok in re.split(r"[\s/|,;:()\-]+", cleaned):
-        if tok in _WORD_TO_ICON:
-            return _WORD_TO_ICON[tok]
-    return None
+    keys = _matched(raw, reading=False)
+    return keys[0] if keys else None
 
 
 def resolve_callout_icon(
@@ -166,9 +280,10 @@ def resolve_callout_icon(
 
 
 def reading_icons(line: str) -> list[str]:
-    """Only depict concrete objects mentioned in this line, in reading order."""
-    keys = (_WORD_TO_ICON.get(word.strip(".,;:!?।‘’\"").lower()) for word in line.split())
-    return list(dict.fromkeys(k for k in keys if k in {"bird", "water", "tree", "house", "sun", "moon"}))[:2]
+    """Keep the subject's described state visible even when a sentence names several objects."""
+    keys = _matched(line, reading=True)
+    keys.sort(key=lambda key: key not in _BIRD_POSES)
+    return keys[:3]
 
 
 def resolve_slide_icons(slide: Mapping[str, Any]) -> list[str]:
@@ -181,11 +296,18 @@ def resolve_slide_icons(slide: Mapping[str, Any]) -> list[str]:
 
     intent = slide.get("visual_intent")
     intent_map = intent if isinstance(intent, Mapping) else {}
-    family = str(intent_map.get("layout_family") or "")
+    family = str(intent_map.get("layout_family") or intent_map.get("purpose") or "")
     purpose = str(intent_map.get("purpose") or "")
     stage = str(slide.get("stage") or slide.get("pedagogy_stage") or "")
-    if stage == "source_material" and not (intent_map.get("diagram_spec") or intent_map.get("callout")):
-        for line in slide.get("body") or []:
+    if family == "vocab_card_grid" and slide.get("kind") == "steps":
+        for row in slide.get("rows") or []:
+            pair = row.get("pair") if isinstance(row, Mapping) else None
+            if isinstance(pair, list) and len(pair) == 2:
+                add(resolve_word_icon(str(pair[0])))
+        return found
+    if stage == "source_material" and not intent_map.get("callout"):
+        body = slide.get("body") or []
+        for line in ([body] if isinstance(body, str) else body):
             for key in reading_icons(str(line)):
                 add(key)
         return found
@@ -594,9 +716,10 @@ def _reading_art(key: str, size: int) -> Image.Image:
     d = ImageDraw.Draw(canvas)
     navy, sky, gold = "#153653", "#46bce8", "#ffb53c"
     d.ellipse((10, 10, 310, 310), fill="#e0f6f1")
-    if key == "bird":
-        d.line([(134, 225), (134, 255), (150, 255)], fill=navy, width=7)
-        d.line([(178, 225), (178, 255), (194, 255)], fill=navy, width=7)
+    if key == "bird" or key in _BIRD_POSES:
+        if key != "bird_flying":
+            d.line([(134, 225), (134, 255), (150, 255)], fill=navy, width=7)
+            d.line([(178, 225), (178, 255), (194, 255)], fill=navy, width=7)
         d.polygon([(92, 167), (30, 140), (68, 212), (123, 215)], fill="#176aab", outline=navy, width=6)
         d.polygon([(223, 104), (290, 130), (222, 145)], fill=gold, outline=navy, width=5)
         d.ellipse((77, 100, 238, 244), fill=sky, outline=navy, width=6)
@@ -606,6 +729,25 @@ def _reading_art(key: str, size: int) -> Image.Image:
         d.ellipse((205, 97, 213, 105), fill="white")
         d.ellipse((78, 137, 176, 209), fill="#227ac2", outline=navy, width=5)
         d.arc((89, 144, 152, 188), 34, 150, fill="#9ceaff", width=5)
+        if key == "bird_injured":
+            d.line((197, 87, 222, 78), fill=navy, width=6)
+            d.arc((213, 131, 252, 158), 190, 340, fill=navy, width=5)
+            for angle in (-38, 38):
+                patch = Image.new("RGBA", (96, 40))
+                band = ImageDraw.Draw(patch)
+                band.rounded_rectangle((1, 1, 94, 38), 16, fill="#fff2d6", outline=navy, width=4)
+                band.rounded_rectangle((33, 6, 62, 33), 6, fill="#efac65")
+                canvas.alpha_composite(patch.rotate(angle, expand=True), (77, 131))
+        elif key == "bird_flying":
+            d.polygon([(97, 180), (33, 60), (78, 83), (86, 43), (153, 135), (157, 180)],
+                      fill="#227ac2", outline=navy, width=6)
+            d.line([(56, 245), (100, 245)], fill="#227ac2", width=6)
+            d.line([(75, 266), (125, 266)], fill="#227ac2", width=6)
+        elif key == "bird_resting":
+            d.line((44, 266, 269, 255), fill="#854826", width=17)
+            d.ellipse((223, 223, 273, 250), fill="#208356")
+            d.ellipse((194, 90, 227, 122), fill=sky)
+            d.arc((194, 90, 225, 116), 0, 180, fill=navy, width=6)
     elif key == "tree":
         d.ellipse((55, 245, 265, 276), fill="#8dd9af")
         d.rounded_rectangle((139, 152, 181, 262), 8, fill="#c98248", outline=navy, width=5)
@@ -657,6 +799,9 @@ def resolve_step_icon(text: str, index: int = 0) -> str:
         return "cross_badge"
     if any(k in low for k in ("मूळ", "समान", "word", "similar")):
         return "lightbulb"
+    objects = reading_icons(low)
+    if objects:
+        return objects[0]
     for tok in low.replace(":", " ").replace("×", " ").split():
         if tok in _WORD_TO_ICON:
             return _WORD_TO_ICON[tok]
@@ -667,7 +812,9 @@ def resolve_step_icon(text: str, index: int = 0) -> str:
 @lru_cache(maxsize=256)
 def _render_cached(key: str, size: int) -> Image.Image:
     sz = max(16, int(size))
-    if key in {"bird", "water", "tree", "house", "book_open", "magnifier"}:
+    if key in _CATALOG:
+        return _fluent(key, sz)
+    if key in {"bird", *_BIRD_POSES, "water", "tree", "house", "book_open", "magnifier"}:
         return _reading_art(key, sz)
     hi = sz * 2
     canvas = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))

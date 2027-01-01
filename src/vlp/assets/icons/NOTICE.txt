@@ -1,0 +1,12 @@
+Microsoft Fluent Emoji Flat artwork
+https://github.com/microsoft/fluentui-emoji
+Source: @iconify-json/fluent-emoji-flat 1.2.6, icons.json and chars.json
+https://registry.npmjs.org/@iconify-json/fluent-emoji-flat/-/fluent-emoji-flat-1.2.6.tgz
+Copyright (c) Microsoft Corporation. See LICENSE-MIT.txt.
+The selected SVGs are rasterized at 160 px with resvg-py 0.6.0.
+Each lossless WebP contains 64 tiles in row-major order, indexed by catalog.json.
+
+Localized short names
+https://github.com/unicode-org/cldr/tree/release-47/common/annotations
+English, Marathi and Hindi tts annotations from Unicode CLDR release 47.
+See LICENSE-UNICODE.txt. Source files accessed 2026-12-31.

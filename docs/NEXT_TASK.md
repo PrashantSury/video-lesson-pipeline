@@ -67,6 +67,9 @@ The original dark frames and QA reports disagreed with the intended teaching.
   and push `main` once authorized/verified.
 
 
+### Shared classroom icons
+The 27 original icons mapped every bird to the same drawing. All series now share 1,588 packaged Fluent illustrations, the original icons and three additional bird poses. Marathi, Hindi and English matches feed vocabulary cards, passage rows and cue-timed diagrams. The ST-1-1 local preview reuses the existing Edge audio and shows the injured bird beside the source crop. See output/icon-build/gallery.html and Marathi-reading-preview.mp4. All 1,618 images were distinct at 56 px. Verified the wheel, Dashboard, focused rendering tests, Ruff and mypy. Word matching still needs review for ambiguous terms. Check the next full generation for missed nouns and pose changes.
+
 ### Cloud voice selection
 Planner previously forced Edge. Marathi Google presets and English Grok Naksh now use series routing and cached public demos. All five demos decoded. Ruff, mypy, JS syntax and focused voice tests passed. The one Windows long-path failure in the broader Planner/voice/orchestrator selection passed with a short temp root. Live Google Cloud and Grok synthesis remain unverified. Set GOOGLE_TTS_API_KEY and XAI_API_KEY locally before testing real narration. Marathi Naksh remains unverified.
 
