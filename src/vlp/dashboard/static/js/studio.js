@@ -249,8 +249,10 @@ export async function showStudio(container, options = {}) {
       const issue = data.steps?.find(step => step.status === "attention");
       if (issue) {
         setBanner(issue.note || "Generation paused — check details.", "error", batchHref, batchHref ? "View Batch →" : null);
-      } else {
+      } else if (data.has_video) {
         setBanner("Video ready — preview updated below.", "success", batchHref, batchHref ? "View Batch →" : null);
+      } else {
+        setBanner("Lesson content is ready — click Regenerate Video to render the MP4.", "info", batchHref, batchHref ? "View Batch →" : null);
       }
     }
     clearPoll();
