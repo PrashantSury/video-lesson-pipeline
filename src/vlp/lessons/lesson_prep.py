@@ -222,8 +222,8 @@ def _compute_missing_report(
                 "why_required": _FIELD_WHY_REQUIRED.get(field_name, "Required lesson field."),
                 "sources_searched": source_labels,
                 "candidate_content": _candidate_snippets(extracted_items, cand_kinds),
-                "teacher_required": True,
-                "blocks_render": True,
+                "teacher_required": status in ("MISSING", "CONFLICTING"),
+                "blocks_render": status in ("MISSING", "CONFLICTING"),
             })
 
     mcqs = template.get("mcqs") if isinstance(template.get("mcqs"), list) else []
@@ -256,8 +256,8 @@ def _compute_missing_report(
                         "why_required": _FIELD_WHY_REQUIRED.get(f"mcq.{sub}", "Required MCQ field."),
                         "sources_searched": source_labels,
                         "candidate_content": [],
-                        "teacher_required": True,
-                        "blocks_render": True,
+                        "teacher_required": status in ("MISSING", "CONFLICTING"),
+                        "blocks_render": status in ("MISSING", "CONFLICTING"),
                     })
             raw_opts = mcq.get("options")
             opts: list[Any] = raw_opts if isinstance(raw_opts, list) else []
@@ -275,8 +275,8 @@ def _compute_missing_report(
                         "why_required": _FIELD_WHY_REQUIRED["mcq.why_wrong"],
                         "sources_searched": source_labels,
                         "candidate_content": [],
-                        "teacher_required": True,
-                        "blocks_render": True,
+                        "teacher_required": status in ("MISSING", "CONFLICTING"),
+                        "blocks_render": status in ("MISSING", "CONFLICTING"),
                     })
             has_paper_ref = not _is_missing_val(mcq.get("paper_ref"))
             raw_qref = mcq.get("question_ref")

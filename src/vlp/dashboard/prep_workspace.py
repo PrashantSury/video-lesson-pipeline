@@ -45,7 +45,7 @@ FIELD_STATUSES: tuple[str, ...] = (
     "NOT_APPLICABLE",
 )
 
-BLOCKING_FIELD_STATUSES: frozenset[str] = frozenset({"MISSING", "CONFLICTING", "NEEDS_REVIEW"})
+BLOCKING_FIELD_STATUSES: frozenset[str] = frozenset({"MISSING", "CONFLICTING"})
 
 READY_FIELD_STATUSES: frozenset[str] = frozenset(
     {
