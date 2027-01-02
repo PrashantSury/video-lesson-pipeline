@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 PANEL_NAMES = ("v2-callout", "v2-diagram")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
-BASE_KINDS = ("number_line", "place_value", "fraction_bar", "concept_flow")
+BASE_KINDS = ("number_line", "place_value", "fraction_bar", "geometry_figure", "figure_group", "concept_flow")
 
 
 def resolve_crop_file(plan: dict[str, Any], lesson_path: Path | None) -> Path | None:
@@ -200,16 +200,11 @@ def _extra_diagram(spec: dict[str, Any], w: int, h: int, ctx: Any, icon_keys: li
     lf = ctx.book.get(24, bold=True)
 
     if kind == "geometry":
+        from vlp.render.v2_layouts import _draw_geo_shape
+
         shape = str(spec.get("shape") or "triangle").lower()
-        r = min(w * 0.30, (h - top - 60) * 0.40)
-        if shape in ("circle", "round"):
-            d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(*accent, 255), width=5)
-        elif shape in ("square", "rectangle"):
-            d.rectangle((cx - r, cy - r * 0.75, cx + r, cy + r * 0.75), outline=(*accent, 255), width=5)
-        else:
-            pts = [(cx, cy - r), (cx - r * 1.1, cy + r * 0.8), (cx + r * 1.1, cy + r * 0.8)]
-            d.polygon(pts, fill=(*hi, 60))
-            d.line([*pts, pts[0]], fill=(*accent, 255), width=5)
+        r = min(w * 0.28, (h - top - 64) * 0.36)
+        _draw_geo_shape(d, shape, cx, cy, r, fill=(*hi, 55), stroke=(*accent, 255), width=5)
         labels = spec.get("labels") or spec.get("nodes") or []
         if isinstance(labels, list) and labels:
             lf.draw(im, (cx, h - 40), str(labels[0])[:30], ink, "mm")

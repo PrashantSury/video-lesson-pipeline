@@ -362,12 +362,21 @@ def refine_objective(record: dict[str, Any], subject: str, language: str) -> Non
         practice = "४, ६, १०, १६, ? → फरक २, ४, ६ आहेत. पुढे ८ मिळवा. उत्तर २४."
         nodes = ["३", "+३ = ६", "+५ = ११", "+७ = १८"]
     elif subject in {"intelligence", "iq"} and family == "classification_odd_one_out" and "आकृत" in title:
-        points = ["प्रत्येक आकृतीच्या सरळ बाजू आणि कोपरे मोजा.", "बहुतेक आकृत्यांना लागू होणारा गुण शोधा."]
-        examples = ["चौरस, आयत, त्रिकोण → चौरस व आयताला चार बाजू आहेत. त्रिकोणाला तीन म्हणून तो वेगळा.",
-                    "वर्तुळ आणि त्रिकोण → वर्तुळाची सीमा वक्र आहे. त्रिकोणाला तीन सरळ बाजू आहेत."]
-        mistake = ["आकार लहान आहे म्हणून तो वेगळा मानू नका.", "चौरस तिरपा केला तरी त्याचे चार कोपरे कायम राहतात."]
-        practice = "पंचकोन, षट्कोन, त्रिकोण यांत पाचपेक्षा कमी बाजू कुणाला? → अनुक्रमे ५, ६, ३ बाजू. उत्तर त्रिकोण."
-        nodes = ["चौरस ४", "आयत ४", "त्रिकोण ३"]
+        points = [
+            "प्रत्येक आकृतीच्या सरळ बाजू, कोपरे आणि सीमा (सरळ / वक्र) मोजा.",
+            "बहुतेक आकृत्यांना लागू होणारा समान भौमितिक गुण शोधा.",
+            "समान गुण न असलेली वेगळी (गटात न बसणारी) आकृती ओळखा.",
+        ]
+        examples = [
+            "चौरस (४ बाजू, ४ कोपरे), आयत (४ बाजू, ४ कोपरे), त्रिकोण (३ बाजू, ३ कोपरे) → त्रिकोणाला तीन बाजू असल्याने तो वेगळा.",
+            "त्रिकोण, चौकोन, पंचकोन, वर्तुळ → पहिल्या तीन सरळ बाजूंच्या बंद आकृत्या आहेत; वर्तुळाची सीमा वक्र (० कोपरे) म्हणून ते वेगळे.",
+        ]
+        mistake = [
+            "आकार लहान किंवा मोठा दिसतो म्हणून तो वेगळा मानू नका — बाजू व कोपरे मोजा.",
+            "चौरस तिरपा केला तरी त्याच्या ४ बाजू व ४ कोपरे कायम राहतात; वर्तुळाला कोपरे नसतात.",
+        ]
+        practice = "पंचकोन, षट्कोन, त्रिकोण यांत पाचपेक्षा कमी बाजू कुणाला? → अनुक्रमे ५, ६, ३ बाजू. उत्तर: त्रिकोण."
+        nodes = ["चौरस ४ बाजू", "आयत ४ बाजू", "त्रिकोण ३ बाजू"]
     elif subject in {"intelligence", "iq"} and "जोडाक्षर" in title:
         points = ["सूचनेत काय शोधायचे ते ठरवा.", "जोडाक्षर शोधताना मध्ये स्वर न येता जोडलेली व्यंजने पाहा."]
         examples = ["पुस्तक मधील जोडाक्षर शोधा → स् आणि त जोडले आहेत. उत्तर स्त.",
@@ -392,7 +401,57 @@ def refine_objective(record: dict[str, Any], subject: str, language: str) -> Non
         if sec == "examples" and block.get(key) == values:
             if not template.get("practice"):
                 template["practice"] = {"items": [practice]}
-            if family == "classification_odd_one_out":
+            if family == "classification_odd_one_out" and "आकृत" in title:
+                template.setdefault("concept", {})["diagram"] = {
+                    "kind": "figure_group",
+                    "title": "आकृत्यांची तुलना • बाजू व कोपरे",
+                    "params": {
+                        "figures": [
+                            {"shape": "triangle", "label": "त्रिकोण", "meta": "३ बाजू · ३ कोपरे"},
+                            {"shape": "square", "label": "चौरस", "meta": "४ बाजू · ४ कोपरे"},
+                            {"shape": "rectangle", "label": "आयत", "meta": "४ बाजू · ४ कोपरे"},
+                            {"shape": "circle", "label": "वर्तुळ", "meta": "० बाजू · वक्र"},
+                        ],
+                    },
+                }
+                block["diagram"] = {
+                    "kind": "figure_group",
+                    "title": "वेगळी आकृती ओळखा • बाजूंची संख्या",
+                    "params": {
+                        "figures": [
+                            {"shape": "square", "label": "चौरस", "meta": "४ बाजू"},
+                            {"shape": "rectangle", "label": "आयत", "meta": "४ बाजू"},
+                            {"shape": "triangle", "label": "त्रिकोण", "meta": "३ बाजू", "odd": True},
+                        ],
+                        "odd_index": 2,
+                        "caption": "चौरस व आयत = ४ बाजू; त्रिकोण = ३ बाजू (वेगळा)",
+                    },
+                }
+                template.setdefault("common_mistake", {})["diagram"] = {
+                    "kind": "figure_group",
+                    "title": "गैरसमज टाळा • सरळ विरुद्ध वक्र",
+                    "params": {
+                        "figures": [
+                            {"shape": "square", "label": "चौरस", "meta": "४ कोपरे (सरळ)"},
+                            {"shape": "pentagon", "label": "पंचकोन", "meta": "५ कोपरे (सरळ)"},
+                            {"shape": "circle", "label": "वर्तुळ", "meta": "० कोपरे (वक्र)", "odd": True},
+                        ],
+                        "odd_index": 2,
+                        "caption": "आकार तिरपा केला तरी कोपरे बदलत नाहीत; वर्तुळाला कोपरे नाहीत",
+                    },
+                }
+                template.setdefault("practice", {})["diagram"] = {
+                    "kind": "figure_group",
+                    "title": "सराव आकृत्या",
+                    "params": {
+                        "figures": [
+                            {"shape": "pentagon", "label": "पंचकोन", "meta": "? बाजू"},
+                            {"shape": "hexagon", "label": "षट्कोन", "meta": "? बाजू"},
+                            {"shape": "triangle", "label": "त्रिकोण", "meta": "? बाजू"},
+                        ],
+                    },
+                }
+            elif family == "classification_odd_one_out":
                 block.setdefault("diagram", {"kind": "geometry_figure", "title": "त्रिकोण • तीन सरळ बाजू",
                                              "params": {"shape": "triangle"}})
             block.setdefault("diagram", {"kind": "timeline", "title": "पायऱ्या",

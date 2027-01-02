@@ -869,6 +869,88 @@ def duplicate_teaching_stages(lesson: Mapping[str, Any], other: Mapping[str, Any
             and SequenceMatcher(None, text, previous.get(stage, ""), autojunk=False).ratio() >= 0.9]
 
 
+_REAL_DIAGRAM_KINDS = frozenset({
+    "figure_group",
+    "geometry_figure",
+    "number_line",
+    "place_value",
+    "fraction_bar",
+    "iq_pattern_grid",
+    "iq_mirror_water",
+    "iq_venn",
+    "advertisement_card",
+    "diff_table",
+    "corner_grid",
+})
+
+
+def check_mandatory_diagram_coverage(lesson: Mapping[str, Any]) -> list[Finding]:
+    """Require at least one real domain diagram (not generic concept_flow) for diagram-dependent topics."""
+    raw_meta = lesson.get("meta")
+    meta = raw_meta if isinstance(raw_meta, Mapping) else {}
+    raw_vap = meta.get("visual_asset_plan")
+    vap = raw_vap if isinstance(raw_vap, Mapping) else {}
+    concept_family = str(vap.get("concept_family") or meta.get("concept_family") or "").strip().lower()
+    title = str(lesson.get("title") or "").strip()
+    needs_figure_diagram = (
+        concept_family in {"geometry", "geometry_figures"}
+        or (concept_family == "classification_odd_one_out" and any(k in title for k in ("आकृत", "figure", "shape")))
+    )
+    if not needs_figure_diagram:
+        return []
+    slides = [s for s in (lesson.get("slides") or []) if isinstance(s, Mapping)]
+    for sl in slides:
+        raw_plan = sl.get("visual_asset_plan")
+        plan = raw_plan if isinstance(raw_plan, Mapping) else {}
+        if plan.get("selected_source") == "textbook_crop":
+            return []
+        raw_intent = sl.get("visual_intent")
+        intent = raw_intent if isinstance(raw_intent, Mapping) else {}
+        raw_diag = intent.get("diagram_spec")
+        diag = raw_diag if isinstance(raw_diag, Mapping) else {}
+        raw_r = plan.get("render_spec")
+        rspec = raw_r if isinstance(raw_r, Mapping) else {}
+        if str(diag.get("kind") or "").lower() in _REAL_DIAGRAM_KINDS:
+            return []
+        if str(rspec.get("kind") or "").lower() in _REAL_DIAGRAM_KINDS:
+            return []
+    return [
+        Finding(
+            code="missing_required_diagram",
+            severity="blocking",
+            message=(
+                f"Diagram-dependent objective '{title or concept_family}' has no renderable figure diagram "
+                "(generic concept_flow does not satisfy figure/geometry visual coverage)."
+            ),
+        )
+    ]
+
+
+def check_strategy_plan_executed(lesson: Mapping[str, Any]) -> list[Finding]:
+    """Verify syllabus lessons actually executed their subject strategy into a PedagogyPlan."""
+    raw_meta = lesson.get("meta")
+    meta = raw_meta if isinstance(raw_meta, Mapping) else {}
+    if meta.get("lesson_mode") != "syllabus_concept":
+        return []
+    strategy_id = str(meta.get("strategy_id") or "").strip()
+    if not strategy_id or strategy_id == "not_implemented":
+        return []
+    raw_plan = meta.get("pedagogy_plan")
+    plan = raw_plan if isinstance(raw_plan, Mapping) else {}
+    if not plan.get("executed") or int(plan.get("beat_count") or 0) <= 0:
+        return [
+            Finding(
+                code="strategy_plan_not_executed",
+                severity="review",
+                message=(
+                    f"Lesson records strategy_id='{strategy_id}' but meta.pedagogy_plan was not executed "
+                    "with teaching beats."
+                ),
+            )
+        ]
+    return []
+
+
 def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[Finding]:
     """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations,
     plus Step 2 checks for OCR noise, self-contradictory MCQ rationales, filler examples, and missing passages."""
@@ -1293,4 +1375,6 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
         for err in res.get("errors") or []:
             findings.append(Finding(str(err["code"]), str(err.get("severity") or "blocking"), str(err["message"])))
     findings.extend(check_semantic_answer_leakage(lesson))
+    findings.extend(check_mandatory_diagram_coverage(lesson))
+    findings.extend(check_strategy_plan_executed(lesson))
     return findings

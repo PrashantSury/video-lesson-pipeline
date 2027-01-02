@@ -213,6 +213,67 @@ def _callout_element(
     return Element("v2-callout", None, x, y, dr, anim=True)
 
 
+def _draw_geo_shape(
+    d: ImageDraw.ImageDraw,
+    shape: str,
+    cx: float,
+    cy: float,
+    r: float,
+    *,
+    fill: tuple[int, int, int, int],
+    stroke: tuple[int, int, int, int],
+    width: int = 4,
+    show_corners: bool = True,
+) -> None:
+    """Draw proportionally accurate 2D geometric shapes with crisp corner markers."""
+    import math
+
+    key = str(shape or "triangle").strip().lower()
+    pts: list[tuple[float, float]] = []
+    if key in {"circle", "round"}:
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=fill, outline=stroke, width=width)
+        return
+    if key == "oval":
+        rx, ry = r * 1.18, r * 0.72
+        d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=fill, outline=stroke, width=width)
+        return
+    if key == "square":
+        s = r * 0.86
+        pts = [(cx - s, cy - s), (cx + s, cy - s), (cx + s, cy + s), (cx - s, cy + s)]
+    elif key == "rectangle":
+        rw, rh = r * 1.16, r * 0.72
+        pts = [(cx - rw, cy - rh), (cx + rw, cy - rh), (cx + rw, cy + rh), (cx - rw, cy + rh)]
+    elif key == "quadrilateral":
+        pts = [
+            (cx - r * 0.78, cy - r * 0.72),
+            (cx + r * 0.92, cy - r * 0.56),
+            (cx + r * 0.72, cy + r * 0.82),
+            (cx - r * 0.95, cy + r * 0.62),
+        ]
+    elif key == "pentagon":
+        pts = [
+            (cx + r * math.cos(math.radians(-90 + i * 72)), cy + r * math.sin(math.radians(-90 + i * 72)))
+            for i in range(5)
+        ]
+    elif key == "hexagon":
+        pts = [
+            (cx + r * math.cos(math.radians(-90 + i * 60)), cy + r * math.sin(math.radians(-90 + i * 60)))
+            for i in range(6)
+        ]
+    else:  # triangle
+        pts = [
+            (cx, cy - r * 0.96),
+            (cx - r * 1.02, cy + r * 0.80),
+            (cx + r * 1.02, cy + r * 0.80),
+        ]
+    d.polygon(pts, fill=fill)
+    d.line([*pts, pts[0]], fill=stroke, width=width, joint="curve")
+    if show_corners:
+        dot_r = max(4.0, width * 1.15)
+        for px, py in pts:
+            d.ellipse((px - dot_r, py - dot_r, px + dot_r, py + dot_r), fill=stroke)
+
+
 def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.Image:
     """Render a crisp, pure-Pillow visual diagram panel (number_line, place_value, fraction_bar, concept_flow)."""
     th: Theme = ctx.theme
@@ -342,6 +403,88 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
         ctx.book.get(44, bold=True).draw(im, (w / 2, fy - 24), str(num), hi_col, "mm")
         d.line([(w / 2 - 42, fy), (w / 2 + 42, fy)], fill=(*ink, 240), width=4)
         ctx.book.get(44, bold=True).draw(im, (w / 2, fy + 28), str(den), ink, "mm")
+
+    elif kind == "geometry_figure":
+        shape = str(spec.get("shape") or "triangle").strip().lower()
+        lbl = str(spec.get("label") or "").strip()
+        meta_txt = str(spec.get("meta") or "").strip()
+        cap_txt = str(spec.get("caption") or "").strip()
+        reserved_bottom = (54 if cap_txt else 16) + (62 if (lbl or meta_txt) else 0)
+        fig_r = max(36.0, min((w - 100) * 0.30, (inner_h - reserved_bottom) * 0.42))
+        fcx = w / 2.0
+        fcy = top_y + (inner_h - reserved_bottom) * 0.50
+        _draw_geo_shape(d, shape, fcx, fcy, fig_r, fill=(*accent, 42), stroke=(*accent, 245), width=5)
+        if lbl:
+            lf, ll, _ = fit(ctx.book, lbl, w - 56, 38, 28, max_lines=1, where="v2-geo-label")
+            lf.draw(im, (fcx, fcy + fig_r + 28), ll[0], ink, "mm")
+        if meta_txt:
+            mf, ml, _ = fit(ctx.book, meta_txt, w - 56, 32, 22, max_lines=1, where="v2-geo-meta")
+            mf.draw(im, (fcx, fcy + fig_r + 58), ml[0], muted, "mm")
+        if cap_txt:
+            cf, cl, _ = fit(ctx.book, cap_txt, w - 48, 40, 20, max_lines=1, where="v2-geo-cap")
+            cf.draw(im, (w / 2.0, h - 32), cl[0], hi_col, "mm")
+
+    elif kind == "figure_group":
+        figs_raw = spec.get("figures") or []
+        figs = [f for f in figs_raw if isinstance(f, dict) and str(f.get("shape") or "").strip()][:4]
+        if figs:
+            cap_txt = str(spec.get("caption") or "").strip()
+            odd_idx_raw = spec.get("odd_index")
+            odd_idx = odd_idx_raw if isinstance(odd_idx_raw, int) and not isinstance(odd_idx_raw, bool) else -1
+            cols_f = 2 if len(figs) == 4 else len(figs)
+            rows_f = (len(figs) + cols_f - 1) // cols_f
+            fg_pad_x, fg_pad_b = 22.0, (54.0 if cap_txt else 18.0)
+            gx_gap, gy_gap = 16.0, 14.0
+            cell_w = (w - 2 * fg_pad_x - gx_gap * (cols_f - 1)) / max(1, cols_f)
+            fg_avail_h = max(120.0, h - top_y - fg_pad_b)
+            fg_cell_h = (fg_avail_h - gy_gap * (rows_f - 1)) / max(1, rows_f)
+            pal_colors: tuple[Colour, ...] = (
+                (37, 99, 235),
+                (217, 119, 6),
+                (2, 132, 199),
+                (22, 163, 74),
+            )
+            odd_col: Colour = (251, 113, 133) if dark else (225, 29, 72)
+            is_mr = str(spec.get("language") or "mr").lower().startswith("mr")
+            for idx_f, fig in enumerate(figs):
+                r_i, c_i = divmod(idx_f, cols_f)
+                fg_x0 = fg_pad_x + c_i * (cell_w + gx_gap)
+                y0 = top_y + r_i * (fg_cell_h + gy_gap)
+                is_odd = bool(fig.get("odd")) or idx_f == odd_idx
+                fc = odd_col if is_odd else pal_colors[idx_f % len(pal_colors)]
+                cfill, cborder = _surface(th, fc, tint=0.14 if is_odd else 0.08)
+                shapes.rrect(
+                    im, (fg_x0, y0, fg_x0 + cell_w, y0 + fg_cell_h), 16,
+                    fill=(*cfill, 250), outline=(*fc, 245) if is_odd else (*cborder, 220),
+                    width=4 if is_odd else 2,
+                )
+                if is_odd:
+                    pill_txt = "वेगळी" if is_mr else "Odd"
+                    pw = min(cell_w - 18, 92.0)
+                    shapes.rrect(im, (fg_x0 + cell_w - pw - 8, y0 + 8, fg_x0 + cell_w - 8, y0 + 40), 10,
+                                 fill=(*odd_col, 245))
+                    pf, pl, _ = fit(ctx.book, pill_txt, pw - 10, 28, 18, max_lines=1, where="v2-fg-odd")
+                    pf.draw(im, (fg_x0 + cell_w - pw / 2 - 8, y0 + 24), pl[0], _contrast_ink(odd_col), "mm")
+                label_space = 64.0
+                fig_r = max(24.0, min((cell_w - 36) * 0.36, (fg_cell_h - label_space - 24) * 0.44))
+                fcx = fg_x0 + cell_w / 2.0
+                fcy = y0 + 18.0 + (fg_cell_h - label_space - 18.0) / 2.0
+                _draw_geo_shape(
+                    d, str(fig.get("shape") or "triangle"), fcx, fcy, fig_r,
+                    fill=(*fc, 48), stroke=(*fc, 245), width=4,
+                )
+                flbl = str(fig.get("label") or "").strip()
+                fmeta = str(fig.get("meta") or "").strip()
+                if flbl:
+                    lf, ll, _ = fit(ctx.book, flbl, cell_w - 16, 32, 24, max_lines=1, where=f"v2-fg-lbl-{idx_f}")
+                    lf.draw(im, (fcx, y0 + fg_cell_h - 44), ll[0], ink, "mm")
+                if fmeta:
+                    mf, ml, _ = fit(ctx.book, fmeta, cell_w - 16, 26, 18, max_lines=1, where=f"v2-fg-meta-{idx_f}")
+                    mf.draw(im, (fcx, y0 + fg_cell_h - 18), ml[0], odd_col if is_odd else muted, "mm")
+            if cap_txt:
+                shapes.rrect(im, (22, h - 48, w - 22, h - 10), 12, fill=(*hi_col, 32), outline=(*hi_col, 160), width=2)
+                cf, cl, _ = fit(ctx.book, cap_txt, w - 68, 30, 19, max_lines=1, where="v2-fg-cap")
+                cf.draw(im, (w / 2.0, h - 29), cl[0], ink, "mm")
 
     elif kind == "advertisement_card":
         headline = str(spec.get("headline") or "").strip()

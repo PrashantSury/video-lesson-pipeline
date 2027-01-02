@@ -30,7 +30,7 @@ from vlp.subject_strategies.base import (
     question_cues,
 )
 
-IQ_TYPES: tuple[str, ...] = ("number_series", "letter_series", "classification")
+IQ_TYPES: tuple[str, ...] = ("number_series", "letter_series", "classification", "instruction_following")
 LATIN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 # Marathi/Hindi varnamala (svar + vyanjan) in traditional order.
 DEVANAGARI_ALPHABET = (
@@ -75,7 +75,9 @@ def detect_iq_type(inp: StrategyInput) -> str:
     if inp.iq_type in IQ_TYPES:
         return inp.iq_type
     text = " ".join([inp.topic_title] + [u.title + " " + u.text + " " + u.kind for u in inp.source_units]).lower()
-    if any(k in text for k in ("classification", "odd one", "odd-one", "वर्गीकरण", "गट")):
+    if any(k in text for k in ("सूचनापालन", "जोडाक्षर", "instruction", "conjunct", "follow instruction")):
+        return "instruction_following"
+    if any(k in text for k in ("classification", "odd one", "odd-one", "वर्गीकरण", "गट", "आकृत")):
         return "classification"
     if any(k in text for k in ("letter", "alphabet", "अक्षर")):
         return "letter_series"
@@ -237,9 +239,85 @@ def solve_letter_series(text: str, options: list[str] | None = None) -> IQSoluti
 
 _PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97}
 
+GEOMETRY_SHAPES: dict[str, dict[str, Any]] = {
+    "triangle": {
+        "shape": "triangle", "sides": 3, "corners": 3, "boundary": "straight",
+        "equal_sides": False, "label_mr": "त्रिकोण", "label_en": "Triangle",
+    },
+    "square": {
+        "shape": "square", "sides": 4, "corners": 4, "boundary": "straight",
+        "equal_sides": True, "label_mr": "चौरस", "label_en": "Square",
+    },
+    "rectangle": {
+        "shape": "rectangle", "sides": 4, "corners": 4, "boundary": "straight",
+        "equal_sides": False, "label_mr": "आयत", "label_en": "Rectangle",
+    },
+    "quadrilateral": {
+        "shape": "quadrilateral", "sides": 4, "corners": 4, "boundary": "straight",
+        "equal_sides": False, "label_mr": "चौकोन", "label_en": "Quadrilateral",
+    },
+    "pentagon": {
+        "shape": "pentagon", "sides": 5, "corners": 5, "boundary": "straight",
+        "equal_sides": True, "label_mr": "पंचकोन", "label_en": "Pentagon",
+    },
+    "hexagon": {
+        "shape": "hexagon", "sides": 6, "corners": 6, "boundary": "straight",
+        "equal_sides": True, "label_mr": "षट्कोन", "label_en": "Hexagon",
+    },
+    "circle": {
+        "shape": "circle", "sides": 0, "corners": 0, "boundary": "curved",
+        "equal_sides": False, "label_mr": "वर्तुळ", "label_en": "Circle",
+    },
+    "oval": {
+        "shape": "oval", "sides": 0, "corners": 0, "boundary": "curved",
+        "equal_sides": False, "label_mr": "लंबवर्तुळ", "label_en": "Oval",
+    },
+}
+
+_SHAPE_ALIASES: dict[str, str] = {
+    "triangle": "triangle", "त्रिकोण": "triangle",
+    "square": "square", "चौरस": "square",
+    "rectangle": "rectangle", "आयत": "rectangle",
+    "quadrilateral": "quadrilateral", "चौकोन": "quadrilateral",
+    "pentagon": "pentagon", "पंचकोन": "pentagon",
+    "hexagon": "hexagon", "षट्कोन": "hexagon", "षटकोन": "hexagon",
+    "circle": "circle", "वर्तुळ": "circle", "वर्तुळा": "circle", "गोल": "circle",
+    "oval": "oval", "लंबवर्तुळ": "oval",
+}
+
+
+def resolve_geometry_shape(token: str) -> dict[str, Any] | None:
+    """Resolve a Marathi or English shape name to its canonical geometric properties."""
+    clean = str(token or "").strip().lower()
+    key = _SHAPE_ALIASES.get(clean)
+    if key is None:
+        for alias, target in _SHAPE_ALIASES.items():
+            if alias in clean:
+                key = target
+                break
+    return dict(GEOMETRY_SHAPES[key]) if key is not None else None
+
+
+def extract_geometry_shapes(text: str) -> list[dict[str, Any]]:
+    """Extract unique geometric shapes referenced in ``text`` in appearance order."""
+    low = str(text or "").lower()
+    hits: list[tuple[int, str]] = []
+    for alias, target in _SHAPE_ALIASES.items():
+        pos = low.find(alias)
+        if pos >= 0:
+            hits.append((pos, target))
+    hits.sort(key=lambda pair: pair[0])
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for _, key in hits:
+        if key not in seen:
+            seen.add(key)
+            out.append(dict(GEOMETRY_SHAPES[key]))
+    return out
+
 
 def solve_classification(text: str, verified_facts: dict[str, str] | None = None) -> IQSolution:
-    """Odd-one-out over numbers (even/odd/prime/square) or verified semantic categories."""
+    """Odd-one-out over numbers, geometric figures, or verified semantic categories."""
     body = text.split(":", 1)[1] if ":" in text else text
     items = [t.strip() for t in re.split(r"[,;]", body) if t.strip()]
     sol = IQSolution("classification", items)
@@ -247,6 +325,7 @@ def solve_classification(text: str, verified_facts: dict[str, str] | None = None
         sol.findings.append(Finding("iq_too_few_items", "review", "classification needs at least four items"))
         return sol
     rules: dict[str, list[str]] = {}
+    geo_props = [resolve_geometry_shape(t) for t in items]
     if all(re.fullmatch(r"\d+", t) for t in items):
         nums = [int(t) for t in items]
         checks = {
@@ -258,6 +337,30 @@ def solve_classification(text: str, verified_facts: dict[str, str] | None = None
         for rule, flags in checks.items():
             if sum(flags) == len(flags) - 1:
                 rules[rule] = [items[i] for i, f in enumerate(flags) if not f]
+    elif all(p is not None for p in geo_props):
+        props = [p for p in geo_props if p is not None]
+        primary_attrs: tuple[str, ...] = ("boundary", "sides", "corners")
+        for attr in primary_attrs:
+            vals = [p[attr] for p in props]
+            unique_vals = set(vals)
+            if len(unique_vals) == 2:
+                for val in unique_vals:
+                    if vals.count(val) == 1:
+                        odd_idx = vals.index(val)
+                        rules[f"geometry_{attr}!={val}"] = [items[odd_idx]]
+        # Only compare equal_sides when all shapes share the same straight-sided polygon count.
+        if not rules and all(p["boundary"] == "straight" for p in props) and len({p["sides"] for p in props}) == 1:
+            eq_vals = [p["equal_sides"] for p in props]
+            unique_eq = set(eq_vals)
+            if len(unique_eq) == 2:
+                for val in unique_eq:
+                    if eq_vals.count(val) == 1:
+                        rules[f"geometry_equal_sides!={val}"] = [items[eq_vals.index(val)]]
+        if rules:
+            sol.steps = [
+                f"{items[i]}: {p['sides']} sides, {p['corners']} corners, {p['boundary']}"
+                for i, p in enumerate(props)
+            ]
     elif verified_facts:
         missing = [t for t in items if t not in verified_facts]
         if missing:
@@ -283,7 +386,8 @@ def solve_classification(text: str, verified_facts: dict[str, str] | None = None
     sol.rule = sorted(rules)[0]
     sol.rule_family = "classification"
     sol.answer = odds.pop()
-    sol.steps = [f"rule {sol.rule}: all other items share it; {sol.answer} does not"]
+    if not sol.steps:
+        sol.steps = [f"rule {sol.rule}: all other items share it; {sol.answer} does not"]
     return sol
 
 
@@ -305,6 +409,39 @@ def _facts(units: list[SourceUnit]) -> dict[str, str]:
     return facts
 
 
+_CONJUNCT_RE = re.compile(r"[\u0915-\u0939]\u094d[\u0915-\u0939]")
+
+
+def solve_instruction_following(text: str, options: list[str] | None = None) -> IQSolution:
+    """Deterministically inspect Devanagari conjuncts (जोडाक्षरे) or positional instruction clues."""
+    tokens = [t.strip(".,;:!?।‘’'\"()") for t in re.split(r"[\s,;]+", text or "") if t.strip()]
+    sol = IQSolution("instruction_following", tokens, options=list(options or []))
+    conjunct_hits: list[tuple[str, list[str]]] = []
+    for tok in (options or tokens):
+        found = _CONJUNCT_RE.findall(tok)
+        if found:
+            conjunct_hits.append((tok, found))
+    if conjunct_hits:
+        sol.rule = "devanagari_conjunct_present"
+        sol.rule_family = "instruction_following"
+        sol.steps = [f"{word}: conjunct {', '.join(clusters)}" for word, clusters in conjunct_hits[:6]]
+        if options and len(conjunct_hits) == 1:
+            sol.answer = conjunct_hits[0][0]
+            sol.candidates = {sol.rule: sol.answer}
+        elif not options:
+            sol.answer = conjunct_hits[0][1][0]
+            sol.candidates = {sol.rule: sol.answer}
+        else:
+            sol.findings.append(
+                Finding("iq_ambiguous_conjunct", "review", f"multiple options contain conjuncts: {conjunct_hits}")
+            )
+    else:
+        sol.findings.append(
+            Finding("iq_no_conjunct_found", "review", "no Devanagari conjunct rule matched this prompt")
+        )
+    return sol
+
+
 def solve(inp: StrategyInput, iq_type: str) -> IQSolution:
     units = inp.source_units
     text = _prompt_text([u for u in units if u.kind not in {"options", "category_facts", "facts"}])
@@ -312,6 +449,8 @@ def solve(inp: StrategyInput, iq_type: str) -> IQSolution:
         return solve_number_series(text, _options(units))
     if iq_type == "letter_series":
         return solve_letter_series(text, _options(units))
+    if iq_type == "instruction_following":
+        return solve_instruction_following(text, _options(units))
     return solve_classification(text, _facts(units) or None)
 
 
@@ -339,7 +478,12 @@ def variant(sol: IQSolution, seed: int) -> IQSolution:
     return sol
 
 
-_VISUAL = {"number_series": "number_array", "letter_series": "letter_grid", "classification": "classification_cards"}
+_VISUAL = {
+    "number_series": "number_array",
+    "letter_series": "letter_grid",
+    "classification": "classification_cards",
+    "instruction_following": "annotated_text",
+}
 
 
 class IQStrategy(BaseStrategy):

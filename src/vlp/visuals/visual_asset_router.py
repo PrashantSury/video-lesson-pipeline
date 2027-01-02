@@ -260,6 +260,34 @@ def pillow_render_spec(
         if num < 1:
             return None
         return {**base, "kind": "fraction_bar", "numerator": num, "denominator": den}
+    if kind == "geometry_figure":
+        shape = str(params.get("shape") or "").strip().lower()
+        if not shape:
+            return None
+        return {
+            **base,
+            "kind": "geometry_figure",
+            "shape": shape,
+            "label": str(params.get("label") or title),
+            "meta": str(params.get("meta") or ""),
+            "caption": str(params.get("caption") or ""),
+        }
+    if kind == "figure_group":
+        figs = params.get("figures")
+        if not isinstance(figs, list) or not figs:
+            return None
+        cleaned_figs = [dict(f) for f in figs if isinstance(f, Mapping) and str(f.get("shape") or "").strip()]
+        if not cleaned_figs:
+            return None
+        out_spec: Record = {
+            **base,
+            "kind": "figure_group",
+            "figures": cleaned_figs[:4],
+            "caption": str(params.get("caption") or ""),
+        }
+        if isinstance(params.get("odd_index"), int) and not isinstance(params.get("odd_index"), bool):
+            out_spec["odd_index"] = int(params["odd_index"])
+        return out_spec
     if kind == "timeline":
         events = params.get("events")
         if isinstance(events, list) and events:
@@ -295,6 +323,24 @@ def build_code_diagram(
 ) -> tuple[Record | None, Record | None, str]:
     """Validate a teacher diagram request via visual_diagrams. Returns (spec, render_spec, error)."""
     kind = str(request.get("kind") or "").strip().lower()
+    if kind == "figure_group":
+        params_raw = request.get("params")
+        params_dict = dict(params_raw) if isinstance(params_raw, Mapping) else {}
+        title_str = str(request.get("title") or fallback_title or "Figure Comparison").strip()
+        render_spec = pillow_render_spec("figure_group", params_dict, title_str, language, [])
+        if render_spec is None:
+            return None, None, "invalid_diagram_spec:figure_group requires a non-empty 'figures' list"
+        labels = [str(f.get("label") or f.get("shape") or "") for f in render_spec["figures"]]
+        normalized = {
+            "kind": "figure_group",
+            "generator": "vlp.render.v2_layouts",
+            "diagram_id": "figure_group:" + "-".join(str(f.get("shape") or "") for f in render_spec["figures"]),
+            "provenance_digest": "deterministic",
+            "params": params_dict,
+            "title": title_str,
+            "labels": labels,
+        }
+        return normalized, render_spec, ""
     if kind not in DIAGRAM_KINDS:
         return None, None, f"unknown_diagram_kind:{kind or 'missing'}"
     medium = language if language in {"mr", "en", "hi"} else "en"
@@ -656,6 +702,45 @@ def auto_concept_diagrams(
                             {"text": right_w, "role": role_r},
                         ],
                     },
+                }
+            }
+    if fam == "classification_odd_one_out":
+        from vlp.subject_strategies.iq import extract_geometry_shapes
+
+        text_blobs: list[str] = []
+        for sec_name in ("concept", "examples", "common_mistake", "practice"):
+            sec_obj = template.get(sec_name)
+            if isinstance(sec_obj, Mapping):
+                for key in ("heading", "points", "items", "explanation"):
+                    val = sec_obj.get(key)
+                    if isinstance(val, list):
+                        text_blobs.extend(str(v) for v in val)
+                    elif isinstance(val, str):
+                        text_blobs.append(val)
+        for m in template.get("mcqs") or []:
+            if isinstance(m, Mapping):
+                text_blobs.append(str(m.get("q") or ""))
+                opts = m.get("options")
+                if isinstance(opts, list):
+                    text_blobs.extend(str(o) for o in opts)
+        shapes_found = extract_geometry_shapes(" ".join(text_blobs))
+        if len(shapes_found) >= 2:
+            lang_key = (language or "en").strip().lower()[:2]
+            mr = lang_key == "mr"
+            figs: list[Record] = []
+            for s in shapes_found[:4]:
+                lbl = s["label_mr"] if mr else s["label_en"]
+                if s["sides"] == 0:
+                    meta_txt = "० बाजू · वक्र" if mr else "0 sides · curved"
+                else:
+                    meta_txt = f"{s['sides']} बाजू · {s['corners']} कोपरे" if mr else f"{s['sides']} sides · {s['corners']} corners"
+                figs.append({"shape": s["shape"], "label": lbl, "meta": meta_txt})
+            title_fg = "आकृत्यांची तुलना • बाजू व कोपरे" if mr else "Compare Figures · Sides & Corners"
+            return {
+                "concept": {
+                    "kind": "figure_group",
+                    "title": title_fg,
+                    "params": {"figures": figs},
                 }
             }
     if fam == "number_system":

@@ -2754,15 +2754,6 @@ def build_syllabus_concept_lesson(
     for slide in slides:
         slide["delivery_policy"] = style_obj.delivery_policy.to_dict()
 
-    visual_asset_summary = apply_visual_asset_selection(
-        slides,
-        template=template,
-        subject=resolved_subject,
-        language=language,
-        concept_family=resolved_concept_family,
-    )
-    _populate_semantic_teaching_fields(slides, language=language)
-
     from vlp.qa.educational_qa import check_lesson_structure_and_explanations
     from vlp.subject_strategies import resolve_strategy
 
@@ -2775,16 +2766,102 @@ def build_syllabus_concept_lesson(
     resolved_source_mode = 'blocked' if missing_fields else inferred_mode
     depth_profile = str(budget.get('depth_profile') or 'quick')
     strategy_id = 'not_implemented'
+    executed_plan: dict[str, Any] = {
+        'executed': False,
+        'strategy_id': 'not_implemented',
+        'strategy_version': '',
+        'plan_status': 'not_applicable',
+        'beat_count': 0,
+        'beats': [],
+    }
     if subject.strip():
-        strategy = resolve_strategy({
+        from vlp.lessons.objective_pipeline import normalize_medium
+
+        source_units: list[dict[str, str]] = []
+        for sec_name, u_kind in (
+            ('concept', 'concept'),
+            ('examples', 'item'),
+            ('common_mistake', 'rule'),
+            ('practice', 'question'),
+        ):
+            sec_block = template.get(sec_name)
+            if isinstance(sec_block, dict):
+                raw_pts = sec_block.get('points') or sec_block.get('items') or []
+                txt = (
+                    ' '.join(str(x) for x in raw_pts if str(x).strip())
+                    if isinstance(raw_pts, list)
+                    else str(raw_pts or '')
+                )
+                if not txt.strip():
+                    txt = str(sec_block.get('explanation') or '').strip()
+                if txt.strip():
+                    source_units.append({
+                        'unit_id': f'{subtopic_id or "obj"}-{sec_name}',
+                        'kind': u_kind,
+                        'title': str(sec_block.get('heading') or sec_name),
+                        'text': txt.strip(),
+                    })
+        for mi, m_item in enumerate(template.get('mcqs') or []):
+            if isinstance(m_item, dict) and str(m_item.get('q') or '').strip():
+                source_units.append({
+                    'unit_id': f'{subtopic_id or "obj"}-mcq-{mi}',
+                    'kind': 'question',
+                    'title': f'MCQ {mi + 1}',
+                    'text': str(m_item.get('q') or '').strip(),
+                })
+                opts = m_item.get('options')
+                if isinstance(opts, list) and opts:
+                    source_units.append({
+                        'unit_id': f'{subtopic_id or "obj"}-mcq-{mi}-opts',
+                        'kind': 'options',
+                        'title': f'Options {mi + 1}',
+                        'text': ', '.join(str(o) for o in opts),
+                    })
+        strategy_input: dict[str, Any] = {
             'objective_id': subtopic_id or str(syllabus_row.get('episode_id') or 'syllabus-objective'),
             'subject': subject.strip(),
-            'medium': language,
+            'medium': normalize_medium(language) or language,
             'topic_title': subtopic_title or str(template.get('title') or ''),
             'source_mode': resolved_source_mode,
             'depth_profile': depth_profile,
-        })
+            'source_units': source_units,
+        }
+        strategy = resolve_strategy(strategy_input)
         strategy_id = str(getattr(strategy, 'strategy_id', 'not_implemented') or 'not_implemented')
+        if hasattr(strategy, 'plan') and callable(strategy.plan):
+            try:
+                plan_obj = strategy.plan(strategy_input)
+                plan_dict = plan_obj.to_dict() if hasattr(plan_obj, 'to_dict') else {}
+                plan_beats = list(plan_dict.get('beats') or [])
+                executed_plan = {
+                    'executed': True,
+                    'strategy_id': str(plan_dict.get('strategy_id') or strategy_id),
+                    'strategy_version': str(plan_dict.get('strategy_version') or ''),
+                    'plan_status': str(plan_dict.get('status') or 'planned'),
+                    'beat_count': len(plan_beats),
+                    'beats': [
+                        {
+                            'beat_id': b.get('beat_id'),
+                            'stage': b.get('stage'),
+                            'role': b.get('role'),
+                            'visual_intent': b.get('visual_intent'),
+                        }
+                        for b in plan_beats
+                        if isinstance(b, dict)
+                    ],
+                }
+            except (ValueError, TypeError, KeyError, AttributeError):
+                executed_plan['strategy_id'] = strategy_id
+
+    visual_asset_summary = apply_visual_asset_selection(
+        slides,
+        template=template,
+        subject=resolved_subject,
+        language=language,
+        concept_family=resolved_concept_family,
+        pedagogy_plan=executed_plan if executed_plan.get('executed') else None,
+    )
+    _populate_semantic_teaching_fields(slides, language=language)
 
     from vlp.visuals.visual_engine import resolve_visual_engine
 
@@ -2814,6 +2891,7 @@ def build_syllabus_concept_lesson(
             "subject": subject.strip() or ("marathi" if language == "mr" else ""),
             "source_mode": resolved_source_mode,
             "strategy_id": strategy_id,
+            "pedagogy_plan": executed_plan,
             "teaching_style": style_obj.style_id,
             "delivery_policy": style_obj.delivery_policy.to_dict(),
             "teaching_style_recommended": style_meta["recommended_style"],
