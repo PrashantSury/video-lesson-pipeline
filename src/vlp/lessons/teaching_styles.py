@@ -7,7 +7,7 @@ Styles genuinely change teaching structure, narration framing, visual layout fam
 animation cue behavior, and solving-guidance order — never just theme colors.
 
 Local-first and deterministic: zero AI generation, zero new dependencies, and honest
-reporting of deferred/unsupported capabilities (e.g. HyperFrames, Whisper, custom characters).
+reporting of deferred/unsupported capabilities (e.g. HyperFrames, custom characters).
 """
 
 from __future__ import annotations
@@ -47,7 +47,6 @@ DEFERRED_CAPABILITIES: dict[str, str] = {
         "Optional V2-D6 adapter (MIT): subject-aware for math/geometry/IQ motion clips; "
         "requires 'manim' package, falls back automatically to pillow_ffmpeg."
     ),
-    "whisper_asr": "Deferred pending local ASR evaluation approval; keeping human listening review.",
     "ai_illustrations": "Disabled by VLP local-first policy; using vector diagrams, pair cards, and verified textbook crops.",
     "custom_characters": "Reusable character packs are not configured in this project; using iconographic callouts.",
 }

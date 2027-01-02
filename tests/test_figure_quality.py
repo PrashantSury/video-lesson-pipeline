@@ -65,7 +65,14 @@ def test_advisory(visual, monkeypatch):
     monkeypatch.setattr(qa, "integrated_loudness", lambda _: (-14, -2))
     style["music"]["enabled"] = False
     report = qa.gate(v.out, lesson, dict(title="Test", description="", tags=[], chapters=[]), {}, {}, style, thumb, theme="cards")
-    assert report["_pass"] and report["_warnings"][0]["slide"] == "read"
+    def assert_only_missing_voice(report):
+        # This fixture mocks the media probe but never renders a voice track.
+        assert not report["_pass"]
+        assert {key: check["value"] for key, check in report.items()
+                if isinstance(check, dict) and check.get("pass") is False} == {"g1b_voice_sync": "BLOCKED"}
+
+    assert_only_missing_voice(report)
+    assert report["_warnings"][0]["slide"] == "read"
     assert report["_warnings"][0]["figure"] == "piece.png"
 
     info["extracted_text"] = "Soft rain falls across the meadow every day"
@@ -86,7 +93,8 @@ def test_advisory(visual, monkeypatch):
         theme="cards",
         sources_root=v.root,
     )
-    assert report["_pass"] and any(w["message"] == message for w in report["_warnings"])
+    assert_only_missing_voice(report)
+    assert any(w.get("message") == message for w in report["_warnings"])
 
 
 def test_wide_evidence_selection_is_adaptive():

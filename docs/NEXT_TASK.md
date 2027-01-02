@@ -1,5 +1,15 @@
 # VLP production handoff
 
+## Offline voice verification (2 Jan 2027)
+
+G1b previously received no transcript. The shared QA adapter now transcribes
+work/final.wav with local faster-whisper and records evidence in qa.json.
+Direct adapter runs on example/ex01 and Class 4 Maths ST-1-1 both flagged
+spoken/displayed number mismatches. The example also flagged dead air.
+Ruff, mypy and focused voice tests passed, including failed and empty decoding.
+Tiny often rendered Marathi in Latin script. Compare a larger Marathi-capable
+model against listening samples before attributing mismatches to the teacher.
+
 ## Independent practice (2 Jan 2027)
 
 Class 4 IQ ST-1-2 repeated both solved sequences on slides 2 and 5. The shared

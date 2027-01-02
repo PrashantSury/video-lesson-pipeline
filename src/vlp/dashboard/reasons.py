@@ -256,10 +256,13 @@ def qa_problems(report: dict[str, Any], style: dict[str, Any] | None = None) -> 
         elif name == "no_untransliterated_english_in_speech":
             problems.append("Spoken Marathi contains English words without a Devanagari spelling.")
         elif name == "g1b_voice_sync" and str(value or "").upper() == "BLOCKED":
-            problems.append(
-                "Video rendered, but automatic voice-transcript check (g1b_voice_sync) is pending "
-                "human listening review because no local ASR transcript is configured."
-            )
+            voice = (report.get("_v2_qa") or {}).get("g1b_voice_sync") or {}
+            asr = voice.get("asr") or {}
+            reason = asr.get("detail") or {
+                "missing_audio": "Rendered audio is missing.",
+                "no_speech": "Local ASR detected no speech.",
+            }.get(str(asr.get("status")), "Check the audio and caption evidence in qa.json.")
+            problems.append(f"Voice verification (g1b_voice_sync) is incomplete. {reason}")
         else:
             problems.append(f"Quality check {name} failed.")
     return problems

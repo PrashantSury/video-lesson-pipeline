@@ -97,6 +97,19 @@ On Windows, tick Marathi under “Additional language data” in the Tesseract i
 `mar.traineddata` into `C:\Program Files\Tesseract-OCR\tessdata`); set `VLP_TESSERACT` if it is installed elsewhere.
 Lessons built from a textbook use OCR only for pages whose text layer is damaged or missing.
 
+### Optional offline voice QA
+
+Install with `pip install -e ".[asr]"`. From the repository root, download a
+multilingual model once with `hf download Systran/faster-whisper-tiny --local-dir build/asr-tiny`.
+For a larger model, set the environment variable `VLP_ASR_MODEL` to its local
+CTranslate2 directory before starting Studio or the CLI. Restart after replacing weights.
+
+G1b transcribes `work/final.wav` locally on CPU. Inspect
+`_v2_qa.g1b_voice_sync.asr` in `qa.json` for the transcript or failure reason.
+QA never downloads weights or substitutes captions for speech. Missing speech
+evidence leaves verification incomplete. Check recognized numbers against the
+recording, especially with the tiny model.
+
 ## Try the sample (no keys, no uploads)
 
 ```bash

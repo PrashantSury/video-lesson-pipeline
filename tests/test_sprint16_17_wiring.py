@@ -75,7 +75,12 @@ def test_build_lesson_cues_summary_handles_concept_and_practice_slides(tmp_path:
     assert summary["scenes"][1]["fingerprint"]
 
 
-def test_run_v2_qa_checks_catches_g1a_number_mismatch_and_honest_g1b(tmp_path: Path):
+def test_run_v2_qa_checks_catches_g1a_number_mismatch_and_honest_g1b(tmp_path: Path, monkeypatch: Any):
+    from types import SimpleNamespace
+
+    from vlp.audio import local_asr
+
+    monkeypatch.setenv("VLP_ASR_MODEL", str(tmp_path))
     # Regression case: displayed 5491 vs spoken 4491
     lesson_data = {
         "episode": "g1a-mismatch",
@@ -117,6 +122,33 @@ def test_run_v2_qa_checks_catches_g1a_number_mismatch_and_honest_g1b(tmp_path: P
     assert qa_with_audio["g1b_voice_sync"]["audio_checked"] is True
     assert qa_with_audio["g1b_voice_sync"]["status"] == "BLOCKED"
     assert qa_with_audio["g1b_voice_sync"]["transcript_source"] is None
+    assert qa_with_audio["g1b_voice_sync"]["asr"]["status"] == "missing_model"
+
+    for name in ("model.bin", "tokenizer.json"):
+        (tmp_path / name).touch()
+
+    def decode(audio: Any, **options: Any):
+        assert len(audio) == 32000
+        assert options["language"] == "mr"
+        return iter([SimpleNamespace(text="123")]), None
+
+    monkeypatch.setattr(local_asr, "_model", lambda _: SimpleNamespace(transcribe=decode))
+    result = run_v2_qa_checks(ep_dir, lesson, DEFAULT_STYLE)["g1b_voice_sync"]
+    assert result["transcript_source"] == "asr:faster_whisper"
+    assert result["asr"]["text"] == "123"
+    assert any(d["code"] == "SPOKEN_DISPLAYED_NUMBER_MISMATCH" for d in result["defects"])
+
+    def broken():
+        yield SimpleNamespace(text="123")
+        raise RuntimeError("decode failed")
+
+    for segments, status in [(broken(), "error"), (iter([]), "no_speech")]:
+        backend = SimpleNamespace(transcribe=lambda *a, data=segments, **kw: (data, None))
+        monkeypatch.setattr(local_asr, "_model", lambda _, model=backend: model)
+        result = run_v2_qa_checks(ep_dir, lesson, DEFAULT_STYLE)["g1b_voice_sync"]
+        assert result["status"] == "BLOCKED"
+        assert result["transcript_source"] is None
+        assert result["asr"]["status"] == status
 
 
 def test_rerender_dirty_chunks_workflow_handles_unlinked_and_rendered_episodes(tmp_path: Path, monkeypatch: Any):

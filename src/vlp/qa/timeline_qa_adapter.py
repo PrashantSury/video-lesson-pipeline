@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from vlp.audio.local_asr import transcribe_mix
 from vlp.audio.voice_sync_qa import evaluate_voiced_g1b
 from vlp.lessons.lesson import Lesson
 from vlp.qa.educational_qa import check_g1a_numeric_consistency, check_lesson_structure_and_explanations
@@ -262,11 +263,12 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
     if not subject and str(lesson.language or "").lower() == "mr":
         subject = "marathi"
     case_id = str(lesson.data.get("episode") or lesson.path.stem)
+    spoken, asr = transcribe_mix(wav_path, lesson.language or "")
+    source = "asr:faster_whisper" if spoken else None
     g1b = evaluate_voiced_g1b(
         wav_path if wav_path.is_file() else None,
-        # Lesson/timeline narration is authoring input, not a transcript of synthesized speech.
-        # G1a checks script-to-scene numbers; G1b must remain blocked without real audio text evidence.
-        spoken_text=None,
+        spoken_text=spoken,
+        transcript_source=source,
         displayed_text=displayed_text or None,
         caption_cues=caption_cues or None,
         semantic_cues=semantic_cues,
@@ -276,7 +278,8 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
     g1b_payload = {
         "status": g1b.status,
         "audio_checked": wav_path.is_file(),
-        "transcript_source": None,
+        "transcript_source": source,
+        "asr": asr,
         "defect_count": len(g1b.defects),
         "defects": [
             {

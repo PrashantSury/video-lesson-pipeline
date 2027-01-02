@@ -120,7 +120,7 @@ def test_styles_change_structure_and_emit_practice_revision_and_cue_bindings() -
 
     assert hybrid["meta"]["teaching_style"] == "contextual_hybrid"
     assert hybrid["meta"]["capability_report"]["deferred"]["hyperframes"]
-    assert hybrid["meta"]["capability_report"]["deferred"]["whisper_asr"]
+    assert "whisper_asr" not in hybrid["meta"]["capability_report"]["deferred"]
 
     # Stage order genuinely changes across styles (not just theme)
     hybrid_stages = [s["stage"] for s in hybrid["slides"]]
