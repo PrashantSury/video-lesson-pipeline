@@ -102,3 +102,42 @@ def test_batch_gate(project, monkeypatch, voice_gate):
     assert kind == "image/png" and len(image) > 8
     kind, summary = preview(project, run, "b", "review", time.time())
     assert kind == "application/json" and json.loads(summary)["review_items"] > 0
+
+
+def test_create_run_supersedes_stopped_qa_failed_without_active_lease(tmp_path: Path) -> None:
+    import pytest
+
+    from vlp.orchestrator.checkpoints import WorkflowBusy
+
+    store = WorkflowStore(tmp_path / "autopilot.db", clock=lambda: 1000.0)
+    run1 = store.start("content/series/demo.yaml", ["st-1-1"], config={"tts": "edge"})
+    job1 = store.jobs(run1)[0]
+    with store._transaction() as db:
+        db.execute(
+            "UPDATE jobs SET stage='qa', status='needs_input', error_code='QA_FAILED' WHERE thread_id=?",
+            (job1["thread_id"],),
+        )
+        db.execute(
+            "INSERT INTO leases(series, episode, worker_id, thread_id, generation, expires_utc) "
+            "VALUES (?, ?, 'w1', ?, 1, ?)",
+            ("content/series/demo.yaml", "st-1-1", job1["thread_id"], 1200.0),
+        )
+
+    # Active unexpired lease must still block a replacement run.
+    with pytest.raises(WorkflowBusy):
+        store.start("content/series/demo.yaml", ["st-1-1"], config={"tts": "edge"})
+
+    # Once the lease expires, a paused run must still be respected.
+    with store._transaction() as db:
+        db.execute("UPDATE leases SET expires_utc=500.0")
+        db.execute("UPDATE runs SET pause_requested=1 WHERE run_id=?", (run1,))
+    with pytest.raises(WorkflowBusy):
+        store.start("content/series/demo.yaml", ["st-1-1"], config={"tts": "edge"})
+
+    # When not paused and lease is expired, the stopped QA_FAILED job is safely retired.
+    with store._transaction() as db:
+        db.execute("UPDATE runs SET pause_requested=0 WHERE run_id=?", (run1,))
+    run2 = store.start("content/series/demo.yaml", ["st-1-1"], config={"tts": "edge"})
+    assert run2 != run1
+    assert store.jobs(run1)[0]["status"] == "skipped"
+    assert store.jobs(run2)[0]["status"] == "queued"

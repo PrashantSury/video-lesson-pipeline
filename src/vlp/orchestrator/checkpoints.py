@@ -142,6 +142,19 @@ class WorkflowStore:
                            (SELECT run_id FROM runs WHERE series=? AND pause_requested=0 AND tts<>?)""",
                         (episode, series, config["tts"]),
                     )
+                # A stopped QA_FAILED job with no active lease should not permanently block regeneration.
+                now_utc = self.clock()
+                db.execute(
+                    """UPDATE jobs SET status='skipped'
+                       WHERE episode=? AND status='needs_input' AND stage='qa'
+                       AND error_code='QA_FAILED'
+                       AND run_id IN (SELECT run_id FROM runs WHERE series=? AND pause_requested=0)
+                       AND NOT EXISTS (
+                           SELECT 1 FROM leases
+                           WHERE series=? AND episode=? AND expires_utc>?
+                       )""",
+                    (episode, series, series, episode, now_utc),
+                )
                 conflict = db.execute(
                     """SELECT run_id FROM jobs JOIN runs USING(run_id)
                        WHERE series=? AND episode=? AND status NOT IN ('failed','ready_for_review','skipped')""",
