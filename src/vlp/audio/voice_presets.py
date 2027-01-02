@@ -188,6 +188,39 @@ _PRESETS_BY_LANG["mr"][:0] = [
      "voice": name, "label": "Gemini · " + name, "description": tone}
     for name, tone in zip(GEMINI_VOICES, ("Firm", "Informative", "Smooth", "Steady", "Energetic", "Warm"), strict=True)
 ]
+_PRESETS_BY_LANG["mr"].insert(0, {
+    "id": "mr-edge-default",
+    "label": "Default · Edge TTS (Aarohi)",
+    "description": "Free default voice · +10% pace, +0Hz pitch (zero quota)",
+    "provider": "edge",
+    "voice": "mr-IN-AarohiNeural",
+    "rate": "+10%",
+    "pitch": "+0Hz",
+    "volume": "+0%",
+    "sample_text": "नमस्कार मित्रांनो! आज आपण ही संकल्पना सोप्या उदाहरणातून समजून घेऊया.",
+})
+_PRESETS_BY_LANG["en"].insert(0, {
+    "id": "en-edge-default",
+    "label": "Default · Edge TTS (Neerja)",
+    "description": "Free default Indian English voice (zero quota)",
+    "provider": "edge",
+    "voice": "en-IN-NeerjaNeural",
+    "rate": "-5%",
+    "pitch": "+0Hz",
+    "volume": "+0%",
+    "sample_text": "Hello students! Today we will learn this concept step by step.",
+})
+_PRESETS_BY_LANG["hi"].insert(0, {
+    "id": "hi-edge-default",
+    "label": "Default · Edge TTS (Swara)",
+    "description": "Free default Hindi voice (zero quota)",
+    "provider": "edge",
+    "voice": "hi-IN-SwaraNeural",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "volume": "+0%",
+    "sample_text": "नमस्कार बच्चों! आज हम यह विषय आसान उदाहरणों से समझेंगे।",
+})
 
 _PRESET_INDEX: dict[str, dict[str, str]] = {
     item["id"]: {**item, "lang": lang}
