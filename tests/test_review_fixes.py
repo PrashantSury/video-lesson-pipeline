@@ -125,9 +125,14 @@ def test_package_data_covers_every_asset_file():
     patterns = cfg["tool"]["setuptools"]["package-data"]["vlp"]
     pkg = REPO / "src" / "vlp"
     listed = {p for pat in patterns for p in pkg.glob(pat)}
+    excluded = cfg["tool"]["setuptools"]["exclude-package-data"]["vlp"]
+    assert excluded == ["assets/letters/mr/*.wav"]
+    local_clips = set(pkg.glob(excluded[0]))
+    assert listed.isdisjoint(local_clips)
     on_disk = {p for p in (pkg / "assets").rglob("*") if p.is_file() and "__pycache__" not in p.parts}
     assert (pkg / "assets/translit/en-mr.json") in listed
-    assert on_disk <= listed, f"not packaged: {sorted(str(p.relative_to(pkg)) for p in on_disk - listed)}"
+    missing = on_disk - local_clips - listed
+    assert not missing, f"not packaged: {sorted(str(p.relative_to(pkg)) for p in missing)}"
 
 
 # ---------------------------------------------------------------- 6. upload --dry-run previews QA-passed episodes

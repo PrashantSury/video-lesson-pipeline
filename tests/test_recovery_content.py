@@ -98,10 +98,14 @@ def test_qa_chunk_repair(project, monkeypatch):
     assert perform(pipe, reconcile(pipe, "demo")) == {}
     monkeypatch.setattr(pipe, "qa", qa)
     assert not repair_hook(pipe, "demo")
-    for stage in ("render", "qa", "preview"):
+    for stage in ("render", "qa"):
         state = reconcile(pipe, "demo")
         assert state["stage"] == stage
         result = perform(pipe, state)
-    assert result["status"] == "ready_for_review"
+    assert result["reason"] == "QA_FAILED"
+    report = read_json(pipe.series.episode_dir("demo") / "qa.json")
+    assert {k: v["value"] for k, v in report.items()
+            if isinstance(v, dict) and v.get("pass") is False} == {"g1b_voice_sync": "BLOCKED"}
+    assert reconcile(pipe, "demo")["stage"] == "qa"
     after = hashes()
     assert after[0] != before[0] and after[1:] == before[1:]

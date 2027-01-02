@@ -34,7 +34,7 @@ def _sample_template(*, mcq_thinking_seconds: int | None = None) -> dict[str, An
         },
         "examples": {
             "heading": "उदाहरणे",
-            "items": ["1. ४,५२७ = 4000 + 500 + 20 + 7"],
+            "items": ["३,६१८ → 3000 + 600 + 10 + 8"],
             "explanation": "विस्तारित मांडणी.",
         },
         "common_mistake": {
@@ -42,6 +42,7 @@ def _sample_template(*, mcq_thinking_seconds: int | None = None) -> dict[str, An
             "points": ["दर्शनी व स्थानिक किंमत वेगळ्या आहेत."],
             "explanation": "गोंधळ टाळा.",
         },
+        "practice": {"items": ["४,५२७ → 4000 + 500 + 20 + 7"]},
         "mcqs": [mcq],
     }
 

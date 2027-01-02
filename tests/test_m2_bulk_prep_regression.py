@@ -332,7 +332,8 @@ def test_terminal_only_gates_remain_disabled_in_bulk_and_workspace(
     summary = prepare_series_batch(project, SERIES)
     _gates_disabled(summary)
     eligibility = prep_workspace.check_video_production_eligibility(project, SERIES, "st-2-2")
-    assert eligibility.get("eligible") is False
+    assert eligibility["eligible"] is True
+    assert eligibility["block_reasons"] == []
     for flag in ("approve_enabled", "signoff_enabled", "upload_enabled"):
         if flag in eligibility:
             assert eligibility[flag] is False

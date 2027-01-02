@@ -64,7 +64,10 @@ def test_existing_class4_series_lists_28_subtopics_without_duplicate(tmp_path: P
     data = yaml.safe_load((REPO / "content" / "series" / "class4-scholarship-marathi.yaml").read_text(encoding="utf-8"))
     ids = [e["id"] for e in data["episodes"]]
     assert "lesson-0302" not in ids
-    assert "lesson-0201" in ids
+    assert "st-2-1" in ids
+    assert "lesson-0201" not in ids
+    assert len(ids) == len(set(ids)) == 28
+    assert len({e["syllabus_objective_id"] for e in data["episodes"]}) == 28
     assert len([e for e in data["episodes"] if e.get("syllabus_objective_id")]) == 28
     assert not any("सरावन" in str(e.get("topic")) for e in data["episodes"])
 

@@ -52,6 +52,10 @@ vlp = "vlp.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Optional, locally recorded letter clips are not distribution assets.
+[tool.setuptools.exclude-package-data]
+vlp = ["assets/letters/mr/*.wav"]
+
 [tool.setuptools.package-data]
 "vlp.dashboard" = ["static/index.html", "static/css/*.css", "static/js/*.js"]
 vlp = ["assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/translit/*.json", "assets/templates/*.json",

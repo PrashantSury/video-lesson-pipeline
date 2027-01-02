@@ -14,8 +14,18 @@ from vlp.sources import answer_keys
 from vlp.util import read_json
 
 
-def test_batch_gate(project, monkeypatch):
+@pytest.mark.parametrize("voice_gate", ["silent", "simulated_pass"])
+def test_batch_gate(project, monkeypatch, voice_gate):
     pytest.importorskip("langgraph.checkpoint.sqlite")
+    if voice_gate == "simulated_pass":
+        # Isolate successful QA checkpoint recovery from speech recognition.
+        # The silent case below exercises the real gate and must stop at QA.
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(
+            "vlp.qa.timeline_qa_adapter.evaluate_voiced_g1b",
+            lambda *_args, **_kwargs: SimpleNamespace(status="PASS", defects=()),
+        )
     config = project.root / "content/series/example.yaml"
     data = yaml.safe_load(config.read_text("utf-8"))
     data["language"] = "en"
@@ -60,10 +70,22 @@ def test_batch_gate(project, monkeypatch):
     db = WorkflowStore(project.output_dir / "autopilot.db")
     with db._transaction(write=False) as conn:
         run = conn.execute("SELECT run_id FROM runs").fetchone()[0]
-    for stage in ("script", "review", "render", "render", "qa"):
+    stages = ["script", "review", "render", "render"]
+    if voice_gate == "simulated_pass":
+        stages.append("qa")
+    for index, stage in enumerate(stages):
         job = db.jobs(run)[1]
         assert (job["stage"], job["status"]) == (stage, "running")
-        assert main([*args, "resume", "--run", run]) == (0 if stage == "qa" else 130)
+        assert main([*args, "resume", "--run", run]) == (0 if index == len(stages) - 1 else 130)
+    if voice_gate == "silent":
+        assert effects == ["script", "review", "interrupted", "render"]
+        jobs = db.jobs(run)
+        assert [j["error_code"] for j in jobs] == ["KEY_MISSING", "QA_FAILED"]
+        assert jobs[1]["status"] == "needs_input"
+        out = series.episode_dir("b")
+        assert read_json(out / "qa.json")["g1b_voice_sync"]["value"] == "BLOCKED"
+        assert not (out / "autopilot-review.json").exists()
+        return
     assert effects == ["script", "review", "interrupted", "render", "qa"]
     jobs = db.jobs(run)
     assert [j["status"] for j in jobs] == ["needs_input", "ready_for_review"]

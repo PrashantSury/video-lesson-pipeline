@@ -161,7 +161,8 @@ episodes:
     run("script", "--offline")
     run("review")
     run("render", "--tts", "silent")
-    run("qa")
+    # A silent render can be inspected but has no speech evidence for G1b.
+    assert main(["--root", str(root), "qa", "--series", "leaves", "garden"]) == 1
     return series.episode_dir("garden")
 
 
@@ -170,7 +171,10 @@ def test_offline_demo(tmp_path):
     from vlp.pipeline import Pipeline
 
     out = demo(tmp_path)
-    assert read_json(out / "qa.json")["_pass"]
+    qa = read_json(out / "qa.json")
+    assert not qa["_pass"]
+    assert {k: v["value"] for k, v in qa.items()
+            if isinstance(v, dict) and v.get("pass") is False} == {"g1b_voice_sync": "BLOCKED"}
     report = (out / "review.md").read_text(encoding="utf8")
     assert "triangle.png" in report and "no provenance" in report
     assert "PDF page 1-3" in read_json(out / "metadata.json")["description"]
@@ -198,7 +202,7 @@ def test_offline_demo(tmp_path):
     assert element.image(element.variant(reveal, cues)).getpixel((0, 0)) == (253, 230, 138, 87)
     assert (out / "contact-sheet.png").is_file() and (out / "figures-lines.png").is_file()
     pipe = Pipeline(Project(tmp_path).series("leaves"), tts_provider="silent")
-    assert pipe.status()[0]["state"] == "qa_passed"
+    assert pipe.status()[0]["state"] == "rendered"
     (path,) = pipe.chunks_export("garden", ["plant"], None)
     update = read_json(path)
     update["slide"]["figure_marks"][0]["style"] = "highlight"

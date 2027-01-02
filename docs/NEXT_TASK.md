@@ -1,5 +1,17 @@
 # VLP production handoff
 
+## Resumed regression run (2 Jan 2027)
+
+Resumed at test_render_theme.py with overlap. The remaining 1,875 tests produced
+1,853 passes, 14 failures and 8 Windows symlink skips. All reported failures
+from both segments passed on focused reruns. Three HTTP timeouts passed without
+code changes. Watch for recurrence under load. No second full run was performed.
+
+Silent renders now have explicit regression checks for blocked voice QA, including
+batch recovery. The successful checkpoint test uses a simulated voice evaluator.
+Updated syllabus, independent practice and Studio fixtures, and excluded local
+Marathi letter recordings from distribution. Production approval rules are unchanged.
+
 ## Offline voice verification (2 Jan 2027)
 
 G1b previously received no transcript. The shared QA adapter now transcribes

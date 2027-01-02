@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from vlp.config import Project
@@ -82,7 +81,7 @@ def _patch_pipeline(
     )
 
 
-def test_auto_falls_back_gemini_then_groq_then_openrouter(monkeypatch: Any, tmp_path: Path) -> None:
+def test_auto_falls_back_gemini_then_groq_then_openrouter(monkeypatch: Any, unprepared_marathi_project: Project) -> None:
     calls: list[str] = []
     _patch_pipeline(
         monkeypatch,
@@ -93,7 +92,7 @@ def test_auto_falls_back_gemini_then_groq_then_openrouter(monkeypatch: Any, tmp_
         missing_after={"groq": 0},
     )
     res = studio.run_studio_topic_pipeline(
-        Project(root=tmp_path),
+        unprepared_marathi_project,
         {
             "series": "class4-scholarship-marathi",
             "episode": "st-1-4",
@@ -109,7 +108,7 @@ def test_auto_falls_back_gemini_then_groq_then_openrouter(monkeypatch: Any, tmp_
     assert "Groq (free)" in res["steps"][1]["note"]
 
 
-def test_auto_requires_cloud_consent_before_calling_cloud(monkeypatch: Any, tmp_path: Path) -> None:
+def test_auto_requires_cloud_consent_before_calling_cloud(monkeypatch: Any, unprepared_marathi_project: Project) -> None:
     calls: list[str] = []
     _patch_pipeline(
         monkeypatch,
@@ -118,7 +117,7 @@ def test_auto_requires_cloud_consent_before_calling_cloud(monkeypatch: Any, tmp_
         cloud_calls=calls,
     )
     res = studio.run_studio_topic_pipeline(
-        Project(root=tmp_path),
+        unprepared_marathi_project,
         {
             "series": "class4-scholarship-marathi",
             "episode": "st-1-4",
@@ -132,7 +131,7 @@ def test_auto_requires_cloud_consent_before_calling_cloud(monkeypatch: Any, tmp_
     assert "consent" in res["steps"][1]["note"].lower()
 
 
-def test_auto_drafts_missing_mcq_when_only_mcqs_missing(monkeypatch: Any, tmp_path: Path) -> None:
+def test_auto_drafts_missing_mcq_when_only_mcqs_missing(monkeypatch: Any, unprepared_marathi_project: Project) -> None:
     calls: list[str] = []
     mcq_calls: list[str] = []
     state = {"missing": 1}
@@ -178,7 +177,7 @@ def test_auto_drafts_missing_mcq_when_only_mcqs_missing(monkeypatch: Any, tmp_pa
     )
 
     res = studio.run_studio_topic_pipeline(
-        Project(root=tmp_path),
+        unprepared_marathi_project,
         {
             "series": "class4-scholarship-marathi",
             "episode": "st-1-4",

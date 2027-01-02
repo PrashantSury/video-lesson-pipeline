@@ -110,26 +110,30 @@ def test_planner_labels_blocked_subtopics_and_lists_subtopics_first(unprepared_m
             assert r["display_status"] != "Ready to render"
     ids = [r["episode"] for r in sorted(rows, key=lambda r: r["position"])]
     assert ids[0] == "st-1-1"
-    assert ids.index("st-4") < ids.index("lesson-01")
+    assert ids[-1] == "st-4"
+    assert len(set(ids)) == len(ids) == 28
     weights = {u["unit"]: u["unit_weight"] for u in snap["grouped_videos"]["syllabus_topics"]}
     assert weights == {"आकलन": 24.0, "शब्दसंपत्ती": 40.0, "कार्यात्मक व्याकरण": 32.0,
                        "भाषाविषयक सामान्यज्ञान": 4.0}
 
 
-def test_series_sync_keeps_syllabus_subtopics_first(tmp_path: Path) -> None:
+def test_series_sync_keeps_syllabus_subtopics_first(unprepared_marathi_project: Project) -> None:
     from vlp.dashboard.series_setup import sync_series_syllabus_episodes
 
-    project = _project(tmp_path)
-    path = tmp_path / "content" / "series" / f"{SERIES}.yaml"
+    project = unprepared_marathi_project
+    path = project.root / "content" / "series" / f"{SERIES}.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     syl = [e for e in data["episodes"] if e.get("syllabus_objective_id")]
-    other = [e for e in data["episodes"] if not e.get("syllabus_objective_id")]
+    other = [{"id": "lesson-01", "topic": "Extra reading"}]
     data["episodes"] = other + syl
     path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    sync_series_syllabus_episodes(project, SERIES)
+    sync_series_syllabus_episodes(project, SERIES, prune_non_syllabus=False)
     ids = [e["id"] for e in yaml.safe_load(path.read_text(encoding="utf-8"))["episodes"]]
     assert ids[0] == "st-1-1"
     assert ids.index("st-4") < ids.index("lesson-01")
+    sync_series_syllabus_episodes(project, SERIES)
+    current = yaml.safe_load(path.read_text(encoding="utf-8"))["episodes"]
+    assert [e["id"] for e in current] == [e["id"] for e in syl]
 
 
 @pytest.mark.skipif(

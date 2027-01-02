@@ -138,9 +138,12 @@ def test_template_render(batch):
     assert run("script", "--provider", "template", "--offline") == 0
     assert run("review") == 0
     assert run("render", "--tts", "silent") == 0
-    assert run("qa") == 0
+    assert run("qa") == 1
     out = series.episode_dir("demo")
-    assert read_json(out / "qa.json")["_pass"]
+    report = read_json(out / "qa.json")
+    assert not report["_pass"]
+    assert {k: v["value"] for k, v in report.items()
+            if isinstance(v, dict) and v.get("pass") is False} == {"g1b_voice_sync": "BLOCKED"}
     assert not read_json(out / "metadata.json")["chapters"]
     assert main(["--root", str(series.project.root), "chunks", "list",
                  "--series", "example", "demo"]) == 0
@@ -153,7 +156,7 @@ def test_template_render(batch):
                 assert video.status == 200 and video.read()
                 conn.request("GET", "/api/qa/example/demo")
                 qa = conn.getresponse()
-                assert qa.status == 200 and json.loads(qa.read())["status"] == "recorded"
+                assert qa.status == 200 and json.loads(qa.read())["status"] == "failed"
                 conn.request("GET", "/api/review/example/demo")
                 review = conn.getresponse()
                 assert review.status == 200 and not json.loads(review.read())["ready"]
