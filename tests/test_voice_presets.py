@@ -106,3 +106,15 @@ def test_gemini_kore_default_and_six_voices(tmp_path, monkeypatch) -> None:
         config = post.call_args.args[1]["generationConfig"]["speechConfig"]
         assert config["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == preset["voice"]
     assert post.call_count == 6
+
+
+def test_shared_narrator_for_series_languages() -> None:
+    from vlp.audio.tts import voice_for
+    from vlp.config import DEFAULT_STYLE
+
+    for language in ("mr", "en", "hi"):
+        preset = list_voice_presets(language)[0]
+        voice = voice_for(DEFAULT_STYLE["voices"], language, {})
+        assert voice.voice == preset["voice"] == "mr-IN-AarohiNeural"
+        assert voice.rate == preset["rate"] == "+10%"
+        assert voice.pitch == preset["pitch"] == "+0Hz"

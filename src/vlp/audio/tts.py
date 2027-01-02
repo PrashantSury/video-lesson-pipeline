@@ -479,7 +479,7 @@ class TTS:
             # Overriding a cloud provider (e.g. Gemini 'Kore') with --tts edge must map to an Edge voice.
             resolved = "mr-IN-AarohiNeural" if voice.provider == "gemini" else "en-IN-NeerjaNeural"
             if resolved == "mr-IN-AarohiNeural":
-                rate, pitch = "+21%", "-30Hz"
+                rate, pitch = "+10%", "+0Hz"
             else:
                 rate, pitch = "-10%", "+0Hz"
             return replace(voice, provider=provider, voice=resolved, rate=rate, pitch=pitch)

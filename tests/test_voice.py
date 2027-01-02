@@ -15,16 +15,16 @@ STYLE = DEFAULT_STYLE
 VOICES = STYLE["voices"]
 
 
-def test_defaults_are_the_approved_voice_v2():
+def test_defaults_are_the_aarohi_brisk():
     mr = VOICES["mr"]
-    assert (mr["voice"], mr["rate"], mr["pitch"]) == ("mr-IN-AarohiNeural", "+21%", "-30Hz")
-    assert mr["styles"]["q"]["lift"] == 26
+    assert (mr["voice"], mr["rate"], mr["pitch"]) == ("mr-IN-AarohiNeural", "+10%", "+0Hz")
+    assert mr["styles"]["q"]["lift"] == 0
     assert STYLE["pauses"]["by_style"] == {"q": 0.85, "ans": 0.45, "hook": 0.4}
 
 
 @pytest.mark.parametrize(("style", "rate", "pitch", "lift"), [
-    ("n", "+21%", "-30Hz", 0), ("hook", "+25%", "-20Hz", 0), ("q", "+21%", "-24Hz", 26),
-    ("ans", "+15%", "-16Hz", 0), ("ex", "+9%", "-30Hz", 0)])
+    ("n", "+10%", "+0Hz", 0), ("hook", "+14%", "+10Hz", 0), ("q", "+10%", "+6Hz", 0),
+    ("ans", "+4%", "+14Hz", 0), ("ex", "-2%", "+0Hz", 0)])
 def test_style_offsets(style, rate, pitch, lift):
     v = voice_for(VOICES, "mr", {}, style)
     assert (v.rate, v.pitch, v.lift) == (rate, pitch, lift)
@@ -32,7 +32,7 @@ def test_style_offsets(style, rate, pitch, lift):
 
 def test_explicit_override_wins_over_style_offset():
     v = voice_for(VOICES, "mr", {"rate": "-5%"}, "hook")
-    assert v.rate == "-5%" and v.pitch == "-20Hz"
+    assert v.rate == "-5%" and v.pitch == "+10Hz"
 
 
 def test_cache_key_includes_rate_pitch_style_and_lift():
@@ -124,12 +124,14 @@ def tts_with_recorder(tmp_path):
 
 def test_question_lift_splits_last_two_words(tmp_path):
     t = tts_with_recorder(tmp_path)
-    v = voice_for(VOICES, "mr", {}, "q")
+    from dataclasses import replace
+
+    v = replace(voice_for(VOICES, "mr", {}, "q"), lift=26)
     t.get("पण खरं सांगू बरं?", v)
-    assert Recorder.calls == [("पण खरं", "+21%", "-24Hz"), ("सांगू बरं?", "+17%", "+2Hz")]
+    assert Recorder.calls == [("पण खरं", "+10%", "+6Hz"), ("सांगू बरं?", "+6%", "+32Hz")]
     Recorder.calls.clear()
     t.get("खरं?", v)  # short question: whole phrase lifted
-    assert Recorder.calls == [("खरं?", "+21%", "+2Hz")]
+    assert Recorder.calls == [("खरं?", "+10%", "+32Hz")]
 
 
 def lesson_from(tmp_path: Path, data: dict) -> Lesson:
@@ -166,7 +168,7 @@ def test_pause_scale(tmp_path):
 
 def test_en_switch_option_uses_english_voice_and_lang_switch_pause(tmp_path):
     t = tts_with_recorder(tmp_path)
-    style = deep_merge(STYLE, {"translit": {"mr": {"mode": "voice"}}})
+    style = deep_merge(STYLE, {"translit": {"mr": {"mode": "voice"}}, "voices": {"en": {"voice": "en-IN-NeerjaNeural"}}})
     data = {"language": "mr", "slides": [{"say": ["@a n:एक", "@b en: Hello"]}]}
     tl = build_timeline(lesson_from(tmp_path, data), style, t)[0]
     segs = tl["slides"][0]["segs"]

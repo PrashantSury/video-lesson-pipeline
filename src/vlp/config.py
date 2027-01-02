@@ -59,14 +59,15 @@ DEFAULT_STYLE: dict[str, Any] = {
         "fallbacks": ["NotoSansDevanagari-Regular.ttf", "NotoSansSymbols-Regular.ttf"],
     },
     "voices": {
-        # Voice v2: one conversational Marathi voice (Aarohi, +21% / -30 Hz). Style offsets are added to
+        # Voice v2: one conversational Marathi voice (Aarohi, +10% / 0 Hz). Style offsets are added to
         # rate (%) and pitch (Hz); `lift` raises the pitch of the last two words of a question.
-        "mr": {"provider": "edge", "voice": "mr-IN-AarohiNeural", "rate": "+21%", "pitch": "-30Hz", "volume": "+0%",
+        "mr": {"provider": "edge", "voice": "mr-IN-AarohiNeural", "rate": "+10%", "pitch": "+0Hz", "volume": "+0%",
                "styles": {"n": {"rate": 0, "pitch": 0}, "hook": {"rate": 4, "pitch": 10},
-                          "q": {"rate": 0, "pitch": 6, "lift": 26}, "ans": {"rate": -6, "pitch": 14},
+                          "q": {"rate": 0, "pitch": 6, "lift": 0}, "ans": {"rate": -6, "pitch": 14},
                           "ex": {"rate": -12, "pitch": 0}}},
-        # Only used with translit.mr.mode: voice (the optional `en:` voice switch).
-        "en": {"provider": "edge", "voice": "en-IN-NeerjaNeural", "rate": "-10%", "pitch": "+0Hz", "volume": "+0%"},
+        # Keep language-specific text processing while sharing the series narrator.
+        "en": {"provider": "edge", "voice": "mr-IN-AarohiNeural", "rate": "+10%", "pitch": "+0Hz", "volume": "+0%"},
+        "hi": {"provider": "edge", "voice": "mr-IN-AarohiNeural", "rate": "+10%", "pitch": "+0Hz", "volume": "+0%"},
     },
     # English (and single letters) spoken in Devanagari by the Marathi voice. mode: voice keeps the
     # old behaviour (`en:` phrases are read by voices.en). Configure another language the same way.

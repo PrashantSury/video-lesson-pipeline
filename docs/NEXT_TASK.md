@@ -1,5 +1,12 @@
 # VLP production handoff
 
+## Shared narrator (3 Jan 2027)
+
+Replaced differing series defaults with Edge Aarohi at +10% and 0 Hz, matching
+the Class 4 IQ reference before lesson pacing. All seven series resolved to
+Aarohi. 32 focused tests and Ruff passed. Check English and Hindi pronunciation
+on the next voiced renders. Existing MP4s were unchanged.
+
 ## English slides, Maths and IQ, Studio progress (2 Jan 2027)
 
 Removed Marathi prompt labels from English examples and rebuilt Class 4 English ST-1-1

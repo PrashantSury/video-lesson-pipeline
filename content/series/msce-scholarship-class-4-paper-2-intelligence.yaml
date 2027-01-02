@@ -7,6 +7,13 @@ style:
   qa:
     duration_min: 180
     duration_max: 420
+  voices:
+    mr:
+      provider: edge
+      voice: mr-IN-AarohiNeural
+      rate: +10%
+      pitch: +0Hz
+      volume: +0%
 sources:
   exam: msce-scholarship
   class: class-4
@@ -400,3 +407,4 @@ episodes:
   textbook_role: examples_only
   syllabus_source: pse-std4-marathi-medium-intelligence-syllabus.pdf
   syllabus_verification_status: verified_local_source
+voice_preset: mr-aarohi-brisk

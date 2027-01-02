@@ -18,18 +18,18 @@ voices:
   mr:
     provider: edge
     voice: mr-IN-AarohiNeural        # male alternative: mr-IN-ManoharNeural with rate +10%, pitch +24Hz
-    rate: "+21%"
-    pitch: "-30Hz"
+    rate: "+10%"
+    pitch: "+0Hz"
     # Style offsets, added to rate (%) and pitch (Hz). Use them as prefixes in a lesson's `say`:
     #   "hook:नमस्कार!"  "q:पण खरं सांगू?"  "ans:उत्तर आहे!"  "ex:उदाहरण"  "n:..." (default)
     styles:
       n:    {rate: 0,   pitch: 0}
       hook: {rate: 4,   pitch: 10}     # energetic opener
-      q:    {rate: 0,   pitch: 6, lift: 26}  # rhetorical question: last two words +26 Hz higher
+      q:    {rate: 0,   pitch: 6, lift: 0}
       ans:  {rate: -6,  pitch: 14}     # answer / emphasis
       ex:   {rate: -12, pitch: 0}      # example or English word, slower
-  en:                                  # only used when translit.mr.mode is `voice`
-    {provider: edge, voice: en-IN-NeerjaNeural, rate: "-10%", pitch: "+0Hz"}
+  en: {provider: edge, voice: mr-IN-AarohiNeural, rate: "+10%", pitch: "+0Hz"}
+  hi: {provider: edge, voice: mr-IN-AarohiNeural, rate: "+10%", pitch: "+0Hz"}
   # Key-based alternatives (set the key in .env):
   # mr: {provider: google, voice: mr-IN-Wavenet-A, rate: "-5%"}
   # mr: {provider: elevenlabs, voice: <voice-id>}
