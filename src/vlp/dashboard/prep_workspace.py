@@ -1781,6 +1781,8 @@ def build_objective_lesson_preview(
             "Lesson preview updated, but missing or unverified fields still block video rendering."
         )
 
+    stamp_prepared_digest(series, episode_id, refreshed)
+
     return {
         "status": build_status,
         "message": build_message,
@@ -1797,6 +1799,75 @@ def build_objective_lesson_preview(
     }
 
 
+def prepared_digest(prepared: Mapping[str, Any] | None) -> str:
+    """Compute a stable fingerprint of the authored template + blocking fields in prepared.json."""
+    if not isinstance(prepared, Mapping):
+        return ""
+    template = prepared.get("template")
+    if not isinstance(template, Mapping):
+        return ""
+    from vlp.util import sha256_json
+
+    return sha256_json({
+        "template": template,
+        "blocking_fields": list(prepared.get("blocking_fields") or []),
+    })
+
+
+def stamp_prepared_digest(series: Series, episode_id: str, prepared: Mapping[str, Any] | None) -> None:
+    """Record the current prepared_digest inside lesson.json meta after any build/rebuild."""
+    digest = prepared_digest(prepared)
+    if not digest:
+        return
+    try:
+        lp = series.lesson_path(episode_id)
+        if not lp.is_file():
+            return
+        data = json.loads(lp.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return
+        meta = data.setdefault("meta", {})
+        if isinstance(meta, dict):
+            meta["prepared_digest"] = digest
+            lp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+
+
+def lesson_is_complete(series: Series, episode_id: str, prepared: Mapping[str, Any] | None = None) -> bool:
+    """Return True when lesson.json is complete, unblocked, verified, and in sync with prepared.json.
+
+    An older/incomplete prepared.json snapshot (with blocking_fields) never forces a
+    rebuild over a clean authored lesson.json.
+    """
+    try:
+        lp = series.lesson_path(episode_id)
+        if not lp.is_file():
+            return False
+        data = json.loads(lp.read_text(encoding="utf-8"))
+        meta = data.get("meta") if isinstance(data.get("meta"), Mapping) else {}
+        if meta.get("render_blocked"):
+            return False
+        slides = [s for s in (data.get("slides") or []) if isinstance(s, Mapping)]
+        stages = {str(s.get("stage") or s.get("section_id") or "") for s in slides}
+        mcqs = [s for s in slides if s.get("kind") == "mcq"]
+        has_mcq = any(s.get("options") and s.get("answer") for s in mcqs)
+        has_unverified = any(
+            isinstance(av := s.get("answer_verification"), Mapping) and str(av.get("status") or "") == "unverified"
+            for s in mcqs
+        )
+        if not ({"concept", "examples", "common_mistake"} <= stages and has_mcq and not has_unverified):
+            return False
+        if isinstance(prepared, Mapping) and not (prepared.get("blocking_fields") or []):
+            stored = str(meta.get("prepared_digest") or "")
+            current = prepared_digest(prepared)
+            if stored and current and stored != current:
+                return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def check_video_production_eligibility(
     project: Project, series_key: str, episode_id: str
 ) -> dict[str, Any]:
@@ -1804,11 +1875,17 @@ def check_video_production_eligibility(
     workspace = inspect_objective(project, series_key, episode_id)
     block_reasons = list(workspace["render_block_reasons"])
     video_status = workspace["video_status"]
-    if video_status.get("protected"):
+    protected = bool(video_status.get("protected"))
+    eligible = bool(workspace["render_eligible"]) and not protected
+    # Match Studio: if the authored lesson.json is already complete, unblocked, and verified,
+    # stale blocking_fields in an older prepared.json must not block Planner/Prep either.
+    if not eligible and not protected and lesson_is_complete(project.series(series_key), episode_id, prepared=workspace):
+        eligible = True
+        block_reasons = []
+    elif protected:
         block_reasons.append(
             f"Episode is in protected state '{video_status['state']}' and cannot be overwritten."
         )
-    eligible = bool(workspace["render_eligible"]) and not bool(video_status.get("protected"))
     return {
         "eligible": eligible,
         "series": series_key,

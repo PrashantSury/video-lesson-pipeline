@@ -110,9 +110,11 @@ class VisualIntent:
     crop_required: bool = False
     fallback_reason: str = ""
     semantic: dict[str, Any] = field(default_factory=dict)
+    semantic_roles: dict[str, str] = field(default_factory=dict)
+    renderer_requirements: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "kind": self.kind,
             "purpose": self.purpose,
             "source_unit_ids": list(self.source_unit_ids),
@@ -120,12 +122,19 @@ class VisualIntent:
             "fallback_reason": self.fallback_reason,
             "semantic": json.loads(json.dumps(self.semantic, ensure_ascii=False, sort_keys=True)),
         }
+        if self.semantic_roles:
+            out["semantic_roles"] = dict(self.semantic_roles)
+        if self.renderer_requirements:
+            out["renderer_requirements"] = list(self.renderer_requirements)
+        return out
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> VisualIntent:
         semantic = data.get("semantic") or {}
         if not isinstance(semantic, Mapping):
             raise PedagogyPlanError("visual_intent.semantic must be an object")
+        roles_raw = data.get("semantic_roles") or {}
+        roles = {str(k): _str(v) for k, v in roles_raw.items()} if isinstance(roles_raw, Mapping) else {}
         return cls(
             kind=_str(data.get("kind", "structured_text")),
             purpose=_str(data.get("purpose")),
@@ -133,6 +142,8 @@ class VisualIntent:
             crop_required=bool(data.get("crop_required", False)),
             fallback_reason=_str(data.get("fallback_reason")),
             semantic=dict(semantic),
+            semantic_roles=roles,
+            renderer_requirements=_str_list(data.get("renderer_requirements")),
         )
 
 
@@ -174,9 +185,12 @@ class PedagogyBeat:
     visual_intent: VisualIntent = field(default_factory=VisualIntent)
     cues: list[SemanticCue] = field(default_factory=list)
     evidence_origin: str = "source"
+    reasoning_steps: list[str] = field(default_factory=list)
+    misconceptions: list[str] = field(default_factory=list)
+    practice_states: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "beat_id": self.beat_id,
             "stage": self.stage,
             "role": self.role,
@@ -190,12 +204,21 @@ class PedagogyBeat:
             "cues": [c.to_dict() for c in self.cues],
             "evidence_origin": self.evidence_origin,
         }
+        if self.reasoning_steps:
+            out["reasoning_steps"] = list(self.reasoning_steps)
+        if self.misconceptions:
+            out["misconceptions"] = list(self.misconceptions)
+        if self.practice_states:
+            out["practice_states"] = json.loads(json.dumps(self.practice_states, ensure_ascii=False, sort_keys=True))
+        return out
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> PedagogyBeat:
         vi = data.get("visual_intent") or {}
         if not isinstance(vi, Mapping):
             raise PedagogyPlanError("visual_intent must be an object")
+        ps_raw = data.get("practice_states") or {}
+        practice_states = dict(ps_raw) if isinstance(ps_raw, Mapping) else {}
         return cls(
             beat_id=_str(data.get("beat_id")),
             stage=_str(data.get("stage")),
@@ -209,6 +232,9 @@ class PedagogyBeat:
             visual_intent=VisualIntent.from_dict(vi),
             cues=[SemanticCue.from_dict(c) for c in data.get("cues") or []],
             evidence_origin=_str(data.get("evidence_origin", "source")),
+            reasoning_steps=_str_list(data.get("reasoning_steps")),
+            misconceptions=_str_list(data.get("misconceptions")),
+            practice_states=practice_states,
         )
 
 

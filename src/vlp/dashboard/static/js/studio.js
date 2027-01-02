@@ -285,7 +285,12 @@ export async function showStudio(container, options = {}) {
 
     if (runMode) {
       state.busy = true;
-      setBanner(runMode === "regenerate" ? "Backing up previous version and regenerating video…" : "Running unified VLP pipeline…", "info");
+      const startMsg = runMode === "render_only"
+        ? "Rendering video using your current lesson content (reusing unchanged chunks)…"
+        : runMode === "regenerate"
+          ? "Backing up previous version and rebuilding lesson from sources…"
+          : "Running unified VLP pipeline…";
+      setBanner(startMsg, "info");
       render();
       try {
         const res = await apiPost("/api/studio/topics/run", {
@@ -734,8 +739,8 @@ export async function showStudio(container, options = {}) {
           </div>
 
           <div class="studio-action-row">
-            <button type="button" class="studio-btn" id="studio-edit-drawer-btn" ${state.busy ? "disabled" : ""}>Edit Text / Tweak Style</button>
-            <button type="button" class="studio-btn" id="studio-regenerate-btn" ${state.busy ? "disabled" : ""}>Regenerate Video</button>
+            <button type="button" class="studio-btn" id="studio-edit-drawer-btn" title="Edit explanations, slide text, or teaching style before rendering." ${state.busy ? "disabled" : ""}>Edit Text / Tweak Style</button>
+            <button type="button" class="studio-btn studio-btn-primary" id="studio-regenerate-btn" title="Automatically preserves your complete lesson content (questions, answers &amp; edits), reuses unchanged cached chunks, and builds/renders only what is needed." ${state.busy ? "disabled" : ""}>${hasVideo ? "Regenerate Video" : "Generate Video"}</button>
           </div>
           ${Array.isArray(st?.unverified_mcqs) && st.unverified_mcqs.length ? `
             <div class="studio-inline-fix studio-mcq-verify" id="studio-mcq-verify">

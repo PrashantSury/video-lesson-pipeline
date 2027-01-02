@@ -354,6 +354,7 @@ def _run_controlled_qa(
     actual_duration: float,
     timeline_data: dict | None = None,
     chunk_count: int | None = None,
+    v2_qa: dict | None = None,
 ) -> dict:
     series = project.series("class4-qa-test") if (project.root / "content/series/class4-qa-test.yaml").exists() else None
     if series is None:
@@ -384,6 +385,12 @@ def _run_controlled_qa(
         "format": {"duration": str(actual_duration)},
     })
     monkeypatch.setattr(qa, "integrated_loudness", lambda p: (-14.0, -3.0))
+    nested_checks = v2_qa or {
+        "g1a_numeric": {"status": "NOT_TESTED", "findings": []},
+        "g1b_voice_sync": {"status": "PASS", "defects": []},
+        "lesson_structure": {"status": "PASS", "passed": True, "findings": []},
+    }
+    monkeypatch.setattr("vlp.qa.timeline_qa_adapter.run_v2_qa_checks", lambda *_args, **_kwargs: nested_checks)
     meta = {
         "title": lesson_data["youtube"]["title"],
         "description": "Short exam-prep lesson.",
@@ -616,3 +623,50 @@ def test_fix2_marathi_pdf_extraction_preserves_conjuncts(tmp_path: Path):
         extracted = opened[0].get_text(sort=True)
     for word in ("इयत्ता", "शिष्यवृत्ती", "परीक्षा", "अभ्यासक्रम"):
         assert word in extracted
+
+
+@pytest.mark.parametrize(
+    ("g1a_status", "g1b_status", "failed_check"),
+    [
+        ("FAIL", "PASS", "g1a_numeric_consistency"),
+        ("PASS", "FAIL", "g1b_voice_sync"),
+        ("PASS", "BLOCKED", "g1b_voice_sync"),
+    ],
+)
+def test_root_qa_blocks_nested_numeric_or_voice_gate_failures(
+    s91_project: Project,
+    monkeypatch: pytest.MonkeyPatch,
+    g1a_status: str,
+    g1b_status: str,
+    failed_check: str,
+):
+    lesson_data = {
+        "id": "hard-gate-regression",
+        "title": "QA gate regression",
+        "language": "mr",
+        "youtube": {"title": "QA gate regression"},
+        "slides": [{"id": "s1", "kind": "hook", "title": "धडा", "say": ["धडा सुरू करूया."]}],
+    }
+
+    def nested_checks(*_args, **_kwargs):
+        return {
+            "g1a_numeric": {"status": g1a_status, "findings": []},
+            "g1b_voice_sync": {"status": g1b_status, "defects": []},
+            "lesson_structure": {"status": "PASS", "passed": True, "findings": []},
+        }
+
+    monkeypatch.setattr("vlp.qa.timeline_qa_adapter.run_v2_qa_checks", nested_checks)
+    report = _run_controlled_qa(
+        s91_project,
+        monkeypatch,
+        lesson_data,
+        actual_duration=70.0,
+        v2_qa={
+            "g1a_numeric": {"status": g1a_status, "findings": []},
+            "g1b_voice_sync": {"status": g1b_status, "defects": []},
+            "lesson_structure": {"status": "PASS", "passed": True, "findings": []},
+        },
+    )
+
+    assert report[failed_check]["pass"] is False
+    assert report["_pass"] is False

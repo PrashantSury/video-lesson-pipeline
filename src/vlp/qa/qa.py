@@ -299,12 +299,16 @@ def gate(ep_dir: Path, lesson: Lesson, meta: dict[str, Any], layout: dict[str, A
 
     v2_qa = run_v2_qa_checks(ep_dir, lesson, style)
     res["_v2_qa"] = v2_qa
+    g1a_status = str((v2_qa.get("g1a_numeric") or {}).get("status") or "").upper()
+    chk("g1a_numeric_consistency", g1a_status in {"PASS", "NOT_TESTED"}, g1a_status or "missing")
+    g1b_status = str((v2_qa.get("g1b_voice_sync") or {}).get("status") or "").upper()
+    chk("g1b_voice_sync", g1b_status == "PASS", g1b_status or "missing")
     for finding in v2_qa["g1a_numeric"]["findings"]:
         msg = str(finding.get("message") or "")
         if msg and msg not in existing_details:
             warnings.append({"check": "v2_g1a_numeric", "detail": msg})
             existing_details.add(msg)
-    if v2_qa["g1b_voice_sync"]["status"] == "FAIL":
+    if g1b_status != "PASS":
         for defect in v2_qa["g1b_voice_sync"]["defects"]:
             msg = str(defect.get("message") or "")
             if msg and msg not in existing_details:

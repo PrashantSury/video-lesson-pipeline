@@ -84,6 +84,8 @@ def step(db: WorkflowStore, lease: Lease, pipe: Pipeline, name: str, saver: obje
 
 
 def remedy(code: str) -> str:
+    if code == "TTS_REQUIRED":
+        return "The batch voice no longer matches the series. Regenerate with the current narration voice."
     if code == "RETRY_LIMIT":
         return "Retry budget exhausted. Check the dependency and correct the affected input before resuming."
     if code in {"KEY_MISSING", "KEY_CONFLICT"}:

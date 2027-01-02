@@ -819,11 +819,69 @@ def auto_notebook_panels(
 
 
 AUTO_READING_REASON = "Auto-routed sequence concept_flow diagram from source_material lines."
+AUTO_AD_CARD_REASON = "Auto-routed structured advertisement_card from advertisement source lines."
+
+_AD_FIELD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("date", ("दिनांक", "तारीख", "कधी", "date", "when", "दि.", "तिथि")),
+    ("time", ("वेळ", "समय", "time", "सकाळी", "दुपारी", "संध्याकाळी", "रात्री", "am", "pm")),
+    ("place", ("ठिकाण", "स्थळ", "पत्ता", "स्थान", "venue", "place", "address", "location")),
+    ("offer", ("सवलत", "ऑफर", "सूट", "दर", "किंमत", "फी", "मोफत", "offer", "discount", "free", "price", "fee", "%", "₹")),
+    ("condition", ("अट", "नियम", "सूचना", "केवळ", "फक्त", "नोंदणी", "मर्यादित", "note", "terms", "condition", "only", "register")),
+    ("contact", ("संपर्क", "फोन", "दूरध्वनी", "वेबसाईट", "ईमेल", "contact", "phone", "call", "email", "website")),
+)
+
+
+def _classify_ad_line(line: str) -> str:
+    low = line.casefold()
+    for role, cues in _AD_FIELD_RULES:
+        if any(cue in low for cue in cues):
+            return role
+    return "info"
+
+
+def auto_advertisement_card_diagram(slide: Mapping[str, Any], *, language: str) -> Record | None:
+    """Build a structured ``advertisement_card`` spec preserving complete ad details."""
+    if str(slide.get("source_kind") or "").strip().lower() != "advertisement":
+        return None
+    raw_lines: list[str] = []
+    source_passage = slide.get("source_passage")
+    if isinstance(source_passage, str) and source_passage.strip():
+        raw_lines.extend(part.strip() for part in source_passage.splitlines() if part.strip())
+    if not raw_lines:
+        raw_body = slide.get("body")
+        if isinstance(raw_body, list):
+            raw_lines.extend(str(ln or "").strip() for ln in raw_body if str(ln or "").strip())
+    cleaned = [re.sub(r"\s+", " ", line).strip() for line in raw_lines if line.strip()]
+    if not cleaned:
+        return None
+    headline = cleaned[0]
+    fields: list[Record] = []
+    for line in cleaned[1:]:
+        role = _classify_ad_line(line)
+        label = ""
+        value = line
+        if ":" in line:
+            head, tail = line.split(":", 1)
+            if head.strip() and tail.strip() and len(head.strip()) <= 24:
+                label = head.strip()
+                value = tail.strip()
+        fields.append({"role": role, "label": label, "value": value})
+    lang_key = (language or "en").lower()[:2]
+    title = {"mr": "जाहिरात फलक", "hi": "विज्ञापन फलक", "en": "Advertisement"}.get(lang_key, "Advertisement")
+    return {
+        "kind": "advertisement_card",
+        "title": title,
+        "language": language,
+        "headline": headline,
+        "fields": fields[:8],
+    }
 
 
 def auto_source_flow_diagram(slide: Mapping[str, Any], *, language: str) -> Record | None:
     """Build a deterministic sequence ``concept_flow`` diagram from a source_material slide's lines."""
     if str(slide.get("stage") or "") != "source_material":
+        return None
+    if str(slide.get("source_kind") or "").strip().lower() == "advertisement":
         return None
     raw_body = slide.get("body")
     raw_lines: list[Any] = raw_body if isinstance(raw_body, list) else []
@@ -926,7 +984,7 @@ def apply_visual_asset_selection(
     per_slide: list[Record] = []
     for slide in slides:
         previous = slide.get("visual_asset_plan")
-        if isinstance(previous, dict) and previous.get("reason") == AUTO_READING_REASON:
+        if isinstance(previous, dict) and previous.get("reason") in {AUTO_READING_REASON, AUTO_AD_CARD_REASON}:
             intent = slide.get("visual_intent")
             if isinstance(intent, dict) and intent.get("diagram_spec") == previous.get("render_spec"):
                 intent.pop("diagram_spec", None)
@@ -952,22 +1010,33 @@ def apply_visual_asset_selection(
                 "layout_family": "split_callout",
             })
         if plan["selected_source"] == SOURCE_CONTEXTUAL_LAYOUT and str(slide.get("stage") or "") == "source_material":
-            flow_spec = auto_source_flow_diagram(slide, language=language)
-            if flow_spec is not None:
-                merged_icons = list(plan.get("icon_keys") or [])
-                for row in flow_spec.get("node_icons") or []:
-                    for key in row:
-                        if key and key not in merged_icons:
-                            merged_icons.append(key)
+            ad_spec = auto_advertisement_card_diagram(slide, language=language)
+            if ad_spec is not None:
                 plan.update({
                     "selected_source": SOURCE_CODE_DIAGRAM,
-                    "reason": AUTO_READING_REASON,
+                    "reason": AUTO_AD_CARD_REASON,
                     "fallback_action": "render_diagram",
-                    "diagram": {"kind": "concept_flow", "title": flow_spec["title"]},
-                    "render_spec": flow_spec,
+                    "diagram": {"kind": "advertisement_card", "title": ad_spec["title"]},
+                    "render_spec": ad_spec,
                     "layout_family": "split_callout",
-                    "icon_keys": merged_icons,
                 })
+            else:
+                flow_spec = auto_source_flow_diagram(slide, language=language)
+                if flow_spec is not None:
+                    merged_icons = list(plan.get("icon_keys") or [])
+                    for row in flow_spec.get("node_icons") or []:
+                        for key in row:
+                            if key and key not in merged_icons:
+                                merged_icons.append(key)
+                    plan.update({
+                        "selected_source": SOURCE_CODE_DIAGRAM,
+                        "reason": AUTO_READING_REASON,
+                        "fallback_action": "render_diagram",
+                        "diagram": {"kind": "concept_flow", "title": flow_spec["title"]},
+                        "render_spec": flow_spec,
+                        "layout_family": "split_callout",
+                        "icon_keys": merged_icons,
+                    })
         slide["visual_asset_plan"] = plan
         counts[plan["selected_source"]] += 1
         if plan["selected_source"] == SOURCE_CODE_DIAGRAM:

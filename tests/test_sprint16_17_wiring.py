@@ -104,7 +104,7 @@ def test_run_v2_qa_checks_catches_g1a_number_mismatch_and_honest_g1b(tmp_path: P
     assert qa_missing["g1b_voice_sync"]["status"] == "BLOCKED"
     assert qa_missing["g1b_voice_sync"]["audio_checked"] is False
 
-    # With a real non-silent WAV + captions, G1b runs audio + pronunciation checks
+    # A WAV and script-derived captions are not a transcript of the rendered speech.
     _write_tone_wav(ep_dir / "work" / "final.wav", duration_s=2.0)
     (ep_dir / "captions.srt").write_text(
         "1\n00:00:00,000 --> 00:00:01,800\nआपली संख्या ४४९१ आहे.\n",
@@ -115,7 +115,8 @@ def test_run_v2_qa_checks_catches_g1a_number_mismatch_and_honest_g1b(tmp_path: P
 
     qa_with_audio = run_v2_qa_checks(ep_dir, lesson, DEFAULT_STYLE)
     assert qa_with_audio["g1b_voice_sync"]["audio_checked"] is True
-    assert qa_with_audio["g1b_voice_sync"]["status"] == "FAIL"
+    assert qa_with_audio["g1b_voice_sync"]["status"] == "BLOCKED"
+    assert qa_with_audio["g1b_voice_sync"]["transcript_source"] is None
 
 
 def test_rerender_dirty_chunks_workflow_handles_unlinked_and_rendered_episodes(tmp_path: Path, monkeypatch: Any):

@@ -41,6 +41,12 @@ from vlp.dashboard.prep_workspace import (
     list_prep_catalog,
     prepare_objective_workspace,
 )
+from vlp.dashboard.prep_workspace import (
+    lesson_is_complete as _lesson_is_complete,
+)
+from vlp.dashboard.prep_workspace import (
+    stamp_prepared_digest as _stamp_prepared_digest,
+)
 from vlp.dashboard.series_setup import (
     LANGUAGES,
     SLUG,
@@ -765,6 +771,12 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         qa_step_state = "pending"
         qa_note = "Runs automatically after video render"
 
+    # If the authored lesson JSON already has the required stages (e.g. completed
+    # via CLI or direct edit after an older prep draft), do not report stale
+    # blocking_fields from an outdated prepared.json snapshot.
+    if missing_count > 0 and lesson_exists and _lesson_is_complete(series, episode_id):
+        missing_count = 0
+
     ollama_state = "done" if missing_count == 0 else "attention"
     ollama_note = (
         "All explanation fields filled"
@@ -896,8 +908,8 @@ def start_studio_topic_pipeline(
         raise StudioError("Choose a valid series and topic.", status=400)
 
     mode = str(payload.get("mode") or "generate").strip().lower()
-    if mode not in {"generate", "regenerate"}:
-        raise StudioError("Mode must be 'generate' or 'regenerate'.", status=400)
+    if mode not in {"generate", "regenerate", "render_only"}:
+        raise StudioError("Mode must be 'generate', 'regenerate', or 'render_only'.", status=400)
 
     existing = get_studio_job_status(series_key, episode_id)
     if existing is not None and existing.get("status") == "running":
@@ -1236,8 +1248,8 @@ def run_studio_topic_pipeline(
         raise StudioError("Choose a valid series and topic.", status=400)
 
     mode = str(payload.get("mode") or "generate").strip().lower()
-    if mode not in {"generate", "regenerate"}:
-        raise StudioError("Mode must be 'generate' or 'regenerate'.", status=400)
+    if mode not in {"generate", "regenerate", "render_only"}:
+        raise StudioError("Mode must be 'generate', 'regenerate', or 'render_only'.", status=400)
 
     raw_style = payload.get("teaching_style")
     teaching_style = str(raw_style).strip() if isinstance(raw_style, str) and raw_style.strip() else None
@@ -1251,6 +1263,40 @@ def run_studio_topic_pipeline(
     raw_cloud_model = payload.get("cloud_model")
     cloud_model = str(raw_cloud_model).strip() if isinstance(raw_cloud_model, str) and raw_cloud_model.strip() else None
     tts = str(payload.get("tts") or "").strip()
+
+    # Smart single-button behavior: automatically preserve a complete authored lesson
+    # (official questions, teacher edits, fixes) instead of overwriting it from stale
+    # prepared.json snapshots. If prepared.json was validly updated/verified after the
+    # last build (prepared_digest changed without blocking_fields), rebuild automatically.
+    effective_mode = mode
+    if mode in {"generate", "regenerate"}:
+        _existing_prepared: Mapping[str, Any] | None = None
+        with contextlib.suppress(PrepWorkspaceError):
+            _existing_prepared = inspect_objective(project, series_key, episode_id)
+        if _lesson_is_complete(project.series(series_key), episode_id, prepared=_existing_prepared):
+            effective_mode = "render_only"
+
+    if effective_mode == "render_only":
+        series = project.series(series_key)
+        lp = series.lesson_path(episode_id)
+        if not lp.is_file():
+            raise StudioError("No lesson file exists yet. Click Generate Video first.", status=400)
+        if _progress_cb is not None:
+            _progress_cb(4, "Rendering video with your current lesson content (reusing unchanged chunks)…")
+        if queue_render_fn is None:
+            raise StudioError("Render queue is unavailable.", status=500)
+        render_run_id, queue_err = queue_render_fn(series_key, episode_id, tts)
+        if queue_err:
+            raise StudioError(queue_err, status=409)
+        topic = get_studio_topic_status(project, series_key, episode_id)
+        return {
+            "status": "queued",
+            "mode": "render_only",
+            "run_id": render_run_id,
+            "message": "Rendering started using your existing lesson content and cached chunks.",
+            "topic": topic,
+            "steps": topic.get("steps") or [],
+        }
 
     # Step 1: Prepare lesson content from sources/
     if _progress_cb is not None:
@@ -1449,6 +1495,7 @@ def run_studio_topic_pipeline(
 
     # Step 3b: Auto-heal foreign-script homoglyphs and unmapped English loanwords on the built lesson JSON.
     healed_lesson = _auto_heal_lesson_translit_and_glyphs(project, series_key, episode_id)
+    _stamp_prepared_digest(project.series(series_key), episode_id, prepared)
     if healed_lesson["sanitized"] or healed_lesson["translit_added"]:
         log.info(
             "Studio auto-healed %s/%s (sanitized=%d, translit_added=%d)",

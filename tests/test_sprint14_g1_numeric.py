@@ -139,6 +139,21 @@ def test_place_value_components_allowed():
     assert g1a([steps("३४५", ["तीनशे पंचेचाळीस म्हणजे तीनशे, चाळीस आणि पाच."])]).status == "PASS"
 
 
+def test_mixed_digit_and_place_unit_is_recognized_as_displayed_value():
+    slide = {
+        "kind": "steps",
+        "why_steps": [{"text": "दशहजार आणि हजार स्थान एकत्र करून ४३ हजार तयार होतात."}],
+        "say": ["त्रेचाळीस हजार तयार होतात."],
+    }
+    assert g1a([slide]).status == "PASS"
+
+    english_slide = {"kind": "steps", "heading": "43 thousand", "say": ["Forty-three thousand."]}
+    assert g1a([english_slide], "en").status == "PASS"
+
+    mismatched_slide = {"kind": "steps", "heading": "43 thousand", "say": ["Forty-three thousand and one."]}
+    assert g1a([mismatched_slide], "en").status == "FAIL"
+
+
 def test_dates_currency_ordinals_no_false_positive():
     assert g1a([steps("१२/०५/२०२४", ["बारा मे दोन हजार चोवीस"])]).status == "PASS"
     assert g1a([steps("₹५०", ["पन्नास रुपये"])]).status == "PASS"

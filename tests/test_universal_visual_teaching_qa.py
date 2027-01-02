@@ -1,0 +1,259 @@
+"""Focused regressions for universal practice QA and advertisement/place-value visual rendering."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+from vlp.config import DEFAULT_STYLE
+from vlp.qa.educational_qa import check_lesson_structure_and_explanations
+from vlp.render.text import FontBook, RenderReport
+from vlp.render.theme import make_theme
+from vlp.render.v2_layouts import draw_diagram_panel
+from vlp.visuals.visual_asset_router import (
+    AUTO_AD_CARD_REASON,
+    SOURCE_CODE_DIAGRAM,
+    apply_visual_asset_selection,
+    auto_source_flow_diagram,
+)
+
+
+def test_partial_examples_practice_overlap_is_flagged():
+    lesson = {
+        "meta": {"lesson_mode": "syllabus_concept"},
+        "slides": [
+            {
+                "id": "s02-examples",
+                "kind": "text",
+                "stage": "examples",
+                "body": ["Example A", "Example B", "Example C"],
+            },
+            {
+                "id": "s05-practice",
+                "kind": "text",
+                "stage": "practice",
+                "body": ["Example A", "Example B"],
+                "reveal_body": ["Answer A", "Answer B"],
+            },
+        ]
+    }
+    findings = check_lesson_structure_and_explanations(lesson)
+    assert any(f.code == "duplicate_examples_practice" and "2 of 2" in f.message for f in findings)
+
+
+def test_practice_with_identical_or_empty_reveal_is_flagged():
+    lesson_same = {
+        "meta": {"lesson_mode": "syllabus_concept"},
+        "slides": [
+            {
+                "id": "s05-practice",
+                "kind": "text",
+                "stage": "practice",
+                "body": ["Question 1?"],
+                "reveal_body": ["Question 1?"],
+            }
+        ]
+    }
+    findings = check_lesson_structure_and_explanations(lesson_same)
+    assert any(f.code == "practice_missing_answer_reveal" for f in findings)
+
+    lesson_clean = {
+        "meta": {"lesson_mode": "syllabus_concept"},
+        "slides": [
+            {
+                "id": "s05-practice",
+                "kind": "text",
+                "stage": "practice",
+                "body": ["Unseen question?"],
+                "reveal_body": ["Answer: X because Y."],
+            }
+        ]
+    }
+    clean_findings = check_lesson_structure_and_explanations(lesson_clean)
+    assert not any(f.code in {"duplicate_examples_practice", "practice_missing_answer_reveal"} for f in clean_findings)
+
+
+def test_advertisement_routes_to_structured_card_not_concept_flow():
+    ad_slide = {
+        "id": "s00-source-1",
+        "kind": "text",
+        "stage": "source_material",
+        "source_kind": "advertisement",
+        "source_passage": (
+            "Book Fair!\n"
+            "Date: 10 to 15 January\n"
+            "Time: 10 AM to 8 PM\n"
+            "Venue: Town Library Ground\n"
+            "Offer: 30% discount on children's books\n"
+            "Note: Valid during festival days only."
+        ),
+        "body": [
+            "Book Fair!",
+            "Date: 10 to 15 January",
+            "Time: 10 AM to 8 PM",
+            "Venue: Town Library Ground",
+            "Offer: 30% discount on children's books",
+            "Note: Valid during festival days only.",
+        ],
+    }
+    assert auto_source_flow_diagram(ad_slide, language="en") is None
+    slides = [ad_slide]
+    apply_visual_asset_selection(slides, template={}, subject="english", language="en")
+    plan = slides[0]["visual_asset_plan"]
+    assert plan["selected_source"] == SOURCE_CODE_DIAGRAM
+    assert plan["reason"] == AUTO_AD_CARD_REASON
+    spec = slides[0]["visual_intent"]["diagram_spec"]
+    assert spec["kind"] == "advertisement_card"
+    assert spec["headline"] == "Book Fair!"
+    roles = {f["role"] for f in spec["fields"]}
+    assert {"date", "time", "place", "offer", "condition"} <= roles
+
+
+def test_draw_diagram_panel_renders_advertisement_card_and_place_value(tmp_path: Path):
+    book = FontBook(DEFAULT_STYLE, "chai_light", RenderReport())
+    theme = make_theme("chai_light", book, 1280, 720)
+    ctx = SimpleNamespace(theme=theme, book=book)
+
+    ad_spec = {
+        "kind": "advertisement_card",
+        "title": "जाहिरात फलक",
+        "language": "mr",
+        "headline": "आनंद पुस्तक महोत्सव!",
+        "fields": [
+            {"role": "date", "label": "दिनांक", "value": "१० ते १५ जानेवारी"},
+            {"role": "time", "label": "वेळ", "value": "सकाळी १० ते रात्री ८ वा."},
+            {"role": "place", "label": "ठिकाण", "value": "नगर वाचनालय मैदान, पुणे."},
+            {"role": "offer", "label": "विशेष सवलत", "value": "बालसाहित्यावर ३०% सूट!"},
+        ],
+    }
+    ad_img = draw_diagram_panel(ad_spec, 520, 480, ctx)
+    assert ad_img.size == (520, 480)
+    assert ad_img.getbbox() is not None
+    ad_path = tmp_path / "ad_card.png"
+    ad_img.save(ad_path)
+    assert ad_path.stat().st_size > 1000
+
+    pv_spec = {
+        "kind": "place_value",
+        "title": "स्थानिक किंमत तक्ता",
+        "number": 45231,
+        "language": "mr",
+    }
+    pv_img = draw_diagram_panel(pv_spec, 520, 380, ctx)
+    assert pv_img.size == (520, 380)
+    assert pv_img.getbbox() is not None
+    pv_path = tmp_path / "place_value.png"
+    pv_img.save(pv_path)
+    assert pv_path.stat().st_size > 1000
+
+
+def test_pedagogy_model_optional_semantic_fields_round_trip():
+    from vlp.lessons.pedagogy_plan import PedagogyBeat, VisualIntent
+
+    beat = PedagogyBeat(
+        beat_id="b1",
+        stage="practice",
+        role="independent_practice",
+        title="Place Value Check",
+        reasoning_steps=["Identify digits", "Group ten-thousands and thousands"],
+        misconceptions=["Confusing lakh with ten-thousand"],
+        practice_states={"question": "Read 37408", "thinking_pause": True, "answer": "37,408"},
+        visual_intent=VisualIntent(
+            kind="place_value",
+            purpose="Show grouping",
+            semantic_roles={"chart": "transform", "expanded": "answer"},
+            renderer_requirements=["devanagari_shaping", "diagram_panels"],
+        ),
+    )
+    restored = PedagogyBeat.from_dict(beat.to_dict())
+    assert restored.reasoning_steps == beat.reasoning_steps
+    assert restored.misconceptions == beat.misconceptions
+    assert restored.practice_states["answer"] == "37,408"
+    assert restored.visual_intent.semantic_roles == {"chart": "transform", "expanded": "answer"}
+    assert restored.visual_intent.renderer_requirements == ["devanagari_shaping", "diagram_panels"]
+
+
+def test_semantic_answer_leakage_catches_pre_timer_spoiler():
+    from vlp.qa.educational_qa import check_semantic_answer_leakage
+
+    leaky = {
+        "slides": [
+            {
+                "id": "s05-practice",
+                "kind": "text",
+                "stage": "practice",
+                "body": ["प्रश्न: ३७४०८ ही पाच अंकी संख्या शब्दांत कशी वाचाल?"],
+                "reveal_body": ["उत्तर: सदतीस हजार चारशे आठ."],
+                "say": [
+                    "q:ही संख्या सदतीस हजार चारशे आठ अशी वाचतात का ते पहा.|0.5",
+                    {"timer": 4},
+                    "@p_ans ans:बरोबर उत्तर सदतीस हजार चारशे आठ.|0.4",
+                ],
+            }
+        ]
+    }
+    findings = check_semantic_answer_leakage(leaky)
+    assert len(findings) == 1
+    assert findings[0].code == "premature_answer_exposure"
+
+    clean = {
+        "slides": [
+            {
+                "id": "s05-practice",
+                "kind": "text",
+                "stage": "practice",
+                "body": ["प्रश्न: ३७४०८ ही पाच अंकी संख्या शब्दांत कशी वाचाल?"],
+                "reveal_body": ["उत्तर: सदतीस हजार चारशे आठ."],
+                "say": [
+                    "q:दिलेली पाच अंकी संख्या स्वतः वाचण्याचा प्रयत्न करा.|0.5",
+                    {"timer": 4},
+                    "@p_ans ans:बरोबर उत्तर सदतीस हजार चारशे आठ.|0.4",
+                ],
+            }
+        ]
+    }
+    assert check_semantic_answer_leakage(clean) == []
+
+
+def test_write_semantic_artifacts_emits_all_four_files(tmp_path: Path):
+    import json
+
+    from vlp.qa.semantic_artifacts import write_semantic_artifacts
+
+    lesson = {
+        "id": "demo-01",
+        "title": "Demo Place Value",
+        "language": "mr",
+        "theme": "light_whiteboard",
+        "meta": {"subject": "maths"},
+        "slides": [
+            {
+                "id": "s01-concept",
+                "kind": "text",
+                "stage": "concept",
+                "visual_asset_plan": {"selected_source": "code_diagram"},
+                "visual_intent": {"layout_family": "split_callout", "diagram_spec": {"kind": "place_value"}},
+            },
+            {
+                "id": "s05-practice",
+                "kind": "text",
+                "stage": "practice",
+                "body": ["Read 37408"],
+                "reveal_body": ["Answer: thirty-seven thousand four hundred eight"],
+                "say": ["q:Try reading this number.|0.5", {"timer": 4}],
+            },
+        ],
+    }
+    written = write_semantic_artifacts(tmp_path, lesson)
+    assert set(written.keys()) == {
+        "semantic-plan.json",
+        "visual-scene-plan.json",
+        "semantic-coverage.json",
+        "renderer-report.json",
+    }
+    cov = json.loads((tmp_path / "semantic-coverage.json").read_text(encoding="utf-8"))
+    assert cov["has_visual_anchor"] is True
+    assert cov["answer_leakage_count"] == 0
+    rep = json.loads((tmp_path / "renderer-report.json").read_text(encoding="utf-8"))
+    assert rep["actual_engine"] == "pillow_ffmpeg"
+    assert rep["rendered_diagram_kinds"] == ["place_value"]

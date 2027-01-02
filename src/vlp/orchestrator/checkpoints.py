@@ -132,6 +132,16 @@ class WorkflowStore:
                 (run_id, series, self.clock(), digest, config.get("tts")),
             )
             for position, episode in enumerate(episodes):
+                # A voice mismatch cannot recover by resuming the pinned provider.
+                # Retire only this stopped episode atomically with its replacement.
+                if config.get("tts") in ("edge", "gemini", "google", "grok"):
+                    db.execute(
+                        """UPDATE jobs SET status='skipped'
+                           WHERE episode=? AND status='needs_input' AND stage='render'
+                           AND error_code='TTS_REQUIRED' AND run_id IN
+                           (SELECT run_id FROM runs WHERE series=? AND pause_requested=0 AND tts<>?)""",
+                        (episode, series, config["tts"]),
+                    )
                 conflict = db.execute(
                     """SELECT run_id FROM jobs JOIN runs USING(run_id)
                        WHERE series=? AND episode=? AND status NOT IN ('failed','ready_for_review','skipped')""",

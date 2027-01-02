@@ -472,17 +472,30 @@ class TTS:
             self._providers[name] = PROVIDERS[name]()
         return self._providers[name]
 
-    def path_for(self, text: str, voice: Voice) -> Path:
+    def _effective_voice(self, voice: Voice) -> Voice:
         provider = self.force_provider or voice.provider
-        if provider == "gemini":
-            return self.cache_dir / (sha256_bytes(f"{GEMINI_MODEL}|mr-v1|{voice.voice}|{text}".encode()) + ".wav")
-        if provider == "edge":
+        resolved = voice.voice
+        if provider == "edge" and not re.match(r"^[a-z]{2}-[A-Z]{2}-\S+Neural$", resolved):
+            # Overriding a cloud provider (e.g. Gemini 'Kore') with --tts edge must map to an Edge voice.
+            resolved = "mr-IN-AarohiNeural" if voice.provider == "gemini" else "en-IN-NeerjaNeural"
+            if resolved == "mr-IN-AarohiNeural":
+                rate, pitch = "+21%", "-30Hz"
+            else:
+                rate, pitch = "-10%", "+0Hz"
+            return replace(voice, provider=provider, voice=resolved, rate=rate, pitch=pitch)
+        return replace(voice, provider=provider)
+
+    def path_for(self, text: str, voice: Voice) -> Path:
+        v = self._effective_voice(voice)
+        if v.provider == "gemini":
+            return self.cache_dir / (sha256_bytes(f"{GEMINI_MODEL}|mr-v1|{v.voice}|{text}".encode()) + ".wav")
+        if v.provider == "edge":
             # key on the spoken form so a readability change re-synthesises cached phrases
-            text = marathi_tts_readable(text, voice.voice)
-        v = replace(voice, provider=provider)
+            text = marathi_tts_readable(text, v.voice)
         return self.cache_dir / f"{v.key(text)}.wav"
 
     def get(self, text: str, voice: Voice) -> Path:
+        voice = self._effective_voice(voice)
         out = self.path_for(text, voice)
         if out.is_file() and out.stat().st_size > 44:
             return out
@@ -492,7 +505,7 @@ class TTS:
         part = out.with_suffix(".tmp.wav")
         log.debug("tts %s %s %s %s: %s", voice.provider, voice.voice, voice.rate, voice.pitch, text[:50])
         words = text.rstrip("?").split()
-        if (self.force_provider or voice.provider) == "gemini":
+        if voice.provider == "gemini":
             self._provider("gemini").synth(text, voice, part)
         elif voice.style == "q" and voice.lift and len(words) >= 3:
             # question lift: the last two words are spoken 4% slower and `lift` Hz higher

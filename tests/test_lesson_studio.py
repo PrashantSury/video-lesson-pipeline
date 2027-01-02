@@ -210,6 +210,28 @@ def test_publish_preview_and_topic_status_keep_signoff_locked(tmp_path: Path) ->
     assert st["approve_enabled"] is False
 
 
+def test_studio_tracks_render_instead_of_previous_mp4(tmp_path: Path) -> None:
+    from vlp.orchestrator.checkpoints import WorkflowStore
+
+    project = _make_project(tmp_path)
+    key, ep = "msce-c4-marathi", "st-2-2"
+    series = project.series(key).path.relative_to(project.root).as_posix()
+    store = WorkflowStore(project.output_dir / "autopilot.db")
+    run = store.start(series, [ep], config={"tts": "gemini"})
+    lease = store.claim(store.jobs(run)[0]["thread_id"], "worker", ttl=60)
+    store.record(lease, "render", "hash", "needs_input", "TTS_REQUIRED")
+    stopped = get_studio_topic_status(project, key, ep)
+    assert not stopped["has_video"] and not stopped["video_url"]
+    assert stopped["steps"][3]["status"] == "attention"
+    assert "gemini" in stopped["steps"][3]["note"]
+    assert stopped["steps"][4]["status"] == "pending"
+    new = store.start(series, [ep], config={"tts": "edge"})
+    assert store.jobs(run)[0]["status"] == "skipped"
+    current = get_studio_topic_status(project, key, ep)
+    assert current["run_id"] == new and current["pipeline_running"]
+    assert current["steps"][3]["status"] == "running" and not current["has_video"]
+
+
 def test_studio_http_endpoints_and_default_ui(tmp_path: Path) -> None:
     project = _make_project(tmp_path)
     server = create_server(project, "", 0, ZoneInfo("Asia/Kolkata"))
@@ -231,7 +253,8 @@ def test_studio_http_endpoints_and_default_ui(tmp_path: Path) -> None:
         with urllib.request.urlopen(base + "/ui/js/studio.js", timeout=5) as resp:
             studio_js = resp.read().decode("utf-8")
         assert "VLP Lesson Studio" in studio_js
-        assert "Admin ▾" in studio_js
+        assert 'href="#batch" class="nav-item" data-view="batch"' in html
+        assert "st?.has_video ?? top?.has_video" in studio_js
         assert "VLP 2.0" not in studio_js
         assert "VLP 1.0" not in studio_js
 

@@ -41,7 +41,7 @@ _MESSAGES = {
     "WORKER_START_FAILED": "The background worker could not start. Restart the dashboard and try again.",
     "QA_FAILED": "The video failed its quality checks. Fix the lesson and render again.",
     "RENDER_FAILED": "Rendering {episode} failed. Check the selected voice, connection and provider quota.",
-    "TTS_REQUIRED": "Rendering needs a voice. Start the batch with the silent preview or the real voice.",
+    "TTS_REQUIRED": "The batch voice no longer matches the series. Regenerate with the current narration voice.",
     "OVERFLOW": "Some text in {episode} is too long to fit on its slide. Shorten it.",
     "INVALID_OUTPUT": "The lesson {episode} has problems that stop it from being checked. Fix the lesson.",
     "FIGURE_PENDING": "A figure in {episode} must be checked by a person before it can be used.",

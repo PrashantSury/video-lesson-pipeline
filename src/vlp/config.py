@@ -111,6 +111,11 @@ _YAML_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
 _YAML_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
+def parse_yaml(source: str | bytes) -> Any:
+    """Parse a fresh configuration snapshot using the available safe loader."""
+    return yaml.load(source, Loader=_YAML_LOADER)
+
+
 def load_yaml(path: Path) -> dict[str, Any]:
     p = Path(path)
     try:
@@ -123,7 +128,7 @@ def load_yaml(path: Path) -> dict[str, Any]:
         if cached is not None:
             return copy.deepcopy(cached)
     try:
-        data = yaml.load(p.read_text(encoding="utf-8"), Loader=_YAML_LOADER) or {}
+        data = parse_yaml(p.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path}: invalid YAML ({exc})") from exc
     if not isinstance(data, dict):

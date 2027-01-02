@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from vlp.audio.voice_sync_qa import evaluate_voiced_g1b
-from vlp.lessons.lesson import Lesson, Speech
+from vlp.lessons.lesson import Lesson
 from vlp.qa.educational_qa import check_g1a_numeric_consistency, check_lesson_structure_and_explanations
 from vlp.util import read_json
 from vlp.visuals.timeline_cues import (
@@ -193,25 +193,6 @@ def _collect_displayed_text(lesson: Lesson) -> str:
     return " ".join(parts)
 
 
-def _collect_spoken_text(ep_dir: Path, lesson: Lesson) -> tuple[str, str]:
-    tl_path = ep_dir / "work" / "timeline.json"
-    if tl_path.is_file():
-        try:
-            tl = read_json(tl_path)
-            segs = [
-                str(seg.get("text", "")).strip()
-                for sl in (tl.get("slides") or [])
-                for seg in (sl.get("segs") or [])
-                if str(seg.get("text", "")).strip()
-            ]
-            if segs:
-                return " ".join(segs), "timeline_script"
-        except (OSError, ValueError):
-            pass
-    spoken = [it.text.strip() for sl in lesson.slides for it in lesson.items(sl) if isinstance(it, Speech) and it.text.strip()]
-    return " ".join(spoken), "lesson_script"
-
-
 def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dict[str, Any]:
     """Run Sprint 14 G1a (numeric consistency) and Sprint 16 G1b (voiced sync QA) for Pipeline.qa()."""
     g1a = check_g1a_numeric_consistency(lesson.data)
@@ -234,7 +215,6 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
     }
 
     wav_path = ep_dir / "work" / "final.wav"
-    spoken_text, transcript_source = _collect_spoken_text(ep_dir, lesson)
     displayed_text = _collect_displayed_text(lesson)
     caption_cues = parse_srt_cues(ep_dir / "captions.srt")
     tl_path = ep_dir / "work" / "timeline.json"
@@ -284,17 +264,19 @@ def run_v2_qa_checks(ep_dir: Path, lesson: Lesson, style: dict[str, Any]) -> dic
     case_id = str(lesson.data.get("episode") or lesson.path.stem)
     g1b = evaluate_voiced_g1b(
         wav_path if wav_path.is_file() else None,
-        spoken_text=spoken_text or None,
+        # Lesson/timeline narration is authoring input, not a transcript of synthesized speech.
+        # G1a checks script-to-scene numbers; G1b must remain blocked without real audio text evidence.
+        spoken_text=None,
         displayed_text=displayed_text or None,
         caption_cues=caption_cues or None,
         semantic_cues=semantic_cues,
-        transcript_source=transcript_source,
         case_id=case_id,
         subject=subject,
     )
     g1b_payload = {
         "status": g1b.status,
         "audio_checked": wav_path.is_file(),
+        "transcript_source": None,
         "defect_count": len(g1b.defects),
         "defects": [
             {

@@ -138,6 +138,13 @@ _EN_SCALES: dict[str, int] = {
     "hundred": 100, "thousand": 1000, "lakh": 100_000, "lakhs": 100_000, "million": 1_000_000,
     "crore": 10_000_000, "crores": 10_000_000,
 }
+_DISPLAY_SCALE_VALUES = {**_MR_SCALES, **_EN_SCALES}
+_DISPLAY_SCALE_AFTER_DIGITS = re.compile(
+    r"\s*(?P<scale>"
+    + "|".join(re.escape(scale) for scale in sorted(_DISPLAY_SCALE_VALUES, key=len, reverse=True))
+    + r")(?![\w\u0900-\u0963\u0970-\u097F])",
+    re.IGNORECASE,
+)
 _EN_NEGATIVE = frozenset({"minus", "negative"})
 _EN_ORDINALS: dict[str, int] = {
     "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8,
@@ -358,10 +365,18 @@ def _displayed_strings(slide: dict[str, Any]) -> list[str]:
 
 
 def displayed_numbers(slide: dict[str, Any]) -> list[str]:
-    """Canonical numbers shown on screen for a slide (digits only; on-screen text is written in digits)."""
+    """Canonical numbers shown on screen, including digit-plus-place-unit expressions."""
     nums: list[str] = []
     for text in _displayed_strings(slide):
         nums.extend(extract_digit_numbers(text))
+        normalized = unicodedata.normalize("NFC", text)
+        for match in _DIGIT_RUN.finditer(normalized):
+            scale_match = _DISPLAY_SCALE_AFTER_DIGITS.match(normalized, match.end())
+            if scale_match is None:
+                continue
+            base = Decimal(normalize_number(match.group("num")))
+            scale = _DISPLAY_SCALE_VALUES[scale_match.group("scale").casefold()]
+            nums.append(normalize_number(format(base * scale, "f")))
         nums.extend(parse_spoken_numbers(_DIGIT_RUN.sub(" ", text)))
     return nums
 
@@ -754,6 +769,85 @@ def _is_comprehension_lesson(meta: Mapping[str, Any], lesson: Mapping[str, Any])
     return any(tok in title for tok in ("उतारा", "कविता", "संवाद", "जाहिरात", "passage comprehension"))
 
 
+_ANSWER_PREFIX_RE = re.compile(
+    r"^\s*(?:योग्य\s+उत्तर|बरोबर\s+उत्तर|उत्तर(?:\s+[\d०-९]+)?|correct\s+answer|answer(?:\s+\d+)?)\s*[:：\-–—]\s*",
+    re.IGNORECASE,
+)
+
+
+def _clean_answer_phrase(raw: str) -> str:
+    """Strip answer labels and trailing punctuation to isolate a substantive answer phrase."""
+    text = _ANSWER_PREFIX_RE.sub("", raw.strip())
+    text = re.sub(r"^(?:पर्याय|option)\s*[\(\[]?[१२३४1234a-dA-D][\)\]]?\s*", "", text, flags=re.IGNORECASE)
+    text = text.strip(" \t\n\r.।!?,;:\"'“”‘’()[]")
+    return re.sub(r"\s+", " ", text)
+
+
+def check_semantic_answer_leakage(lesson: Mapping[str, Any]) -> list[Finding]:
+    """Detect premature answer exposure before the thinking timer on practice/MCQ slides."""
+    findings: list[Finding] = []
+    for sl in lesson.get("slides") or []:
+        if not isinstance(sl, Mapping):
+            continue
+        stage = str(sl.get("stage") or sl.get("section_id") or "")
+        kind = str(sl.get("kind") or "")
+        sid = str(sl.get("id") or "?")
+        say_raw = sl.get("say")
+        say_items = say_raw if isinstance(say_raw, list) else []
+        pre_timer_parts: list[str] = []
+        has_timer = False
+        for item in say_items:
+            if isinstance(item, Mapping) and "timer" in item:
+                has_timer = True
+                break
+            if isinstance(item, str):
+                cleaned = re.sub(r"^@\S+\s+", "", item).split("|", 1)[0]
+                cleaned = re.sub(r"^[a-z_]+:", "", cleaned).strip()
+                if cleaned:
+                    pre_timer_parts.append(cleaned)
+        if not has_timer:
+            continue
+        pre_timer_text = re.sub(r"\s+", " ", " ".join(pre_timer_parts)).casefold()
+        if not pre_timer_text:
+            continue
+
+        # 1. Non-MCQ independent practice with separate reveal_body
+        if stage == "practice" and kind != "mcq":
+            reveal_raw = sl.get("reveal_body")
+            if not isinstance(reveal_raw, list):
+                continue
+            body_raw = sl.get("body") or sl.get("points") or []
+            body_text = " ".join(str(x) for x in body_raw if isinstance(x, str)).casefold()
+            for line in reveal_raw:
+                if not isinstance(line, str) or not _ANSWER_PREFIX_RE.match(line):
+                    continue
+                phrase = _clean_answer_phrase(line)
+                # Ignore very short tokens or phrases that are literally part of the question/options list.
+                if len(phrase) < 6 or phrase.casefold() in body_text:
+                    continue
+                if phrase.casefold() in pre_timer_text:
+                    findings.append(Finding(
+                        "premature_answer_exposure",
+                        "review",
+                        f"Practice slide {sid} speaks its answer '{phrase[:80]}' before the thinking timer.",
+                    ))
+                    break
+
+        # 2. Explicit answer_reveal narration before the timer on MCQs
+        if kind == "mcq":
+            ans_cue_text = re.compile(
+                r"(?:बरोबर\s+उत्तर|योग्य\s+उत्तर|correct\s+answer\s+is)\s+(?:पर्याय|option)?",
+                re.IGNORECASE,
+            )
+            if ans_cue_text.search(pre_timer_text):
+                findings.append(Finding(
+                    "premature_answer_exposure",
+                    "review",
+                    f"MCQ slide {sid} announces the correct answer before the thinking timer.",
+                ))
+    return findings
+
+
 def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[Finding]:
     """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations,
     plus Step 2 checks for OCR noise, self-contradictory MCQ rationales, filler examples, and missing passages."""
@@ -990,7 +1084,8 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                     "passage/poem/dialogue/advertisement for evidence-based solving.",
                 ))
 
-        # Flag duplicate placeholder content repeated between examples and practice slides.
+        # Flag duplicate placeholder content repeated between examples and practice slides
+        # (both exact matches and partial copies like 2 of 3 example items reused in practice).
         example_items = {
             item.strip()
             for sl in slides
@@ -998,20 +1093,38 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
             for item in (sl.get("points") or sl.get("body") or [])
             if isinstance(item, str) and item.strip()
         }
-        if example_items:
-            for sl in slides:
-                if str(sl.get("stage") or sl.get("section_id") or "") == "practice" and sl.get("kind") != "mcq":
-                    prac_items = {
-                        item.strip()
-                        for item in (sl.get("points") or sl.get("body") or [])
-                        if isinstance(item, str) and item.strip()
-                    }
-                    if prac_items and prac_items == example_items:
-                        findings.append(Finding(
-                            "duplicate_examples_practice",
-                            "review",
-                            f"Practice slide {sl.get('id') or '?'} repeats the exact items from the examples slide.",
-                        ))
+        for sl in slides:
+            if str(sl.get("stage") or sl.get("section_id") or "") != "practice" or sl.get("kind") == "mcq":
+                continue
+            sid = str(sl.get("id") or "?")
+            raw_prac = sl.get("points") or sl.get("body") or []
+            prac_items = {item.strip() for item in raw_prac if isinstance(item, str) and item.strip()}
+            if example_items and prac_items:
+                overlap = prac_items & example_items
+                if prac_items == example_items:
+                    findings.append(Finding(
+                        "duplicate_examples_practice",
+                        "review",
+                        f"Practice slide {sid} repeats the exact items from the examples slide.",
+                    ))
+                elif overlap:
+                    findings.append(Finding(
+                        "duplicate_examples_practice",
+                        "review",
+                        f"Practice slide {sid} reuses {len(overlap)} of {len(prac_items)} items "
+                        "from the examples slide instead of unseen practice.",
+                    ))
+            reveal_raw = sl.get("reveal_body")
+            if isinstance(reveal_raw, list):
+                reveal_items = [item.strip() for item in reveal_raw if isinstance(item, str) and item.strip()]
+                body_items = [item.strip() for item in raw_prac if isinstance(item, str) and item.strip()]
+                if not reveal_items or reveal_items == body_items:
+                    findings.append(Finding(
+                        "practice_missing_answer_reveal",
+                        "review",
+                        f"Practice slide {sid} repeats the prompt as its reveal instead of "
+                        "showing an answer and explanation.",
+                    ))
 
         # Step 2/A: Never present a raw common mistake verbatim as a recommended revision takeaway.
         mistake_points: set[str] = set()
@@ -1149,4 +1262,5 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
         )
         for err in res.get("errors") or []:
             findings.append(Finding(str(err["code"]), str(err.get("severity") or "blocking"), str(err["message"])))
+    findings.extend(check_semantic_answer_leakage(lesson))
     return findings

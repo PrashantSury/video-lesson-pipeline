@@ -1,5 +1,12 @@
 # VLP production handoff
 
+## Planner loading (2 Jan 2027)
+
+Reused cached series menu YAML and the fast safe parser for fresh active-series checks.
+Class 4 Maths median backend rebuild fell from 896 to 712 ms over five warm runs per variant
+with matching rows and menu. Planner and cache tests passed. Next measure browser paint and
+profile the remaining syllabus status work.
+
 [AGENTS.md](../AGENTS.md) controls local production. Preserve local series edits, original
 revisions and teacher records. Only the owner confirms rights, signs off, approves and publishes.
 
@@ -67,6 +74,15 @@ The original dark frames and QA reports disagreed with the intended teaching.
   and push `main` once authorized/verified.
 
 
+### Studio render recovery
+
+Studio used a previous MP4 to mark a stopped Gemini render complete. It now
+tracks the latest workflow, hides stale previews and allows a replacement
+voice run for a stopped provider mismatch. Reading layouts reserve crop space
+even without a sequence diagram. Marathi ST-1-1 regenerated with Edge, passed
+16/16 QA checks and served HTTP 206. Studio, workflow and renderer tests passed.
+Next, review the local MP4 and source reuse rights before publication.
+
 ### Cleaner reading slides
 
 Automatic reading panels previously crowded out labels with groups of icons.
@@ -84,3 +100,43 @@ Planner previously forced Edge. Marathi Google presets and English Grok Naksh no
 
 ### Gemini Marathi narration
 The Planner drawer previously offered only real/silent mode at the top. It now lists six Gemini voices and saves the selected series voice with a refreshed Planner revision. Local Marathi default and both active Class 4 series use Kore. Verified six live preview decodes, a cached 8.52 s Kore maths clip and all six selections through a temporary Dashboard with a two-lesson queue. Focused tests, Dashboard JS, Ruff and mypy passed. The full run had two failures. Both passed in the focused rerun after binding each question to its own source slides and including light_whiteboard in the gallery and scene checks. Gemini previews use the local output/voice-audition/gemini WAVs, excluded from git. Check quota during the first full Gemini episode render.
+
+### QA gate and numeric normalization
+
+The preserved Math ST-1-2 frame at 75 s shows the spoken “43 thousand” as `४३ हजार`
+with its place-value grouping. G1a had falsely failed because mixed digit/unit text
+was not normalized; it now recognizes the displayed value and the lesson check passes.
+Root QA now blocks nested G1a failures and G1b statuses other than PASS. Script-derived
+timeline text is no longer treated as an audio transcript. Read-only QA leaves G1b
+BLOCKED where no genuine transcript is present; do not approve or call this a finished
+video. The source revision for the preserved MP4s is unverified, and I did not listen
+to the audio or regenerate outputs. Math ST-1-3 still has no final MP4 and its lesson
+record remains an incomplete stub.
+
+Focused G1a/G1b and root-gate regressions, Ruff, mypy, and `git diff --check` passed.
+Next: provide a valid local transcript/listening evidence path, complete Math ST-1-3
+through existing preparation, then safely regenerate and inspect representative output
+and verify Dashboard/CLI reuse. Full release and output qualification remain outstanding.
+
+### Universal visual teaching & practice QA completion (2 Jan 2027)
+
+- Preserved all existing dirty edits on `feat/universal-semantic-visual-teaching-engine`
+  (root QA blocking on nested G1a/G1b, honest G1b without real transcript, mixed
+  digit+scale normalization such as `४३ हजार` / `43 thousand`).
+- Hardened `educational_qa.check_lesson_structure_and_explanations` to catch partial
+  `examples`→`practice` reuse (`duplicate_examples_practice`) and non-MCQ practice slides
+  whose `reveal_body` is empty or repeats the prompt (`practice_missing_answer_reveal`).
+- Added universal `advertisement_card` routing (`visual_asset_router.py`) and rendering
+  (`v2_layouts.py:draw_diagram_panel`), preserving headline, date, time, place, offer,
+  and condition rows instead of converting ads into generic `concept_flow` diagrams.
+- Repaired local gitignored lesson JSONs for all 7 benchmark episodes (`class4-scholarship-marathi`
+  `st-1-1..st-1-5`, `msce-scholarship-class-4-paper-1-maths` `st-1-1`, `st-1-2`): unseen
+  practice with real answer reveals, dialogue/ordering/ad completeness, missing `टक्के`
+  narration fixed, G1a `3` mismatch fixed, no pre-timer answer giveaway on `maths/st-1-2`,
+  and `place_value` diagram wired on `maths/st-1-2/s02-examples`. All 7 now report
+  `g1a=PASS (0)` and `ls=[]`.
+- Rendered and inspected `advertisement_card` and Marathi `place_value` PNG previews
+  (zero clipping/overlap). Focused regressions (`tests/test_universal_visual_teaching_qa.py`)
+  and Ruff passed; mypy verification in progress.
+- Remaining: regenerate full voiced MP4s outside the sandbox (Edge/Gemini TTS & Tesseract OCR)
+  and provide genuine audio transcript evidence for G1b, plus complete Maths ST-1-3.

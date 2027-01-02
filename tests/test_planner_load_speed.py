@@ -39,6 +39,20 @@ def _load(project: Project, key: str) -> dict:
     return Plan(project, key).snapshot()
 
 
+def test_series_menu_refreshes_after_external_edit(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    other = tmp_path / "content/series/other.yaml"
+    other.write_text("", encoding="utf-8")
+    plan = Plan(project, SERIES)
+
+    def menu_entry() -> dict:
+        return next(row for row in plan.snapshot()["series_catalog"] if row["key"] == "other")
+
+    assert menu_entry()["invalid"]
+    other.write_text("playlist: {title: Updated}", encoding="utf-8")
+    assert menu_entry()["title"] == "Updated"
+
+
 def test_yaml_cache_returns_fresh_copies_and_sees_file_changes(tmp_path: Path) -> None:
     path = tmp_path / "a.yaml"
     path.write_text("items: [1, 2]\n", encoding="utf-8")

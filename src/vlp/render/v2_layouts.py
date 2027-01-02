@@ -343,6 +343,65 @@ def draw_diagram_panel(spec: dict[str, Any], w: int, h: int, ctx: Any) -> Image.
         d.line([(w / 2 - 42, fy), (w / 2 + 42, fy)], fill=(*ink, 240), width=4)
         ctx.book.get(44, bold=True).draw(im, (w / 2, fy + 28), str(den), ink, "mm")
 
+    elif kind == "advertisement_card":
+        headline = str(spec.get("headline") or "").strip()
+        fields_raw = spec.get("fields")
+        fields = (
+            [f for f in fields_raw if isinstance(f, dict) and str(f.get("value") or "").strip()]
+            if isinstance(fields_raw, list)
+            else []
+        )
+        role_colours: dict[str, Colour] = {
+            "date": accent,
+            "time": (14, 165, 233),
+            "place": ok_col,
+            "offer": hi_col,
+            "condition": th.colour("red"),
+            "contact": (124, 58, 237),
+            "info": accent,
+        }
+        pad_x = 22
+        y_cur: float = float(top_y)
+        if headline:
+            hdr_h = min(92, max(62, int(inner_h * 0.22)))
+            shapes.rrect(im, (pad_x, y_cur, w - pad_x, y_cur + hdr_h), 16, fill=(*hi_col, 240))
+            hf, hl, hlh = fit(ctx.book, headline, w - 2 * pad_x - 32, hdr_h - 14, 30, max_lines=2, where="v2-ad-headline")
+            hy0 = y_cur + hdr_h / 2 - (hlh * (len(hl) - 1)) / 2
+            for li, line in enumerate(hl):
+                hf.draw(im, (w / 2, hy0 + li * hlh), line, _contrast_ink(hi_col), "mm")
+            y_cur += hdr_h + 16
+        rem_h = max(60.0, float(h - 22) - y_cur)
+        shown = fields[:6]
+        if shown:
+            row_gap = 10
+            row_h = min(76.0, max(38.0, (rem_h - row_gap * (len(shown) - 1)) / len(shown)))
+            for f_item in shown:
+                role = str(f_item.get("role") or "info").lower()
+                rc = role_colours.get(role, accent)
+                label = str(f_item.get("label") or "").strip()
+                value = str(f_item.get("value") or "").strip()
+                is_offer = role == "offer"
+                rfill, rborder = _surface(th, rc, tint=0.22 if is_offer else 0.12)
+                shapes.rrect(
+                    im, (pad_x, y_cur, w - pad_x, y_cur + row_h), 12,
+                    fill=(*rfill, 248), outline=(*rborder, 240), width=3 if is_offer else 2,
+                )
+                shapes.rrect(im, (pad_x, y_cur + 6, pad_x + 8, y_cur + row_h - 6), 4, fill=(*rc, 255))
+                text_x = pad_x + 22
+                text_w = float(w - 2 * pad_x - 34)
+                if label:
+                    badge_w = min(int(text_w * 0.30), max(92, len(label) * 14 + 26))
+                    shapes.rrect(im, (text_x, y_cur + 8, text_x + badge_w, y_cur + row_h - 8), 8, fill=(*rc, 235))
+                    lf, ll, _ = fit(ctx.book, label, badge_w - 14, row_h - 20, 20, max_lines=1, where="v2-ad-label")
+                    lf.draw(im, (text_x + badge_w / 2, y_cur + row_h / 2), ll[0], _contrast_ink(rc), "mm")
+                    text_x += badge_w + 14
+                    text_w = max(80.0, float(w - pad_x - 16 - text_x))
+                vf, vl, vlh = fit(ctx.book, value, text_w, row_h - 10, 24, max_lines=2, where="v2-ad-value")
+                vy0 = y_cur + row_h / 2 - (vlh * (len(vl) - 1)) / 2
+                for li, line in enumerate(vl):
+                    vf.draw(im, (text_x, vy0 + li * vlh), line, ink, "lm")
+                y_cur += row_h + row_gap
+
     else:
         nodes = [str(n).strip() for n in (spec.get("nodes") or []) if str(n).strip()][:4]
         if nodes:
@@ -515,7 +574,7 @@ def _split_callout_layout(slide: dict[str, Any], ctx: Any, intent: dict[str, Any
         and (slide.get("visual_asset_plan") or {}).get("selected_source") == "textbook_crop"
     )
     focus = reading_focus([str(line) for line in body]) if (full_reading or passage_crop) and "figure" not in slide else {}
-    left_w = ctx.width if full_reading else ctx.width * 0.60
+    left_w = ctx.width if full_reading and not passage_crop else ctx.width * 0.60
     right_w = ctx.width - left_w - gap
     right_x = th.X0 + left_w + gap
 
