@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 from vlp.figures.figure_marks import Mark
 from vlp.render import shapes
 from vlp.render.figure_layout import CAPTION_HEIGHT, FOOTER_SPACE, Rect, fit_caption
-from vlp.render.text import draw_markup, fit, markup_width
+from vlp.render.text import draw_markup, fit, markup_width, wrap
 from vlp.render.theme import Theme
 
 DEFAULT_LABELS = {
@@ -596,13 +596,34 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                     area_bottom = 648.0
                     n_nodes = max(1, len(nodes))
                     gap_y = 22.0
-                    node_h = min(132.0, (area_bottom - area_top - gap_y * (n_nodes - 1)) / n_nodes)
-                    total_h = n_nodes * node_h + (n_nodes - 1) * gap_y
-                    start_y = area_top + (area_bottom - area_top - total_h) / 2
+                    tx = 122.0
+                    tw = ctx.width - tx - 56.0
+                    # Reserve the wrapped body and label before sharing spare height.
+                    minimum = ctx.book.get(ctx.book.min_size, True)
+                    heights = []
+                    for node in nodes:
+                        body = str(node["text"]).strip()
+                        label = str(node["label"]).strip()
+                        lines = min(3, len(wrap(minimum, body, tw)))
+                        padding = 50 if label and label != body else 20
+                        heights.append(padding + max(32, lines * ctx.book.min_size * 1.08))
+                    span = area_bottom - area_top
+                    if n_nodes > 1:
+                        gap_y = max(14.0, min(gap_y, (span - sum(heights)) / (n_nodes - 1)))
+                    available = span - gap_y * (n_nodes - 1)
+                    if sum(heights) > available:
+                        # Keep the board bounded. fit() still reports genuine overflow.
+                        heights = [h * available / sum(heights) for h in heights]
+                    else:
+                        extra = (available - sum(heights)) / n_nodes
+                        heights = [min(132.0, h + extra) for h in heights]
+                    next_y = area_top + (available - sum(heights)) / 2
 
                     for ni, nd in enumerate(nodes):
-                        ny0 = start_y + ni * (node_h + gap_y)
+                        node_h = heights[ni]
+                        ny0 = next_y
                         ny1 = ny0 + node_h
+                        next_y = ny1 + gap_y
                         nk = str(nd["kind"])
                         if nk == "right":
                             col = green_acc
@@ -647,8 +668,6 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                             )
 
                         # Label + body text
-                        tx = 122.0
-                        tw = ctx.width - tx - 56.0
                         nd_lbl = str(nd.get("label") or "").strip()
                         nd_txt = str(nd.get("text") or "").strip()
                         if nd_lbl and nd_lbl != nd_txt:
@@ -657,7 +676,7 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                             body_top = ny0 + 40.0
                         else:
                             body_top = ny0 + 10.0
-                        body_h = max(32.0, ny1 - body_top - 10.0)
+                        body_h = ny1 - body_top - 10.0
                         tf, tls, tlh = fit(
                             ctx.book, nd_txt, tw, body_h, 34 if is_act else 30,
                             line_gap=1.08, max_lines=3, where=f"why_step {nd['step_idx']}",
