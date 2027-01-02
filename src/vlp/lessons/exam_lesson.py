@@ -1932,6 +1932,16 @@ def _populate_semantic_teaching_fields(slides: list[dict[str, Any]], *, language
             intent["renderer_requirements"] = sorted(reqs)
 
         if intent:
+            if not str(intent.get("purpose") or "").strip():
+                intent["purpose"] = (
+                    "mcq_walkthrough" if kind == "mcq"
+                    else "independent_practice" if stage == "practice"
+                    else "source_evidence" if stage == "source_material"
+                    else "worked_example" if stage == "examples"
+                    else "common_mistake" if stage == "common_mistake"
+                    else "revision_recap" if stage == "revision"
+                    else "concept_explanation"
+                )
             slide["visual_intent"] = intent
 
 
