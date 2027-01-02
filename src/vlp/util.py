@@ -81,8 +81,15 @@ def windows_safe_name(name: str, max_chars: int = MAX_FILENAME_CHARS) -> str:
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:
     path = Path(path)
+    if os.name == "nt":
+        absolute = os.path.abspath(path)
+        if len(absolute) >= 260 and not absolute.startswith(("\\\\?\\", "\\\\.\\")):
+            # Keep the complete history digest even on hosts with MAX_PATH enabled.
+            path = Path("\\\\?\\UNC\\" + absolute[2:] if absolute.startswith("\\\\") else "\\\\?\\" + absolute)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    # A hash-named review file may already be near the Windows path limit.
+    # mkstemp supplies uniqueness and the same directory keeps replacement atomic.
+    fd, tmp = tempfile.mkstemp(prefix=".vlp-", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(data)

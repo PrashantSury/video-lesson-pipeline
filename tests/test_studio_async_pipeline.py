@@ -56,12 +56,14 @@ def test_start_studio_topic_pipeline_returns_immediately_and_dedups(
     deadline = time.monotonic() + 2.0
     while time.monotonic() < deadline:
         cur = studio.get_studio_job_status("s1", "ep1")
-        if cur and cur.get("status") == "done":
+        if cur and cur.get("status") == "ready":
             break
         time.sleep(0.02)
     final = studio.get_studio_job_status("s1", "ep1")
     assert final is not None
-    assert final["status"] == "done"
+    # A successful preparation preserves the pipeline's ready-for-render state.
+    assert final["status"] == "ready"
+    assert final["active_step"] == 5
     studio.clear_studio_job_status("s1", "ep1")
 
 
