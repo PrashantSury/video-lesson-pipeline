@@ -41,11 +41,24 @@ def _slide_stage(slide: Mapping[str, Any]) -> str:
 
 
 def _reasoning_steps(slide: Mapping[str, Any]) -> list[str]:
+    existing = slide.get("reasoning_steps")
+    if isinstance(existing, list):
+        cleaned = [str(x).strip() for x in existing if str(x).strip()]
+        if cleaned:
+            return cleaned
     steps: list[str] = []
     raw_why_steps = slide.get("why_steps")
     if isinstance(raw_why_steps, list):
         for entry in raw_why_steps:
-            if isinstance(entry, Mapping):
+            if not isinstance(entry, Mapping):
+                continue
+            items = entry.get("items") or entry.get("clues")
+            if isinstance(items, list):
+                for item in items:
+                    txt = str(item).strip()
+                    if txt:
+                        steps.append(txt)
+            else:
                 txt = str(entry.get("text") or "").strip()
                 if txt:
                     steps.append(txt)
@@ -57,6 +70,9 @@ def _reasoning_steps(slide: Mapping[str, Any]) -> list[str]:
 
 
 def _practice_states(slide: Mapping[str, Any]) -> dict[str, Any] | None:
+    existing = slide.get("practice_states")
+    if isinstance(existing, Mapping) and existing:
+        return dict(existing)
     stage = _slide_stage(slide)
     kind = str(slide.get("kind") or "").strip().lower()
     if stage != "practice" and kind != "mcq":
@@ -137,6 +153,8 @@ def build_visual_scene_plan(lesson: Mapping[str, Any]) -> dict[str, Any]:
         vap: Mapping[str, Any] = raw_vap if isinstance(raw_vap, Mapping) else {}
         raw_diag = intent.get("diagram_spec")
         diagram: Mapping[str, Any] = raw_diag if isinstance(raw_diag, Mapping) else {}
+        raw_roles = intent.get("semantic_roles")
+        raw_reqs = intent.get("renderer_requirements")
         scenes.append({
             "slide_id": str(sl.get("id") or f"slide-{idx}"),
             "index": idx,
@@ -144,6 +162,10 @@ def build_visual_scene_plan(lesson: Mapping[str, Any]) -> dict[str, Any]:
             "layout_family": str(intent.get("layout_family") or vap.get("layout_family") or ""),
             "selected_source": str(vap.get("selected_source") or "contextual_layout"),
             "diagram_kind": str(diagram.get("kind") or ""),
+            "semantic_roles": dict(raw_roles) if isinstance(raw_roles, Mapping) else {},
+            "renderer_requirements": (
+                [str(r) for r in raw_reqs if str(r).strip()] if isinstance(raw_reqs, list) else []
+            ),
             "cue_bindings": dict(sl.get("cue_bindings") or {}) if isinstance(sl.get("cue_bindings"), Mapping) else {},
             "fallback_action": str(vap.get("fallback_action") or ""),
         })

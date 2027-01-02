@@ -331,3 +331,71 @@ def test_layouts_why_steps_accepts_structured_clues_without_newlines():
     im = why_el.draw(0)
     assert im.size[0] > 0 and im.size[1] > 0
 
+
+def test_populate_semantic_teaching_fields_and_artifacts():
+    from vlp.lessons.exam_lesson import _populate_semantic_teaching_fields
+    from vlp.qa.semantic_artifacts import build_semantic_plan, build_visual_scene_plan
+
+    slides = [
+        {
+            "id": "s01-concept",
+            "kind": "text",
+            "stage": "concept",
+            "visual_intent": {"diagram_spec": {"kind": "place_value"}},
+            "cue_bindings": [{"cue_id": "r1"}],
+        },
+        {
+            "id": "s04-mcq-1",
+            "kind": "mcq",
+            "stage": "mcq",
+            "q": "43215 मधील हजार स्थान कोणते?",
+            "options": ["३", "४", "२", "५"],
+            "answer": 1,
+            "why_steps": [{"cue": "method", "kind": "method", "items": ["एककपासून मोजा", "चौथा अंक हजार"]}],
+            "why_right": "चौथ्या स्थानावर ३ आहे.",
+            "why_wrong": {"2": "४ हे दशहजार स्थान आहे."},
+            "source_excerpt": "43215",
+            "source_slide_ids": ["s01-concept"],
+            "say": ["q:प्रश्न वाचा.|0.5", {"timer": 4}],
+        },
+        {
+            "id": "s05-practice",
+            "kind": "text",
+            "stage": "practice",
+            "body": ["37408 वाचा."],
+            "reveal_body": ["सदतीस हजार चारशे आठ."],
+            "say": ["q:स्वतः प्रयत्न करा.|0.5", {"timer": 4}],
+        },
+    ]
+    _populate_semantic_teaching_fields(slides, language="mr")
+
+    # Concept slide gets diagram semantic role + Marathi/diagram/cue renderer requirements
+    assert slides[0]["visual_intent"]["semantic_roles"]["diagram"] == "transform"
+    assert {"devanagari_shaping", "diagram_panels", "cue_bindings"} <= set(
+        slides[0]["visual_intent"]["renderer_requirements"]
+    )
+
+    # MCQ slide gets structured reasoning_steps, practice_states, roles and requirements
+    assert slides[1]["reasoning_steps"] == ["एककपासून मोजा", "चौथा अंक हजार"]
+    assert slides[1]["practice_states"]["thinking_pause"] is True
+    assert slides[1]["practice_states"]["answer"] == 1
+    assert slides[1]["visual_intent"]["semantic_roles"]["source"] == "evidence"
+    assert slides[1]["visual_intent"]["semantic_roles"]["distractors"] == "mistake"
+    assert {"devanagari_shaping", "practice_reveal", "source_context"} <= set(
+        slides[1]["visual_intent"]["renderer_requirements"]
+    )
+
+    # Practice slide keeps question and reveal strictly separate
+    assert slides[2]["practice_states"]["has_separate_reveal"] is True
+    assert slides[2]["practice_states"]["answer_reveal"] == ["सदतीस हजार चारशे आठ."]
+    assert slides[2]["visual_intent"]["semantic_roles"]["answer_reveal"] == "answer"
+
+    # Artifacts consume the populated fields directly
+    lesson = {"id": "demo", "language": "mr", "slides": slides}
+    sem_plan = build_semantic_plan(lesson)
+    vis_plan = build_visual_scene_plan(lesson)
+    assert sem_plan["beats"][1]["reasoning_steps"] == ["एककपासून मोजा", "चौथा अंक हजार"]
+    assert vis_plan["scenes"][0]["semantic_roles"] == {"diagram": "transform"}
+    assert "diagram_panels" in vis_plan["scenes"][0]["renderer_requirements"]
+
+

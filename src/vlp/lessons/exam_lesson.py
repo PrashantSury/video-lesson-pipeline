@@ -1814,6 +1814,127 @@ def _semantic_cue_bindings(items: list[str], *, role: str, prefix: str = "b") ->
     return bindings
 
 
+def _populate_semantic_teaching_fields(slides: list[dict[str, Any]], *, language: str = "") -> None:
+    """Populate M1 structured semantic fields deterministically on built lesson slides.
+
+    Populates (without overwriting teacher-supplied values):
+    - ``slide["reasoning_steps"]``
+    - ``slide["practice_states"]``
+    - ``slide["visual_intent"]["semantic_roles"]``
+    - ``slide["visual_intent"]["renderer_requirements"]``
+    """
+    lang_norm = (language or "").strip().lower()
+    for slide in slides:
+        kind = str(slide.get("kind") or "").strip().lower()
+        stage = str(slide.get("stage") or slide.get("section_id") or "").strip().lower()
+        raw_intent = slide.get("visual_intent")
+        intent: dict[str, Any] = dict(raw_intent) if isinstance(raw_intent, dict) else {}
+        raw_diag = intent.get("diagram_spec")
+        diag: dict[str, Any] = dict(raw_diag) if isinstance(raw_diag, dict) else {}
+        raw_vap = slide.get("visual_asset_plan")
+        vap: dict[str, Any] = dict(raw_vap) if isinstance(raw_vap, dict) else {}
+
+        # 1. reasoning_steps (structured list, no newline heuristics required)
+        if not slide.get("reasoning_steps"):
+            steps: list[str] = []
+            raw_why_steps = slide.get("why_steps")
+            if isinstance(raw_why_steps, list):
+                for entry in raw_why_steps:
+                    if not isinstance(entry, dict):
+                        continue
+                    items = entry.get("items") or entry.get("clues")
+                    if isinstance(items, list):
+                        for item in items:
+                            txt = str(item).strip()
+                            if txt:
+                                steps.append(txt)
+                    else:
+                        txt = str(entry.get("text") or "").strip()
+                        if txt:
+                            steps.append(txt)
+            if not steps:
+                method = str(slide.get("method") or "").strip()
+                if method:
+                    steps.append(method)
+            if steps:
+                slide["reasoning_steps"] = steps
+
+        # 2. practice_states (separate pre-reveal and post-reveal states)
+        say_raw = slide.get("say")
+        has_timer = isinstance(say_raw, list) and any(
+            isinstance(it, dict) and "timer" in it for it in say_raw
+        )
+        if not slide.get("practice_states"):
+            if kind == "mcq":
+                slide["practice_states"] = {
+                    "question": str(slide.get("q") or ""),
+                    "options": list(slide.get("options") or []),
+                    "thinking_pause": has_timer,
+                    "answer": slide.get("answer"),
+                    "explanation": str(slide.get("why_right") or ""),
+                }
+            elif stage == "practice":
+                q_body = list(slide.get("body") or slide.get("points") or [])
+                reveal_body = list(slide.get("reveal_body") or [])
+                slide["practice_states"] = {
+                    "question": q_body,
+                    "thinking_pause": has_timer,
+                    "answer_reveal": reveal_body,
+                    "has_separate_reveal": bool(reveal_body) and reveal_body != q_body,
+                }
+
+        # 3. visual_intent.semantic_roles
+        existing_roles = intent.get("semantic_roles")
+        roles: dict[str, str] = dict(existing_roles) if isinstance(existing_roles, dict) else {}
+        if stage == "source_material" or slide.get("source_excerpt") or slide.get("source_passage"):
+            roles.setdefault("source", "evidence")
+        if diag:
+            diag_kind = str(diag.get("kind") or "").strip().lower()
+            if diag_kind in {"place_value", "number_line", "fraction_bar", "iq_pattern_grid", "diff_table"}:
+                roles.setdefault("diagram", "transform")
+            elif diag_kind in {"advertisement_card", "comparison", "corner_grid"}:
+                roles.setdefault("diagram", "compare")
+            else:
+                roles.setdefault("diagram", "diagram")
+        if stage == "examples":
+            roles.setdefault("content", "worked_example")
+        elif stage == "common_mistake":
+            roles.setdefault("content", "mistake")
+        elif stage == "revision":
+            roles.setdefault("content", "recap")
+        if kind == "mcq":
+            roles.setdefault("answer", "answer")
+            if slide.get("why_wrong"):
+                roles.setdefault("distractors", "mistake")
+        elif stage == "practice" and slide.get("reveal_body"):
+            roles.setdefault("answer_reveal", "answer")
+        if roles:
+            intent["semantic_roles"] = roles
+
+        # 4. visual_intent.renderer_requirements
+        existing_reqs = intent.get("renderer_requirements")
+        reqs: set[str] = (
+            {str(r) for r in existing_reqs if str(r).strip()} if isinstance(existing_reqs, list) else set()
+        )
+        if lang_norm in {"mr", "hi"}:
+            reqs.add("devanagari_shaping")
+        if diag:
+            reqs.add("diagram_panels")
+        if slide.get("cue_bindings"):
+            reqs.add("cue_bindings")
+        if kind == "mcq" or stage == "practice":
+            reqs.add("practice_reveal")
+        if slide.get("source_slide_ids") or slide.get("source_excerpt"):
+            reqs.add("source_context")
+        if vap.get("selected_source") == "textbook_crop":
+            reqs.add("verified_crop")
+        if reqs:
+            intent["renderer_requirements"] = sorted(reqs)
+
+        if intent:
+            slide["visual_intent"] = intent
+
+
 def build_syllabus_concept_lesson(
     template: dict[str, Any],
     *,
@@ -2640,6 +2761,7 @@ def build_syllabus_concept_lesson(
         language=language,
         concept_family=resolved_concept_family,
     )
+    _populate_semantic_teaching_fields(slides, language=language)
 
     from vlp.qa.educational_qa import check_lesson_structure_and_explanations
     from vlp.subject_strategies import resolve_strategy
