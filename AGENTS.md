@@ -73,7 +73,9 @@ Do not restart historical sprints or build speculative infrastructure. Fix the l
 
 Start with available Class 4 Mathematics ST-1-1 / ST-1-3 and Marathi ST-1-1, then verify reuse on a poem, vocabulary and IQ lesson as appropriate. Benchmark against the user's desired teacher-like, visually rich educational experience, not copied third-party assets. No pilot-specific hardcoding.
 
-Use existing QA, add focused regressions, and run relevant integration/browser and render tests. Establish a baseline once; run focused checks during iteration, and full `ruff check src tests`, `mypy src/vlp`, `pytest -q` and applicable frontend checks at coherent release milestones/before integration. Do not repeatedly run identical full suites on unchanged code or weaken tests to pass.
+During development and before committing, integrating, releasing or pushing to main, run only checks relevant to the changes being delivered and their affected callers. These are the release checks referenced in section 2. Use focused regression tests and applicable lint, type, integration, browser, audio and render checks. For documentation-only changes, verify the scoped diff and relevant references.
+
+Run the full test suite only when the owner explicitly requests it for the current task. A request to commit, integrate, release or push does not authorize a full suite run. Report which checks ran and any known failures. Resolve failures caused by the changes before pushing. Do not weaken tests to pass.
 
 For each meaningful fix, demonstrate the actual applicable Dashboard/CLI caller, downstream consumption and visible or audible output improvement. Inspect final.mp4, contact sheet, narration/audio, timing, review and QA where accessible. No false claims of watching/listening, no fabricated scores, no claim of student mastery based on automated tests. If real materials or media are inaccessible, say so; synthetic tests are complementary, not proof of educational quality.
 
