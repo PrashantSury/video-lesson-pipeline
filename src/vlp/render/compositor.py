@@ -29,6 +29,44 @@ POP = 0.35
 POP_STEPS = (0.0, 0.07, 0.14, 0.22, 0.29)
 VARIANT_POP = 0.24
 VARIANT_STEPS = (0.0, 0.08, 0.16)
+MOTION_STEPS = (0.0, 0.08, 0.16, 0.24, 0.32, 0.40)
+
+
+def _apply_motion(
+    im: Image.Image,
+    motion: str,
+    p: float,
+    accent: tuple[int, int, int] = (37, 99, 235),
+) -> Image.Image:
+    """Apply a deterministic cue-driven motion primitive to an RGBA element image."""
+    eased = ease_out_cubic(max(0.0, min(1.0, p)))
+    w, h = im.size
+    if motion in {"wipe_right", "draw_stroke"}:
+        cut_w = max(1, int(round(w * eased)))
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        out.paste(im.crop((0, 0, cut_w, h)), (0, 0))
+        if motion == "draw_stroke" and 0.02 < eased < 0.99:
+            d = ImageDraw.Draw(out)
+            tip_x = min(w - 6, max(6, cut_w))
+            tip_y = h // 2
+            d.ellipse((tip_x - 8, tip_y - 8, tip_x + 8, tip_y + 8), fill=(*accent, 235))
+            d.ellipse((tip_x - 4, tip_y - 4, tip_x + 4, tip_y + 4), fill=(255, 255, 255, 255))
+        return out
+    if motion == "wipe_down":
+        cut_h = max(1, int(round(h * eased)))
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        out.paste(im.crop((0, 0, w, cut_h)), (0, 0))
+        return out
+    if motion == "spotlight":
+        sc = 0.92 + 0.08 * ease_back(max(0.0, min(1.0, p)))
+        alpha = min(1.0, eased * 1.2)
+        resized = im.resize((max(1, int(w * sc)), max(1, int(h * sc))), Image.Resampling.BILINEAR)
+        if alpha < 1.0:
+            resized.putalpha(resized.getchannel("A").point(lambda x, a=alpha: int(x * a)))
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        out.paste(resized, ((w - resized.width) // 2, (h - resized.height) // 2), resized)
+        return out
+    return im
 
 
 def ease_back(p: float) -> float:
@@ -191,7 +229,12 @@ class Compositor:
             else:
                 im = el.image(variant)
             progress = (t - start) / POP
-            if el.anim and progress < 1:
+            if el.motion and (t - start) < max(0.05, float(el.motion_dur)):
+                mp = max(0.0, min(1.0, (t - start) / max(0.05, float(el.motion_dur))))
+                accent = (s.theme or self.theme).colour("blue")
+                im2 = _apply_motion(im, el.motion, mp, accent=accent)
+                fr.paste(im2, (int(el.x), int(el.y)), im2)
+            elif el.anim and progress < 1:
                 p = max(0.0, min(1.0, progress))
                 eased = ease_out_cubic(p)
                 sc = 0.94 + 0.06 * ease_back(p)
@@ -247,7 +290,11 @@ class Compositor:
             st = self._start(el, s)
             if start <= st < end:
                 times.add(st)
-                if el.anim:
+                if el.motion:
+                    dur = max(0.05, float(el.motion_dur))
+                    times.update(st + min(dur, k * dur / 0.40) for k in MOTION_STEPS[1:])
+                    times.add(st + dur)
+                elif el.anim:
                     times.update(st + k for k in (*POP_STEPS[1:], POP))
         has_variant_anim = any(el.anim and el.variant is not None for el in s.elements)
         for name, value in s.cues.items():
