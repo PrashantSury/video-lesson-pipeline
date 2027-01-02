@@ -138,26 +138,56 @@ def parse_number_words(text: str) -> int | None:
     return parse_english_number_words(text)
 
 
+def normalize_numerals(item: dict[str, Any], language: str) -> bool:
+    """Normalize display fields only. Script identification exercises need both alphabets."""
+    if language not in {"en", "mr"} or re.search("संख्याचिन्ह|आंतरराष्ट्रीय|देवनागरी|numeral script", str(item.get("q")), re.I):
+        return False
+    table = str.maketrans("0123456789", "०१२३४५६७८९") if language == "mr" else _DEV_TO_ASCII
+
+    def convert(value: Any) -> Any:
+        if isinstance(value, str):
+            return value.translate(table)
+        if isinstance(value, list):
+            return [convert(v) for v in value]
+        if isinstance(value, dict):
+            return {k: convert(v) for k, v in value.items()}
+        return value
+
+    update = {k: convert(item[k]) for k in ("q", "options", "why_right", "why_wrong", "method") if k in item}
+    if any(item[k] != v for k, v in update.items()):
+        item.update(update)
+        return True
+    return False
+
+
 def _valid_expanded_form(option_text: str, target: int) -> bool:
     """True when '+'-separated digits sum to target and each non-zero term is one place-value component."""
     if "+" not in option_text:
         return False
-    parts = [p.strip() for p in option_text.split("+")]
-    terms: list[int] = []
-    for part in parts:
-        nums = _extract_ints(part)
-        if len(nums) != 1:
+    previous = len(str(target))
+    total = 0
+    for term in option_text.split("+"):
+        match = re.fullmatch(r"\s*(\d+)(?:\s*[×xX*]\s*(\d+))?\s*", term)
+        if not match or len(term) > 100:
             return False
-        terms.append(nums[0])
-    if sum(terms) != target:
-        return False
-    for term in terms:
-        if term == 0:
+        digits, factor = match.groups()
+        value = int(digits)
+        if factor:
+            if len(digits) != 1 or not re.fullmatch("10*", str(int(factor))):
+                return False
+            exponent = len(str(int(factor))) - 1
+            value *= int(factor)
+        elif value:
+            if not re.fullmatch("[1-9]0*", str(value)):
+                return False
+            exponent = len(str(value)) - 1
+        else:
             continue
-        s = str(abs(term))
-        if s[1:] and any(ch != "0" for ch in s[1:]):
+        if exponent >= previous:
             return False
-    return True
+        previous = exponent
+        total += value
+    return total == target
 
 
 def _expected_place_values(number: int, digit: int) -> set[int]:

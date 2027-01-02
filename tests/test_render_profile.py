@@ -60,3 +60,20 @@ def test_profile_respects_config_and_env_overrides(monkeypatch: object) -> None:
     )
     assert p_env.max_workers == 1
     assert p_env.preset == "faster"
+
+
+def test_live_memory_can_reduce_cached_profile() -> None:
+    from unittest.mock import patch
+
+    from vlp.visuals import render_profile as rp
+
+    rp._static_hardware.cache_clear()
+    try:
+        with patch.object(rp.os, "cpu_count", return_value=12) as cpu, patch.object(
+            rp, "_memory_gb", side_effect=[(16, 8), (16, 8), (16, 1)]
+        ):
+            assert detect_render_profile({"workers": 3}, probe_hw=False).max_workers == 3
+            assert detect_render_profile({"workers": 3}, probe_hw=False).max_workers == 1
+            cpu.assert_called_once()
+    finally:
+        rp._static_hardware.cache_clear()

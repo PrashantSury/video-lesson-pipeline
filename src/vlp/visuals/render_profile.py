@@ -44,22 +44,23 @@ class RenderProfile:
         }
 
 
+class _MemoryStatusEx(ctypes.Structure):
+    _fields_ = [
+        ("dwLength", ctypes.c_ulong),
+        ("dwMemoryLoad", ctypes.c_ulong),
+        ("ullTotalPhys", ctypes.c_ulonglong),
+        ("ullAvailPhys", ctypes.c_ulonglong),
+        ("ullTotalPageFile", ctypes.c_ulonglong),
+        ("ullAvailPageFile", ctypes.c_ulonglong),
+        ("ullTotalVirtual", ctypes.c_ulonglong),
+        ("ullAvailVirtual", ctypes.c_ulonglong),
+        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+    ]
+
+
 def _memory_gb() -> tuple[float | None, float | None]:
     """Return (total_ram_gb, available_ram_gb) using stdlib only."""
     if os.name == "nt":
-        class _MemoryStatusEx(ctypes.Structure):
-            _fields_ = [
-                ("dwLength", ctypes.c_ulong),
-                ("dwMemoryLoad", ctypes.c_ulong),
-                ("ullTotalPhys", ctypes.c_ulonglong),
-                ("ullAvailPhys", ctypes.c_ulonglong),
-                ("ullTotalPageFile", ctypes.c_ulonglong),
-                ("ullAvailPageFile", ctypes.c_ulonglong),
-                ("ullTotalVirtual", ctypes.c_ulonglong),
-                ("ullAvailVirtual", ctypes.c_ulonglong),
-                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
-            ]
-
         status = _MemoryStatusEx()
         status.dwLength = ctypes.sizeof(_MemoryStatusEx)
         try:
@@ -136,6 +137,11 @@ def _parse_worker_override(raw: Any) -> int | None:
     return max(1, min(8, val))
 
 
+@lru_cache(maxsize=1)
+def _static_hardware() -> tuple[int, float | None]:
+    return os.cpu_count() or 1, _memory_gb()[0]
+
+
 def detect_render_profile(
     video_cfg: dict[str, Any] | None = None,
     *,
@@ -146,14 +152,17 @@ def detect_render_profile(
 ) -> RenderProfile:
     """Resolve optimal preset and chunk parallelism from hardware + explicit config/env overrides."""
     cfg = video_cfg if isinstance(video_cfg, dict) else {}
-    cpus = max(1, int(cpu_count if cpu_count is not None else (os.cpu_count() or 1)))
+    cpus = max(1, int(cpu_count if cpu_count is not None else _static_hardware()[0]))
     if total_ram_gb is None and available_ram_gb is None:
-        total_ram_gb, available_ram_gb = _memory_gb()
+        total_ram_gb = _static_hardware()[1]
+        available_ram_gb = _memory_gb()[1]
 
     auto_workers, reason = _choose_workers(cpus, total_ram_gb, available_ram_gb)
     env_workers = _parse_worker_override(os.environ.get("VLP_RENDER_WORKERS"))
     cfg_workers = _parse_worker_override(cfg.get("workers"))
-    if env_workers is not None:
+    if available_ram_gb is not None and available_ram_gb < 2.5:
+        max_workers = 1
+    elif env_workers is not None:
         max_workers = env_workers
         reason = f"env VLP_RENDER_WORKERS={env_workers}"
     elif cfg_workers is not None:

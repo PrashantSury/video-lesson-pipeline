@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -329,6 +330,75 @@ def _compute_missing_report(
     return report
 
 
+def refine_objective(record: dict[str, Any], subject: str, language: str) -> None:
+    """Replace generic bank material or unreviewed drafts, retaining teacher edits."""
+    template = record["template"]
+    row = record.get("syllabus_row") or {}
+    title = str(row.get("objective") or row.get("subtopic") or "")
+    statuses = record.setdefault("field_statuses", {})
+    family = record.get("concept_family")
+    if language != "mr":
+        return
+    subject = subject.lower()
+    if subject in {"maths", "math", "mathematics"} and re.search("मोठ्यात मोठी|लहानात लहान", title):
+        points = ["प्रत्येक अंक एकदाच वापरा. डावीकडील पहिल्या वेगळ्या अंकावर तुलना ठरते.",
+                  "मोठ्या संख्येसाठी उतरता क्रम वापरा. लहान संख्येसाठी पहिला अंक शून्य नसावा."]
+        examples = ["८, ०, २, ६ यांची मोठ्यात मोठी संख्या → ८ नंतर ६, २ आणि ० → ८६२०",
+                    "याच अंकांची लहानात लहान संख्या → आधी २, मग ०, ६ आणि ८ → २०६८"]
+        mistake = ["०२६८ म्हणजे २६८. ती तीन अंकी आहे.", "२०६८ मध्ये हजारस्थानी २ आहे. सर्व चार अंक वापरले आहेत."]
+        practice = "४, ०, ९, १ यांची लहानात लहान चार अंकी संख्या कोणती? → १ नंतर ०, ४, ९ घेतल्यास १०४९."
+        nodes = ["२ हजार", "० शतके", "६ दशके", "८ एकके"]
+    elif subject in {"maths", "math", "mathematics"} and "विस्तारित" in title:
+        points = ["दर्शनी किंमत म्हणजे स्वतः अंक.", "स्थानिक किंमत म्हणजे अंक आणि त्याच्या स्थानाच्या किमतीचा गुणाकार."]
+        examples = ["५२६ मध्ये २ दशकस्थानी आहे → २ × १० = २०", "५२६ ची विस्तारित मांडणी → ५०० + २० + ६"]
+        mistake = ["५२६ मधील २ ची दर्शनी किंमत २ आहे.", "विस्तारात २ ऐवजी २० घ्या. बेरीज पुन्हा ५२६ आली पाहिजे."]
+        practice = "७०४ चा विस्तार कसा कराल? → ७ शतके, शून्य दशके व ४ एकके म्हणजे ७०० + ४."
+        nodes = ["५ × १००", "२ × १०", "६ × १"]
+    elif subject in {"intelligence", "iq"} and family == "series_completion" and "संख्या" in title:
+        points = ["लगतच्या दोन संख्यांची वजाबाकी करा.", "फरक समान नसतील तर त्या फरकांचीही मालिका तपासा."]
+        examples = ["३, ६, ११, १८, ? → फरक ३, ५, ७ आहेत. पुढचा फरक ९ म्हणून १८ + ९ = २७.",
+                    "२०, १७, १४, ? → प्रत्येक वेळी ३ कमी करा. १४ − ३ = ११."]
+        mistake = ["पहिलाच फरक पुन्हा वापरू नका.", "६ नंतर ३ मिळवून ९ येतात. दिलेली संख्या ११ असल्याने हा नियम चुकतो."]
+        practice = "४, ६, १०, १६, ? → फरक २, ४, ६ आहेत. पुढे ८ मिळवा. उत्तर २४."
+        nodes = ["३", "+३ = ६", "+५ = ११", "+७ = १८"]
+    elif subject in {"intelligence", "iq"} and family == "classification_odd_one_out" and "आकृत" in title:
+        points = ["प्रत्येक आकृतीच्या सरळ बाजू आणि कोपरे मोजा.", "बहुतेक आकृत्यांना लागू होणारा गुण शोधा."]
+        examples = ["चौरस, आयत, त्रिकोण → चौरस व आयताला चार बाजू आहेत. त्रिकोणाला तीन म्हणून तो वेगळा.",
+                    "वर्तुळ आणि त्रिकोण → वर्तुळाची सीमा वक्र आहे. त्रिकोणाला तीन सरळ बाजू आहेत."]
+        mistake = ["आकार लहान आहे म्हणून तो वेगळा मानू नका.", "चौरस तिरपा केला तरी त्याचे चार कोपरे कायम राहतात."]
+        practice = "पंचकोन, षट्कोन, त्रिकोण यांत पाचपेक्षा कमी बाजू कुणाला? → अनुक्रमे ५, ६, ३ बाजू. उत्तर त्रिकोण."
+        nodes = ["चौरस ४", "आयत ४", "त्रिकोण ३"]
+    elif subject in {"intelligence", "iq"} and "जोडाक्षर" in title:
+        points = ["सूचनेत काय शोधायचे ते ठरवा.", "जोडाक्षर शोधताना मध्ये स्वर न येता जोडलेली व्यंजने पाहा."]
+        examples = ["पुस्तक मधील जोडाक्षर शोधा → स् आणि त जोडले आहेत. उत्तर स्त.",
+                    "कमळ, मित्र यांत जोडाक्षर कुठे आहे? → मित्र या शब्दात त् आणि र मिळून त्र होते."]
+        mistake = ["दोन अक्षरे शेजारी दिसली तरी ते जोडाक्षर असेलच असे नाही.", "कमळ मध्ये क आणि म वेगवेगळे उच्चारतो."]
+        practice = "शक्ती या शब्दातील जोडाक्षर कोणते? → क् आणि त मिळून क्त होते."
+        nodes = ["पुस्तक", "स् + त", "स्त"]
+    else:
+        return
+    bank = {i["kind"] for i in record.get("teaching_bank_items_used") or []}
+    for sec, key, values, kind in (("concept", "points", points, "definition"),
+                                    ("examples", "items", examples, "example"),
+                                    ("common_mistake", "points", mistake, "common_mistake")):
+        block = template.setdefault(sec, {})
+        for field, value in ((key, values), ("explanation", " ".join(values))):
+            path = f"{sec}.{field}"
+            status = statuses.get(path)
+            if (_is_missing_val(block.get(field)) or status == "NEEDS_REVIEW"
+                    or (status == "TEACHER_REVIEWED" and kind in bank)) and status != "TEACHER_SUPPLIED":
+                block[field] = value
+                statuses[path] = "DETERMINISTICALLY_PREPARED"
+        if sec == "examples" and block.get(key) == values:
+            if not template.get("practice"):
+                template["practice"] = {"items": [practice]}
+            if family == "classification_odd_one_out":
+                block.setdefault("diagram", {"kind": "geometry_figure", "title": "त्रिकोण • तीन सरळ बाजू",
+                                             "params": {"shape": "triangle"}})
+            block.setdefault("diagram", {"kind": "timeline", "title": "पायऱ्या",
+                "params": {"events": [{"date": str(i), "title": node} for i, node in enumerate(nodes, 1)]}})
+
+
 def _recompute_record_statuses(
     record: dict[str, Any],
     *,
@@ -336,11 +406,12 @@ def _recompute_record_statuses(
 ) -> dict[str, Any]:
     """Auto-repair MCQs from official keys/truth_verifier and recompute statuses and eligibility."""
     template = record["template"]
-    field_statuses: dict[str, str] = dict(record.get("field_statuses") or {})
     auto_repairs: list[dict[str, Any]] = []
-    subject = str(record.get("subject") or "")
-    language = str(record.get("language") or "mr")
+    subject = str(record.get("subject") or record.get("canonical_subject") or "")
+    language = str(record.get("language") or ("en" if subject == "english" else "mr"))
 
+    refine_objective(record, subject, language)
+    field_statuses: dict[str, str] = dict(record.get("field_statuses") or {})
     mcqs_pre = template.get("mcqs") if isinstance(template.get("mcqs"), list) else []
     if mcqs_pre:
         from vlp.qa.truth_verifier import auto_repair_mcq_from_sources
@@ -487,6 +558,13 @@ def _apply_bank_items(
     )
     consumed: list[dict[str, Any]] = []
     for item in reusable:
+        # Number-system objectives range from script recognition to ordering.
+        # A family-level match alone cannot establish applicability.
+        if concept_family == "number_system" and not any(
+            ref.get("episode_id") == episode_id and ref.get("series") == series.name
+            for ref in item.get("source_refs") or [] if isinstance(ref, dict)
+        ):
+            continue
         kind = item["kind"]
         content = item.get("content")
         used = False
@@ -892,6 +970,8 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
         and existing_record.get("source_checksums") == evidence["checksums"]
         and not existing_record.get("stale_bank_items")
     ):
+        existing_record["language"] = series.language
+        _recompute_record_statuses(existing_record, sources_root=series.sources_root)
         return existing_record
 
     concept_info = resolve_concept_family(
@@ -1024,6 +1104,13 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
             sources_changed=sources_changed,
         )
 
+    # Objective-specific teaching takes precedence over broad family bank reuse.
+    refine_objective({
+        "template": template, "field_statuses": field_statuses, "syllabus_row": row,
+        "concept_family": concept_info["concept_family"],
+        "teaching_bank_items_used": (existing_record or {}).get("teaching_bank_items_used", []),
+    }, scope["subject"], series.language)
+
     # 4. Fill still-missing fields from strictly scoped teacher-reviewed teaching_bank items.
     bank_items_used: list[dict[str, Any]] = []
     if concept_info["supported"]:
@@ -1100,6 +1187,7 @@ def prepare_objective(series: Series, episode_id: str, *, force: bool = False) -
             "unit_weight": row.get("unit_weight"),
             "weight": row.get("weight"),
         },
+        "language": series.language,
         "canonical_subject": canonical_subj,
         "concept_family": concept_info["concept_family"],
         "concept_family_status": str(
@@ -1313,6 +1401,7 @@ def save_teacher_field_edits(
                 bank_path,
                 kind="definition",
                 concept_family=cf,
+                source_refs=[{"series": series.name, "episode_id": episode_id}],
                 language=series.language,
                 class_level=scope["class_level"],
                 subject=scope["subject"],
@@ -1340,6 +1429,7 @@ def save_teacher_field_edits(
                 bank_path,
                 kind="example",
                 concept_family=cf,
+                source_refs=[{"series": series.name, "episode_id": episode_id}],
                 language=series.language,
                 class_level=scope["class_level"],
                 subject=scope["subject"],
@@ -1368,6 +1458,7 @@ def save_teacher_field_edits(
                 bank_path,
                 kind="common_mistake",
                 concept_family=cf,
+                source_refs=[{"series": series.name, "episode_id": episode_id}],
                 language=series.language,
                 class_level=scope["class_level"],
                 subject=scope["subject"],

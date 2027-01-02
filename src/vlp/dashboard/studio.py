@@ -234,12 +234,11 @@ def _summarize_series_entry(
         has_video = bool(obj.get("video_exists"))
         lesson_exists = bool(obj.get("lesson_exists"))
         has_template = bool(obj.get("has_template"))
-        missing_count = _topic_missing_count(series, ep_id) if has_template else 0
+        missing_count = _topic_missing_count(series, ep_id) if has_template and not (has_video or lesson_exists) else 0
 
-        playable = asset_path(series, ep_id, "final.mp4") is not None
-        thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, ep_id, n)), None)
+        thumb = next((n for n in ("thumbnail.png", "thumbnail.jpg") if asset_path(series, ep_id, n)), None) if has_video else None
 
-        if has_video or playable:
+        if has_video:
             status = "rendered"
             status_label = "Rendered"
             rendered_count += 1
@@ -259,13 +258,13 @@ def _summarize_series_entry(
                 "unit": unit,
                 "status": status,
                 "status_label": status_label,
-                "has_video": bool(has_video or playable),
-                "video_url": f"/api/preview/{series_key}/{ep_id}/final.mp4" if (has_video or playable) else None,
+                "has_video": has_video,
+                "video_url": f"/api/preview/{series_key}/{ep_id}/final.mp4" if has_video else None,
                 "thumbnail_url": f"/api/preview/{series_key}/{ep_id}/{thumb}" if thumb else None,
                 # A recorded pipeline state cannot establish current QA.
                 # The selected topic checks the live registered video and report.
                 "qa_passed": False,
-                "qa_pending": bool(has_video or playable),
+                "qa_pending": has_video,
                 "missing_count": missing_count,
                 "state": state,
             }
@@ -306,7 +305,7 @@ def list_studio_series(
     cache_key = f"studio_series:{project.root.resolve()}:discover={int(discover)}"
 
     def _compute() -> dict[str, Any]:
-        if discover:
+        if discover and force_refresh:
             try:
                 discover_series_from_sources(project)
             except Exception as exc:  # pragma: no cover - defensive against partial source trees
@@ -612,7 +611,7 @@ def preflight_studio_topic(
         for r in elig.get("block_reasons") or []:
             if r:
                 msg = (
-                    "MCQ answer needs verification — confirm below before rendering"
+                    "Could not validate the answer. Check the question, options and source key."
                     if "answer_verification" in str(r)
                     else str(r)
                 )
@@ -696,6 +695,21 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         series = project.series(series_key)
     except (ConfigError, OSError, ValueError) as exc:
         raise StudioError("Series not found.", status=404) from exc
+
+    # An in-flight preparation may hold the source or state lock. Poll only its progress.
+    live = get_studio_job_status(series_key, episode_id)
+    if live and live["status"] == "running":
+        steps = _build_pipeline_steps(prepared=False, ollama_state="pending", ollama_note="Waiting",
+                                      rebuilt=False, render_state="pending", render_note="Waiting",
+                                      qa_state="pending", qa_note="Waiting")
+        current = int(live.get("active_step") or 1)
+        for index, step in enumerate(steps, 1):
+            step["status"] = step["state"] = "done" if index < current else "running" if index == current else "pending"
+            step["note"] = "Completed" if index < current else str(live["detail"]) if index == current else "Waiting"
+        return {"series": series_key, "episode": episode_id, "state": "running", "steps": steps,
+                "pipeline_running": True, "has_video": False, "qa_passed": False,
+                "pipeline_job": {key: live.get(key) for key in ("status", "active_step", "detail", "elapsed_s", "error")},
+                **human_gate_flags()}
 
     try:
         obj = inspect_objective(project, series_key, episode_id)
@@ -820,7 +834,7 @@ def get_studio_topic_status(project: Project, series_key: str, episode_id: str) 
         for step in steps[idx + 1:]:
             step.update(status="pending", note="Waiting for the previous step")
     unverified_mcqs: list[dict[str, Any]] = []
-    if missing_count == 0 and not has_video:
+    if missing_count == 0 and not pipeline_running:
         unverified_mcqs = _collect_unverified_mcqs(project, series_key, episode_id)
     return {
         "series": series_key,
@@ -994,8 +1008,8 @@ def start_studio_topic_pipeline(
         qa_note="Runs automatically after video render",
     )
     if steps:
-        steps[0]["state"] = "running"
-        steps[0]["detail"] = "Preparing lesson content & reading source PDFs (first scan is cached)…"
+        steps[0]["status"] = steps[0]["state"] = "running"
+        steps[0]["note"] = steps[0]["detail"] = "Preparing lesson content & reading source PDFs (first scan is cached)…"
     return {
         "series": series_key,
         "episode": episode_id,
@@ -1013,21 +1027,9 @@ def _collect_unverified_mcqs(
     series_key: str,
     episode_id: str,
 ) -> list[dict[str, Any]]:
-    """Return MCQs blocked on answer_verification so the owner can confirm them in Studio."""
+    """Surface locally validated drafts for final review without repeating eligibility scans."""
     from vlp.lessons import lesson_prep
 
-    try:
-        elig = check_video_production_eligibility(project, series_key, episode_id)
-    except PrepWorkspaceError:
-        return []
-    reasons = [str(r) for r in (elig.get("block_reasons") or []) if r]
-    blocked_idxs = {
-        int(m.group(1))
-        for r in reasons
-        if (m := re.fullmatch(r"mcqs\.(\d+)\.answer_verification", r))
-    }
-    if not blocked_idxs:
-        return []
     try:
         series = project.series(series_key)
         prep_path = lesson_prep.prepared_objective_path(series, episode_id)
@@ -1040,8 +1042,13 @@ def _collect_unverified_mcqs(
     except (OSError, ValueError, KeyError):
         return []
     out: list[dict[str, Any]] = []
-    for idx in sorted(blocked_idxs):
-        if idx < 0 or idx >= len(mcqs) or not isinstance(mcqs[idx], Mapping):
+    review_indices = [
+        idx for idx in range(len(mcqs))
+        if (rec.get("field_statuses") or {}).get(f"mcqs.{idx}.answer_verification") == "NEEDS_REVIEW"
+        and f"mcqs.{idx}.answer_verification" not in (rec.get("blocking_fields") or [])
+    ]
+    for idx in review_indices:
+        if not isinstance(mcqs[idx], Mapping):
             continue
         item = mcqs[idx]
         options = [str(opt) for opt in (item.get("options") or [])]

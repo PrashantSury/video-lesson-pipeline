@@ -102,3 +102,28 @@ def test_official_key_verified_badge_wins_when_no_math_error() -> None:
         "answer_verification": {"status": "verified_official_key"},
     }
     assert verify_slide_truth(slide, language="mr")["status"] == "key_verified"
+
+
+def test_expanded_place_components_and_scripts() -> None:
+    from vlp.qa.math_verifier import _valid_expanded_form, normalize_numerals
+
+    for op in ("×", "x", "*"):
+        assert _valid_expanded_form(f"4{op}1000+3{op}100+2{op}10+1{op}1", 4321)
+    assert _valid_expanded_form("४×१०००+३×१००+२×१०+१×१", 4321)
+    assert _valid_expanded_form("4000+300+20+1", 4321)
+    for bad in ("4000+320+1", "4000+300+2×1+1×10", "4000+3×10+2×100+1", "४३००+२१",
+                "4000+300+1×10+1×10+1", "4000+300+1×20+1", "4000+300+1+20"):
+        assert not _valid_expanded_form(bad, 4321)
+    item = {"q": "४३२१", "options": ["4×1000"], "why_wrong": {"1": "2"}}
+    assert normalize_numerals(item, "mr")
+    assert item["options"] == ["४×१०००"] and item["why_wrong"] == {"1": "२"}
+
+
+def test_local_expansion_requires_unique_solution() -> None:
+    from vlp.qa.truth_verifier import local_answer_evidence
+
+    options = ["4×1000+3×100+2×10+1×1", "4×1000+3×100+2×1+1×10"]
+    item = {"q": "संख्या ४३२१ ची विस्तारित मांडणी काय आहे?", "options": options, "answer": 1}
+    assert local_answer_evidence(item)
+    options.append("४०००+३००+२०+१")
+    assert not local_answer_evidence(item)

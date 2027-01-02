@@ -187,13 +187,15 @@ def local_answer_evidence(item: Mapping[str, Any]) -> dict[str, Any] | None:
         r"([1-9][0-9]{1,5}) (?:या संख्येत|मध्ये) ([0-9]) (?:या अंकाची|ची) "
         r"(स्थानिक|दर्शनी) किंमत (?:किती|कोणती)\s*\?", stem,
     )
-    expanded = re.fullmatch(r"([1-9][0-9]{1,5}) या संख्येची विस्तारित मांडणी कोणती\s*\?", stem)
+    expanded = re.fullmatch(r"(?:संख्या )?([1-9][0-9]{1,5}) (?:या संख्येची|ची) विस्तारित मांडणी (?:कोणती|काय आहे)\s*\?", stem)
     if expanded:
-        if not all(re.fullmatch(r"[0-9]{1,6}(?:\s*\+\s*[0-9]{1,6})+", opt) for opt in options):
+        from vlp.qa.math_verifier import _valid_expanded_form
+
+        if not all(re.fullmatch(r"\d{1,6}(?:\s*[×xX*]\s*\d{1,6})?(?:\s*\+\s*\d{1,6}(?:\s*[×xX*]\s*\d{1,6})?)+", opt)
+                   for opt in options):
             return None
-        parts = [int(d) * 10**i for i, d in enumerate(reversed(expanded[1])) if d != "0"]
-        terms = [[int(t) for t in opt.split("+")] for opt in options]
-        if sorted(terms[answer - 1]) != sorted(parts) or sum(sum(t) == int(expanded[1]) for t in terms) != 1:
+        valid = [_valid_expanded_form(opt, int(expanded[1])) for opt in options]
+        if valid.count(True) != 1 or not valid[answer - 1]:
             return None
         return {"rule": "expanded_form", "expected": expanded[1]}
     if not all(re.fullmatch(r"-?[0-9]{1,12}", opt) for opt in options):
@@ -548,6 +550,12 @@ def auto_repair_mcq_from_sources(
     Returns a list of repair records describing every change applied in place.
     """
     repairs: list[dict[str, Any]] = []
+
+    if subject.lower() in {"math", "maths", "mathematics"}:
+        from vlp.qa.math_verifier import normalize_numerals
+
+        if normalize_numerals(mcq, language):
+            repairs.append({"field": "mcq", "code": "numeral_script", "source": "deterministic_cleanup"})
 
     # 1. Strip unambiguous trailing OCR noise on question stems and options.
     raw_q = mcq.get("q")

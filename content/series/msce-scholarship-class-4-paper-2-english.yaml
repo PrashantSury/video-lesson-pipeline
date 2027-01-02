@@ -3,6 +3,12 @@ language: en
 audience: Class 4 students preparing for MSCE Scholarship (Std 4 PSE / Std 7 UPS;
   Std 5 PUP / Std 8 PSS) (English)
 style:
+  voices:
+    en:
+      provider: edge
+      voice: en-IN-NeerjaNeural
+      rate: "-10%"
+      pitch: "+0Hz"
   qa:
     duration_min: 180
     duration_max: 420

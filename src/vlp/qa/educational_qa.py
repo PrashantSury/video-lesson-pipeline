@@ -848,6 +848,27 @@ def check_semantic_answer_leakage(lesson: Mapping[str, Any]) -> list[Finding]:
     return findings
 
 
+def duplicate_teaching_stages(lesson: Mapping[str, Any], other: Mapping[str, Any]) -> list[str]:
+    """Compare actual teaching text, excluding headings, style and shared lead-ins."""
+    from difflib import SequenceMatcher
+
+    def stages(data: Mapping[str, Any]) -> dict[str, str]:
+        result = {}
+        for slide in data.get("slides") or []:
+            if not isinstance(slide, Mapping):
+                continue
+            stage = str(slide.get("stage"))
+            if stage in {"concept", "examples", "common_mistake"}:
+                body = slide.get("body") or slide.get("points") or []
+                text = " ".join(map(str, body)) if isinstance(body, list) else str(body)
+                result[stage] = " ".join(text.casefold().split())
+        return result
+
+    previous = stages(other)
+    return [stage for stage, text in stages(lesson).items() if len(text) >= 30
+            and SequenceMatcher(None, text, previous.get(stage, ""), autojunk=False).ratio() >= 0.9]
+
+
 def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[Finding]:
     """Validate Task 4 educational rules: no filler slide, no MISSING explanations, full MCQ option explanations,
     plus Step 2 checks for OCR noise, self-contradictory MCQ rationales, filler examples, and missing passages."""
@@ -866,6 +887,8 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
     raw_meta = lesson.get("meta")
     meta: Mapping[str, Any] = raw_meta if isinstance(raw_meta, Mapping) else {}
 
+    for peer, repeated in (meta.get("duplicate_teaching") or {}).items():
+        findings.append(Finding("duplicate_teaching", "review", f"Similar to {peer}: {', '.join(repeated)}"))
     policy = meta.get("delivery_policy")
     if isinstance(policy, Mapping):
         required = policy.get("required_qa_checks")

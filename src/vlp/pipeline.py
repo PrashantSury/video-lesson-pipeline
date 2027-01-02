@@ -26,6 +26,8 @@ from vlp.script import visuals
 from vlp.script.providers import LESSON_SPEC, PLAN_SPEC, get_provider
 from vlp.util import atomic_write_json, atomic_write_text, log, now_iso, read_json, sha256_file, sha256_json
 
+_profile_logged = False
+
 
 class Pipeline:
     def __init__(self, series: Series, *, dry_run: bool = False, tts_provider: str | None = None,
@@ -755,7 +757,10 @@ class Pipeline:
 
         profile = detect_render_profile(style.get("video"))
         effective_style = {**style, "video": {**style["video"], "preset": profile.preset}}
-        log.info(
+        global _profile_logged
+        emit_profile = log.debug if _profile_logged else log.info
+        _profile_logged = True
+        emit_profile(
             "%s: render profile cpu=%d ram=%s/%s GB preset=%s workers=%d (%s) hw=%s",
             ep_id,
             profile.cpu_count,

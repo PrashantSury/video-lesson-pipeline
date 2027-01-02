@@ -1,5 +1,19 @@
 # VLP production handoff
 
+## English slides, Maths and IQ, Studio progress (2 Jan 2027)
+
+Removed Marathi prompt labels from English examples and rebuilt Class 4 English ST-1-1
+with cached voice. Verified the 00:34 frame, contact sheet, 173.7 s MP4 and passing QA.
+Both English series now resolve English voices. Maths ST-1-3 passed expansion checks
+after numeral normalization. ST-1-4 shared three teaching sections with ST-1-1 before
+objective-specific preparation and shares none now. Rebuilt the two Maths and three IQ
+JSONs with separate practice reveals. Checked first three slides for overflow and glyphs.
+Studio returned 202 with a waiting worker, recovered from a simulated polling failure,
+and listed 162 topics in 0.41 s cold. Static profile caching retains live RAM safety.
+Focused checks passed (118 pytest, one missing-PDF skip, Ruff and Node).
+Next, render and verify the five Marathi videos with authorized fresh speech.
+Their existing videos predate these lesson changes. English final review remains open.
+
 ## Resumed regression run (2 Jan 2027)
 
 Resumed at test_render_theme.py with overlap. The remaining 1,875 tests produced

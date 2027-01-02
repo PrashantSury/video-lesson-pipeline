@@ -272,6 +272,43 @@ def test_studio_http_endpoints_and_default_ui(tmp_path: Path) -> None:
         assert pv["approve_enabled"] is False
         assert pv["publish_enabled"] is False
 
+        # A blocked preparation worker must not delay the HTTP acknowledgement or progress.
+        from unittest.mock import patch
+
+        from vlp.dashboard import studio
+
+        key, episode = "msce-c4-marathi", "st-2-2"
+        release, started = threading.Event(), threading.Event()
+
+        def waiting(*args, **kwargs):
+            kwargs["_progress_cb"](2, "Drafting text")
+            started.set()
+            release.wait(10)
+            return {"status": "ready"}
+
+        with patch.object(studio, "run_studio_topic_pipeline", waiting):
+            try:
+                req = urllib.request.Request(
+                    base + "/api/studio/topics/run",
+                    data=json.dumps({"series": key, "episode": episode, "background": True}).encode(),
+                    headers={"Content-Type": "application/json", "Origin": base, "X-VLP-Token": csrf},
+                )
+                with urllib.request.urlopen(req, timeout=3) as resp:
+                    assert resp.status == 202
+                    assert json.load(resp)["steps"][0]["status"] == "running"
+                assert started.wait(2)
+                with patch.object(studio, "inspect_objective", side_effect=AssertionError("blocking scan")):
+                    status = get_studio_topic_status(project, key, episode)
+                    assert status["steps"][1]["status"] == "running"
+                    assert status["pipeline_job"]["detail"] == "Drafting text"
+            finally:
+                release.set()
+                for _ in range(100):
+                    if (studio.get_studio_job_status(key, episode) or {}).get("status") != "running":
+                        break
+                    threading.Event().wait(0.01)
+                studio.clear_studio_job_status(key, episode)
+
         # 5. POST /api/studio/series/create with CSRF & Origin
         pdf_b64 = base64.b64encode(b"%PDF-1.4\n%hello\n").decode("ascii")
         req = urllib.request.Request(

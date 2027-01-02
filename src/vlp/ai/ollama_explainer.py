@@ -426,7 +426,7 @@ def build_prompt(lesson_data: dict[str, Any], slots: list[dict[str, Any]], langu
     example_rule = (
         f"For {json.dumps(example_fields)}, NEVER repeat or paraphrase concept.points or write generic study tips "
         "(such as 'read carefully'). Write concrete worked examples taken from supporting_material or with real "
-        "numbers/words using 'प्रश्न/उदाहरण → पायरी/पुरावा → उत्तर'.\n"
+        "numbers/words. Show the problem, reasoning and answer in the lesson language without labels.\n"
         if example_fields else ""
     )
     return (

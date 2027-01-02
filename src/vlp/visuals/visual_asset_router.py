@@ -439,7 +439,9 @@ def plan_slide_visual_asset(
             request = {"kind": mapped, "params": dict(semantic), "title": signal.get("purpose") or ""}
     if request is not None and str(slide.get("kind")) == "text":
         req_kind = str(request.get("kind") or "").strip().lower()
-        if is_language_subject(subject_key, language) and req_kind not in _LANGUAGE_ALLOWED_DIAGRAMS:
+        if subject_key in {"math", "maths", "mathematics"} and req_kind == "language_structure":
+            fallback_notes.append("Language analysis is unrelated to mathematics")
+        elif is_language_subject(subject_key, language) and req_kind not in _LANGUAGE_ALLOWED_DIAGRAMS:
             candidates.append({"source": SOURCE_CODE_DIAGRAM, "usable": False,
                                "reason_code": "language_subject_uses_contextual_layout"})
             fallback_notes.append("language subject: non-language diagram request ignored in favour of contextual cards")
@@ -692,18 +694,13 @@ def auto_concept_diagrams(
                 "hi": "गलत बनाम सही",
                 "en": "Wrong vs Right",
             }.get(lang_key, "Wrong vs Right")
-            w_role = "× चूक" if lang_key == "mr" else "× Wrong"
-            r_role = "✓ योग्य" if lang_key == "mr" else "✓ Right"
             out["common_mistake"] = {
-                "kind": "language_structure",
+                "kind": "timeline",
                 "title": cmp_title,
-                "params": {
-                    "sentence": f"{left_items[0]}  →  {right_items[0]}",
-                    "tokens": [
-                        {"text": left_items[0], "role": w_role},
-                        {"text": right_items[0], "role": r_role},
-                    ],
-                },
+                "params": {"events": [
+                    {"date": "चूक" if lang_key == "mr" else "Wrong", "title": left_items[0]},
+                    {"date": "योग्य" if lang_key == "mr" else "Right", "title": right_items[0]},
+                ]},
             }
         return out
     return {}
@@ -737,7 +734,7 @@ def auto_notebook_panels(
     panels: dict[str, Record] = {}
 
     # 1. diff_table for IQ / number series
-    if fam in {"series", "iq_series", "number_series", "number_patterns", "reasoning"}:
+    if fam in {"series_completion", "series", "iq_series", "number_series", "number_patterns", "reasoning"}:
         for txt in clean_items:
             m = _SERIES_LIST_RE.search(txt)
             if not m:

@@ -1838,6 +1838,20 @@ def build_syllabus_concept_lesson(
 
     missing_fields: list[str] = []
     answer_errors: list[str] = []
+    template = copy.deepcopy(template)
+    if language == "en":
+        examples = template.get("examples")
+        if isinstance(examples, dict) and isinstance(examples.get("items"), list):
+            examples["items"] = [
+                re.sub(r"^प्रश्न/उदाहरण\s*→\s*पायरी/पुरावा\s*→\s*उत्तर:\s*", "", item)
+                if isinstance(item, str) else item for item in examples["items"]
+            ]
+    if subject.lower() in {"math", "maths", "mathematics"}:
+        from vlp.qa.math_verifier import normalize_numerals
+
+        for question in template.get("mcqs") or []:
+            if isinstance(question, dict):
+                normalize_numerals(question, language)
     subtopic_id = str(syllabus_row.get("id") or "")
     subtopic_title = str(syllabus_row.get("objective") or syllabus_row.get("subtopic") or "")
     unit_title = str(syllabus_row.get("topic") or "")
@@ -3114,7 +3128,11 @@ def build_syllabus_episode_lesson(
     # Prepared source-driven template forms the base; explicit teacher template always wins.
     template: dict[str, Any] = {}
     if isinstance(prepared_record.get("template"), dict):
-        template = copy.deepcopy(prepared_record["template"])
+        from vlp.lessons.lesson_prep import refine_objective
+
+        prepared_record = copy.deepcopy(prepared_record)
+        refine_objective(prepared_record, str(series.data["sources"]["subject"]), series.language)
+        template = prepared_record["template"]
     if teacher_tpl:
         for sec in _LESSON_SECTIONS:
             t_sec = teacher_tpl.get(sec)
@@ -3208,6 +3226,22 @@ def build_syllabus_episode_lesson(
                 prepare_slide_crop(series, episode, slide, request)
     # Keep rendered concept_flow sequence diagrams on source_material slides (do not overwrite with scan crops).
     lesson["meta"]["generated_by"] = "syllabus_concept"
+    from vlp.qa.educational_qa import duplicate_teaching_stages
+
+    for peer in series.data.get("episodes") or []:
+        peer_id = str(peer.get("id") or "")
+        if not peer_id or peer_id == episode:
+            continue
+        try:
+            previous_lesson = json.loads(series.lesson_path(peer_id).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(previous_lesson, dict) and (repeated := duplicate_teaching_stages(lesson, previous_lesson)):
+            lesson["meta"].setdefault("duplicate_teaching", {})[peer_id] = repeated
+            lesson["meta"]["educational_qa_findings"].append({
+                "code": "duplicate_teaching", "severity": "review",
+                "message": f"Similar to {peer_id}: {', '.join(repeated)}",
+            })
     if lesson_path.is_file():
         backup = series.episode_dir(episode) / "previous-lesson.json"
         backup.parent.mkdir(parents=True, exist_ok=True)

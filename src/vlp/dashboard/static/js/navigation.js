@@ -149,7 +149,7 @@ export function screenReads(container, {timeout = 30000, delay = 1000} = {}) {
       const attempt = new AbortController();
       const cancel = () => attempt.abort();
       signal.addEventListener("abort", cancel, {once: true});
-      const timer = setTimeout(cancel, timeout);
+      const timer = setTimeout(cancel, automatic && url.startsWith("/api/studio/series") ? Math.min(timeout, 12000) : timeout);
       let permanent = false;
       let message;
       try {

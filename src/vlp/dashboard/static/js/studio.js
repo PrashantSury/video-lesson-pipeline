@@ -12,7 +12,7 @@ function csrfToken() {
 }
 
 async function apiGet(url) {
-  return decodeGet(await fetch(url, { headers: { Accept: "application/json" } }));
+  return decodeGet(await fetch(url, { signal: AbortSignal.timeout(20000), headers: { Accept: "application/json" } }));
 }
 
 async function decodeGet(res) {
@@ -23,6 +23,7 @@ async function decodeGet(res) {
 
 async function apiPost(url, payload) {
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(url.endsWith("/topics/run") ? 15000 : 120000),
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -103,7 +104,7 @@ export async function showStudio(container, options = {}) {
   function currentTopic() {
     const s = currentSeries();
     if (!s) return null;
-    return (s.topics || []).find(t => t.episode === state.selectedEpisode) || (s.topics || [])[0] || null;
+    return (s.topics || []).find(t => t.episode === state.selectedEpisode) || null;
   }
 
   // QA belongs to the selected video, never to a cached series summary.
@@ -178,7 +179,7 @@ export async function showStudio(container, options = {}) {
         state.settings.teachingStyle = ser.recommended_teaching_style || "";
       }
       if (!preserveSelection || !(ser.topics || []).some(t => t.episode === state.selectedEpisode)) {
-        state.selectedEpisode = ser.topics?.[0]?.episode || "";
+        state.selectedEpisode = (!preserveSelection && options.choice?.series === ser.series && options.choice?.episode) || ser.topics?.[0]?.episode || "";
       }
     }
   }
@@ -231,18 +232,39 @@ export async function showStudio(container, options = {}) {
     }
   }
 
-  async function loadTopicStatus(seriesKey, episodeId) {
+  async function loadTopicStatus(seriesKey, episodeId, delay = 3000) {
     const url = `/api/studio/topics/status?series=${encodeURIComponent(seriesKey)}&episode=${encodeURIComponent(episodeId)}`;
-    const data = await apiGet(url);
-    if (!isActive()) return;
+    const current = () => isActive() && state.stage === 2 &&
+      seriesKey === state.selectedSeriesKey && episodeId === state.selectedEpisode;
+    if (!current()) return;
+    let data;
+    try {
+      data = await apiGet(url);
+      if (!Array.isArray(data.steps)) throw new Error("Incomplete status response");
+    } catch (err) {
+      if (!current()) return;
+      setBanner(`Status unavailable (${err.message}). Retrying in ${delay / 1000}s.`, "error");
+      clearPoll();
+      state.pollTimer = setTimeout(async () => {
+        await loadTopicStatus(seriesKey, episodeId, Math.min(delay * 2, 30000));
+        if (current()) render();
+      }, delay);
+      return;
+    }
+    if (!current()) return;
     const wasRunning = Boolean(state.topicStatus?.pipeline_running || state.activeRunId);
+    if (delay > 3000) setBanner(null);
     state.topicStatus = data;
     const activeStep = (data.steps || []).find(step => step.status === "running");
     const isRunning = Boolean(data.pipeline_running || activeStep);
     const runId = data.run_id || state.activeRunId || null;
+    if (data.run_id && isRunning) state.activeRunId = data.run_id;
     const batchHref = runId ? `#batch/${encodeURIComponent(runId)}` : null;
-    if (isRunning) {
-      const stepLabel = activeStep ? `Live: ${activeStep.label || activeStep.id || "Working"}…` : "Video generation in progress…";
+    const job = data.pipeline_job;
+    if (job?.error && !isRunning) {
+      setBanner(job.error, "error");
+    } else if (isRunning) {
+      const stepLabel = job?.status === "running" && job.detail ? `Step ${job.active_step} · ${job.detail} (${Math.floor(job.elapsed_s || 0)}s)` : activeStep ? `Live: ${activeStep.label || activeStep.id || "Working"}…` : "Video generation in progress…";
       setBanner(stepLabel, "info", batchHref, batchHref ? "Open Active Batch →" : null);
     } else if (wasRunning && !isRunning) {
       state.activeRunId = null;
@@ -259,12 +281,8 @@ export async function showStudio(container, options = {}) {
     if (isRunning && state.stage === 2) {
       state.pollTimer = setTimeout(async () => {
         if (!isActive() || state.stage !== 2) return;
-        try {
-          await loadTopicStatus(seriesKey, episodeId);
-          render();
-        } catch {
-          // Stop polling silently on transient failure
-        }
+        await loadTopicStatus(seriesKey, episodeId);
+        if (current()) render();
       }, 3000);
     }
   }
@@ -279,7 +297,11 @@ export async function showStudio(container, options = {}) {
   async function openStage2(seriesKey, episodeId, { runMode = null } = {}) {
     state.selectedSeriesKey = seriesKey;
     state.selectedEpisode = episodeId;
+    clearPoll();
+    state.topicStatus = null;
     state.stage = 2;
+    if (!currentTopic()) { render(); return; }
+    state.activeRunId = null;
     setBanner(null);
     render();
 
@@ -296,6 +318,7 @@ export async function showStudio(container, options = {}) {
         const res = await apiPost("/api/studio/topics/run", {
           series: seriesKey,
           episode: episodeId,
+          background: true,
           mode: runMode,
           teaching_style: state.settings.teachingStyle || undefined,
           use_ollama: state.settings.useOllama,
@@ -304,8 +327,8 @@ export async function showStudio(container, options = {}) {
           cloud_consent: Boolean(state.settings.cloudConsent),
           cloud_model: state.settings.cloudModel || undefined,
         });
-        if (!isActive()) return;
-        state.topicStatus = res.topic || state.topicStatus;
+        if (!isActive() || state.stage !== 2 || seriesKey !== state.selectedSeriesKey || episodeId !== state.selectedEpisode) return;
+        state.topicStatus = res.topic || {pipeline_running: res.status === "running"};
         if (Array.isArray(res.steps) && state.topicStatus) {
           state.topicStatus.steps = res.steps;
         }
@@ -322,7 +345,7 @@ export async function showStudio(container, options = {}) {
             res.run_id ? "Open Active Batch →" : null,
           );
           clearPoll();
-          state.pollTimer = setTimeout(() => loadTopicStatus(seriesKey, episodeId).then(render), 3000);
+          // The immediate status read below owns subsequent polling.
         } else if (res.status === "needs_content") {
           state.unresolvedFields = Array.isArray(res.unresolved_fields) ? res.unresolved_fields : [];
           const rawMissing = Array.isArray(res.blocking_fields) && res.blocking_fields.length
@@ -696,6 +719,8 @@ export async function showStudio(container, options = {}) {
     const ser = currentSeries();
     const top = currentTopic();
     const st = state.topicStatus;
+    if (!top) return `<p>Topic ${esc(state.selectedEpisode)} is unavailable in this series.</p>
+      <button type="button" id="studio-return-topics">Return to topics</button>`;
     const title = st?.title || top?.title || "Selected Topic";
     const code = st?.code || top?.code || "";
     const hasVideo = Boolean(st?.has_video ?? top?.has_video);
@@ -745,29 +770,7 @@ export async function showStudio(container, options = {}) {
           ${Array.isArray(st?.unverified_mcqs) && st.unverified_mcqs.length ? `
             <div class="studio-inline-fix studio-mcq-verify" id="studio-mcq-verify">
               <div class="studio-inline-fix-head">
-                <strong>Confirm MCQ Answer${st.unverified_mcqs.length > 1 ? `s (${st.unverified_mcqs.length})` : ""} before rendering</strong>
-                <span class="studio-card-sub">Check each AI-drafted question below. Fix the option if needed, enter your name, then click Confirm &amp; Render.</span>
-              </div>
-              ${st.unverified_mcqs.map(mcq => `
-                <div class="studio-mcq-card" data-mcq-index="${esc(mcq.index)}">
-                  <label class="studio-mcq-q" for="studio-mcq-q-${esc(mcq.index)}"><strong>Q${Number(mcq.index) + 1}.</strong> Edit wording if needed:</label>
-                  <textarea class="studio-textarea" rows="4" id="studio-mcq-q-${esc(mcq.index)}" data-mcq-q="true" ${state.busy ? "disabled" : ""}>${esc(mcq.q)}</textarea>
-                  <div class="studio-mcq-opts">
-                    ${(mcq.options || []).map((opt, optIdx) => {
-                      const val = optIdx + 1;
-                      const checked = Number(mcq.answer) === val ? " checked" : "";
-                      return `<label class="studio-mcq-opt${checked ? " is-selected" : ""}">
-                        <input type="radio" name="studio-mcq-ans-${esc(mcq.index)}" value="${val}"${checked} ${state.busy ? "disabled" : ""}>
-                        <span>(${val}) ${esc(opt)}</span>
-                      </label>`;
-                    }).join("")}
-                  </div>
-                  ${mcq.why_right ? `<div class="studio-card-sub studio-mcq-why"><strong>Why right:</strong> ${esc(mcq.why_right)}</div>` : ""}
-                </div>
-              `).join("")}
-              <div class="studio-mcq-confirm-bar">
-                <input type="text" class="studio-input" id="studio-mcq-verifier" placeholder="Verified by (your name)" aria-label="Verified by" value="${esc(state.verifierName || "")}" ${state.busy ? "disabled" : ""}>
-                <button type="button" class="studio-btn studio-btn-primary" id="studio-mcq-confirm-btn" ${state.busy ? "disabled" : ""}>Confirm Answer${st.unverified_mcqs.length > 1 ? "s" : ""} &amp; Render Video</button>
+                <strong>Review ${st.unverified_mcqs.length} drafted answer(s) before publication. Local preview can proceed.</strong>
               </div>
             </div>
           ` : ""}
@@ -1254,56 +1257,6 @@ export async function showStudio(container, options = {}) {
       }
     });
 
-    container.querySelector("#studio-mcq-verifier")?.addEventListener("input", e => {
-      state.verifierName = e.target.value || "";
-    });
-
-    container.querySelector("#studio-mcq-confirm-btn")?.addEventListener("click", async () => {
-      const ser = currentSeries();
-      const top = currentTopic();
-      if (!ser || !top) return;
-      const verifier = String(container.querySelector("#studio-mcq-verifier")?.value || "").trim();
-      if (!verifier) {
-        setBanner("Enter your name in 'Verified by' to confirm the MCQ answer(s).", "info");
-        render();
-        return;
-      }
-      state.verifierName = verifier;
-      const confirmations = [];
-      container.querySelectorAll("[data-mcq-index]").forEach(card => {
-        const idx = Number(card.dataset.mcqIndex);
-        const checked = card.querySelector("input[type='radio']:checked");
-        const qEl = card.querySelector("textarea[data-mcq-q]");
-        if (Number.isInteger(idx) && checked) {
-          const entry = { index: idx, answer: Number(checked.value) };
-          if (qEl && String(qEl.value || "").trim()) {
-            entry.q = String(qEl.value).trim();
-          }
-          confirmations.push(entry);
-        }
-      });
-      state.busy = true;
-      setBanner("Saving confirmation and starting video render…", "info");
-      render();
-      try {
-        const res = await apiPost("/api/studio/topics/confirm-mcqs", {
-          series: ser.series,
-          episode: top.episode,
-          verified_by: verifier,
-          confirmations,
-        });
-        if (!isActive()) return;
-        if (res.topic) state.topicStatus = res.topic;
-        state.busy = false;
-        const mode = (state.topicStatus?.has_video ?? top.has_video) ? "regenerate" : "generate";
-        openStage2(ser.series, top.episode, { runMode: mode });
-      } catch (err) {
-        state.busy = false;
-        setBanner(err.message || "Could not confirm MCQ answers.", "error");
-        render();
-      }
-    });
-
     container.querySelector("#studio-autofill-provider")?.addEventListener("change", e => {
       state.settings.autoFillProvider = e.target.value || "auto";
       render();
@@ -1386,8 +1339,15 @@ export async function showStudio(container, options = {}) {
       });
     });
 
+    container.querySelector("#studio-return-topics")?.addEventListener("click", () => {
+      state.stage = 1;
+      render();
+    });
     container.querySelectorAll("[data-series]").forEach(btn => {
       btn.addEventListener("click", () => {
+        state.searchQuery = "";
+        state.statusFilter = "all";
+        state.topicStatus = null;
         state.selectedSeriesKey = btn.dataset.series || "";
         const ser = currentSeries();
         if (ser) {
