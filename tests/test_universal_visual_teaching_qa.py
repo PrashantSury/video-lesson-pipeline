@@ -41,6 +41,16 @@ def test_partial_examples_practice_overlap_is_flagged():
     assert any(f.code == "duplicate_examples_practice" and "2 of 2" in f.message for f in findings)
 
 
+def test_masked_practice_cannot_reuse_a_worked_solution():
+    lesson = {"meta": {"lesson_mode": "syllabus_concept"}, "slides": [
+        {"stage": "examples", "kind": "text", "body": ["A → B"]},
+        {"stage": "practice", "kind": "text", "body": ["A → ____"], "reveal_body": ["A → B"]},
+    ]}
+    findings = check_lesson_structure_and_explanations(lesson)
+    assert any(f.code == "duplicate_examples_practice" for f in findings)
+    assert all(f.code != "practice_missing_answer_reveal" for f in findings)
+
+
 def test_practice_with_identical_or_empty_reveal_is_flagged():
     lesson_same = {
         "meta": {"lesson_mode": "syllabus_concept"},

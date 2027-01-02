@@ -1,5 +1,14 @@
 # VLP production handoff
 
+## Independent practice (2 Jan 2027)
+
+Class 4 IQ ST-1-2 repeated both solved sequences on slides 2 and 5. The shared
+builder now reserves unseen prompts before composing examples. QA checks revealed
+answers too. Frames from the saved template show +2 worked and +5 withheld until
+practice, with २५ after the cue. Regression checks cover mixed digits, masked
+duplicates and a single example. Ruff and mypy passed. The existing MP4 remains
+unchanged. Verify the next full Studio regeneration with voiced timing.
+
 ## Planner loading (2 Jan 2027)
 
 Reused cached series menu YAML and the fast safe parser for fresh active-series checks.

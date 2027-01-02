@@ -255,6 +255,11 @@ def qa_problems(report: dict[str, Any], style: dict[str, Any] | None = None) -> 
             problems.append("Some characters cannot be drawn with the configured fonts.")
         elif name == "no_untransliterated_english_in_speech":
             problems.append("Spoken Marathi contains English words without a Devanagari spelling.")
+        elif name == "g1b_voice_sync" and str(value or "").upper() == "BLOCKED":
+            problems.append(
+                "Video rendered, but automatic voice-transcript check (g1b_voice_sync) is pending "
+                "human listening review because no local ASR transcript is configured."
+            )
         else:
             problems.append(f"Quality check {name} failed.")
     return problems

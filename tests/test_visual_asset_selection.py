@@ -488,6 +488,24 @@ def test_animated_cue_timing_and_1080p_render(tmp_path: Path) -> None:
     assert mid.tobytes() != settled.tobytes()
 
 
+def test_series_practice_reserves_unseen_problem_and_hides_solution() -> None:
+    template = _mr_template()
+    worked = "प्रश्न/उदाहरण → २, ४, ६, ? → उत्तर ८"
+    fresh = "प्रश्न/उदाहरण → ५, १०, १५, ? → उत्तर २०"
+    template["examples"]["items"] = [worked, fresh]
+    template["practice"] = {"items": ["2, 4, 6, ? → 8"]}
+    lesson = _build(template, "intelligence", "mr", "संख्यामालिका")
+    assert _slide(lesson, "s02-examples")["points"] == [worked]
+    practice = _slide(lesson, "s05-practice")
+    assert practice["points"] == ["५, १०, १५, ?"]
+    assert practice["reveal_body"] == [fresh]
+    assert "वीस" in practice["say"][-1]
+    assert "वीस" not in str(practice["say"][:-1])
+    template["examples"]["items"] = [worked]
+    lesson = _build(template, "intelligence", "mr", "संख्यामालिका")
+    assert all(s["stage"] != "practice" for s in lesson["slides"])
+
+
 def test_practice_slide_masks_answers_before_timer_and_reveals_after(tmp_path: Path) -> None:
     from vlp.render.layouts import build
 
@@ -495,8 +513,8 @@ def test_practice_slide_masks_answers_before_timer_and_reveals_after(tmp_path: P
     assert _validate(mr, tmp_path) == []
 
     p_slide = _slide(mr, "s05-practice")
-    assert p_slide["body"] == ["दिवस × ____", "आनंद × ____"]
-    assert p_slide["reveal_body"] == ["दिवस × रात्र", "आनंद × दुःख"]
+    assert p_slide["body"] == ["खरे × ____", "जवळ × ____"]
+    assert p_slide["reveal_body"] == ["खरे × खोटे", "जवळ × दूर"]
     assert p_slide["reveal_cue"] == "p_ans"
 
     # Answers must not leak into pre-timer narration or visible body
@@ -504,10 +522,10 @@ def test_practice_slide_masks_answers_before_timer_and_reveals_after(tmp_path: P
     timer_idx = next(i for i, item in enumerate(say) if isinstance(item, dict) and item.get("timer"))
     pre_timer_say = " ".join(str(x) for x in say[:timer_idx])
     post_timer_say = " ".join(str(x) for x in say[timer_idx + 1 :])
-    assert "रात्र" not in pre_timer_say
-    assert "दुःख" not in pre_timer_say
+    assert "खोटे" not in pre_timer_say
+    assert "दूर" not in pre_timer_say
     assert "@p_ans" in post_timer_say
-    assert "रात्र" in post_timer_say
+    assert "खोटे" in post_timer_say
 
     # Renderer switches b1 from masked (v in {0,1}) before p_ans to revealed (v==2) at/after p_ans
     ctx = _ctx()

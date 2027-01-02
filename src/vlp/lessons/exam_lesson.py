@@ -1995,6 +1995,50 @@ def build_syllabus_concept_lesson(
         missing_fields.append("examples.items")
     if ex_miss:
         missing_fields.append("examples.explanation")
+    # Allocate practice before creating any example narration, cues or visual plans.
+    practice_items: list[str] = []
+    custom_prac_heading = custom_prac_lead = ""
+    if style_obj.include_practice and not ex_miss and ex_items and not _prac_items:
+        raw_prac_block = template.get("practice")
+        custom_prac_items: list[str] = []
+        if isinstance(raw_prac_block, dict):
+            custom_prac_heading = str(raw_prac_block.get("heading") or "").strip()
+            custom_prac_lead = str(raw_prac_block.get("explanation") or "").strip()
+            raw_p_list = raw_prac_block.get("items")
+            if isinstance(raw_p_list, list):
+                custom_prac_items = [
+                    str(it).strip() for it in raw_p_list
+                    if isinstance(it, str) and str(it).strip() and str(it).strip().upper() != "MISSING"
+                ]
+
+        def prompt_key(item: str) -> str:
+            stem = re.sub(r"^(?:प्रश्न/उदाहरण|question/example)\s*→\s*", "", item, flags=re.I)
+            stem = re.split(r"→|⇄|↔|\s(?:×|->|–|—|-|:)\s", stem, maxsplit=1)[0]
+            # Keep vowel marks and number boundaries when comparing Marathi prompts.
+            stem = re.sub(r"[\s,?।]+", " ", stem.casefold()).strip()
+            return "".join(str(int(c)) if c.isdecimal() else c for c in stem)
+
+        used = {prompt_key(item) for item in ex_items}
+        for item in custom_prac_items:
+            key = prompt_key(item)
+            if key and key not in used:
+                practice_items.append(item)
+                used.add(key)
+                if len(practice_items) == 3:
+                    break
+        if not practice_items:
+            custom_prac_heading = custom_prac_lead = ""
+            # Hold back distinct solvable prompts. Never recycle the only worked item.
+            limit = min(2, len(ex_items) // 2)
+            keys = [prompt_key(item) for item in ex_items]
+            for index in reversed(range(1, len(ex_items))):
+                if len(practice_items) >= limit:
+                    break
+                item = ex_items[index]
+                if not keys[index] or keys.count(keys[index]) != 1 or item in ex_expl:
+                    continue
+                if re.search(r"→|⇄|↔|×|\s(?:->|–|—|-|:)\s", item):
+                    practice_items.insert(0, ex_items.pop(index))
     ex_body = ex_items or ["MISSING"]
     ex_say, ex_cues = (
         (["MISSING"], 0)
@@ -2405,115 +2449,103 @@ def build_syllabus_concept_lesson(
         slides_by_stage[stage].append(mcq_slide)
 
     # Stage 5: Independent student-attempt practice (only from verified existing content, never fabricated)
-    if not transfer and style_obj.include_practice and not ex_miss and ex_items:
-        raw_prac_block = template.get("practice")
-        custom_prac_items: list[str] = []
-        custom_prac_heading = ""
-        custom_prac_lead = ""
-        if isinstance(raw_prac_block, dict):
-            custom_prac_heading = str(raw_prac_block.get("heading") or "").strip()
-            custom_prac_lead = str(raw_prac_block.get("explanation") or "").strip()
-            raw_p_list = raw_prac_block.get("items")
-            if isinstance(raw_p_list, list):
-                custom_prac_items = [
-                    str(it).strip() for it in raw_p_list
-                    if isinstance(it, str) and str(it).strip() and str(it).strip().upper() != "MISSING"
-                ]
-        practice_items = (
-            custom_prac_items[:3]
-            if custom_prac_items
-            else [str(it).strip() for it in ex_items[:2] if str(it).strip() and str(it).strip() != "MISSING"]
+    if not transfer and style_obj.include_practice and not ex_miss and ex_items and practice_items:
+        p_heading = custom_prac_heading or ("स्वतंत्र सराव" if language == "mr" else "Independent Practice")
+        p_lead = custom_prac_lead or leads.get("practice") or (
+            "आता या प्रश्नांचा स्वतः विचार करून प्रयत्न करा."
+            if language == "mr" else "Now try these on your own during the pause."
         )
-        if practice_items:
-            p_heading = custom_prac_heading or ("स्वतंत्र सराव" if language == "mr" else "Independent Practice")
-            p_lead = custom_prac_lead or leads.get("practice") or (
-                "आता या प्रश्नांचा स्वतः विचार करून प्रयत्न करा."
-                if language == "mr" else "Now try these on your own during the pause."
-            )
-            p_prompt = (
-                f"{p_lead} उदाहरणांचा आधार घ्या आणि योग्य उत्तर मनात ठरवा."
-                if language == "mr" else f"{p_lead} Recall the rule and pick your answer before checking."
-            )
-            masked_items: list[str] = []
-            masked_prompts: list[str] = []
-            has_masked = False
-            for ptxt in practice_items:
-                split_res: tuple[str, str, str] | None = None
-                for sep in (" × ", "×", " ⇄ ", "⇄", " ↔ ", "↔", " -> ", " – ", " — ", " - ", " : "):
-                    if sep in ptxt:
-                        left, right = ptxt.split(sep, 1)
-                        left, right = left.strip(), right.strip()
-                        if left and right:
-                            split_res = (left, sep.strip(), right)
-                            break
-                if split_res is not None:
-                    left_tok, sep_tok, _right_tok = split_res
-                    masked_items.append(f"{left_tok} {sep_tok} ____")
-                    has_masked = True
-                    if language == "mr":
-                        if sep_tok in ("×", "⇄", "↔"):
-                            masked_prompts.append(f"{left_tok} या शब्दाचा विरुद्धार्थी शब्द कोणता?")
-                        else:
-                            masked_prompts.append(f"{left_tok} साठी योग्य उत्तर कोणते?")
-                    else:
-                        masked_prompts.append(f"What completes {left_tok}?")
-                else:
-                    masked_items.append(ptxt)
-                    masked_prompts.append(ptxt)
-
-            p_say: list[Any] = [f"q:{_spoken(p_prompt, language, subject=subject)}|0.5"]
-            for pi, mp_txt in enumerate(masked_prompts, 1):
-                p_say.append(f"@b{pi} n:{_spoken(mp_txt, language, subject=subject)}|0.3")
-            p_say.append({"timer": int(round(style_obj.delivery_policy.thinking_pause_sec))})
-            if has_masked:
+        p_prompt = (
+            f"{p_lead} उदाहरणांचा आधार घ्या आणि योग्य उत्तर मनात ठरवा."
+            if language == "mr" else f"{p_lead} Recall the rule and pick your answer before checking."
+        )
+        masked_items: list[str] = []
+        masked_prompts: list[str] = []
+        has_masked = False
+        for ptxt in practice_items:
+            prompt = re.sub(r"^(?:प्रश्न/उदाहरण|question/example)\s*→\s*", "", ptxt, flags=re.I)
+            if "→" in prompt:
+                question = prompt.split("→", 1)[0].strip()
+                masked_items.append(question)
+                masked_prompts.append(question)
+                has_masked = True
+                continue
+            split_res: tuple[str, str, str] | None = None
+            for sep in (" × ", "×", " ⇄ ", "⇄", " ↔ ", "↔", " -> ", " – ", " — ", " - ", " : "):
+                if sep in ptxt:
+                    left, right = ptxt.split(sep, 1)
+                    left, right = left.strip(), right.strip()
+                    if left and right:
+                        split_res = (left, sep.strip(), right)
+                        break
+            if split_res is not None:
+                left_tok, sep_tok, _right_tok = split_res
+                masked_items.append(f"{left_tok} {sep_tok} ____")
+                has_masked = True
                 if language == "mr":
-                    ans_join = ", आणि ".join(practice_items)
-                    p_done = f"छान! योग्य उत्तरे पहा: {ans_join}."
+                    if sep_tok in ("×", "⇄", "↔"):
+                        masked_prompts.append(f"{left_tok} या शब्दाचा विरुद्धार्थी शब्द कोणता?")
+                    else:
+                        masked_prompts.append(f"{left_tok} साठी योग्य उत्तर कोणते?")
                 else:
-                    ans_join = ", and ".join(practice_items)
-                    p_done = f"Great! Check the answers: {ans_join}."
+                    masked_prompts.append(f"What completes {left_tok}?")
             else:
-                p_done = (
-                    "छान! तुमचे उत्तर वरच्या नियमांशी जुळवून पहा."
-                    if language == "mr" else "Great! Check your answer against the key rule."
-                )
-            p_say.append(f"@p_ans ans:{_spoken(p_done, language, subject=subject)}|0.4")
-            practice_slide: dict[str, Any] = {
-                "id": "s05-practice",
-                "kind": "text",
-                "language": language,
-                "stage": "practice",
-                "pedagogy_stage": "practice",
-                "section_id": "practice",
-                "teaching_style": style_obj.style_id,
-                "heading": p_heading,
-                "points": masked_items,
-                "body": masked_items,
-                "reveal_body": practice_items,
-                "reveal_cue": "p_ans",
-                "narration_is_explanation": True,
-                "cue_bindings": [
-                    {"cue_id": "practice_prompt", "role": "practice_prompt", "target_index": None,
-                     "target_text": p_prompt[:120], "visual_action": "show_challenge"},
-                    *_semantic_cue_bindings(masked_items, role="practice_item"),
-                    {"cue_id": "p_ans", "role": "practice_reveal", "target_index": None,
-                     "target_text": ", ".join(practice_items)[:120], "visual_action": "reveal_practice_answers"},
-                ],
-                "visual_intent": {
-                    "purpose": "independent_practice",
-                    "layout_family": style_obj.practice_layout,
-                    "stage_label": "स्वतंत्र सराव" if language == "mr" else "Try It Yourself",
+                masked_items.append(ptxt)
+                masked_prompts.append(ptxt)
+
+        p_say: list[Any] = [f"q:{_spoken(p_prompt, language, subject=subject)}|0.5"]
+        for pi, mp_txt in enumerate(masked_prompts, 1):
+            p_say.append(f"@b{pi} n:{_spoken(mp_txt, language, subject=subject)}|0.3")
+        p_say.append({"timer": int(round(style_obj.delivery_policy.thinking_pause_sec))})
+        if has_masked:
+            if language == "mr":
+                ans_join = ", आणि ".join(practice_items)
+                p_done = f"छान! योग्य उत्तरे पहा: {ans_join}."
+            else:
+                ans_join = ", and ".join(practice_items)
+                p_done = f"Great! Check the answers: {ans_join}."
+        else:
+            p_done = (
+                "छान! तुमचे उत्तर वरच्या नियमांशी जुळवून पहा."
+                if language == "mr" else "Great! Check your answer against the key rule."
+            )
+        p_say.append(f"@p_ans ans:{_spoken(p_done, language, subject=subject)}|0.4")
+        practice_slide: dict[str, Any] = {
+            "id": "s05-practice",
+            "kind": "text",
+            "language": language,
+            "stage": "practice",
+            "pedagogy_stage": "practice",
+            "section_id": "practice",
+            "teaching_style": style_obj.style_id,
+            "heading": p_heading,
+            "points": masked_items,
+            "body": masked_items,
+            "reveal_body": practice_items,
+            "reveal_cue": "p_ans",
+            "narration_is_explanation": True,
+            "cue_bindings": [
+                {"cue_id": "practice_prompt", "role": "practice_prompt", "target_index": None,
+                 "target_text": p_prompt[:120], "visual_action": "show_challenge"},
+                *_semantic_cue_bindings(masked_items, role="practice_item"),
+                {"cue_id": "p_ans", "role": "practice_reveal", "target_index": None,
+                 "target_text": ", ".join(practice_items)[:120], "visual_action": "reveal_practice_answers"},
+            ],
+            "visual_intent": {
+                "purpose": "independent_practice",
+                "layout_family": style_obj.practice_layout,
+                "stage_label": "स्वतंत्र सराव" if language == "mr" else "Try It Yourself",
+                "accent": "orange",
+                "callout": {
+                    "title": "विचार करा" if language == "mr" else "Pause & Think",
+                    "body": p_prompt,
+                    "tone": "orange",
                     "accent": "orange",
-                    "callout": {
-                        "title": "विचार करा" if language == "mr" else "Pause & Think",
-                        "body": p_prompt,
-                        "tone": "orange",
-                        "accent": "orange",
-                    },
                 },
-                "say": p_say,
-            }
-            slides_by_stage["practice"] = [practice_slide]
+            },
+            "say": p_say,
+        }
+        slides_by_stage["practice"] = [practice_slide]
 
     # Stage 6: Concise revision recap (strictly from verified concept points & POSITIVE avoid takeaway).
     # Never place a raw common mistake sentence directly into revision takeaways.

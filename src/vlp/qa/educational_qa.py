@@ -1099,6 +1099,14 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
             sid = str(sl.get("id") or "?")
             raw_prac = sl.get("points") or sl.get("body") or []
             prac_items = {item.strip() for item in raw_prac if isinstance(item, str) and item.strip()}
+            reveal_raw = sl.get("reveal_body")
+            if isinstance(reveal_raw, list):
+                # A masked prompt and its revealed answer count as one exercise.
+                for index, answer in enumerate(reveal_raw):
+                    if isinstance(answer, str) and answer.strip() in example_items:
+                        if index < len(raw_prac) and isinstance(raw_prac[index], str):
+                            prac_items.discard(raw_prac[index].strip())
+                        prac_items.add(answer.strip())
             if example_items and prac_items:
                 overlap = prac_items & example_items
                 if prac_items == example_items:
@@ -1114,7 +1122,6 @@ def check_lesson_structure_and_explanations(lesson: Mapping[str, Any]) -> list[F
                         f"Practice slide {sid} reuses {len(overlap)} of {len(prac_items)} items "
                         "from the examples slide instead of unseen practice.",
                     ))
-            reveal_raw = sl.get("reveal_body")
             if isinstance(reveal_raw, list):
                 reveal_items = [item.strip() for item in reveal_raw if isinstance(item, str) and item.strip()]
                 body_items = [item.strip() for item in raw_prac if isinstance(item, str) and item.strip()]
