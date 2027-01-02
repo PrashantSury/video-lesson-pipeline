@@ -109,3 +109,31 @@ def test_prepared_digest_detects_studio_edit_and_triggers_rebuild(tmp_path: Path
         "template": {"mcqs": [{"answer": 3, "answer_verification": {"status": "human_verified"}}]},
     }
     assert _lesson_is_complete(series, "st-1-1", prepared=prep_v2) is False
+
+
+def test_unchanged_since_does_not_deadlock_on_g1b_blocked_only(tmp_path: Path):
+    from vlp.dashboard.inputs import unchanged_since
+
+    project = _write_project(tmp_path, lesson=_complete_lesson())
+    series = project.series("demo-iq")
+    ep_out = series.out_dir / "st-1-1"
+    ep_out.mkdir(parents=True)
+    stopped_ts = (series.lesson_path("st-1-1")).stat().st_mtime + 100.0
+
+    # Only g1b_voice_sync BLOCKED (no ASR transcript yet) -> must NOT deadlock regeneration.
+    (ep_out / "qa.json").write_text(
+        json.dumps({
+            "_pass": False,
+            "g1a_numeric_consistency": {"pass": True},
+            "g1b_voice_sync": {"pass": False, "value": "BLOCKED"},
+        }),
+        encoding="utf-8",
+    )
+    assert unchanged_since(series, "st-1-1", "QA_FAILED", stopped_ts) is False
+
+    # Actual g1b FAIL (real audio defect) -> retry guard stays active.
+    (ep_out / "qa.json").write_text(
+        json.dumps({"_pass": False, "g1b_voice_sync": {"pass": False, "value": "FAIL"}}),
+        encoding="utf-8",
+    )
+    assert unchanged_since(series, "st-1-1", "QA_FAILED", stopped_ts) is True

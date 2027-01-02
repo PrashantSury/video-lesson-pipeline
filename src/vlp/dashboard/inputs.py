@@ -123,10 +123,38 @@ def inputs_changed_at(series: Series, episode: str, edits: Mapping[str, float] |
     return latest
 
 
+def _only_unverified_g1b_block(series: Series, episode: str) -> bool:
+    """True when qa.json failed solely because g1b_voice_sync is BLOCKED (no ASR transcript yet).
+
+    Real audio/sync defects (g1b_voice_sync == FAIL) or any other failed check keep the retry guard active.
+    """
+    qa_path = series.out_dir / episode / "qa.json"
+    if not qa_path.is_file():
+        return False
+    try:
+        data = json.loads(qa_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    failed = [
+        (k, v)
+        for k, v in data.items()
+        if isinstance(v, dict) and v.get("pass") is False
+    ]
+    return (
+        len(failed) == 1
+        and failed[0][0] == "g1b_voice_sync"
+        and str(failed[0][1].get("value") or "").upper() == "BLOCKED"
+    )
+
+
 def unchanged_since(series: Series | None, episode: str, code: str | None, stopped: Any,
                     edits: Mapping[str, float] | None = None) -> bool:
     """True when the lesson stopped for an input reason and nothing it reads has changed since."""
     if series is None or code not in INPUT_CODES:
+        return False
+    if code == "QA_FAILED" and _only_unverified_g1b_block(series, episode):
         return False
     when = parse_utc(stopped)
     if when is None:
