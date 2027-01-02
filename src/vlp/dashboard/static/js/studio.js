@@ -446,6 +446,7 @@ export async function showStudio(container, options = {}) {
           </button>
           <button type="button" class="studio-btn studio-btn-subtle" id="studio-theme-toggle" aria-label="Switch to ${nextThemeLabel.toLowerCase()} theme">${themeIcon}<span>${nextThemeLabel} theme</span></button>
           <button type="button" class="studio-btn studio-btn-subtle" id="studio-settings-btn" aria-expanded="${state.settingsOpen}">${settingsIcon}<span>Settings</span></button>
+          ${document.getElementById("workspace-account") ? '<a class="studio-btn" href="/account">My account</a>' : ""}
           <button type="button" class="studio-btn" id="studio-admin-btn">${adminIcon}<span>Admin</span>${chevronIcon}</button>
 
           <div class="studio-settings-popover" id="studio-settings-popover" ${state.settingsOpen ? "" : "hidden"}>

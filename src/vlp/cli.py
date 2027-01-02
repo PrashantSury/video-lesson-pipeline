@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import json
 import os
+import sqlite3
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -108,6 +109,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    access = sub.add_parser("access", help="enable workspace login on this project")
+    access.add_argument("email")
+    access.add_argument("--recover", action="store_true", help="reset credentials and revoke sessions")
+    access.add_argument("--plan", choices=["founder", "free", "individual", "professional", "institute", "enterprise"])
+    access.add_argument("--set-plan", action="store_true", help="apply a new plan to an existing workspace")
+    access.add_argument("--limits", nargs=5, type=int, metavar=("TEAM", "VIEWERS", "MONTH", "DAY", "BATCH"))
     sub.add_parser("doctor", help="check Python, FFmpeg, text shaping, fonts, config and OAuth files")
     auto = sub.add_parser("autopilot", help="run a finite batch through QA")
     controls = auto.add_subparsers(dest="action", required=True)
@@ -347,6 +354,31 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "themes":  # works anywhere: needs no project, writes no log
         return _themes(args)
     project = Project.find(args.root) if args.root is None else Project(args.root.resolve())
+    if args.cmd == "access":
+        from vlp.access import Access
+
+        if args.dry_run or not sys.stdout.isatty():
+            print("Use an interactive terminal without --dry-run.")
+            return 2
+        try:
+            accounts = Access(project.root)
+            if args.set_plan:
+                if args.recover or not args.plan:
+                    raise ValueError("Choose a plan without --recover")
+                accounts.set_plan(args.email, args.plan, args.limits)
+                print("Plan changed. Team members must sign in again.")
+                return 0
+            if args.recover:
+                if args.plan or args.limits:
+                    raise ValueError("Recover credentials separately from plan changes")
+                invitation, secret = accounts.recover(args.email)
+            else:
+                invitation, secret = accounts.initialize(args.email, args.plan or "founder", args.limits)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(str(exc))
+            return 2
+        print(f"Open /account on the local Dashboard. Invitation: {invitation}\nAuthenticator key: {secret}")
+        return 0
     _load_env(project.root)
     setup_logging(project.output_dir / "vlp.log" if not args.dry_run else None, args.verbose)
     try:

@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from filelock import FileLock, Timeout
 
+from vlp.access import Access
 from vlp.config import ConfigError, Project
 from vlp.orchestrator.checkpoints import Lease, WorkflowBusy, WorkflowError, WorkflowStore
 from vlp.orchestrator.graph import State, build
@@ -97,7 +98,7 @@ def remedy(code: str) -> str:
     return "Check the stage input and review report, correct the problem and resume."
 
 
-def work(db: WorkflowStore, run_id: str, pipe: Pipeline, saver: object) -> None:
+def work(db: WorkflowStore, run_id: str, pipe: Pipeline, saver: object, *, access: Access | None = None) -> None:
     owner = "foreground-" + uuid4().hex
     # Bound churn if inputs continually change while running.
     rounds = 0
@@ -113,6 +114,9 @@ def work(db: WorkflowStore, run_id: str, pipe: Pipeline, saver: object) -> None:
             return
         rounds += 1
         for job in active:
+            if access is not None and not access.can_continue(run_id):
+                db.control(run_id, pause=True)
+                return
             if db.run(run_id)["pause_requested"]:
                 db.control(run_id, pause=True)
                 return
@@ -211,7 +215,11 @@ def dispatch(project: Project, args: argparse.Namespace) -> int:
                                         redo=redo_list(getattr(args, "redo", None))):
                         return 0
                 print("Run", run_id, flush=True)
-                work(db, run_id, pipe, saver)
+                accounts = Access(project.root)
+                if accounts.enabled():
+                    work(db, run_id, pipe, saver, access=accounts)
+                else:
+                    work(db, run_id, pipe, saver)
         report(db, run_id)
     except ImportError as exc:
         raise ConfigError("install the orchestration extra") from exc

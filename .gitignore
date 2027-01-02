@@ -1,4 +1,6 @@
 # Python
+.vlp-access.sqlite*
+.vlp-access.enabled
 __pycache__/
 *.py[cod]
 *.egg-info/

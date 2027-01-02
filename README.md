@@ -3,6 +3,68 @@
 Turn exam-prep lessons into narrated whiteboard videos (Marathi, English or any language with
 a voice), check them automatically, and upload them to YouTube only after a human approves.
 
+## Local workspace accounts
+
+After installing this branch's dependencies, run these commands from the project root
+in a private terminal. Replace the email with the owner’s address.
+
+```powershell
+vlp access owner@example.org --plan founder
+vlp autopilot dashboard
+```
+
+Open `http://127.0.0.1:8765/account`. Add the printed setup key to a TOTP
+authenticator. Enter the invitation code, current authenticator code and a new
+password of at least 15 characters. Invitations expire in 24 hours. The email is
+an account identifier. VLP does not send email. Deliver team invitations and setup
+keys privately. The operator can reset a lost password or authenticator with
+`vlp access owner@example.org --recover`. This invalidates all sessions for that user.
+
+Each project is one workspace. Existing projects retain their local Dashboard
+until initialized. Keep the project directory private, including the hidden
+`.vlp-access.sqlite` database, its sidecars and `.vlp-access.enabled` marker.
+Back them up together with the Dashboard stopped. The database contains authenticator
+secrets. Use OS access controls and encrypted storage. Direct CLI and filesystem
+access are trusted operator privileges. Keep VLP on loopback. Do not expose it
+through a proxy or use this local mode for hosting untrusted tenants.
+
+| Plan | Active team including owner | Viewers | Monthly credits | Daily credits | Batch |
+|---|---:|---:|---:|---:|---:|
+| free | 1 | 0 | 3 | 1 | 1 |
+| individual | 1 | 5 | 30 | 5 | 5 |
+| professional | 5 | 25 | 150 | 20 | 25 |
+| institute | 25 | 250 | 750 | 100 | 100 |
+| founder | Unlimited | Unlimited | Unlimited | Unlimited | 100 |
+
+For custom limits, use `--plan enterprise --limits 40 300 1000 120 50`
+for 40 team members, 300 viewers, 1,000 monthly credits, 120 daily credits
+and batches of 50. To change an existing plan, run
+`vlp access owner@example.org --set-plan --plan professional`.
+Plan changes revoke active sessions and retain usage history.
+
+Active invitations occupy seats. Suspension revokes sessions and frees a seat.
+Individual limits of zero share the workspace allowance. The account portal reserves
+one credit per episode, releases failed or skipped episodes, and reconciles against
+the actual MP4 duration when the workspace is opened or another batch is requested.
+Each started ten minutes costs one credit. Longer videos can take usage above the
+initial reservation. Further jobs are blocked when the allowance is exhausted.
+Periods use UTC and the reservation date. No billing or provider spending cap is applied.
+
+Owners manage memberships and view audit history. Admins invite scoped creators,
+reviewers and viewers. Owners, admins and creators can manage lesson topics and
+submit Planner jobs. Reviewers can inspect production outputs and record comments.
+Viewers and publishers see approved or uploaded videos. Publishing requires the
+existing explicit Dashboard enablement, human approval and upload confirmation.
+Only the founder owner can open the full legacy Dashboard. Local operator commands
+and legacy founder controls are outside portal quota accounting.
+
+Use a comma-separated list of series IDs or curriculum rules for each member.
+For example, `demo-exam/class-5/*/reasoning/mr` matches Marathi reasoning across
+all papers of that class and exam. Rules match the configured exam, class, paper,
+subject and language exactly. A single `*` grants every series.
+
+## Production workflow
+
 ```
 plan → research → script → review → render → qa → (human) signoff + approve → upload
 

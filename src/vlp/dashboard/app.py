@@ -197,6 +197,10 @@ def batch_location(project: Project, run_id: str) -> str:
 
 def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                   enable_publish: bool = False) -> HTTPServer:
+    from vlp.access import Access
+    from vlp.dashboard.accounts import intercept
+
+    protected = Access(project.root).enabled()
     default_run = run_id
     if (run_id and not IDENT.fullmatch(run_id)) or not 0 <= port <= 65535:
         raise ConfigError("expected a valid run ID and port")
@@ -259,6 +263,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
             return self.headers.get_all("Host") == [f"127.0.0.1:{cast(HTTPServer, self.server).server_port}"]
 
         def do_HEAD(self) -> None:
+            if intercept(self, project, protected, enable_publish):
+                return
             if not self.valid_host():
                 self.send_error(403)
             else:
@@ -270,6 +276,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 serve_media(self, project, path)
 
         def do_GET(self) -> None:
+            if intercept(self, project, protected, enable_publish):
+                return
             if not self.valid_host():
                 self.send(403, "text/plain", b"Local host required")
                 return
@@ -599,6 +607,11 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     content = asset.read_bytes()
                     if path == "/ui/index.html":
                         content = content.replace(b"__VLP_CSRF_TOKEN__", token.encode())
+                        if protected or Access(project.root).enabled():
+                            content = content.replace(
+                                b"<!-- workspace-account -->",
+                                b'<a class="btn" id="workspace-account" href="/account">My account</a>',
+                            )
                     self.send(200, UI_FILES[path] + "; charset=utf-8", content, ui=True)
                 elif path == "/plan":
                     series = query.get("series", [""])[0]
@@ -631,6 +644,8 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 self.send(503, "text/plain", b"Workflow data unavailable")
 
         def do_POST(self) -> None:
+            if intercept(self, project, protected, enable_publish):
+                return
             post_path = urlsplit(self.path).path
             if post_path == "/api/sources/upload":
                 self.upload_source()
@@ -2355,7 +2370,7 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                 payload.update(nonce=nonce, confirmation_phrase=phrase, expires_in=ttl)
             return payload
 
-        def publish_control(self, path: str, fields: dict[str, list[str]]) -> None:
+        def publish_control(self, path: str, fields: dict[str, list[str]], account: sqlite3.Row | None = None) -> None:
             nonlocal child
             allowed = {
                 "/api/publish/preview": {"token", "series", "episodes", "privacy"},
@@ -2391,6 +2406,11 @@ def create_server(project: Project, run_id: str, port: int, zone: ZoneInfo, *,
                     raise PublishError(409, "Another job holds the project lock.")
                 item = confirmations.consume(fields["nonce"][0])
                 bound = item["binding"]
+                if account is not None:
+                    from vlp.access import allowed as series_allowed
+
+                    if not enable_publish or not series_allowed(account, bound["series"], project):
+                        raise PublishError(403, "No publishing permission for this series.")
                 if fields["confirmation"][0].strip() != item["phrase"]:
                     raise PublishError(422, f"The confirmation must be exactly {item['phrase']}. Preview again.")
                 report = eligibility(project, bound["series"], [ep for ep, _video, _bundle in bound["episodes"]],

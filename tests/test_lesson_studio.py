@@ -231,7 +231,9 @@ def test_studio_http_endpoints_and_default_ui(tmp_path: Path) -> None:
         with urllib.request.urlopen(base + "/ui/js/studio.js", timeout=5) as resp:
             studio_js = resp.read().decode("utf-8")
         assert "VLP Lesson Studio" in studio_js
-        assert "Admin ▾" in studio_js
+        assert 'id="studio-admin-btn">${adminIcon}<span>Admin</span>${chevronIcon}</button>' in studio_js
+        assert 'href="/account">My account</a>' in studio_js
+        assert 'id="workspace-account"' not in html
         assert "VLP 2.0" not in studio_js
         assert "VLP 1.0" not in studio_js
 

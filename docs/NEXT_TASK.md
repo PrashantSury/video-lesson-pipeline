@@ -1,5 +1,24 @@
 # VLP production handoff
 
+## Workspace access (2 Jan 2027)
+
+The loopback Dashboard previously trusted any local visitor. Projects initialized
+with `vlp access` now check sessions before GET, HEAD and POST. A project-local
+SQLite database stores invitations, permissions, audit events and Planner credits.
+The founder keeps the existing Dashboard. Other members use the scoped account
+portal. No existing project was enrolled automatically.
+
+HTTP tests exercise login, logout, direct media denial and scoped creator actions.
+Planner tests verify workflow creation with worker launch mocked. The combined
+regression run passed 74 tests and skipped one Windows symlink test. Five failures
+from the earlier complete run passed on focused retest, including the Windows
+review-history paths and Studio status checks. Ruff and mypy passed.
+
+Keep deployment local. Direct shell access is trusted. The portal reconciles
+long-video charges after QA and can exceed the initial one-credit reservation.
+Before hosted use, isolate operator credentials, enforce provider budgets and
+implement durable settlement independent of account-page visits.
+
 [AGENTS.md](../AGENTS.md) controls local production. Preserve local series edits, original
 revisions and teacher records. Only the owner confirms rights, signs off, approves and publishes.
 
