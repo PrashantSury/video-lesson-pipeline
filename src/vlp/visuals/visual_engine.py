@@ -283,23 +283,60 @@ def resolve_visual_engine(
     }
 
 
+_LIGHT_THEMES: frozenset[str] = frozenset({
+    "light_whiteboard",
+    "whiteboard",
+    "workbook",
+    "clear_sky",
+    "editorial_cream",
+    "classroom",
+    "lilac_notes",
+    "chai_light",
+    "chai_hybrid",
+    "cards",
+})
+
+
 def render_hyperframes_html(
     slide: Mapping[str, Any],
     *,
     title: str = "",
     language: str = "mr",
+    theme: str = "",
     duration_s: float = 5.0,
     fps: int = 30,
     width: int = 1920,
     height: int = 1080,
 ) -> str:
-    """Build a deterministic, XSS-safe HyperFrames HTML/CSS/SVG composition."""
+    """Build a deterministic, XSS-safe, theme-aware HyperFrames HTML/CSS/SVG composition."""
     heading = html.escape(str(slide.get("heading") or title or slide.get("q") or ""))
     raw_items = slide.get("points") or slide.get("body") or slide.get("items") or slide.get("options") or []
-    items = [html.escape(str(x).strip()) for x in raw_items if str(x).strip()][:6]
-    stage = html.escape(str(slide.get("stage") or slide.get("kind") or "lesson"))
+    items = [html.escape(str(x).strip()) for x in raw_items if str(x).strip()]
+    stage = html.escape(str(slide.get("stage") or slide.get("pedagogy_stage") or slide.get("kind") or "lesson"))
     lang_attr = html.escape((language or "mr")[:5])
+    theme_name = (theme or str(slide.get("theme") or "light_whiteboard")).strip().lower()
+    is_light = theme_name in _LIGHT_THEMES
     dur = max(0.5, round(float(duration_s), 3))
+    if is_light:
+        bg_css = "background:#fdfbf7;color:#0f172a;"
+        badge_css = "background:#dbeafe;border:2px solid #2563eb;color:#1e3a8a;"
+        bar_css = "background:linear-gradient(90deg,transparent,#2563eb,#d97706,transparent);"
+        card_css = (
+            "background:#ffffff;border:2px solid #cbd5e1;"
+            "box-shadow:0 8px 24px rgba(15,23,42,.08);"
+        )
+        num_css = "background:#2563eb;color:#ffffff;"
+        txt_css = "color:#0f172a;"
+    else:
+        bg_css = "background:radial-gradient(circle at 20% 20%,#1e293b 0%,#0f172a 60%,#090d16 100%);color:#f8fafc;"
+        badge_css = "background:rgba(245,185,66,.16);border:2px solid #f5b942;color:#fde68a;"
+        bar_css = "background:linear-gradient(90deg,transparent,#f5b942,#38bdf8,transparent);"
+        card_css = (
+            "background:linear-gradient(160deg,rgba(30,41,59,.92),rgba(15,23,42,.96));"
+            "border:2px solid #38bdf8;box-shadow:0 18px 40px rgba(0,0,0,.4);"
+        )
+        num_css = "background:#f5b942;color:#0f172a;"
+        txt_css = "color:#f1f5f9;"
     cards_html = "\n".join(
         f'    <div class="card" style="animation-delay:{round(0.15 * idx, 2)}s">'
         f'<div class="num">{idx}</div><div class="txt">{txt}</div></div>'
@@ -311,23 +348,21 @@ def render_hyperframes_html(
         "*{box-sizing:border-box;margin:0;padding:0}"
         f'body{{width:{width}px;height:{height}px;overflow:hidden;'
         'font-family:"Nirmala UI","Noto Sans Devanagari",sans-serif;'
-        "background:radial-gradient(circle at 20% 20%,#1e293b 0%,#0f172a 60%,#090d16 100%);"
-        "color:#f8fafc;display:flex;flex-direction:column;padding:56px 72px}"
-        ".badge{align-self:flex-start;background:rgba(245,185,66,.16);border:2px solid #f5b942;"
-        "color:#fde68a;border-radius:999px;padding:8px 24px;font-size:24px;font-weight:700;margin-bottom:20px}"
+        f"{bg_css}display:flex;flex-direction:column;padding:56px 72px}}"
+        f".badge{{align-self:flex-start;{badge_css}"
+        "border-radius:999px;padding:8px 24px;font-size:24px;font-weight:700;margin-bottom:20px}"
         "h1{font-size:52px;font-weight:800;text-align:center;margin-bottom:14px}"
-        ".bar{width:640px;height:5px;border-radius:9px;"
-        "background:linear-gradient(90deg,transparent,#f5b942,#38bdf8,transparent);margin:0 auto 42px}"
-        ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:28px}"
+        f".bar{{width:640px;height:5px;border-radius:9px;{bar_css}margin:0 auto 42px}}"
+        ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:24px}"
         "@keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}"
-        ".card{background:linear-gradient(160deg,rgba(30,41,59,.92),rgba(15,23,42,.96));"
-        "border:2px solid #38bdf8;border-radius:24px;padding:28px;display:flex;gap:18px;align-items:center;"
-        "box-shadow:0 18px 40px rgba(0,0,0,.4);animation:rise 0.55s ease-out both}"
-        ".num{min-width:46px;height:46px;border-radius:50%;background:#f5b942;color:#0f172a;"
+        f".card{{{card_css}border-radius:24px;padding:24px;display:flex;gap:18px;align-items:center;"
+        "animation:rise 0.55s ease-out both}"
+        f".num{{min-width:46px;height:46px;border-radius:50%;{num_css}"
         "font-size:26px;font-weight:900;display:grid;place-items:center}"
-        ".txt{font-size:28px;line-height:1.4;color:#f1f5f9}\n"
+        f".txt{{font-size:26px;line-height:1.38;{txt_css}}}\n"
         "</style>\n</head>\n"
-        f'<body data-composition-id="vlp-slide" data-width="{width}" data-height="{height}" '
+        f'<body data-composition-id="vlp-slide" data-theme="{html.escape(theme_name)}" '
+        f'data-width="{width}" data-height="{height}" '
         f'data-duration="{dur}" data-fps="{fps}">\n'
         f'  <div class="badge">{stage}</div>\n'
         f"  <h1>{heading}</h1>\n"

@@ -1124,6 +1124,12 @@ class Pipeline:
                              theme=self.theme(lesson), sources_root=self.series.sources_root)
         if self.dry_run:
             return result
+        if not imported:
+            from vlp.qa.semantic_artifacts import write_semantic_artifacts
+
+            lesson_for_artifacts = {**lesson.data, "theme": self.theme(lesson)}
+            written = write_semantic_artifacts(out, lesson_for_artifacts)
+            result["_semantic_artifacts"] = sorted(written.keys())
         atomic_write_json(out / "qa.json", result)
         with self.store.open() as st:
             ep = st.episode(ep_id)

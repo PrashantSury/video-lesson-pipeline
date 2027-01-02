@@ -88,6 +88,19 @@ def qa_details(project: Project, key: str, episode: str) -> dict[str, Any] | Non
         pass
     except (ValueError, OSError, RuntimeError):
         result["status"] = "invalid"
+    if not ep.imported:
+        sem_cov = _optional(video.parent / "semantic-coverage.json")
+        ren_rep = _optional(video.parent / "renderer-report.json")
+        sem_plan = _optional(video.parent / "semantic-plan.json")
+        vis_plan = _optional(video.parent / "visual-scene-plan.json")
+        if sem_cov or ren_rep or sem_plan or vis_plan:
+            result["semantic_artifacts"] = {
+                "coverage": sem_cov or None,
+                "renderer": ren_rep or None,
+                "plan_slide_count": sem_plan.get("slide_count") if sem_plan else None,
+                "scene_count": vis_plan.get("scene_count") if vis_plan else None,
+                "answer_leakage_findings": list(sem_plan.get("answer_leakage_findings") or []) if sem_plan else [],
+            }
     return result
 
 def _optional(path: Path) -> dict[str, Any]:

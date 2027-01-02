@@ -267,3 +267,67 @@ def test_write_semantic_artifacts_emits_all_four_files(tmp_path: Path):
     rep = json.loads((tmp_path / "renderer-report.json").read_text(encoding="utf-8"))
     assert rep["actual_engine"] == "pillow_ffmpeg"
     assert rep["rendered_diagram_kinds"] == ["place_value"]
+
+
+def test_renderer_report_reads_meta_visual_engine_and_hyperframes_respects_theme():
+    from vlp.qa.semantic_artifacts import build_renderer_report
+    from vlp.visuals.visual_engine import render_hyperframes_html
+
+    lesson = {
+        "theme": "light_whiteboard",
+        "meta": {
+            "visual_engine": {
+                "requested": "hyperframes",
+                "resolved": "pillow_ffmpeg",
+                "preferred": "hyperframes",
+                "fallback_used": True,
+                "fallback_reason": "hyperframes CLI not installed",
+            }
+        },
+        "slides": [],
+    }
+    rep = build_renderer_report(lesson)
+    assert rep["selected_engine"] == "hyperframes"
+    assert rep["actual_engine"] == "pillow_ffmpeg"
+    assert rep["fallback_used"] is True
+    assert "not installed" in rep["fallback_reason"]
+
+    html_light = render_hyperframes_html(
+        {
+            "heading": "Reading",
+            "stage": "concept",
+            "points": [f"Point {i}" for i in range(1, 9)],
+        },
+        language="en",
+        theme="light_whiteboard",
+    )
+    assert 'data-theme="light_whiteboard"' in html_light
+    assert "background:#fdfbf7" in html_light
+    assert "Point 8" in html_light  # no silent truncation at 6 items
+
+
+def test_layouts_why_steps_accepts_structured_clues_without_newlines():
+    from vlp.render.layouts import Ctx, build
+
+    slide = {
+        "kind": "mcq",
+        "id": "mcq-structured",
+        "q": "Which option is correct?",
+        "options": ["One", "Two", "Three", "Four"],
+        "answer": 2,
+        "why_steps": [
+            {
+                "cue": "method",
+                "kind": "method",
+                "items": ["First clue", "Second clue"],
+            }
+        ],
+    }
+    book = FontBook(DEFAULT_STYLE, "chai_light", RenderReport())
+    th = make_theme("chai_light", book, 1920, 1080)
+    ctx = Ctx(th, {"answer": "Answer", "option": "Option", "reveal": "Answer", "thinking": "Think"})
+    els = build(slide, ctx)
+    why_el = next(el for el in els if el.name == "why")
+    im = why_el.draw(0)
+    assert im.size[0] > 0 and im.size[1] > 0
+

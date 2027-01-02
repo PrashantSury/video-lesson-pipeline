@@ -354,7 +354,12 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
     raw_why_steps = slide.get("why_steps")
     why_steps: list[dict[str, Any]] = [
         dict(s) for s in raw_why_steps
-        if isinstance(s, dict) and str(s.get("cue") or "").strip() and str(s.get("text") or "").strip()
+        if isinstance(s, dict)
+        and str(s.get("cue") or "").strip()
+        and (
+            str(s.get("text") or "").strip()
+            or any(str(x).strip() for x in (s.get("items") or s.get("clues") or []) if isinstance(x, str))
+        )
     ] if isinstance(raw_why_steps, list) else []
 
     def _active_why_index(t: float, cues: dict[str, float]) -> int:
@@ -512,7 +517,11 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                 im = rgba(ctx.width, box_h)
                 dark_bg = (th.ink[0] + th.ink[1] + th.ink[2]) > 420
                 txt = str(step.get("text") or "").strip()
-                raw_lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+                structured_clues = step.get("items") or step.get("clues")
+                if isinstance(structured_clues, list):
+                    raw_lines = [str(ln).strip() for ln in structured_clues if str(ln).strip()]
+                else:
+                    raw_lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
                 if kind == "method" and 2 <= len(raw_lines) <= 4 and not wide_evidence:
                     # C + D Hybrid: Left rich color-coded 2x2 clue grid + Right bold green Answer Hero pill
                     palette_light = (

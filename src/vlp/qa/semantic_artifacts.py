@@ -31,7 +31,7 @@ _CANONICAL_STAGES: tuple[str, ...] = (
 
 
 def _slide_stage(slide: Mapping[str, Any]) -> str:
-    stage = str(slide.get("stage") or slide.get("section_id") or "").strip().lower()
+    stage = str(slide.get("pedagogy_stage") or slide.get("stage") or slide.get("section_id") or "").strip().lower()
     if stage:
         return stage
     kind = str(slide.get("kind") or "").strip().lower()
@@ -200,19 +200,28 @@ def build_semantic_coverage(lesson: Mapping[str, Any]) -> dict[str, Any]:
 def build_renderer_report(
     lesson: Mapping[str, Any],
     *,
-    selected_engine: str = "pillow_ffmpeg",
-    actual_engine: str = "pillow_ffmpeg",
-    fallback_used: bool = False,
-    fallback_reason: str = "",
+    selected_engine: str | None = None,
+    actual_engine: str | None = None,
+    fallback_used: bool | None = None,
+    fallback_reason: str | None = None,
 ) -> dict[str, Any]:
     """Build ``renderer-report.json`` honestly recording engine selection and coverage."""
     cov = build_semantic_coverage(lesson)
+    raw_meta = lesson.get("meta")
+    meta: Mapping[str, Any] = raw_meta if isinstance(raw_meta, Mapping) else {}
+    raw_ve = meta.get("visual_engine")
+    ve: Mapping[str, Any] = raw_ve if isinstance(raw_ve, Mapping) else {}
+    sel = selected_engine if selected_engine is not None else str(ve.get("requested") or "pillow_ffmpeg")
+    act = actual_engine if actual_engine is not None else str(ve.get("resolved") or "pillow_ffmpeg")
+    fb = bool(fallback_used) if fallback_used is not None else bool(ve.get("fallback_used", False))
+    fb_reason = fallback_reason if fallback_reason is not None else str(ve.get("fallback_reason") or "")
     return {
         "schema_version": SCHEMA_VERSION,
-        "selected_engine": selected_engine,
-        "actual_engine": actual_engine,
-        "fallback_used": bool(fallback_used),
-        "fallback_reason": fallback_reason,
+        "selected_engine": sel,
+        "actual_engine": act,
+        "preferred_engine": str(ve.get("preferred") or act),
+        "fallback_used": fb,
+        "fallback_reason": fb_reason,
         "theme": str(lesson.get("theme") or ""),
         "supported_features": [
             "devanagari_shaping",
@@ -230,10 +239,10 @@ def write_semantic_artifacts(
     out_dir: Path,
     lesson: Mapping[str, Any],
     *,
-    selected_engine: str = "pillow_ffmpeg",
-    actual_engine: str = "pillow_ffmpeg",
-    fallback_used: bool = False,
-    fallback_reason: str = "",
+    selected_engine: str | None = None,
+    actual_engine: str | None = None,
+    fallback_used: bool | None = None,
+    fallback_reason: str | None = None,
 ) -> dict[str, Path]:
     """Atomically write all four semantic QA/planning artifacts into ``out_dir``."""
     out_dir.mkdir(parents=True, exist_ok=True)
