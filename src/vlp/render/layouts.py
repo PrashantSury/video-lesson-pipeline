@@ -592,31 +592,41 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                     if len(nodes) > 5:
                         nodes = nodes[-5:]
 
-                    area_top = 122.0
-                    area_bottom = 648.0
+                    area_top = 108.0
+                    area_bottom = 660.0
                     n_nodes = max(1, len(nodes))
-                    gap_y = 22.0
+                    gap_y = 18.0
                     tx = 122.0
                     tw = ctx.width - tx - 56.0
                     # Reserve the wrapped body and label before sharing spare height.
                     minimum = ctx.book.get(ctx.book.min_size, True)
                     heights = []
-                    for node in nodes:
-                        body = str(node["text"]).strip()
-                        label = str(node["label"]).strip()
-                        lines = min(3, len(wrap(minimum, body, tw)))
-                        padding = 50 if label and label != body else 20
-                        heights.append(padding + max(32, lines * ctx.book.min_size * 1.08))
                     span = area_bottom - area_top
+                    # Keep the board bounded by showing the most recent nodes when 5 nodes cannot
+                    # fit at minimum readable height; fit() still reports genuine single-node overflow.
+                    while True:
+                        heights = []
+                        for node in nodes:
+                            body = str(node["text"]).strip()
+                            label = str(node["label"]).strip()
+                            parts = [pt for pt in body.splitlines() if pt.strip()] or [body]
+                            lines = max(1, min(6, sum(max(1, len(wrap(minimum, pt, tw))) for pt in parts)))
+                            padding = 48 if label and label != body else 20
+                            heights.append(padding + max(30.0, lines * max(28.0, float(ctx.book.min_size) * 1.15)))
+                        g_cur = max(8.0, min(gap_y, (span - sum(heights)) / (len(nodes) - 1))) if len(nodes) > 1 else 0.0
+                        if sum(heights) + g_cur * (len(nodes) - 1) <= span or len(nodes) <= 2:
+                            break
+                        nodes = nodes[1:]
+                    n_nodes = max(1, len(nodes))
                     if n_nodes > 1:
-                        gap_y = max(14.0, min(gap_y, (span - sum(heights)) / (n_nodes - 1)))
+                        gap_y = max(8.0, min(gap_y, (span - sum(heights)) / (n_nodes - 1)))
                     available = span - gap_y * (n_nodes - 1)
                     if sum(heights) > available:
                         # Keep the board bounded. fit() still reports genuine overflow.
                         heights = [h * available / sum(heights) for h in heights]
                     else:
                         extra = (available - sum(heights)) / n_nodes
-                        heights = [min(132.0, h + extra) for h in heights]
+                        heights = [min(138.0, h + extra) for h in heights]
                     next_y = area_top + (available - sum(heights)) / 2
 
                     for ni, nd in enumerate(nodes):
@@ -676,10 +686,10 @@ def _question(slide: dict[str, Any], ctx: Ctx, *, wide_evidence: bool = False) -
                             body_top = ny0 + 40.0
                         else:
                             body_top = ny0 + 10.0
-                        body_h = ny1 - body_top - 10.0
+                        body_h = max(28.0, ny1 - body_top - 8.0)
                         tf, tls, tlh = fit(
                             ctx.book, nd_txt, tw, body_h, 34 if is_act else 30,
-                            line_gap=1.08, max_lines=3, where=f"why_step {nd['step_idx']}",
+                            line_gap=1.08, max_lines=6, where=f"why_step {nd['step_idx']}",
                         )
                         tcy = body_top + (body_h - tlh * len(tls)) / 2 + tlh / 2
                         for li, ln in enumerate(tls):

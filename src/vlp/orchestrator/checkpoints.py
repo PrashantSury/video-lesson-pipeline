@@ -142,13 +142,12 @@ class WorkflowStore:
                            (SELECT run_id FROM runs WHERE series=? AND pause_requested=0 AND tts<>?)""",
                         (episode, series, config["tts"]),
                     )
-                # A stopped job with no active lease (QA_FAILED / INVALID_OUTPUT / RENDER_FAILED)
-                # should not permanently wedge Planner or Studio when starting a fresh run.
+                # Any stopped needs_input job with no active lease should not permanently
+                # wedge Planner or Studio when starting a fresh run.
                 now_utc = self.clock()
                 db.execute(
                     """UPDATE jobs SET status='skipped'
                        WHERE episode=? AND status='needs_input'
-                       AND error_code IN ('QA_FAILED', 'INVALID_OUTPUT', 'RENDER_FAILED')
                        AND run_id IN (SELECT run_id FROM runs WHERE series=? AND pause_requested=0)
                        AND NOT EXISTS (
                            SELECT 1 FROM leases

@@ -621,7 +621,10 @@ class Plan:
         ep = i["state"]
         if i["workflow_run"]:
             if i["parked"] or i["workflow_status"] == "paused":
-                if ep is not None and ep.state in {"qa_passed", "rendered"}:
+                if (
+                    i["workflow_status"] == "needs_input"
+                    or (ep is not None and ep.state in {"qa_passed", "rendered"})
+                ):
                     pass
                 else:
                     why = self.reasons.get(e)
