@@ -202,6 +202,10 @@ globalThis.fetch = async (url, options = {}) => {
         {key:"marathi",label:"Marathi",books:[{label:"Balbharati Class 4 Marathi",found:true,files:["book.pdf"]}]},
         {key:"maths",label:"Maths",books:[{label:"Balbharati Class 4 Maths",found:false,files:[]}]}]}]}]}]
   };
+  else if (url.startsWith("/api/setup/syllabus?")) data = {
+    objectives:[{id:"ST-1-1",objective:"Numbers",already:true},
+      {id:"ST-1-2",objective:"<b>Addition</b>",already:false}]
+  };
   else if (url.startsWith("/api/setup/chapters?")) data = {
     problem:null, books:[], syllabus:{files:["syllabus.pdf"], missing:["<b>Grammar</b>"]},
     chapters:[{ref:"a".repeat(12)+"-1",number:1,title:"<img src=x onerror=alert(2)>",pages:"1–2",already:true,on_syllabus:true},
@@ -305,8 +309,8 @@ globalThis.fetch = async (url, options = {}) => {
           status:"Needs input",display_status:"Needs lesson",source_readiness:"ready",
           next_action:"Create or add a lesson",run_id:null,can_move_up:true,can_move_down:false}]};
       data = {plan:plannerData};
-    } else if (form.get("action") === "add_chapters") {
-      data = {plan:plannerData, result:{message:"Added 1 lesson from the textbook."}};
+    } else if (form.get("action") === "sync_syllabus") {
+      data = {plan:plannerData, result:{message:"Synced 1 lesson from the syllabus."}};
     } else if (form.get("action") === "pause") {
       data = {plan:plannerData};
     } else if (form.get("action") === "check_lesson") {
@@ -1068,7 +1072,22 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   assert.equal(setupPosts[0].get("token"), "test-token");
   assert.equal(setupPosts[0].get("subject"), "maths");
   await tick();
-  // The new series opens with "Lessons from the textbook" already showing.
+  // The new series opens with official syllabus objectives.
+  assert.match($("#planner-syllabus-lessons").textContent, /1 not added yet/);
+  assert.match($("#planner-syllabus-lessons").textContent, /<b>Addition<\/b>/);
+  assert.equal($$("#planner-syllabus-lessons b").length, 0);
+  const before = plannerChanges.length;
+  $("#planner-sync-syllabus").click();
+  await tick();
+  assert.equal(plannerChanges[before].get("action"), "sync_syllabus");
+  assert.equal($(".planner-message").textContent, "Synced 1 lesson from the syllabus.");
+
+  // Exercise the separate textbook picker directly.
+  const {lessonsPanel} = await import("../src/vlp/dashboard/static/js/setup.js");
+  let selectedRefs;
+  const picker = lessonsPanel("example", refs => { selectedRefs = refs; });
+  document.body.append(picker);
+  await tick();
   assert($("#planner-textbook-lessons"));
   assert.equal($$("#planner-textbook-lessons img").length, 0);
   assert.match($("#planner-textbook-lessons").textContent, /already added/);
@@ -1076,12 +1095,9 @@ console.log("Sprint 3 Planner form, Check lesson, move draft, retry notes and ap
   assert.match($(".planner-syllabus-missing").textContent, /<b>Grammar<\/b>/);
   const ticks = $$("#planner-textbook-lessons input[data-ref]");
   assert.deepEqual(ticks.map(input => [input.checked, input.disabled]), [[false, true], [true, false]]);
-  const before = plannerChanges.length;
   $("#planner-add-chapters").click();
-  await tick();
-  assert.equal(plannerChanges[before].get("action"), "add_chapters");
-  assert.deepEqual(JSON.parse(plannerChanges[before].get("chapters")), ["a".repeat(12) + "-3"]);
-  assert.equal($(".planner-message").textContent, "Added 1 lesson from the textbook.");
+  assert.deepEqual(selectedRefs, ["a".repeat(12) + "-3"]);
+  picker.remove();
   // No terminal commands anywhere on the Planner.
   assert(!/vlp (signoff|approve)|--by/.test($(".planner-view").textContent));
   // A lesson that was never rendered gets no preview link.
