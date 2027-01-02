@@ -188,9 +188,20 @@ def _collect_displayed_text(lesson: Lesson) -> str:
         if isinstance(why_steps, list):
             for step in why_steps:
                 if isinstance(step, dict):
+                    lbl = str(step.get("label") or "").strip()
+                    if lbl:
+                        parts.append(lbl)
                     txt = str(step.get("text") or "").strip()
                     if txt:
                         parts.append(txt)
+                    opt_num = step.get("option")
+                    if type(opt_num) is int and opt_num >= 1:
+                        parts.append(str(opt_num))
+        if str(slide.get("kind") or "").lower() == "mcq":
+            options = slide.get("options") or []
+            if isinstance(options, list):
+                for idx in range(1, len(options) + 1):
+                    parts.append(str(idx))
     return " ".join(parts)
 
 
